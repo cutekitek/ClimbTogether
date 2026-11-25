@@ -49,7 +49,8 @@ namespace ClimbTogether.Networking
         public int Received => _received;
         public int Expected => _parts?.Length ?? 0;
 
-        public void Reset() { _active = false; _parts = null; _received = 0; _bytes = 0; }
+        /// <summary>Forgets everything, including which transfer completed last (new session: ids may restart).</summary>
+        public void Reset() { _active = false; _parts = null; _received = 0; _bytes = 0; _hasLast = false; }
 
         public Result Add(uint transferId, int index, int count, byte[] data, out byte[] complete)
         {
