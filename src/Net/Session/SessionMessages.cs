@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace ClimbTogether.Net.Session
+namespace ClimbTogether.Networking.Session
 {
     /// <summary>
     /// Session-internal control messages (ids MsgIds.CoreBase + 0..15). They are registered in the
@@ -92,7 +92,7 @@ namespace ClimbTogether.Net.Session
         {
             YourId = r.ReadByte(); HostTime = r.ReadDouble();
             int n = r.ReadByte();
-            if (n > NetConst.MaxPlayers) { r.ReadBits(32); r.ReadBits(32); r.ReadBytes(int.MaxValue / 8); return; } // forces Overflow
+            if (n > NetConst.MaxPlayers) { Peers = new List<PeerEntry>(); r.ReadBytes(-1); return; } // ReadBytes(-1) flags Overflow
             Peers = new List<PeerEntry>(n);
             for (int i = 0; i < n && !r.Overflow; i++) { var e = default(PeerEntry); e.Read(r); Peers.Add(e); }
         }
@@ -165,7 +165,7 @@ namespace ClimbTogether.Net.Session
         public void Read(BitReader r)
         {
             Count = r.ReadByte();
-            if (Count > NetConst.MaxPlayers) { Count = 0; r.ReadBytes(int.MaxValue / 8); return; }
+            if (Count > NetConst.MaxPlayers) { Count = 0; r.ReadBytes(-1); return; } // flags Overflow
             Ids = new byte[Count]; Rtt = new ushort[Count]; Loss = new byte[Count];
             for (int i = 0; i < Count; i++) { Ids[i] = r.ReadByte(); Rtt[i] = r.ReadUShort(); Loss[i] = r.ReadByte(); }
         }
