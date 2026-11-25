@@ -138,6 +138,9 @@ namespace ClimbTogether.Game.Interact
 
         public static bool RegisterStatic(GameObject go, NetId id)
         {
+            // Some denizens (e.g. DEN_SlugGrub) are also CL_Props/items; AI entities belong to the Entities module.
+            if (go.GetComponent<AIGameEntity>() != null) return false;
+            if (Replicator.TryGet(id, out var already) && already != null) return false;
             NetObject no;
             if (go.GetComponent<VEH_Crane>() != null) no = go.GetComponent<NetCrane>() ?? go.AddComponent<NetCrane>();
             else no = Items.EnsureBody(go);

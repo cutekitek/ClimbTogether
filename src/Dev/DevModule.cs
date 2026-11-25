@@ -17,6 +17,9 @@ namespace ClimbTogether.Dev
     ///   In a session only the host autoplays; with <c>-ct-wait-peers N</c> it waits until N players are connected.</item>
     /// <item><c>-ct-selftest</c>: log a one-line status (session, peers, players, levels, objects, module debug) every 5 s.</item>
     /// <item><c>-ct-quit-after S</c>: quit the game after S seconds (realtime).</item>
+    /// <item><c>-ct-do "T:action;T:action"</c>: scripted actions, T = seconds after Game-Main loaded.
+    ///   Actions: <c>tp N</c> (teleport the local player to level instance N's spawn point), <c>kill</c> (kill the local
+    ///   player), <c>up M</c> (teleport M metres straight up), <c>status</c>.</item>
     /// </list>
     /// </summary>
     public sealed class DevModule : CtModule
@@ -31,6 +34,9 @@ namespace ClimbTogether.Dev
         private bool _autoplayDone;
         private float _nextStatus;
         private float _menuSince = -1f;
+        private float _gameSince = -1f;
+        private readonly System.Collections.Generic.List<(float t, string action)> _script = new System.Collections.Generic.List<(float, string)>();
+        private int _scriptPos;
 
         public override void Init()
         {
@@ -44,6 +50,16 @@ namespace ClimbTogether.Dev
                     case "-ct-autoplay": _autoplay = next ?? ""; break;
                     case "-ct-wait-peers": if (int.TryParse(next, out int n)) _waitPeers = Mathf.Clamp(n, 1, NetConst.MaxPlayers); break;
                     case "-ct-selftest": _selftest = true; break;
+                    case "-ct-do":
+                        if (next == null) break;
+                        foreach (var part in next.Split(';'))
+                        {
+                            int c = part.IndexOf(':');
+                            if (c > 0 && float.TryParse(part.Substring(0, c), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float t))
+                                _script.Add((t, part.Substring(c + 1).Trim()));
+                        }
+                        _script.Sort((x, y) => x.t.CompareTo(y.t));
+                        break;
                     case "-ct-quit-after": if (float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float s)) _quitAfter = s; break;
                 }
             }
@@ -54,6 +70,7 @@ namespace ClimbTogether.Dev
         public override void OnSceneLoaded(string sceneName)
         {
             _menuSince = sceneName == "Main-Menu" ? Time.realtimeSinceStartup : -1f;
+            if (sceneName == "Game-Main") { _gameSince = Time.realtimeSinceStartup; _scriptPos = 0; } else _gameSince = -1f;
             if (_selftest) CtLog.Info($"[SelfTest] scene loaded: {sceneName}");
         }
 
@@ -74,6 +91,45 @@ namespace ClimbTogether.Dev
             }
 
             if (_autoplay != null && !_autoplayDone && _menuSince > 0 && now - _menuSince > 3f) TryAutoplay();
+
+            while (_gameSince > 0 && _scriptPos < _script.Count && now - _gameSince >= _script[_scriptPos].t)
+                RunAction(_script[_scriptPos++].action);
+        }
+
+        private static void RunAction(string action)
+        {
+            CtLog.Info("[Dev] action: " + action);
+            try
+            {
+                var parts = action.Split(' ');
+                var player = ENT_Player.GetPlayer();
+                switch (parts[0])
+                {
+                    case "tp":
+                    {
+                        ushort lvl = ushort.Parse(parts[1]);
+                        if (!LevelSpace.TryGetLevel(lvl, out var t)) { CtLog.Warn($"[Dev] level {lvl} not loaded"); return; }
+                        var m = t.GetComponent<M_Level>();
+                        var pos = m != null ? m.GetSpawnPosition() : t.position + Vector3.up * 2f;
+                        player.Teleport(pos);
+                        CtLog.Info($"[Dev] teleported to level {lvl} at {pos}");
+                        break;
+                    }
+                    case "up":
+                        player.Teleport(player.transform.position + Vector3.up * float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
+                        break;
+                    case "kill":
+                        player.Kill("ct-test", null);
+                        break;
+                    case "status":
+                        CtLog.Info("[SelfTest] " + Status());
+                        break;
+                    default:
+                        CtLog.Warn("[Dev] unknown action " + action);
+                        break;
+                }
+            }
+            catch (Exception e) { CtLog.Error("[Dev] action failed: " + action, e); }
         }
 
         private void TryAutoplay()

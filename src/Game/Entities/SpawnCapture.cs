@@ -125,6 +125,17 @@ namespace ClimbTogether.Game.Entities
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
             => SpawnCapture.Transpile(instructions, __originalMethod);
+
+        internal static System.Type FindNested(System.Type t, System.Func<System.Type, bool> match)
+        {
+            foreach (var n in t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (match(n)) return n;
+                var deeper = FindNested(n, match);
+                if (deeper != null) return deeper;
+            }
+            return null;
+        }
     }
 
     /// <summary>UT_SPT_Spawner (loot/denizen tables, uses unseeded jitter): host only, spawns announced.</summary>
@@ -180,7 +191,9 @@ namespace ClimbTogether.Game.Entities
     {
         private static MethodBase TargetMethod()
         {
-            var inner = AccessTools.FirstInner(typeof(UT_SpawnEntityByID), t => t.Name.Contains("WaitToSpawn"));
+            // The iterator is a local function of SpawnCustom, nested two levels deep:
+            // UT_SpawnEntityByID.<>c__DisplayClassN_0.<<SpawnCustom>g__WaitToSpawn|0>d
+            var inner = GatedSpawnersPatch.FindNested(typeof(UT_SpawnEntityByID), t => t.Name.Contains("WaitToSpawn"));
             return inner != null ? AccessTools.Method(inner, "MoveNext") : null;
         }
 
