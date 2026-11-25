@@ -1,4 +1,4 @@
-namespace ClimbTogether.Net
+﻿namespace ClimbTogether.Networking
 {
     /// <summary>Wrap-around comparison for 16-bit sequence numbers and epochs.</summary>
     public static class SeqMath
