@@ -97,7 +97,11 @@ namespace ClimbTogether.Game.Entities
                 case EntityFamily.Barnacle: n = go.AddComponent<BarnacleNet>(); break;
                 case EntityFamily.Segmented: n = go.AddComponent<SegmentedNet>(); break;
                 case EntityFamily.Swarm: n = go.AddComponent<SwarmNet>(); break;
-                case EntityFamily.Singleton: n = go.AddComponent<SingletonNet>(); break;
+                case EntityFamily.Singleton:
+                    if (e is DEN_Teeth) n = go.AddComponent<TeethNet>();
+                    else if (e is DEN_Face) n = go.AddComponent<FaceNet>();
+                    else n = go.AddComponent<SingletonNet>();
+                    break;
                 case EntityFamily.Tick: n = go.AddComponent<TickNet>(); break;
                 default: n = go.AddComponent<WalkerNet>(); break;
             }
@@ -316,12 +320,6 @@ namespace ClimbTogether.Game.Entities
     {
         public override float SendRateHz => 20f;
         public override float RelevanceRadius => 150f;
-    }
-
-    /// <summary>Swarms: root only; sub-objects are cosmetic and freeze relative to the root on puppets.</summary>
-    public class SwarmNet : EntityNet
-    {
-        public override float SendRateHz => 10f;
     }
 
     /// <summary>DEN_Teeth / DEN_Face: global stalkers, always relevant.</summary>

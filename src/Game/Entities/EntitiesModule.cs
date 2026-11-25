@@ -32,6 +32,8 @@ namespace ClimbTogether.Game.Entities
             Net.On<MassEffectMsg>(MassControl.OnEffectMsg);
             Net.On<MassCommandMsg>(MassCommands.OnCommand);
             Net.On<TickAttachMsg>(OnTickAttach);
+            Net.On<GripHitMsg>(GripForward.OnMessage);
+            Net.On<EggSackMsg>(EggSacks.OnMessage);
 
             NetSpawner.RegisterKind(SpawnKinds.Entity, EntitySpawns.Factory);
             SpawnRouting.Register(50, EntitySpawns.Route);
@@ -67,6 +69,7 @@ namespace ClimbTogether.Game.Entities
             SpawnCapture.Clear();
             ProjectileSync.Clear();
             Targeting.Clear();
+            Explosions.Clear();
         }
 
         public override void OnSessionStarted()
@@ -324,7 +327,7 @@ namespace ClimbTogether.Game.Entities
     }
 
     /// <summary>Debug surface (picked up by the Dev module: static Describe()).</summary>
-    public static class EntitiesDebug
+    public static partial class EntitiesDebug
     {
         public static string Describe()
         {
@@ -345,6 +348,11 @@ namespace ClimbTogether.Game.Entities
               .Append(" pendingLedger ").Append(EntityKills.PendingLedger.Count);
             sb.Append(" | proj sent ").Append(ProjectileSync.Sent).Append(" recv ").Append(ProjectileSync.Received)
               .Append(" replicas ").Append(ProjectileSync.ReplicaCount).Append(" unknown ").Append(ProjectileSync.Unknown);
+            sb.Append(" replicaHitsSkipped ").Append(ProjectileSync.ReplicaHitsSkipped);
+            sb.Append(" | grip fwd ").Append(GripForward.Sent).Append(" applied ").Append(GripForward.Applied);
+            sb.Append(" | explosions owned ").Append(Explosions.OwnedCount).Append(" echo ").Append(Explosions.EchoCount)
+              .Append(" ambient ").Append(Explosions.AmbientCount);
+            sb.Append(" | eggsack fwd ").Append(EggSacks.HitsForwarded).Append(" applied ").Append(EggSacks.HitsApplied);
             sb.Append(" | retargets ").Append(Targeting.Retargets);
             int redirected = 0, kept = 0;
             lock (AIPlayerRewriter.Stats) foreach (var s in AIPlayerRewriter.Stats) { redirected += s.Redirected; kept += s.Kept; }

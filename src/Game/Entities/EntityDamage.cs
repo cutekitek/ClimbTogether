@@ -116,7 +116,8 @@ namespace ClimbTogether.Game.Entities
         {
             if (info == null || net == null || !net.IsRegistered) return false;
             var lp = ENT_Player.GetPlayer();
-            if (lp == null || info.sourceEntity == null || info.sourceEntity != (GameEntity)lp) return false;
+            bool own = lp != null && info.sourceEntity != null && info.sourceEntity == (GameEntity)lp;
+            if (!own && !Explosions.ForwardingOwned) return false; // owned explosions forward sourceless hits too
             var msg = DamageWire.From(net.Id, hitbox, info);
             Net.Send(msg, Target.ToPeer(net.Authority), Delivery.Reliable);
             RequestsSent++;
@@ -250,12 +251,26 @@ namespace ClimbTogether.Game.Entities
             return list;
         }
 
+        /// <summary>Entity whose base GameEntity.Kill is running (kill drops are attributed to it).</summary>
+        [ThreadStatic] private static GameEntity _killing;
+
+        private static void Prefix(GameEntity __instance, out GameEntity __state) { __state = _killing; _killing = __instance; }
+        private static void Finalizer(GameEntity __state) { _killing = __state; }
+
         public static GameObject InstantiateDrop(GameObject prefab, Vector3 pos, Quaternion rot, Transform parent)
         {
             var go = UnityEngine.Object.Instantiate(prefab, pos, rot, parent);
             if (!Net.Active || go == null) return go;
             try
             {
+                // explosions in the drop: the authority's copy applies damage, replayed copies are presentation
+                if (EntityKills.ApplyingRemote) Explosions.MarkSpawned(go, Explosions.Mode.Echo);
+                else
+                {
+                    var net = EntityNet.Of(_killing);
+                    if (net != null && net.HasAuthority && net.IsRegistered) Explosions.MarkSpawned(go, Explosions.Mode.Owned);
+                }
+
                 if (EntityKills.ApplyingRemote)
                 {
                     foreach (var it in go.GetComponentsInChildren<Item_Object>(true)) UnityEngine.Object.Destroy(it.gameObject);
