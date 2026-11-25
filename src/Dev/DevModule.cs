@@ -13,7 +13,7 @@ namespace ClimbTogether.Dev
     /// <summary>
     /// Developer automation for unattended multi-instance tests. Inert unless one of these command-line flags is given:
     /// <list type="bullet">
-    /// <item><c>-ct-autoplay [gamemode]</c>: from the main menu, start a run (default: first standard gamemode).
+    /// <item><c>-ct-autoplay [gamemode]</c>: from the main menu, start a run (default: GM_Campaign).
     ///   In a session only the host autoplays; with <c>-ct-wait-peers N</c> it waits until N players are connected.</item>
     /// <item><c>-ct-selftest</c>: log a one-line status (session, peers, players, levels, objects, module debug) every 5 s.</item>
     /// <item><c>-ct-quit-after S</c>: quit the game after S seconds (realtime).</item>
@@ -95,7 +95,7 @@ namespace ClimbTogether.Dev
         {
             var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
             if (dbs == null) return null;
-            M_Gamemode first = null;
+            M_Gamemode first = null, campaign = null;
             var names = new StringBuilder();
             foreach (var holder in dbs)
             {
@@ -108,10 +108,12 @@ namespace ClimbTogether.Dev
                     names.Append(gm.gamemodeName).Append('/').Append(gm.name).Append("; ");
                     if (!string.IsNullOrEmpty(name) && (gm.gamemodeName == name || gm.name == name)) return gm;
                     if (first == null) first = gm;
+                    if (gm.name == "GM_Campaign") campaign = gm;
                 }
             }
             if (!_listed && names.Length > 0) { _listed = true; CtLog.Info("[Dev] gamemodes: " + names); }
-            return string.IsNullOrEmpty(name) ? first : null;
+            if (string.IsNullOrEmpty(name)) return campaign ?? first;
+            return null;
         }
 
         /// <summary>One-line state summary, also usable from the console/overlay.</summary>
