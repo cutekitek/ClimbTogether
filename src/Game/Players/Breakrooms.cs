@@ -82,10 +82,35 @@ namespace ClimbTogether.Game.Players
             return true;
         }
 
+        private static System.Collections.Generic.IEnumerable<Component> MachinesIn(M_Level lvl)
+        {
+            foreach (var c in lvl.GetComponentsInChildren<ENV_VendingMachine>(false)) yield return c;
+            foreach (var c in lvl.GetComponentsInChildren<ENV_Recycler>(false)) yield return c;
+            foreach (var c in lvl.GetComponentsInChildren<ENV_RationVendor>(false)) yield return c;
+            foreach (var c in lvl.GetComponentsInChildren<ENV_ItemPrinter>(false)) yield return c;
+        }
+
         public static Vector3 SpawnPoint(M_Level lvl, out Transform t)
         {
             t = null;
             if (lvl.spawnPosition != null) { t = lvl.spawnPosition; return t.position; }
+
+            // Breakrooms (interlude rooms) contain machines; standing in front of one is inside the room and away
+            // from the shaft/door volumes (entrance/exit midpoints proved lethal: "silodoor" crush on respawn).
+            foreach (var machine in MachinesIn(lvl))
+            {
+                var mt = machine.transform;
+                foreach (var dir in new[] { mt.forward, -mt.forward, mt.right, -mt.right })
+                {
+                    var p = mt.position + dir * 1.6f + Vector3.up * 1.5f;
+                    if (!Physics.Raycast(p, Vector3.down, out var hit, 4f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    var stand = hit.point + Vector3.up * 1.1f;
+                    if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    t = mt;
+                    return stand;
+                }
+            }
+
             var entrance = lvl.levelEntrance;
             var exit = lvl.levelExit;
             if (entrance != null && exit != null)
