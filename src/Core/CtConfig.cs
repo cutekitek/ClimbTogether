@@ -5,6 +5,15 @@ namespace ClimbTogether
 {
     public enum TransportKind { Steam, Local }
 
+    /// <summary>How a dead player comes back (both respawn at the next breakroom above the death point).</summary>
+    public enum RespawnMode
+    {
+        /// <summary>Default, the rule as specified: respawn at the next breakroom above the death point as soon as it is generated.</summary>
+        NextBreakroom,
+        /// <summary>Stricter variant: wait until a living teammate reaches that breakroom, then respawn there.</summary>
+        WhenTeammateReachesBreakroom,
+    }
+
     /// <summary>Fixed co-op rules for this mod (decided by the design, not user-configurable).</summary>
     public static class GameRules
     {
@@ -33,6 +42,8 @@ namespace ClimbTogether
         public static ConfigEntry<bool> Verbose;
         public static ConfigEntry<bool> ShowNetOverlay;
         public static ConfigEntry<UnityEngine.KeyCode> MenuKey;
+        /// <summary>Host setting (the host decides respawns).</summary>
+        public static ConfigEntry<RespawnMode> Respawn;
 
         /// <summary>From command line: "-ct-host" / "-ct-join [addr]" auto-start a session (dev/testing).</summary>
         public static string AutoStart; // null | "host" | "join"
@@ -47,6 +58,8 @@ namespace ClimbTogether
         public static TransportKind EffectiveTransport => _transportOverride ?? Transport.Value;
         public static int EffectivePort => _portOverride ?? LocalPort.Value;
         public static string EffectiveName => _nameOverride ?? PlayerName.Value;
+        public static RespawnMode? RespawnOverride;
+        public static RespawnMode EffectiveRespawn => RespawnOverride ?? (Respawn != null ? Respawn.Value : RespawnMode.NextBreakroom);
 
         public static void Bind(ConfigFile cfg)
         {
@@ -60,6 +73,9 @@ namespace ClimbTogether
             Verbose = cfg.Bind("Debug", "VerboseLogging", false, "Log debug output.");
             ShowNetOverlay = cfg.Bind("Debug", "ShowNetOverlay", false, "Show the network stats overlay (toggle in game with F8).");
             MenuKey = cfg.Bind("General", "MenuKey", UnityEngine.KeyCode.F7, "Opens the ClimbTogether multiplayer menu.");
+            Respawn = cfg.Bind("Rules", "RespawnMode", RespawnMode.NextBreakroom,
+                "Host only. NextBreakroom: a dead player respawns at the next breakroom above where they died as soon as it exists. " +
+                "WhenTeammateReachesBreakroom: they wait until a living teammate reaches that breakroom. In both modes the run ends when all players are dead.");
 
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
@@ -75,6 +91,8 @@ namespace ClimbTogether
                     case "-ct-port": if (int.TryParse(next, out int p)) _portOverride = p; break;
                     case "-ct-name": if (next != null) _nameOverride = next; break;
                     case "-ct-verbose": CtLog.Verbose = true; break;
+                    case "-ct-respawn-team": RespawnOverride = RespawnMode.WhenTeammateReachesBreakroom; break;
+                    case "-ct-respawn-next": RespawnOverride = RespawnMode.NextBreakroom; break;
                 }
             }
             CtLog.Verbose |= Verbose.Value;

@@ -107,8 +107,12 @@ namespace ClimbTogether.Game.Players
                 PickTarget(0);
             }
 
-            // The dead body follows the spectated teammate so local streaming follows the camera.
-            if (Target != null && Target.Resolved)
+            // The dead body follows the spectated teammate so local streaming follows the camera; once a respawn
+            // breakroom is assigned it is parked there instead, so that room streams in on this machine (and, via
+            // our pose, stays active on the host) before we respawn into it.
+            if (DeathFlow.TryGetPendingWorld(out var pendingWorld))
+                p.transform.position = pendingWorld;
+            else if (Target != null && Target.Resolved)
                 p.transform.position = Target.WorldPos;
         }
 

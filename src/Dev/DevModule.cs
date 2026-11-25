@@ -178,6 +178,27 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] where: pos={player.transform.position} level={lv} levelActive={lvActive} dead={player.dead} cCon={(cc != null && cc.enabled)} grounded={(cc != null && cc.isGrounded)} locked={player.IsLocked()}");
                         break;
                     }
+                    case "pause":
+                        CL_GameManager.gMan.Pause();
+                        CtLog.Info($"[Dev] paused: timeScale={Time.timeScale}");
+                        break;
+                    case "unpause":
+                        CL_GameManager.gMan.UnPause();
+                        CtLog.Info($"[Dev] unpaused: timeScale={Time.timeScale}");
+                        break;
+                    case "time":
+                        CtLog.Info($"[Dev] time: timeScale={Time.timeScale} paused={CL_GameManager.gMan.isPaused} realtime={Time.realtimeSinceStartup:F1} gameTime={Time.time:F1}");
+                        break;
+                    case "menu":
+                        UI.MultiplayerMenu.Toggle();
+                        CtLog.Info("[Dev] multiplayer menu open=" + UI.MultiplayerMenu.IsOpen);
+                        break;
+                    case "targets":
+                    {
+                        var m = typeof(Game.Entities.EntitiesDebug).GetMethod("Targets", new[] { typeof(Vector3), typeof(float) });
+                        CtLog.Info("[Dev] targets: " + (m != null ? (string)m.Invoke(null, new object[] { player.transform.position, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 80f }) : "EntitiesDebug.Targets not available"));
+                        break;
+                    }
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;
