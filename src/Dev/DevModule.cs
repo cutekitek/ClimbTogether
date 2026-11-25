@@ -359,6 +359,57 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] {parts[0]} '{best.name}' {seatId}: occupant now {Game.Interact.Vehicles.OccupantOf(seatId)} (claims {Game.Interact.Vehicles.Claims}, denials {Game.Interact.Vehicles.Denials})");
                         break;
                     }
+                    case "census":
+                    {
+                        // where are the multiplayer-sensitive devices in the loaded world? (includes inactive levels)
+                        string Count<T>() where T : Component
+                        {
+                            var found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                            var lv = new System.Collections.Generic.SortedSet<int>();
+                            foreach (var c in found) lv.Add(LevelSpace.LevelOf(c.transform));
+                            return $"{typeof(T).Name}={found.Length}" + (found.Length > 0 ? "@L" + string.Join(",", lv) : "");
+                        }
+                        CtLog.Info($"[Dev] census ({CL_GameManager.gamemode?.name}): {Count<ENV_BearTrap>()} {Count<ENV_Rope>()} {Count<CL_Handhold_Rope>()} {Count<VEH_ControlSeat>()} {Count<VEH_Driveable>()} {Count<VEH_Crane>()} {Count<ENV_Electrifier>()} {Count<ENV_WarpFissure>()}");
+                        break;
+                    }
+                    case "tprope":
+                    {
+                        CL_Handhold_Rope best = null; float bd = float.MaxValue;
+                        foreach (var r in UnityEngine.Object.FindObjectsByType<CL_Handhold_Rope>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        {
+                            float d = (r.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = r; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no rope handhold in the loaded world"); return; }
+                        player.Teleport(best.transform.position - Vector3.up * 0.6f);
+                        CtLog.Info($"[Dev] teleported to rope handhold '{best.name}' at {best.transform.position}");
+                        break;
+                    }
+                    case "grabrope":
+                    case "ropehang":
+                    {
+                        // ropehang: teleport to the nearest rope handhold anywhere and grab it in the same frame (no fall)
+                        bool anywhere = parts[0] == "ropehang";
+                        CL_Handhold_Rope best = null; float bd = anywhere ? float.MaxValue : 4f * 4f;
+                        foreach (var r in UnityEngine.Object.FindObjectsByType<CL_Handhold_Rope>(anywhere ? FindObjectsInactive.Include : FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            float d = (r.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = r; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no rope handhold within 4 m"); return; }
+                        if (anywhere) player.Teleport(best.transform.position - Vector3.up * 0.6f);
+                        var hand = player.hands[0];
+                        var info = Clickable.InteractionInfo.CreateNewInfo(player, hand, "dev");
+                        info.interactionPoint = best.transform.position;
+                        hand.GrabHold(best.transform, best.transform.position, info);
+                        best.Interact(info);
+                        CtLog.Info($"[Dev] grabbed rope handhold '{best.name}'");
+                        break;
+                    }
+                    case "release":
+                        player.DropHang(0.5f);
+                        CtLog.Info("[Dev] released holds");
+                        break;
                     case "tptrap":
                     {
                         ENV_BearTrap best = null; float bd = float.MaxValue;
