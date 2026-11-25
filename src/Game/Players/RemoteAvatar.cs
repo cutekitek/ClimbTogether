@@ -181,7 +181,19 @@ namespace ClimbTogether.Game.Players
                 if (Time.time < _flashUntil) ApplyColor(Color.Lerp(_color, Color.red, 0.75f));
                 else { _flashUntil = 0f; ApplyColor(_color); }
             }
+
+            // Players spawn on the same spot: an avatar standing inside the local camera would cover the screen
+            // (seen in game: a teammate's hands filling the view). Hide it while it is that close.
+            var cam = Camera.main;
+            bool near = cam != null && (cam.transform.position - (worldPos + Vector3.up * 1.0f)).sqrMagnitude < 1.3f * 1.3f;
+            if (near != _hiddenNear)
+            {
+                _hiddenNear = near;
+                foreach (var r in _renderers) if (r != null) r.enabled = !near;
+            }
         }
+
+        private bool _hiddenNear;
 
         private static void PlaceArm(Transform arm, Vector3 a, Vector3 b)
         {
