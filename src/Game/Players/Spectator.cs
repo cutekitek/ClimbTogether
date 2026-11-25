@@ -28,6 +28,7 @@ namespace ClimbTogether.Game.Players
         private static Vector3 _deathSpot;
         private static readonly List<RemotePlayer> _candidates = new List<RemotePlayer>();
         private static Vector3 _camVel;
+        private static readonly List<Collider> _disabledColliders = new List<Collider>();
 
         public static void Begin(ENT_Player p)
         {
@@ -37,6 +38,15 @@ namespace ClimbTogether.Game.Players
             _deathSpot = p.transform.position;
             try { p.GetSoftParent()?.Unparent(); } catch { }
             p.Lock();
+            // The body is parked on the spectated teammate: its colliders must not block AI sight rays / projectiles
+            // aimed at that teammate's proxy (cCon is already disabled by Kill and re-enabled by Revive).
+            _disabledColliders.Clear();
+            foreach (var c in p.GetComponentsInChildren<Collider>(false))
+            {
+                if (c == null || !c.enabled || c is CharacterController) continue;
+                c.enabled = false;
+                _disabledColliders.Add(c);
+            }
             if (p.overlayCam != null) { _overlayWasEnabled = p.overlayCam.enabled; p.overlayCam.enabled = false; }
             if (p.cam != null)
             {
@@ -59,12 +69,14 @@ namespace ClimbTogether.Game.Players
             Target = null;
             if (_camT != null) { _camT.localPosition = _camLocalPos; _camT.localRotation = _camLocalRot; }
             if (_player != null && _player.overlayCam != null) _player.overlayCam.enabled = _overlayWasEnabled;
+            foreach (var c in _disabledColliders) if (c != null) c.enabled = true;
+            _disabledColliders.Clear();
             _camT = null;
             _player = null;
         }
 
         /// <summary>Scene unloaded: everything is gone, just forget.</summary>
-        public static void Reset() { Active = false; Target = null; _camT = null; _player = null; }
+        public static void Reset() { Active = false; Target = null; _camT = null; _player = null; _disabledColliders.Clear(); }
 
         public static string TargetName => Target?.Name;
 

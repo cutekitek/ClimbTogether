@@ -253,7 +253,7 @@ namespace ClimbTogether.Game.Players
 
             // Game over: every connected peer is dead.
             var peers = Net.Peers;
-            bool allDead = peers.Count > 0;
+            bool allDead = peers.Count > 0 && _dead.ContainsKey(Net.LocalPeer); // host itself must be dead too
             foreach (var p in peers) if (!_dead.ContainsKey(p.Id)) { allDead = false; break; }
             if (allDead)
             {

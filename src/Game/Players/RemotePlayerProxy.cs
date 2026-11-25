@@ -35,7 +35,6 @@ namespace ClimbTogether.Game.Players
         private string _pendingForceSource = "";
         private Vector3 _pendingTongue;
         private int _maxVelSendsThisFrame;
-        private int _seenBuffCount;
 
         public static RemotePlayerProxy Create(byte owner, string name)
         {
@@ -70,6 +69,11 @@ namespace ClimbTogether.Game.Players
             if (!tagger.tags.Contains("Player")) tagger.tags.Add("Player");
             if (!tagger.tags.Contains("Replaced")) tagger.tags.Add("Replaced");
 
+            // AI reads target.curBuffs (e.g. "massResist") possibly before our Start runs.
+            curBuffs = new EntityBuff();
+            curBuffs.Initialize();
+            curBuffs.gameEntity = this;
+
             objectType = "player";
             entityPrefabID = "ct_remote_player";
             canSave = false;
@@ -101,10 +105,12 @@ namespace ClimbTogether.Game.Players
         public override void Start()
         {
             // Deliberately not base.Start(): no CL_GameTracker spawn event, no gameEntityOnStart callbacks, no replacement.
-            curBuffs = new EntityBuff();
-            curBuffs.Initialize();
-            curBuffs.gameEntity = this;
-            _seenBuffCount = 0;
+            if (curBuffs == null)
+            {
+                curBuffs = new EntityBuff();
+                curBuffs.Initialize();
+                curBuffs.gameEntity = this;
+            }
         }
 
         public override void Update()

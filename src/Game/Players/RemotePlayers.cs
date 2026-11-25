@@ -32,6 +32,7 @@ namespace ClimbTogether.Game.Players
     internal static class RemotePlayers
     {
         public static readonly Dictionary<byte, RemotePlayer> All = new Dictionary<byte, RemotePlayer>();
+        public const double StaleSeconds = 3.5;
 
         public static RemotePlayer GetOrAdd(byte peer)
         {
@@ -149,7 +150,9 @@ namespace ClimbTogether.Game.Players
 
                 if (inGame) EnsureVisuals(rp);
 
-                if (!rp.Buffer.SampleNow(out var s))
+                // Keyframes come every 2 s even when idle: silence means the peer is loading / in a menu / gone.
+                bool stale = Net.Time - rp.LastPoseTime > StaleSeconds;
+                if (stale || !rp.Buffer.SampleNow(out var s))
                 {
                     rp.Resolved = false;
                     rp.Avatar?.SetVisible(false);
