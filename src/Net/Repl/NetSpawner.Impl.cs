@@ -62,6 +62,7 @@ namespace ClimbTogether.Networking
         static partial void AnnounceImpl(ushort kind, GameObject instance, NetObject netObj, Action<BitWriter> writeExtra, byte authority, ref NetId id)
         {
             if (!Net.Active || _materializing > 0) return; // a factory is building the receiving copy: not a new spawn
+            if (!NetScene.IsGameplay) return;              // menu/boot scene objects are local decoration
             if (instance == null && netObj == null) return;
             if (!_factories.ContainsKey(kind)) CtLog.Warn($"NetSpawner.Announce: kind {kind} has no factory registered here");
 

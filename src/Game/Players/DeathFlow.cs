@@ -274,7 +274,8 @@ namespace ClimbTogether.Game.Players
             {
                 var d = kv.Value;
                 if (d.Assigned) continue;
-                if (!Breakrooms.TryFindAbove(d.Level, d.Local, out ushort lvl, out Vector3 local, out float yaw)) continue;
+                // Rule: respawn once a living teammate reaches the next breakroom above the death point (in that room).
+                if (!Breakrooms.TryReachedByTeam(d.Level, d.Local, kv.Key, out ushort lvl, out Vector3 local, out float yaw)) continue;
                 d.Assigned = true; d.AssignedLevel = lvl;
                 var msg = new RespawnAssignMsg { Level = lvl, LocalPos = local, Yaw = yaw };
                 if (kv.Key == Net.LocalPeer) ApplyAssignment(msg);

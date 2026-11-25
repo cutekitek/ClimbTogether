@@ -92,7 +92,7 @@ namespace ClimbTogether.Networking
         /// <summary>Host: announce a runtime spawn. Returns true if some module replicated it.</summary>
         public static bool Announce(GameObject spawned)
         {
-            if (spawned == null || !Net.IsHost) return false;
+            if (spawned == null || !Net.IsHost || !NetScene.IsGameplay) return false;
             foreach (var (_, h) in _handlers)
             {
                 try { if (h(spawned)) return true; }

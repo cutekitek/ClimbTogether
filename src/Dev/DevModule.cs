@@ -18,7 +18,7 @@ namespace ClimbTogether.Dev
     /// <item><c>-ct-selftest</c>: log a one-line status (session, peers, players, levels, objects, module debug) every 5 s.</item>
     /// <item><c>-ct-quit-after S</c>: quit the game after S seconds (realtime).</item>
     /// <item><c>-ct-do "T:action;T:action"</c>: scripted actions, T = seconds after Game-Main loaded.
-    ///   Actions: <c>tp N</c> (teleport the local player to level instance N's spawn point), <c>kill</c> (kill the local
+    ///   Actions: <c>tp N</c> (teleport the local player to level instance N's spawn point), <c>tpbreak</c> (next breakroom above), <c>kill</c> (kill the local
     ///   player), <c>up M</c> (teleport M metres straight up), <c>status</c>.</item>
     /// </list>
     /// </summary>
@@ -113,6 +113,23 @@ namespace ClimbTogether.Dev
                         var pos = m != null ? m.GetSpawnPosition() : t.position + Vector3.up * 2f;
                         player.Teleport(pos);
                         CtLog.Info($"[Dev] teleported to level {lvl} at {pos}");
+                        break;
+                    }
+                    case "tpbreak":
+                    {
+                        // next breakroom (M_Level.safeArea) above the local player's level
+                        ushort cur = PlayerRegistry.Local != null ? PlayerRegistry.Local.Level : (ushort)0;
+                        int best = int.MaxValue;
+                        foreach (var kv in LevelSpace.Levels)
+                        {
+                            var ml = kv.Value != null ? kv.Value.GetComponent<M_Level>() : null;
+                            if (ml != null && ml.safeArea && kv.Key > cur && kv.Key < best) best = kv.Key;
+                        }
+                        if (best == int.MaxValue) { CtLog.Warn("[Dev] no breakroom above level " + cur); return; }
+                        LevelSpace.TryGetLevel((ushort)best, out var bt);
+                        var pos = Game.Players.Breakrooms.SpawnPoint(bt.GetComponent<M_Level>(), out _);
+                        player.Teleport(pos);
+                        CtLog.Info($"[Dev] teleported to breakroom level {best} at {pos}");
                         break;
                     }
                     case "up":

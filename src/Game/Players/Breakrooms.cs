@@ -52,11 +52,58 @@ namespace ClimbTogether.Game.Players
             return true;
         }
 
+        /// <summary>
+        /// Co-op respawn rule: a dead player comes back when a LIVING teammate reaches a breakroom above the death
+        /// point; the respawn happens in that breakroom (so the team is together). Returns false until that happens.
+        /// </summary>
+        public static bool TryReachedByTeam(ushort deathLevel, Vector3 deathLocal, byte deadPeer, out ushort level, out Vector3 localPos, out float yaw)
+        {
+            level = LevelSpace.NoLevel; localPos = Vector3.zero; yaw = 0f;
+            float massY = SafeMassHeight();
+            bool haveDeathY = LevelSpace.TryToWorld(deathLevel, deathLocal, out var deathWorld);
+            int best = int.MaxValue;
+            foreach (var p in PlayerRegistry.All)
+            {
+                if (!p.Alive || p.Peer == deadPeer || p.Level == LevelSpace.NoLevel) continue;
+                if (deathLevel != LevelSpace.NoLevel ? p.Level <= deathLevel : (haveDeathY && p.Position.y <= deathWorld.y + 1f)) continue;
+                if (!LevelSpace.TryGetLevel(p.Level, out var root)) continue;
+                var lvl = root.GetComponent<M_Level>();
+                if (lvl == null || !lvl.safeArea) continue;
+                if (p.Level < best) best = p.Level; // several teammates in different breakrooms: the lowest one
+            }
+            if (best == int.MaxValue) return false;
+            LevelSpace.TryGetLevel((ushort)best, out var r);
+            var m = r.GetComponent<M_Level>();
+            var spawn = SpawnPoint(m, out var spawnT);
+            if (spawn.y < massY + MassClearance) return false;
+            level = (ushort)best;
+            localPos = LevelSpace.ToLocal(level, spawn);
+            yaw = spawnT != null ? spawnT.eulerAngles.y : 0f;
+            return true;
+        }
+
         public static Vector3 SpawnPoint(M_Level lvl, out Transform t)
         {
             t = null;
             if (lvl.spawnPosition != null) { t = lvl.spawnPosition; return t.position; }
             var entrance = lvl.levelEntrance;
+            var exit = lvl.levelExit;
+            if (entrance != null && exit != null)
+            {
+                // Not the entrance itself: breakroom entrances can be door/crusher volumes (seen: "silodoor" kills on
+                // respawn). Use a point inside the room, between entrance and exit, dropped onto the floor.
+                t = entrance;
+                for (float f = 0.4f; f <= 0.8f; f += 0.2f)
+                {
+                    var p = Vector3.Lerp(entrance.position, exit.position, f) + Vector3.up * 1.5f;
+                    if (Physics.Raycast(p, Vector3.down, out var hit, 20f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        var stand = hit.point + Vector3.up * 1.1f;
+                        if (!Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, ~0, QueryTriggerInteraction.Ignore))
+                            return stand;
+                    }
+                }
+            }
             if (entrance != null) { t = entrance; return entrance.position + Vector3.up * 1f; }
             return lvl.GetSpawnPosition();
         }
