@@ -5,3 +5,4 @@ tests/obj/
 *.user
 .vs/
 .claude/
+dist/

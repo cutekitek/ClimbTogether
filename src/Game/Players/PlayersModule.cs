@@ -1,0 +1,186 @@
+using System.Text;
+using ClimbTogether.Networking;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Players
+{
+    /// <summary>
+    /// Workstream D: players. PlayerRegistry maintenance (local + remotes), local pose/event sender, remote puppets
+    /// (RemoteAvatar) and AI stand-ins (RemotePlayerProxy), proxy → owner forwarding, co-op death/spectate/respawn
+    /// (DeathFlow, Spectator, Breakrooms), JoinSync provider "players" (order 15), nameplates + spectator HUD.
+    /// </summary>
+    public sealed class PlayersModule : CtModule
+    {
+        public override string Name => "Players";
+        public override int Order => 10;
+
+        public const string JoinSyncKey = "players";
+        public const int JoinSyncOrder = 15;
+
+        private GUIStyle _plate, _hud;
+
+        public override void Init()
+        {
+            Net.On<PoseMsg>(RemotePlayers.OnPose);
+            Net.On<TeleportedMsg>(RemotePlayers.OnTeleported);
+            Net.On<HandEventMsg>(RemotePlayers.OnHandEvent);
+            Net.On<HeldItemMsg>(RemotePlayers.OnHeldItem);
+            Net.On<DamageTakenMsg>(RemotePlayers.OnDamageTaken);
+
+            Net.On<DiedMsg>(DeathFlow.OnDied);
+            Net.On<RespawnedMsg>(DeathFlow.OnRespawned);
+            Net.On<RespawnAssignMsg>(DeathFlow.OnRespawnAssign);
+            Net.On<RosterMsg>(DeathFlow.OnRoster);
+            Net.On<GameOverMsg>(DeathFlow.OnGameOver);
+
+            Net.On<ProxyHitMsg>(LocalPlayerSync.OnProxyHit);
+            Net.On<ProxyForceMsg>(LocalPlayerSync.OnProxyForce);
+            Net.On<ProxyGrappleMsg>(LocalPlayerSync.OnProxyGrapple);
+            Net.On<ProxyEffectMsg>(LocalPlayerSync.OnProxyEffect);
+            Net.On<ProxyBuffMsg>(LocalPlayerSync.OnProxyBuff);
+            Net.On<ProxyKillMsg>(LocalPlayerSync.OnProxyKill);
+
+            JoinSync.Register(JoinSyncKey, JoinSyncOrder,
+                w => RosterEntry.WriteList(w, DeathFlow.BuildRoster()),
+                r => DeathFlow.ApplyRoster(RosterEntry.ReadList(r)));
+
+            LocalPlayerSync.UpdateRegistry(); // the local entry exists in single player too
+        }
+
+        public override void OnSessionStarted()
+        {
+            LocalPlayerSync.UpdateRegistry();
+            foreach (var p in Net.Peers) if (p.Id != Net.LocalPeer) RemotePlayers.GetOrAdd(p.Id);
+            LocalPlayerSync.ForceResend();
+        }
+
+        public override void OnSessionEnded(string reason)
+        {
+            DeathFlow.OnSessionEnded();
+            RemotePlayers.Clear();
+            LocalPlayerSync.UpdateRegistry();
+        }
+
+        public override void OnPeerJoined(NetPeerInfo peer)
+        {
+            if (peer == null || peer.Id == Net.LocalPeer) return;
+            RemotePlayers.GetOrAdd(peer.Id);
+            LocalPlayerSync.ForceResend(); // newcomer needs our held items + a keyframe now
+        }
+
+        public override void OnPeerLeft(NetPeerInfo peer)
+        {
+            if (peer == null) return;
+            CtLog.Info($"[Players] {peer.Name} left");
+            RemotePlayers.Remove(peer.Id);
+            DeathFlow.OnPeerLeft(peer.Id);
+        }
+
+        public override void OnSceneLoaded(string sceneName)
+        {
+            RemotePlayers.OnSceneChanged();
+            Spectator.Reset();
+            DeathFlow.ResetRun();
+            LocalPlayerSync.ResetRun();
+        }
+
+        public override void Update()
+        {
+            LocalPlayerSync.UpdateRegistry();
+            if (!Net.Active) return;
+            RemotePlayers.Tick(Time.deltaTime);
+            Spectator.Update();
+            DeathFlow.TickLocal();
+            DeathFlow.TickHost();
+        }
+
+        public override void LateUpdate()
+        {
+            if (!Net.Active)
+            {
+                DeathFlow.TickLocal(); // resolves "session ended while dead" once Net.Active is false
+                return;
+            }
+            LocalPlayerSync.TickSend();
+            Spectator.LateUpdate();
+        }
+
+        // ---------------- IMGUI: nameplates + spectator HUD ----------------
+
+        public override void OnGUI()
+        {
+            if (!Net.Active || ENT_Player.playerObject == null) return;
+            if (_plate == null)
+            {
+                _plate = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold };
+                _hud = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 16, wordWrap = true };
+            }
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                foreach (var rp in RemotePlayers.All.Values)
+                {
+                    if (rp.Avatar == null || !rp.Avatar.Visible) continue;
+                    Vector3 head = rp.Avatar.HeadPosition + Vector3.up * 0.45f;
+                    Vector3 sp = cam.WorldToScreenPoint(head);
+                    if (sp.z <= 0.1f || sp.z > 120f) continue;
+                    string label = rp.Name;
+                    string items = HeldLabel(rp);
+                    if (items.Length > 0) label += "\n<size=11>" + items + "</size>";
+                    var col = RemoteAvatar.PeerColors[rp.Peer % RemoteAvatar.PeerColors.Length];
+                    float y = Screen.height - sp.y;
+                    var rect = new Rect(sp.x - 120f, y - 30f, 240f, 44f);
+                    _plate.richText = true;
+                    GUI.color = Color.black; GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), label, _plate);
+                    GUI.color = col; GUI.Label(rect, label, _plate);
+                }
+                GUI.color = Color.white;
+            }
+
+            if (Spectator.Active && !DeathFlow.GameOverRan)
+            {
+                string who = Spectator.TargetName != null ? "Spectating " + Spectator.TargetName : "No living teammate to watch";
+                string respawn = DeathFlow.HasPendingRespawn
+                    ? "Respawning at the next breakroom as soon as it is loaded..."
+                    : "Waiting for the next breakroom above you to be generated...";
+                string text = $"YOU DIED  ({DeathFlow.DeadSeconds:0}s)\n{who}   [LMB / RMB to switch]\n{respawn}";
+                GUI.Box(new Rect(Screen.width * 0.5f - 260f, 24f, 520f, 74f), text, _hud);
+            }
+        }
+
+        private static string HeldLabel(RemotePlayer rp)
+        {
+            string a = rp.HeldItems[0], b = rp.HeldItems[1];
+            if (string.IsNullOrEmpty(a) && string.IsNullOrEmpty(b)) return "";
+            if (string.IsNullOrEmpty(a)) return b;
+            if (string.IsNullOrEmpty(b)) return a;
+            return a + " | " + b;
+        }
+    }
+
+    /// <summary>Debug surface for the UI / DevModule self-test.</summary>
+    public static class PlayersDebug
+    {
+        public static string Describe()
+        {
+            var sb = new StringBuilder();
+            sb.Append("players=").Append(PlayerRegistry.All.Count).Append(" alive=").Append(PlayerRegistry.AliveCount);
+            foreach (var e in PlayerRegistry.All)
+            {
+                sb.Append(" [").Append(e.Peer).Append(':').Append(e.Name);
+                if (e.IsLocal) sb.Append("(me)");
+                sb.Append(e.Alive ? " alive" : " DEAD");
+                sb.Append(" lvl=").Append(e.Level);
+                sb.Append(" y=").Append(e.Position.y.ToString("0.0"));
+                if (!e.IsLocal && RemotePlayers.All.TryGetValue(e.Peer, out var rp))
+                    sb.Append(rp.Resolved ? " placed" : " unplaced").Append(" buf=").Append(rp.Buffer.Count);
+                if (Net.IsHost && DeathFlow.IsHostDead(e.Peer)) sb.Append(DeathFlow.IsHostAssigned(e.Peer) ? " respawn-assigned" : " awaiting-breakroom");
+                sb.Append(']');
+            }
+            if (Spectator.Active) sb.Append(" spectating=").Append(Spectator.TargetName ?? "-").Append(DeathFlow.HasPendingRespawn ? " pending-respawn" : "");
+            sb.Append(" nextBreakroom=").Append(Breakrooms.NextAboveLocal());
+            if (DeathFlow.GameOverRan) sb.Append(" GAMEOVER");
+            return sb.ToString();
+        }
+    }
+}

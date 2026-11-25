@@ -1,0 +1,48 @@
+# Launches two windowed White Knuckle instances through the r2modman profile for local co-op testing:
+#   instance 1: Local transport, hosts            (-ct-local -ct-host -ct-name Host)
+#   instance 2: no Steam networking, joins host   (-ct-nosteam -ct-join 127.0.0.1:<port> -ct-name Client)
+# BepInEx is injected the same way r2modman does it: the game folder's winhttp.dll (Unity Doorstop 4) is pointed at
+# the profile's preloader with --doorstop-enabled / --doorstop-target-assembly.
+# Deploy first (scripts/deploy.ps1). Extra mod flags can be appended with -ExtraArgs (e.g. '-ct-verbose').
+#
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/launch-two.ps1 [-DelaySeconds 8] [-Port 27777] [-ExtraArgs '-ct-verbose']
+param(
+    [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\White Knuckle',
+    [string]$ProfileDir = (Join-Path $env:APPDATA 'r2modmanPlus-local\WhiteKnuckle\profiles\game'),
+    [int]$Port = 27777,
+    [int]$DelaySeconds = 8,
+    [int]$Width = 960,
+    [int]$Height = 540,
+    [string]$ExtraArgs = '',
+    [switch]$HostOnly
+)
+
+$ErrorActionPreference = 'Stop'
+$exe = Join-Path $GameDir 'White Knuckle.exe'
+$preloader = Join-Path $ProfileDir 'BepInEx\core\BepInEx.Preloader.dll'
+if (-not (Test-Path $exe)) { throw "Game not found: $exe" }
+if (-not (Test-Path $preloader)) { throw "BepInEx preloader not found in profile: $preloader" }
+if (-not (Test-Path (Join-Path $GameDir 'winhttp.dll'))) {
+    Write-Warning "winhttp.dll (Doorstop) is missing from the game folder; launch the profile once from r2modman so it installs it."
+}
+$plugin = Join-Path $ProfileDir 'BepInEx\plugins\ClimbTogether\ClimbTogether.dll'
+if (-not (Test-Path $plugin)) { Write-Warning "ClimbTogether.dll is not deployed to the profile ($plugin). Run scripts/deploy.ps1." }
+
+$logDir = Join-Path $ProfileDir 'BepInEx\ct-logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+
+function Start-Instance([string]$label, [string]$modArgs) {
+    $log = Join-Path $logDir "unity-$label.log"
+    $argLine = "--doorstop-enabled true --doorstop-target-assembly `"$preloader`" " +
+               "-screen-fullscreen 0 -screen-width $Width -screen-height $Height -monitor 1 " +
+               "-logFile `"$log`" $modArgs $ExtraArgs"
+    Write-Host "[$label] $exe $argLine"
+    Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $GameDir | Out-Null
+}
+
+Start-Instance 'host' "-ct-local -ct-port $Port -ct-host -ct-name Host"
+if ($HostOnly) { return }
+Write-Host "Waiting $DelaySeconds s for the host to start listening..."
+Start-Sleep -Seconds $DelaySeconds
+Start-Instance 'client' "-ct-nosteam -ct-port $Port -ct-join 127.0.0.1:$Port -ct-name Client"
+Write-Host "Unity logs: $logDir   BepInEx log: $(Join-Path $ProfileDir 'BepInEx\LogOutput.log')"
