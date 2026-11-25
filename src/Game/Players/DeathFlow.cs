@@ -111,7 +111,9 @@ namespace ClimbTogether.Game.Players
             if (!Spectator.Active || !_hasPending) return;
             var player = ENT_Player.playerObject;
             if (player == null) return;
-            if (LevelSpace.TryToWorld(_pending.Level, _pending.LocalPos, out var world))
+            // The breakroom must be streamed in (active colliders) here, or the respawned player falls through it.
+            if (LevelSpace.TryGetLevel(_pending.Level, out var levelRoot) && levelRoot.gameObject.activeInHierarchy
+                && LevelSpace.TryToWorld(_pending.Level, _pending.LocalPos, out var world))
             {
                 Respawn(player, world, _pending.Yaw);
             }
