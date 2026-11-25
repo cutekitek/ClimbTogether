@@ -104,6 +104,19 @@ namespace ClimbTogether.Game.Interact
             Net.Send(new PropKilled { Id = nb.Id }, Target.Others);
         }
 
+        /// <summary>
+        /// CL_Prop.Kill delays the break by a random time unless health is already very low or the damage carries
+        /// "SkipPropDelayedKill" (decompiled). A replicated kill must break now: the host's despawn follows right
+        /// behind and would otherwise remove the copy before it explodes (seen: barrel exploded on the host only).
+        /// </summary>
+        private static Damageable.DamageInfo NetKillInfo()
+        {
+            var info = Damageable.DamageInfo.CreateDamageInfo(9999f, "net");
+            if (info.tags == null) info.tags = new System.Collections.Generic.List<string>();
+            info.tags.Add("SkipPropDelayedKill");
+            return info;
+        }
+
         private static void OnKilled(PropKilled m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
@@ -112,15 +125,16 @@ namespace ClimbTogether.Game.Interact
             {
                 if (nb == null || nb.Prop == null || nb.Prop.dead) return;
                 if (!InteractScope.InRange(ctx.Sender, nb.transform.position, 80f)) return;
-                nb.Prop.Kill("", Damageable.DamageInfo.CreateDamageInfo(9999f, "net"));   // postfix broadcasts
+                nb.Prop.Kill("", NetKillInfo());   // postfix broadcasts
                 return;
             }
             if (!ctx.FromHost) return;
+            CtLog.Debug($"[Props] host killed {m.Id}: local copy {(nb == null ? "missing" : nb.Prop == null ? "no prop" : nb.Prop.dead ? "already dead" : "alive -> killing")}");
             if (nb == null) { Ledger.ApplyLater(m.Id, LedgerKind.PropKilled); return; }
             if (nb.Prop == null || nb.Prop.dead) return;
             using (Net.Suppress())
             {
-                try { nb.Prop.Kill("", Damageable.DamageInfo.CreateDamageInfo(9999f, "net")); }
+                try { nb.Prop.Kill("", NetKillInfo()); }
                 catch (Exception e) { CtLog.Warn("[Props] remote kill: " + e.Message); }
             }
         }

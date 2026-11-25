@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
@@ -199,7 +199,9 @@ namespace ClimbTogether.Dev
                         break;
                     }
                     case "spawnnear":
+                    case "spawnat":
                     {
+                        bool atFeet = parts[0] == "spawnat";
                         // host: spawn an AI entity prefab (name fragment) 6 m from a player (peer id, default: first remote)
                         string want = parts.Length > 1 ? parts[1] : "Crawler";
                         NetPlayer who = null;
@@ -215,7 +217,7 @@ namespace ClimbTogether.Dev
                                 if (db?.entityPrefabs == null) continue;
                                 foreach (var go in db.entityPrefabs)
                                 {
-                                    if (go == null || go.GetComponent<AIGameEntity>() == null) continue;
+                                    if (go == null || go.GetComponent<GameEntity>() == null) continue;
                                     names.Append(go.name).Append(' ');
                                     if (prefab == null && go.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
                                 }
@@ -223,7 +225,8 @@ namespace ClimbTogether.Dev
                         if (prefab == null) { CtLog.Warn($"[Dev] no AI prefab matching {want}; available: {names}"); return; }
                         var tgt = who.TargetObject != null ? who.TargetObject.transform : player.transform;
                         var fwd = tgt.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
-                        var spawned = UnityEngine.Object.Instantiate(prefab, who.Position + fwd * 6f + Vector3.up * 1f, Quaternion.LookRotation(-fwd));
+                        var spawnPos = atFeet ? who.Position - Vector3.up * 0.9f : who.Position + fwd * 6f + Vector3.up * 1f;
+                        var spawned = UnityEngine.Object.Instantiate(prefab, spawnPos, Quaternion.LookRotation(-fwd));
                         bool routed = SpawnRouting.Announce(spawned);
                         CtLog.Info($"[Dev] spawned {prefab.name} near {who.Name} (peer {who.Peer}) replicated={routed}");
                         break;
@@ -260,10 +263,25 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] hands: " + (names.Count == 0 ? "empty" : string.Join(", ", names)));
                         break;
                     }
+                    case "tpitem":
+                    {
+                        // teleport next to the nearest pickup-able world item (any distance, active levels only)
+                        Item_Object best = null; float bd = float.MaxValue;
+                        foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (io == null || !io.CanPickup() || io.itemData == null || io.GetComponent<NetObject>() == null) continue;
+                            float d = (io.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = io; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no synced item in active levels"); return; }
+                        player.Teleport(best.transform.position + Vector3.up * 0.8f);
+                        CtLog.Info($"[Dev] teleported to item '{best.itemData.itemName}' id={best.GetComponent<NetObject>().Id} ({Mathf.Sqrt(bd):F1} m away)");
+                        break;
+                    }
                     case "tptrap":
                     {
                         ENV_BearTrap best = null; float bd = float.MaxValue;
-                        foreach (var t in UnityEngine.Object.FindObjectsByType<ENV_BearTrap>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        foreach (var t in UnityEngine.Object.FindObjectsByType<ENV_BearTrap>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                         {
                             float d = (t.transform.position - player.transform.position).sqrMagnitude;
                             if (d < bd) { bd = d; best = t; }
@@ -271,6 +289,27 @@ namespace ClimbTogether.Dev
                         if (best == null) { CtLog.Warn("[Dev] no active bear trap"); return; }
                         player.Teleport(best.transform.position + Vector3.up * 0.4f);
                         CtLog.Info($"[Dev] teleported onto bear trap '{best.name}' level {LevelSpace.LevelOf(best.transform)}");
+                        break;
+                    }
+                    case "killnear":
+                    {
+                        // kill the nearest GameEntity whose name contains the fragment (within 30 m of any player)
+                        string want = parts.Length > 1 ? parts[1] : "Barrel";
+                        GameEntity best = null; float bd = 30f * 30f;
+                        foreach (var ge in UnityEngine.Object.FindObjectsByType<GameEntity>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (ge == null || ge.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            foreach (var np in PlayerRegistry.All)
+                            {
+                                float d = (ge.transform.position - np.Position).sqrMagnitude;
+                                if (d < bd) { bd = d; best = ge; }
+                            }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] nothing matching " + want + " near a player"); return; }
+                        CtLog.Info($"[Dev] killing '{best.name}' ({Mathf.Sqrt(bd):F1} m from nearest player)");
+                        var dmg = Damageable.DamageInfo.CreateDamageInfo(9999f, "dev");
+                        dmg.position = best.transform.position;
+                        best.Damage(dmg);
                         break;
                     }
                     case "pause":
@@ -372,3 +411,4 @@ namespace ClimbTogether.Dev
                 .ToArray());
     }
 }
+
