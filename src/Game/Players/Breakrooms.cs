@@ -68,7 +68,7 @@ namespace ClimbTogether.Game.Players
                 if (deathLevel != LevelSpace.NoLevel ? p.Level <= deathLevel : (haveDeathY && p.Position.y <= deathWorld.y + 1f)) continue;
                 if (!LevelSpace.TryGetLevel(p.Level, out var root)) continue;
                 var lvl = root.GetComponent<M_Level>();
-                if (lvl == null || !lvl.safeArea) continue;
+                if (lvl == null || !lvl.safeArea || !root.gameObject.activeInHierarchy) continue; // wait until it's streamed in
                 if (p.Level < best) best = p.Level; // several teammates in different breakrooms: the lowest one
             }
             if (best == int.MaxValue) return false;
@@ -84,10 +84,10 @@ namespace ClimbTogether.Game.Players
 
         private static System.Collections.Generic.IEnumerable<Component> MachinesIn(M_Level lvl)
         {
-            foreach (var c in lvl.GetComponentsInChildren<ENV_VendingMachine>(false)) yield return c;
-            foreach (var c in lvl.GetComponentsInChildren<ENV_Recycler>(false)) yield return c;
-            foreach (var c in lvl.GetComponentsInChildren<ENV_RationVendor>(false)) yield return c;
-            foreach (var c in lvl.GetComponentsInChildren<ENV_ItemPrinter>(false)) yield return c;
+            foreach (var c in lvl.GetComponentsInChildren<ENV_VendingMachine>(true)) yield return c;
+            foreach (var c in lvl.GetComponentsInChildren<ENV_Recycler>(true)) yield return c;
+            foreach (var c in lvl.GetComponentsInChildren<ENV_RationVendor>(true)) yield return c;
+            foreach (var c in lvl.GetComponentsInChildren<ENV_ItemPrinter>(true)) yield return c;
         }
 
         public static Vector3 SpawnPoint(M_Level lvl, out Transform t)
@@ -100,6 +100,12 @@ namespace ClimbTogether.Game.Players
             foreach (var machine in MachinesIn(lvl))
             {
                 var mt = machine.transform;
+                if (!lvl.gameObject.activeInHierarchy)
+                {
+                    // colliders are off in an inactive level: no raycasts; stand in front of the machine's pivot (its base)
+                    t = mt;
+                    return mt.position + mt.forward * 1.6f + Vector3.up * 1.1f;
+                }
                 foreach (var dir in new[] { mt.forward, -mt.forward, mt.right, -mt.right })
                 {
                     var p = mt.position + dir * 1.6f + Vector3.up * 1.5f;

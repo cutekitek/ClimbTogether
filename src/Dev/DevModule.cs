@@ -127,9 +127,9 @@ namespace ClimbTogether.Dev
                         }
                         if (best == int.MaxValue) { CtLog.Warn("[Dev] no breakroom above level " + cur); return; }
                         LevelSpace.TryGetLevel((ushort)best, out var bt);
-                        var pos = Game.Players.Breakrooms.SpawnPoint(bt.GetComponent<M_Level>(), out _);
+                        var pos = Game.Players.Breakrooms.SpawnPoint(bt.GetComponent<M_Level>(), out var anchor);
                         player.Teleport(pos);
-                        CtLog.Info($"[Dev] teleported to breakroom level {best} at {pos}");
+                        CtLog.Info($"[Dev] teleported to breakroom level {best} ({bt.name}) at {pos} anchor={(anchor != null ? anchor.name : "none")} active={bt.gameObject.activeInHierarchy}");
                         break;
                     }
                     case "up":

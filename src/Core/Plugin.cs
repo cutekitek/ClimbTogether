@@ -38,6 +38,7 @@ namespace ClimbTogether
                 CtLog.Info($"{Name} {Version} — game build {BuildInfo.GameMvid}, {msgs} message types, schema {MessageRegistry.SchemaHash():X8}");
 
                 Harmony = new Harmony(Guid);
+                NoLeaderboards.Apply(Harmony); // first and on its own: never upload a run played with this mod
                 PatchVerifier.PatchAll(Harmony, typeof(Plugin).Assembly);
 
                 ModuleHost.Discover(typeof(Plugin).Assembly);
