@@ -178,7 +178,7 @@ namespace ClimbTogether.Dev
                         var cc = player.GetComponent<CharacterController>();
                         ushort lv = LevelSpace.ToLocal(player.transform.position, out _);
                         bool lvActive = LevelSpace.TryGetLevel(lv, out var lvt) && lvt.gameObject.activeInHierarchy;
-                        CtLog.Info($"[Dev] where: pos={player.transform.position} level={lv} levelActive={lvActive} dead={player.dead} cCon={(cc != null && cc.enabled)} grounded={(cc != null && cc.isGrounded)} locked={player.IsLocked()}");
+                        CtLog.Info($"[Dev] where: pos={player.transform.position} health={player.health:F1} level={lv} levelActive={lvActive} dead={player.dead} cCon={(cc != null && cc.enabled)} grounded={(cc != null && cc.isGrounded)} locked={player.IsLocked()}");
                         break;
                     }
                     case "tpnear":
@@ -296,6 +296,69 @@ namespace ClimbTogether.Dev
                     case "roaches":
                         CtLog.Info($"[Dev] roaches: run={CL_GameManager.runRoaches}");
                         break;
+                    case "gantryshock":
+                    {
+                        // host: put the nearest gantry turret 2 m above a remote player and fire its (patched) shock
+                        DEN_GantryTurret g = null; float bd = float.MaxValue;
+                        foreach (var t in UnityEngine.Object.FindObjectsByType<DEN_GantryTurret>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            float d = (t.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; g = t; }
+                        }
+                        NetPlayer victim = null;
+                        foreach (var np in PlayerRegistry.All) if (!np.IsLocal && np.Alive) { victim = np; break; }
+                        if (g == null || victim == null) { CtLog.Warn("[Dev] need a gantry turret and a remote player"); return; }
+                        g.transform.position = victim.Position + Vector3.up * 2f;
+                        g.canShockPlayer = true;
+                        int before = Game.Entities.GantryShockPatch.RemoteShocks;
+                        g.ShockPlayer();
+                        CtLog.Info($"[Dev] gantry shock fired over {victim.Name}: remote shocks {before} -> {Game.Entities.GantryShockPatch.RemoteShocks}");
+                        break;
+                    }
+                    case "vendbuy":
+                    {
+                        // buy slot N from the nearest vending machine through ENV_VendingMachine.Buy (networked path)
+                        ENV_VendingMachine m = null; float bd = 8f * 8f;
+                        foreach (var vm in UnityEngine.Object.FindObjectsByType<ENV_VendingMachine>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            float d = (vm.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; m = vm; }
+                        }
+                        if (m == null) { CtLog.Warn("[Dev] no vending machine within 8 m"); return; }
+                        int slot = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+                        int before = CL_GameManager.runRoaches;
+                        m.Buy(slot);
+                        CtLog.Info($"[Dev] vending buy slot {slot} on '{m.name}': roaches {before} -> {CL_GameManager.runRoaches} (local view; host validates)");
+                        break;
+                    }
+                    case "tpseat":
+                    {
+                        VEH_ControlSeat best = null; float bd = float.MaxValue;
+                        foreach (var st in UnityEngine.Object.FindObjectsByType<VEH_ControlSeat>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        {
+                            float d = (st.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = st; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no vehicle control seat in the loaded world"); return; }
+                        player.Teleport(best.transform.position + Vector3.up * 1.2f);
+                        CtLog.Info($"[Dev] teleported to control seat '{best.name}' level {LevelSpace.LevelOf(best.transform)}");
+                        break;
+                    }
+                    case "seat":
+                    case "unseat":
+                    {
+                        VEH_ControlSeat best = null; float bd = 10f * 10f;
+                        foreach (var st in UnityEngine.Object.FindObjectsByType<VEH_ControlSeat>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            float d = (st.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = st; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no control seat within 10 m"); return; }
+                        if (parts[0] == "seat") best.StartControl(); else best.EndControl();
+                        StaticIds.TryGet(best.transform, out var seatId);
+                        CtLog.Info($"[Dev] {parts[0]} '{best.name}' {seatId}: occupant now {Game.Interact.Vehicles.OccupantOf(seatId)} (claims {Game.Interact.Vehicles.Claims}, denials {Game.Interact.Vehicles.Denials})");
+                        break;
+                    }
                     case "tptrap":
                     {
                         ENV_BearTrap best = null; float bd = float.MaxValue;
