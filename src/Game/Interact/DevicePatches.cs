@@ -49,7 +49,9 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(ENV_ItemPrinter), nameof(ENV_ItemPrinter.CreateItem))]
     internal static class Patch_ENV_ItemPrinter_CreateItem
     {
-        private static bool Prefix() => !Net.IsClient;
+        // client: the host prints it (Devices2), the spawned item is replicated by runtime adoption
+        private static bool Prefix(ENV_ItemPrinter __instance, UnityEngine.GameObject itemObject) => Devices2.BeforePrinterCreate(__instance, itemObject);
+        private static void Postfix(ENV_ItemPrinter __instance) => Devices2.AfterPrinterCreate(__instance);
     }
 
     [HarmonyPatch(typeof(ENV_Barterer), nameof(ENV_Barterer.TryPurchase))]

@@ -6,7 +6,8 @@ using UnityEngine;
 namespace ClimbTogether.Game.Interact
 {
     /// <summary>
-    /// Workstream F: handholds, items, props, clickables, devices, vehicles (economy and perks: EconomyModule).
+    /// Workstream F: handholds, items, props, clickables, devices, vehicles, world devices (ropes, traps,
+    /// electrifiers, lamps, radios, lockouts, fissures, computers, printers) (economy and perks: EconomyModule).
     /// </summary>
     public sealed class InteractModule : CtModule
     {
@@ -21,6 +22,10 @@ namespace ClimbTogether.Game.Interact
             Clickables.Init();
             Devices.Init();
             Vehicles.Init();
+            WorldStates.Init();
+            Ropes.Init();
+            Traps.Init();
+            Devices2.Init();
             Ledger.Init();
             StaticIds.LevelIndexed += OnLevelIndexed;
             StaticIds.LevelForgotten += OnLevelForgotten;
@@ -33,6 +38,7 @@ namespace ClimbTogether.Game.Interact
                 StaticObjects.OnLevelIndexed(level, root);
                 Ledger.ApplyResolvable();
                 Devices.OnLevelIndexed(level, root);
+                WorldStates.OnLevelIndexed(level, root);
             }
             catch (Exception e) { CtLog.Error("[Interact] level indexed", e); }
         }
@@ -41,6 +47,7 @@ namespace ClimbTogether.Game.Interact
         {
             InteractScope.LastLevelForgetFrame = Time.frameCount;
             Devices.OnLevelForgotten(level);
+            WorldStates.OnLevelForgotten(level);
             Ledger.ForgetLevel(level);
         }
 
@@ -51,6 +58,9 @@ namespace ClimbTogether.Game.Interact
             Items.TickPending();
             Clickables.TickLevers();
             Devices.TickHost();
+            Ropes.Tick();
+            WorldStates.TickHost();
+            WorldStates.TickClient();
         }
 
         public override void OnSessionStarted() => ResetAll();
@@ -60,6 +70,7 @@ namespace ClimbTogether.Game.Interact
         {
             // a scene reload rebuilds every level: drop all per-run state
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
+            WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
         }
 
         public override void OnPeerLeft(NetPeerInfo peer)
@@ -67,11 +78,14 @@ namespace ClimbTogether.Game.Interact
             Items.OnPeerLeft(peer.Id);
             Clickables.OnPeerLeft(peer.Id);
             Vehicles.OnPeerLeft(peer.Id);
+            Ropes.OnPeerLeft(peer.Id);
+            Traps.OnPeerLeft(peer.Id);
         }
 
         private static void ResetAll()
         {
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
+            WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             InteractScope.LastLevelForgetFrame = -100;
         }
     }
@@ -95,6 +109,10 @@ namespace ClimbTogether.Game.Interact
             sb.Append(Clickables.Describe()).Append("; ");
             sb.Append(Devices.Describe()).Append("; ");
             sb.Append(Vehicles.Describe()).Append("; ");
+            sb.Append(WorldStates.Describe()).Append("; ");
+            sb.Append(Ropes.Describe()).Append("; ");
+            sb.Append(Traps.Describe()).Append("; ");
+            sb.Append(Devices2.Describe()).Append("; ");
             sb.Append($"ledger={Ledger.Count} waiting={Ledger.Waiting} mirror={InteractScope.MirrorDepth}");
             return sb.ToString();
         }
