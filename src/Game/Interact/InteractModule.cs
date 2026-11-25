@@ -1,0 +1,102 @@
+using System;
+using System.Text;
+using ClimbTogether.Networking;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Interact
+{
+    /// <summary>
+    /// Workstream F: handholds, items, props, clickables, devices, vehicles (economy and perks: EconomyModule).
+    /// </summary>
+    public sealed class InteractModule : CtModule
+    {
+        public override string Name => "Interact";
+        public override int Order => 30;
+
+        public override void Init()
+        {
+            Items.Init();
+            Props.Init();
+            Handholds.Init();
+            Clickables.Init();
+            Devices.Init();
+            Vehicles.Init();
+            Ledger.Init();
+            StaticIds.LevelIndexed += OnLevelIndexed;
+            StaticIds.LevelForgotten += OnLevelForgotten;
+        }
+
+        private static void OnLevelIndexed(ushort level, Transform root)
+        {
+            try
+            {
+                StaticObjects.OnLevelIndexed(level, root);
+                Ledger.ApplyResolvable();
+                Devices.OnLevelIndexed(level, root);
+            }
+            catch (Exception e) { CtLog.Error("[Interact] level indexed", e); }
+        }
+
+        private static void OnLevelForgotten(ushort level)
+        {
+            InteractScope.LastLevelForgetFrame = Time.frameCount;
+            Devices.OnLevelForgotten(level);
+            Ledger.ForgetLevel(level);
+        }
+
+        public override void Update()
+        {
+            if (!Net.Active) return;
+            Items.TickAdoption();
+            Items.TickPending();
+            Clickables.TickLevers();
+            Devices.TickHost();
+        }
+
+        public override void OnSessionStarted() => ResetAll();
+        public override void OnSessionEnded(string reason) => ResetAll();
+
+        public override void OnSceneLoaded(string sceneName)
+        {
+            // a scene reload rebuilds every level: drop all per-run state
+            Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
+        }
+
+        public override void OnPeerLeft(NetPeerInfo peer)
+        {
+            Items.OnPeerLeft(peer.Id);
+            Clickables.OnPeerLeft(peer.Id);
+            Vehicles.OnPeerLeft(peer.Id);
+        }
+
+        private static void ResetAll()
+        {
+            Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
+            InteractScope.LastLevelForgetFrame = -100;
+        }
+    }
+
+    /// <summary>Debug surface (DevModule self-test, overlay).</summary>
+    public static class InteractDebug
+    {
+        public static string Describe()
+        {
+            var sb = new StringBuilder();
+            int bodies = 0, owned = 0, anchors = 0, cranes = 0;
+            foreach (var o in Replicator.Objects.Values)
+            {
+                if (o is NetBody nb) { bodies++; if (nb.HasAuthority) owned++; }
+                else if (o is NetAnchor) anchors++;
+                else if (o is NetCrane) cranes++;
+            }
+            sb.Append($"bodies={bodies} (mine {owned}) pitons={anchors} cranes={cranes} statics={StaticObjects.Registered}; ");
+            sb.Append(Items.Describe()).Append("; ");
+            sb.Append($"handholds breaks={Handholds.Breaks} hammers={Handholds.Hammers} pitons out/in={Handholds.PitonsPlaced}/{Handholds.PitonsReceived}; ");
+            sb.Append(Clickables.Describe()).Append("; ");
+            sb.Append(Devices.Describe()).Append("; ");
+            sb.Append(Vehicles.Describe()).Append("; ");
+            sb.Append($"ledger={Ledger.Count} waiting={Ledger.Waiting} mirror={InteractScope.MirrorDepth}");
+            return sb.ToString();
+        }
+    }
+}
