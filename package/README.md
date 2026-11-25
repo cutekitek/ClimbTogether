@@ -5,8 +5,8 @@ creatures, the same items and the same death mass.
 
 ## Rules
 - **Up to 4 players**, including the host.
-- **Dying is not the end.** A dead player watches the others and comes back at the **next breakroom** above the
-  spot where they died.
+- **Dying is not the end.** A dead player watches the others and comes back as soon as a living teammate reaches the
+  **next breakroom** above the spot where they died, and respawns right there in that room.
 - **Game over only when everyone is dead at the same time.**
 - **The death mass chases the lowest living player.** Don't fall behind.
 - **Free roaming.** There is no tether: split up, race ahead or wait for your friends.
@@ -36,8 +36,8 @@ Keys can be changed in `BepInEx/config/climbtogether.coop.cfg`.
 
 ## Known limitations
 - This is an early version (0.1.0). Expect desyncs, especially with physics props and rare events.
-- Leaderboards, achievements and stat saving are turned off while you are in a session. Your single-player save is
-  never touched.
+- Leaderboard uploads are always disabled while ClimbTogether is installed, single player included. Achievements and
+  stat/session saving are additionally turned off while you are in a session; your profile is restored when it ends.
 - If the game updates and some of the mod's hooks no longer fit, multiplayer is switched off and the menu shows a red
   warning. Single player keeps working.
 - Host migration is not supported. If the host leaves, the session ends.
