@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Base for every replicated thing (denizen, prop, item, vehicle, rope, mass...). Add a subclass component to the

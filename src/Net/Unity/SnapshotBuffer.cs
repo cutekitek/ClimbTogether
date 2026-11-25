@@ -1,6 +1,6 @@
 using System;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Time-stamped state buffer for interpolating remote objects. Push states as they arrive (host time) and sample

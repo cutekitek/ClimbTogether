@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Deterministic ids for objects that are part of a level prefab (handholds, props, machines, buttons, placed

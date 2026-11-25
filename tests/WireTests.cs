@@ -1,4 +1,4 @@
-using ClimbTogether.Net;
+using ClimbTogether.Networking;
 
 namespace ClimbTogether.Tests
 {

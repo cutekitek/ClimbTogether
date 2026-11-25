@@ -1,7 +1,7 @@
 using System;
 using System.Text;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Reader matching <see cref="BitWriter"/>. Reading past the end does not throw: it sets <see cref="Overflow"/>

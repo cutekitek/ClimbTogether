@@ -1,6 +1,6 @@
 using System;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     public enum SessionState { Offline, Starting, Hosting, Connecting, Connected, Disconnecting }
 

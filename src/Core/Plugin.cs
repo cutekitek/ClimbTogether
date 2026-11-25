@@ -1,7 +1,7 @@
 using System;
 using BepInEx;
 using BepInEx.Logging;
-using ClimbTogether.Net;
+using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -28,7 +28,7 @@ namespace ClimbTogether
             CtLog.WarnSink = s => Log.LogWarning(s);
             CtLog.ErrorSink = s => Log.LogError(s);
             CtLog.DebugSink = s => Log.LogDebug(s);
-            Net.Net.UnityTimeFallback = () => Time.realtimeSinceStartupAsDouble;
+            Net.UnityTimeFallback = () => Time.realtimeSinceStartupAsDouble;
 
             try
             {

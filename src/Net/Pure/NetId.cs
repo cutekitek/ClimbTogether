@@ -1,6 +1,6 @@
 using System;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Network identity of a replicated thing.

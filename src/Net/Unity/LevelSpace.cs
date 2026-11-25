@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Level-local coordinates. The game uses a floating origin (CL_GameManager.SetWorldOffset shifts the world
