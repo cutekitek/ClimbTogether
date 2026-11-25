@@ -242,6 +242,7 @@ namespace ClimbTogether.Networking.Session
             r.LastRecv = _opt.Clock();
             _peers.Add(info);
             _peers.Sort((a, b) => a.Id.CompareTo(b.Id));
+            Stats.RemovePeer(NetConst.InvalidPeer); // pre-handshake traffic was booked under "no id"
             Stats.Peer(id).Name = info.Name;
 
             var list = new List<PeerEntry>(_peers.Count);
@@ -329,6 +330,7 @@ namespace ClimbTogether.Networking.Session
                         _peers.Add(new NetPeerInfo { Id = _localPeer, Name = SanitizeName(_opt.LocalName?.Invoke()), IsLocal = true });
                     _peers.Sort((a, b) => a.Id.CompareTo(b.Id));
                     _hostRemote.Info = _peers.Find(p => p.Id == NetConst.HostPeer); // client side: only used for stats keys
+                    Stats.RemovePeer(NetConst.InvalidPeer);
                     foreach (var p in _peers) if (!p.IsLocal) Stats.Peer(p.Id).Name = p.Name;
                     _nextPing = now; _pingsSent = 0;
                     CtLog.Info($"Joined session as peer {_localPeer} ({_peers.Count} players)");
