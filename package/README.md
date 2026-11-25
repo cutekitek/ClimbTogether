@@ -5,8 +5,9 @@ creatures, the same items and the same death mass.
 
 ## Rules
 - **Up to 4 players**, including the host.
-- **Dying is not the end.** A dead player watches the others and comes back as soon as a living teammate reaches the
-  **next breakroom** above the spot where they died, and respawns right there in that room.
+- **Dying is not the end.** A dead player watches the others and respawns at the **next breakroom** above the spot
+  where they died. The host can make it stricter in the config (`[Rules] RespawnMode = WhenTeammateReachesBreakroom`):
+  then you only come back once a living teammate has reached that breakroom.
 - **Game over only when everyone is dead at the same time.**
 - **The death mass chases the lowest living player.** Don't fall behind.
 - **Free roaming.** There is no tether: split up, race ahead or wait for your friends.
