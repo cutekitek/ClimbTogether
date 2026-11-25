@@ -30,8 +30,23 @@ namespace ClimbTogether.Game.Interact
         /// <summary>True on a client while world effects must not happen locally (host does them).</summary>
         public static bool ClientWorldEffectsBlocked => Net.IsClient && (Net.Suppressed || _mirror > 0);
 
-        /// <summary>True while a remote change is being applied (local-player effects must not happen).</summary>
-        public static bool RemoteApply => Net.Active && Net.Suppressed;
+        [ThreadStatic] private static int _apply;
+
+        /// <summary>
+        /// True while this module re-runs another player's interaction (button / hold chain) on this machine: effects
+        /// on the LOCAL player (perk grants, items put into the hand, being seated) must not happen. Narrower than
+        /// Net.Suppressed on purpose: other workstreams apply host events under Suppress that legitimately affect
+        /// every player (e.g. session events granting perks).
+        /// </summary>
+        public static bool LocalEffectsBlocked => _apply > 0;
+
+        /// <summary><code>using (InteractScope.Apply()) { re-run a remote interaction }</code> = Net.Suppress + LocalEffectsBlocked.</summary>
+        public static ApplyScope Apply() { _apply++; Net.Suppress(); return default; }
+
+        public readonly struct ApplyScope : IDisposable
+        {
+            public void Dispose() { if (_apply > 0) _apply--; default(Net.SuppressScope).Dispose(); }
+        }
 
         /// <summary>Frame of the last StaticIds.LevelForgotten (generic OnDestroy despawns are skipped around it).</summary>
         public static int LastLevelForgetFrame = -100;

@@ -98,7 +98,7 @@ namespace ClimbTogether.Game.Interact
             {
                 if (b == null || !b.CanInteract() || !InteractScope.InRange(ctx.Sender, b.transform.position, 10f)) { Denied++; return; }
                 int before = Presses(b);
-                using (Net.Suppress())
+                using (InteractScope.Apply())
                 {
                     try { b.Interact(); } catch (Exception e) { CtLog.Warn("[Buttons] host press: " + e.Message); }
                 }
@@ -108,7 +108,7 @@ namespace ClimbTogether.Game.Interact
                 return;
             }
             if (!ctx.FromHost || b == null) return;
-            using (Net.Suppress())
+            using (InteractScope.Apply())
             {
                 try
                 {
@@ -177,7 +177,7 @@ namespace ClimbTogether.Game.Interact
 
         private static void ApplyHold(CL_HoldButton hb, bool start, float value)
         {
-            using (Net.Suppress())
+            using (InteractScope.Apply())
             {
                 try
                 {
@@ -194,7 +194,7 @@ namespace ClimbTogether.Game.Interact
             if (!ctx.FromHost) return;
             var hb = InteractScope.Resolve<CL_HoldButton>(m.Id);
             _localLevers.Remove(m.Id);
-            if (hb != null) using (Net.Suppress()) hb.DropAllHands();
+            if (hb != null) using (InteractScope.Apply()) hb.DropAllHands();
         }
 
         internal static void TickLevers()
@@ -218,7 +218,7 @@ namespace ClimbTogether.Game.Interact
             }
             else if (!ctx.FromHost) return;
             var lv = InteractScope.Resolve<CL_HoldLever>(m.Id);
-            if (lv != null && !_localLevers.ContainsKey(m.Id)) using (Net.Suppress()) lv.ForceAngle(m.Angle);
+            if (lv != null && !_localLevers.ContainsKey(m.Id)) using (InteractScope.Apply()) lv.ForceAngle(m.Angle);
         }
 
         public static string Describe() => $"buttons presses={Presses_} relayed={Relayed} denied={Denied} holders={_holders.Count} myLevers={_localLevers.Count}";

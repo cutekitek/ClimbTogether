@@ -228,8 +228,8 @@ namespace ClimbTogether.Game.Economy
     {
         private static bool Prefix(ref Perk __result)
         {
-            if (!Net.Active || !Net.Suppressed) return true;
-            __result = null;       // a remote apply never grants OUR player a perk
+            if (!Net.Active || !ClimbTogether.Game.Interact.InteractScope.LocalEffectsBlocked) return true;
+            __result = null;       // re-running another player's interaction never grants OUR player a perk
             return false;
         }
 

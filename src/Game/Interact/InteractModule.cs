@@ -49,7 +49,6 @@ namespace ClimbTogether.Game.Interact
             if (!Net.Active) return;
             Items.TickAdoption();
             Items.TickPending();
-            Items.TickHeld();
             Clickables.TickLevers();
             Devices.TickHost();
         }

@@ -54,15 +54,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) => Id = NetId.Read(r);
     }
 
-    /// <summary>A player's held items (prefab names, "" = empty), for remote hand visuals. Sender → others.</summary>
-    [NetMessage(MsgIds.InteractBase + 4, RateLimit = 10)]
-    public struct HeldItems : INetMessage
-    {
-        public string Left, Right;
-        public void Write(BitWriter w) { w.WriteString(Left ?? "", 96); w.WriteString(Right ?? "", 96); }
-        public void Read(BitReader r) { Left = r.ReadString(96); Right = r.ReadString(96); }
-    }
-
     public enum ItemUseKind : byte { Use = 0, StopUse = 1, Eat = 2 }
 
     /// <summary>A player used / stopped using / ate the item in a hand (visual event for remote avatars).</summary>

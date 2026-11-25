@@ -29,13 +29,8 @@ namespace ClimbTogether.Game.Interact
         public static int TakenCount => _taken.Count;
         public static int AdoptQueue => _adopt.Count;
 
-        // remote held items, for avatars (WS-D may read this)
-        private static readonly Dictionary<byte, string[]> _held = new Dictionary<byte, string[]>();
-        public static string GetRemoteHeldItem(byte peer, int hand) => _held.TryGetValue(peer, out var a) && hand >= 0 && hand < 2 ? a[hand] : "";
         /// <summary>Raised for remote players' item use events (peer, hand, kind, prefab) — avatar animation hook.</summary>
         public static event Action<byte, int, ItemUseKind, string> RemoteItemUse;
-        private static string _lastHeldL = "", _lastHeldR = "";
-        private static float _nextHeldPoll;
 
         internal static readonly AccessTools.FieldRef<Item, Item_Object> DropObject = AccessTools.FieldRefAccess<Item, Item_Object>("dropObject");
         private static readonly System.Reflection.MethodInfo ClearItemFromInventory = AccessTools.Method(typeof(Inventory), "ClearItemFromInventory");
@@ -46,7 +41,6 @@ namespace ClimbTogether.Game.Interact
             Net.On<ItemTaken>(OnTaken);
             Net.On<ItemPickupDenied>(OnDenied);
             Net.On<ItemRemoved>(OnRemoved);
-            Net.On<HeldItems>((m, ctx) => { if (!ctx.IsLocal) _held[ctx.Sender] = new[] { m.Left ?? "", m.Right ?? "" }; });
             Net.On<ItemUseEvent>((m, ctx) => { if (!ctx.IsLocal) try { RemoteItemUse?.Invoke(ctx.Sender, m.Hand, m.Kind, m.Prefab); } catch (Exception e) { CtLog.Error("RemoteItemUse", e); } });
 
             NetSpawner.RegisterKind(SpawnKinds.ItemObject, ItemFactory, ItemDespawn);
@@ -55,11 +49,10 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset()
         {
-            _taken.Clear(); _pending.Clear(); _adopt.Clear(); _held.Clear(); SuppressedBirths.Clear();
-            _lastHeldL = _lastHeldR = "";
+            _taken.Clear(); _pending.Clear(); _adopt.Clear(); SuppressedBirths.Clear();
         }
 
-        public static void OnPeerLeft(byte peer) => _held.Remove(peer);
+        public static void OnPeerLeft(byte peer) { }
 
         internal static bool IsTakenOnHost(NetId id) => _taken.ContainsKey(id);
 
@@ -81,7 +74,7 @@ namespace ClimbTogether.Game.Interact
         internal static bool BeforeAddToHand(Inventory inv, Item item)
         {
             if (!Net.Active || item == null) return true;
-            if (Net.Suppressed) return false;                       // remote applies never fill the local inventory
+            if (InteractScope.LocalEffectsBlocked) return false;    // re-running another player's interaction never fills OUR inventory
             var drop = DropObject(item);
             if (drop == null || !drop.gameObject.activeInHierarchy) return true;   // not a world pickup
             var ni = drop.GetComponent<NetItem>();
@@ -323,6 +316,7 @@ namespace ClimbTogether.Game.Interact
         internal static void AfterWorldItemDestroyed(NetId id)
         {
             if (Net.Suppressed || id.IsNone) return;
+            if (Replicator.TryGet(id, out var dying)) Replicator.Unregister(dying);   // its OnDestroy must not despawn again
             if (Net.IsHost)
             {
                 _taken[id] = Net.LocalPeer;
@@ -405,20 +399,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // =============== held items (avatar visuals) ===============
-
-        internal static void TickHeld()
-        {
-            if (!Net.Active || Time.time < _nextHeldPoll) return;
-            _nextHeldPoll = Time.time + 0.25f;
-            var inv = Inventory.instance;
-            if (inv == null || inv.itemHands == null || inv.itemHands.Length < 2) return;
-            string l = inv.itemHands[0]?.currentItem?.prefabName ?? "";
-            string r = inv.itemHands[1]?.currentItem?.prefabName ?? "";
-            if (l == _lastHeldL && r == _lastHeldR) return;
-            _lastHeldL = l; _lastHeldR = r;
-            Net.Send(new HeldItems { Left = l, Right = r }, Target.Others);
-        }
 
         internal static void SendUse(Item item, ItemUseKind kind)
         {
@@ -434,7 +414,7 @@ namespace ClimbTogether.Game.Interact
         {
             int reg = 0;
             foreach (var o in Replicator.Objects.Values) if (o is NetItem) reg++;
-            return $"items reg={reg} pending={_pending.Count} taken={_taken.Count} adoptQ={_adopt.Count} remoteHeld={_held.Count}";
+            return $"items reg={reg} pending={_pending.Count} taken={_taken.Count} adoptQ={_adopt.Count}";
         }
     }
 }

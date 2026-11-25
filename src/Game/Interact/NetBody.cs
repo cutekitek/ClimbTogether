@@ -128,6 +128,7 @@ namespace ClimbTogether.Game.Interact
                 AuthorityPending = false;                        // denied / lost: fall back to following the host
             }
             if (!_forced) ForceKinematic();
+            else if (Rigid != null && !Rigid.isKinematic) Rigid.isKinematic = true;   // game code re-enabled physics
             if (_buf != null && _buf.SampleNow(out var s) && LevelSpace.TryToWorld(s.Level, s.Local, out var world))
             {
                 var rot = LevelSpace.RotToWorld(s.Level, s.Rot);

@@ -49,7 +49,7 @@ namespace ClimbTogether.Game.Interact
         internal static bool BeforeStart(VEH_ControlSeat seat)
         {
             if (!Net.Active || ForceLocal) return true;
-            if (Net.Suppressed) return false;                       // a remote press must not seat OUR player
+            if (Net.Suppressed || InteractScope.LocalEffectsBlocked) return false;   // a remote press must not seat OUR player
             if (!InteractScope.TryGetId(seat, out var id)) return true;
             if (_occupant.TryGetValue(id, out var occ) && occ != Net.LocalPeer) return false;   // taken
             _occupant[id] = Net.LocalPeer;
