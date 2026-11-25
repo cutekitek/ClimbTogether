@@ -1,7 +1,7 @@
 using System;
 using System.Text;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Little-endian bit-packing writer. Reusable: call <see cref="Reset"/> between packets.

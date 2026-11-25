@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>Unity type helpers for BitWriter/BitReader. Positions should be level-local (see LevelSpace).</summary>
     public static class WireUnity

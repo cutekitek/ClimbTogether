@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>
     /// Object replication (state sync). CONTRACT ONLY in the scaffold; implemented in Net/Repl by the replication

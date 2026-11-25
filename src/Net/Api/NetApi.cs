@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace ClimbTogether.Net
+namespace ClimbTogether.Networking
 {
     /// <summary>A network message. Implement as a struct, annotate with <see cref="NetMessageAttribute"/>.</summary>
     public interface INetMessage
