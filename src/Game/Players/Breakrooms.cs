@@ -92,6 +92,13 @@ namespace ClimbTogether.Game.Players
             return mask;
         }
 
+        /// <summary>Players (local body, remote proxies) may overlap the spot; only world geometry blocks it.</summary>
+        private static int PlayerLayerBit()
+        {
+            var p = ENT_Player.playerObject;
+            return p != null ? 1 << p.gameObject.layer : 0;
+        }
+
         private static System.Collections.Generic.IEnumerable<Component> MachinesIn(M_Level lvl)
         {
             foreach (var c in lvl.GetComponentsInChildren<ENV_VendingMachine>(true)) yield return c;
@@ -116,12 +123,15 @@ namespace ClimbTogether.Game.Players
                     t = mt;
                     return mt.position + mt.forward * 1.6f + Vector3.up * 1.1f;
                 }
-                foreach (var dir in new[] { mt.forward, -mt.forward, mt.right, -mt.right })
+                foreach (var dir in new[] { mt.forward, mt.forward + mt.right * 0.6f, mt.forward - mt.right * 0.6f })
                 {
-                    var p = mt.position + dir * 1.6f + Vector3.up * 1.5f;
+                    var p = mt.position + dir.normalized * 1.6f + Vector3.up * 1.5f;
                     if (!Physics.Raycast(p, Vector3.down, out var hit, 4f, PlayerMask(), QueryTriggerInteraction.Ignore)) continue;
+                    // must be the floor the machine stands on (behind/beside a machine can be outside the room: a hit
+                    // 15 m lower killed a respawning player)
+                    if (Mathf.Abs(hit.point.y - mt.position.y) > 1.0f) continue;
                     var stand = hit.point + Vector3.up * 1.1f;
-                    if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, PlayerMask(), QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, PlayerMask() & ~PlayerLayerBit(), QueryTriggerInteraction.Ignore)) continue;
                     t = mt;
                     return stand;
                 }

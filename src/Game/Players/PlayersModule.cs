@@ -107,13 +107,17 @@ namespace ClimbTogether.Game.Players
 
         // ---------------- IMGUI: nameplates + spectator HUD ----------------
 
+        private float _plateScale;
+
         public override void OnGUI()
         {
             if (!Net.Active || ENT_Player.playerObject == null) return;
-            if (_plate == null)
+            float ui = Mathf.Max(1f, Screen.height / 1080f); // fixed pixel sizes were unreadable at 4K
+            if (_plate == null || _plateScale != ui)
             {
-                _plate = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold };
-                _hud = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = 16, wordWrap = true };
+                _plateScale = ui;
+                _plate = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(18 * ui), fontStyle = FontStyle.Bold };
+                _hud = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(18 * ui), wordWrap = true };
             }
             var cam = Camera.main;
             if (cam != null)
@@ -129,7 +133,7 @@ namespace ClimbTogether.Game.Players
                     if (items.Length > 0) label += "\n<size=11>" + items + "</size>";
                     var col = RemoteAvatar.PeerColors[rp.Peer % RemoteAvatar.PeerColors.Length];
                     float y = Screen.height - sp.y;
-                    var rect = new Rect(sp.x - 120f, y - 30f, 240f, 44f);
+                    var rect = new Rect(sp.x - 160f * ui, y - 40f * ui, 320f * ui, 60f * ui);
                     _plate.richText = true;
                     GUI.color = Color.black; GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), label, _plate);
                     GUI.color = col; GUI.Label(rect, label, _plate);

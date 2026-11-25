@@ -84,8 +84,36 @@ namespace ClimbTogether.Game.Players
             go.layer = 0;
             go.transform.SetParent(parent, false);
             var r = go.GetComponent<Renderer>();
-            if (r != null) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; }
+            if (r != null)
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true;
+                var m = SharedMaterial();
+                if (m != null) r.sharedMaterial = m;
+            }
             return go.transform;
+        }
+
+        private static Material _shared;
+        private static bool _searched;
+
+        /// <summary>
+        /// The primitives' built-in default material renders solid black in this game's pipeline (seen in game), so
+        /// use an unlit shader that is actually in the build, tinted per peer via _Color/_BaseColor.
+        /// </summary>
+        private static Material SharedMaterial()
+        {
+            if (_searched) return _shared;
+            _searched = true;
+            foreach (var name in new[] { "Universal Render Pipeline/Unlit", "Unlit/Color", "Sprites/Default", "UI/Default" })
+            {
+                var sh = Shader.Find(name);
+                if (sh == null || !sh.isSupported) continue;
+                _shared = new Material(sh) { name = "ClimbTogether.Avatar" };
+                CtLog.Info("[Players] avatar shader: " + name);
+                return _shared;
+            }
+            CtLog.Warn("[Players] no unlit shader found for avatars; using the primitive default material");
+            return null;
         }
 
         private void ApplyColor(Color c)
