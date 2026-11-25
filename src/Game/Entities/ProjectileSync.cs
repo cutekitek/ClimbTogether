@@ -216,16 +216,6 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPostfix]
         private static void TargetPostfix(Projectile __instance, Transform __0) => ProjectileSync.OnTarget(__instance, __0);
 
-        /// <summary>Replicas are presentation only: no damage.</summary>
-        [HarmonyPatch(typeof(Projectile), "OnDamage")]
-        [HarmonyPrefix]
-        private static bool OnDamagePrefix(Projectile __instance, ref bool __result)
-        {
-            if (__instance.GetComponent<ProjectileReplica>() == null) return true;
-            __result = false;
-            return false;
-        }
-
         /// <summary>
         /// HitInteractions treats anything tagged "Player" as ENT_Player for knock-off/grip damage; a remote player's
         /// proxy has the tag but no ENT_Player, which would throw. Disable those two effects for that one hit.
@@ -255,6 +245,27 @@ namespace ClimbTogether.Game.Entities
             if (!__state.touched || __instance == null) return;
             __instance.knockHold = __state.knock;
             __instance.staminaDamage = __state.stamina;
+        }
+    }
+    /// <summary>Replicas are presentation only: Projectile.OnDamage (and every subclass override) applies nothing.</summary>
+    [HarmonyPatch]
+    internal static class ProjectileReplicaDamagePatch
+    {
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            foreach (var t in EntityFamilies.GameTypes())
+            {
+                if (!typeof(Projectile).IsAssignableFrom(t)) continue;
+                var m = AccessTools.DeclaredMethod(t, "OnDamage");
+                if (m != null && !m.IsAbstract) yield return m;
+            }
+        }
+
+        private static bool Prefix(Projectile __instance, ref bool __result)
+        {
+            if (__instance == null || __instance.GetComponent<ProjectileReplica>() == null) return true;
+            __result = false;
+            return false;
         }
     }
 }
