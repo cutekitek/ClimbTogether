@@ -254,6 +254,9 @@ namespace ClimbTogether.Game.World
             _clientReleaseReceived = false;
             LevelChain.Pending.Clear();
             if (m.Initial != null && m.Initial.Entries.Count > 0) LevelChain.Pending.Add((m.Initial, Time.realtimeSinceStartup));
+            foreach (var (run, chunk) in WorldModule.EarlyChunks)
+                if (run == cfg.RunId && chunk.Entries.Count > 0) LevelChain.Pending.Add((chunk, Time.realtimeSinceStartup));
+            WorldModule.EarlyChunks.Clear();
             FlagSync.ResetClient();
             StartGate.Reset();
 

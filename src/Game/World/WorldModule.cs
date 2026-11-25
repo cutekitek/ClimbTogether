@@ -104,11 +104,20 @@ namespace ClimbTogether.Game.World
             }
         }
 
+        /// <summary>Chain chunks that arrived before their RunStart was applied (see RunLifecycle.OnRunStart).</summary>
+        internal static readonly System.Collections.Generic.List<(uint Run, ChainChunk Chunk)> EarlyChunks = new System.Collections.Generic.List<(uint, ChainChunk)>();
+
         private static void OnChainChunk(ChainChunkMsg m, MessageContext ctx)
         {
             if (!Net.IsClient || !ctx.FromHost || m.Chunk == null) return;
             var cfg = RunLifecycle.ClientConfig;
-            if (cfg == null || m.RunId != cfg.RunId) { CtLog.Debug($"[World] chunk for run {m.RunId} ignored"); return; }
+            if (cfg == null || m.RunId != cfg.RunId)
+            {
+                // RunStart may still be deferred (client booting) or in flight: keep chunks of newer runs for later.
+                if (cfg == null || m.RunId > cfg.RunId) { EarlyChunks.Add((m.RunId, m.Chunk)); if (EarlyChunks.Count > 64) EarlyChunks.RemoveAt(0); }
+                CtLog.Debug($"[World] chunk for run {m.RunId} stashed/ignored");
+                return;
+            }
             if (m.Chunk.Entries.Count == 0) return;
             LevelChain.Pending.Add((m.Chunk, Time.realtimeSinceStartup));
         }
