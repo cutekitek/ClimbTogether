@@ -35,7 +35,12 @@ namespace ClimbTogether.Networking.Session
 
         private void OnTransportDisconnected(int conn, string reason)
         {
-            if (!_remotes.TryGetValue(conn, out var r)) return;
+            if (!_remotes.TryGetValue(conn, out var r))
+            {
+                // Client: the connection attempt itself failed (no Connected event ever arrived).
+                if (!_isHost && _state == SessionState.Connecting && _hostRemote == null) Fail($"Could not connect to {_joinAddress}: {reason}");
+                return;
+            }
             if (_isHost) { DropRemote(r, string.IsNullOrEmpty(reason) ? "disconnected" : reason, disconnectTransport: false); return; }
 
             if (_state == SessionState.Connecting) Fail($"Could not connect to {_joinAddress}: {reason}");

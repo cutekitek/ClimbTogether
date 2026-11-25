@@ -126,7 +126,9 @@ namespace ClimbTogether.Networking.Session
                     Stats.MessageOut(id, len);
                 }
             }
-            else if (_hostRemote != null && AnyRemoteInTarget(target))
+            // A client's view of the peer list lags the host's, so it forwards everything that is not addressed
+            // to itself alone; the host does the authoritative routing.
+            else if (_hostRemote != null && !(target.Kind == TargetKind.Peer && target.Peer == _localPeer))
             {
                 _hostRemote.Stream(delivery).Append(ctx, id, _scratch.Buffer, 0, len);
                 Stats.MessageOut(id, len);
@@ -138,16 +140,6 @@ namespace ClimbTogether.Networking.Session
                 try { MessageBus.Dispatch(in msg, new MessageContext(_localPeer, Time, delivery)); }
                 finally { EndDispatch(prev); }
             }
-        }
-
-        private bool AnyRemoteInTarget(Target target)
-        {
-            for (int i = 0; i < _peers.Count; i++)
-            {
-                byte p = _peers[i].Id;
-                if (p != _localPeer && PacketFormat.InTarget(target.Kind, target.Peer, _localPeer, p)) return true;
-            }
-            return false;
         }
 
         public void Kick(byte peer, string reason)
