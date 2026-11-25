@@ -1,0 +1,320 @@
+using System;
+using System.Collections.Generic;
+using ClimbTogether.Networking;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Players
+{
+    /// <summary>
+    /// Co-op death rules.
+    /// <list type="bullet">
+    /// <item>Local death (ENT_Player.Kill ran; CL_GameManager.Die is suppressed in a session) → DiedMsg to everyone →
+    ///   local player spectates a living teammate. Inventory policy: KEEP — Kill already stashed the hand items into the
+    ///   bag (vanilla StashItemsInHand(force)); nothing is dropped or cleared, Revive() rescans the inventory.</item>
+    /// <item>Host tracks the dead set. For each dead peer it picks the respawn spot: the lowest-id loaded level with
+    ///   <c>M_Level.safeArea == true</c> (the game's own breakroom flag; it also drives WorldLoader.safeAreaCount)
+    ///   whose host-assigned LevelSpace id is greater than the death level's id (level ids grow with generation order,
+    ///   i.e. upward along the climb), whose spawn point is above the death mass. Spot = M_Level.spawnPosition if set,
+    ///   else the level entrance + 1 m, else level origin + 5 m (M_Level.GetSpawnPosition's fallback). If no such
+    ///   breakroom is loaded on the host yet, the host keeps checking (the peer keeps spectating).</item>
+    /// <item>RespawnAssign (host → peer): the peer waits until that level is loaded locally, then Revive()s, teleports there
+    ///   and sends RespawnedMsg. After 25 s unresolved it falls back to the spectated teammate's position.</item>
+    /// <item>When every connected peer is in the host's dead set → GameOverMsg to all → every peer runs the vanilla
+    ///   game-over branch of CL_GameManager.Die (death text, tip, EndGameSequence, KillEffects). The vanilla revive
+    ///   branch (disk save → ReviveSequence: StopAllEvents + ClearCurrentGenerator + LoadSave) is never run in a session.</item>
+    /// </list>
+    /// Why the host decides the spot: the level chain and its ids are host-authored, so any loaded level id means the
+    /// same level everywhere, but which levels are currently loaded differs per machine (free roaming) — deciding on the
+    /// dying peer could pick a breakroom the host already unloaded or skip one it hasn't generated yet.
+    /// </summary>
+    internal static class DeathFlow
+    {
+        public const float RespawnFallbackSeconds = 25f;
+        public const float GameOverConfirmSeconds = 1.0f;
+
+        private sealed class DeadInfo
+        {
+            public string Type = "";
+            public ushort Level;
+            public Vector3 Local;
+            public bool Assigned;
+            public ushort AssignedLevel;
+        }
+
+        // host state
+        private static readonly Dictionary<byte, DeadInfo> _dead = new Dictionary<byte, DeadInfo>();
+        private static float _nextHostCheck;
+        private static float _allDeadSince = -1f;
+        private static bool _gameOverSent;
+
+        // local state
+        private static string _localDeathType = "";
+        private static bool _hasPending;
+        private static RespawnAssignMsg _pending;
+        private static float _pendingSince;
+        private static float _deadSince;
+        private static bool _gameOverRan;
+        private static bool _vanillaDieOnSessionEnd;
+
+        public static bool LocalDead => Spectator.Active;
+        public static bool HasPendingRespawn => _hasPending;
+        public static bool GameOverRan => _gameOverRan;
+        public static float DeadSeconds => Spectator.Active ? Time.unscaledTime - _deadSince : 0f;
+        public static int HostDeadCount => _dead.Count;
+        public static bool IsHostDead(byte peer) => _dead.ContainsKey(peer);
+        public static bool IsHostAssigned(byte peer) => _dead.TryGetValue(peer, out var d) && d.Assigned;
+
+        public static void ResetRun()
+        {
+            _dead.Clear(); _allDeadSince = -1f; _gameOverSent = false;
+            _hasPending = false; _gameOverRan = false; _localDeathType = "";
+        }
+
+        // ================= local player =================
+
+        /// <summary>Called from the ENT_Player.Kill postfix when the local player just died in a session.</summary>
+        public static void OnLocalDeath(ENT_Player p, string type)
+        {
+            if (p == null || Spectator.Active || _gameOverRan) return;
+            _localDeathType = type ?? "";
+            ushort lvl = LevelSpace.ToLocal(p.transform.position, out var local);
+            CtLog.Info($"[Players] local player died ({type}) in level {lvl}; spectating until respawn");
+            try { p.KillEffects(type ?? ""); } catch { }
+            _hasPending = false;
+            _deadSince = Time.unscaledTime;
+            Spectator.Begin(p);
+            Net.Send(new DiedMsg { Type = _localDeathType, Level = lvl, LocalPos = local }, Target.All, Delivery.Reliable);
+        }
+
+        public static void OnRespawnAssign(RespawnAssignMsg m, MessageContext ctx)
+        {
+            if (!ctx.FromHost) return;
+            ApplyAssignment(m);
+        }
+
+        private static void ApplyAssignment(RespawnAssignMsg m)
+        {
+            if (!Spectator.Active) return;
+            _pending = m; _hasPending = true; _pendingSince = Time.unscaledTime;
+            CtLog.Info($"[Players] respawn assigned: breakroom level {m.Level}");
+        }
+
+        public static void TickLocal()
+        {
+            if (_vanillaDieOnSessionEnd && !Net.Active)
+            {
+                _vanillaDieOnSessionEnd = false;
+                var gm = CL_GameManager.gMan;
+                var p = ENT_Player.playerObject;
+                if (gm != null && p != null && p.dead) { CtLog.Info("[Players] session ended while dead: vanilla death flow"); gm.Die(_localDeathType); }
+            }
+            if (!Spectator.Active || !_hasPending) return;
+            var player = ENT_Player.playerObject;
+            if (player == null) return;
+            if (LevelSpace.TryToWorld(_pending.Level, _pending.LocalPos, out var world))
+            {
+                Respawn(player, world, _pending.Yaw);
+            }
+            else if (Time.unscaledTime - _pendingSince > RespawnFallbackSeconds && Spectator.Target != null && Spectator.Target.Resolved)
+            {
+                CtLog.Warn($"[Players] breakroom level {_pending.Level} never loaded here; respawning at {Spectator.Target.Name}");
+                Respawn(player, Spectator.Target.WorldPos + Vector3.up * 0.2f, Spectator.Target.Current.Yaw);
+            }
+        }
+
+        private static void Respawn(ENT_Player p, Vector3 world, float yaw)
+        {
+            _hasPending = false;
+            Spectator.End();
+            try
+            {
+                p.Revive();
+                p.GetTagger()?.RemoveTag("Dead");
+                p.Teleport(world, Quaternion.Euler(0f, yaw, 0f));
+                p.SetPlayerRotation(new Vector3(0f, yaw, 0f));
+                p.AddGripStrength(20f);
+                var ui = CL_GameManager.gMan != null ? CL_GameManager.gMan.uiMan : null;
+                if (ui != null)
+                {
+                    ui.SetVignetteTarget("bloodied", 0f);
+                    try { HarmonyLib.AccessTools.Method(typeof(CL_UIManager), "ResetVignettes")?.Invoke(ui, null); } catch { }
+                }
+            }
+            catch (Exception e) { CtLog.Error("[Players] respawn", e); }
+            LocalPlayerSync.ForceResend();
+            ushort lvl = LevelSpace.ToLocal(p.transform.position, out var local);
+            CtLog.Info($"[Players] respawned at breakroom (level {lvl})");
+            Net.Send(new RespawnedMsg { Level = lvl, LocalPos = local }, Target.All, Delivery.Reliable);
+        }
+
+        /// <summary>Scripted deaths call CL_GameManager.Die() directly (ChangeState("die")): turn them into a real kill.</summary>
+        public static void OnSuppressedDie(string type)
+        {
+            var p = ENT_Player.playerObject;
+            if (p != null && !p.dead && !Spectator.Active && !_gameOverRan) p.Kill(type ?? "");
+        }
+
+        public static void OnSessionEnded()
+        {
+            if (Spectator.Active)
+            {
+                Spectator.End();
+                _vanillaDieOnSessionEnd = true; // resolved next frame once Net.Active is false
+            }
+            _hasPending = false;
+            _dead.Clear(); _gameOverSent = false; _allDeadSince = -1f;
+        }
+
+        // ================= every peer: replicated state =================
+
+        public static void OnDied(DiedMsg m, MessageContext ctx)
+        {
+            var e = PlayerRegistry.Get(ctx.Sender);
+            if (e != null) e.Alive = false;
+            if (!ctx.IsLocal) CtLog.Info($"[Players] {e?.Name ?? ("#" + ctx.Sender)} died ({m.Type})");
+            if (!Net.IsHost) return;
+            _dead[ctx.Sender] = new DeadInfo { Type = m.Type ?? "", Level = m.Level, Local = m.LocalPos };
+            _nextHostCheck = 0f;
+            BroadcastRoster();
+        }
+
+        public static void OnRespawned(RespawnedMsg m, MessageContext ctx)
+        {
+            var e = PlayerRegistry.Get(ctx.Sender);
+            if (e != null) e.Alive = true;
+            if (!Net.IsHost) return;
+            _dead.Remove(ctx.Sender);
+            _allDeadSince = -1f;
+            BroadcastRoster();
+        }
+
+        public static void OnGameOver(GameOverMsg m, MessageContext ctx)
+        {
+            if (!ctx.FromHost || _gameOverRan) return;
+            _gameOverRan = true;
+            _hasPending = false;
+            Spectator.End();
+            CtLog.Info("[Players] all players are dead: game over");
+            RunVanillaGameOver(string.IsNullOrEmpty(m.Type) ? _localDeathType : m.Type);
+        }
+
+        public static void OnRoster(RosterMsg m, MessageContext ctx)
+        {
+            if (!ctx.FromHost || ctx.IsLocal) return;
+            ApplyRoster(m.Entries);
+        }
+
+        public static void ApplyRoster(List<RosterEntry> entries)
+        {
+            if (entries == null) return;
+            foreach (var r in entries)
+            {
+                if (r.Peer == Net.LocalPeer) continue; // our own state is ours
+                var rp = RemotePlayers.GetOrAdd(r.Peer);
+                if (rp == null) continue;
+                var e = PlayerRegistry.Get(r.Peer);
+                if (e != null) e.Alive = r.Alive;
+            }
+        }
+
+        public static List<RosterEntry> BuildRoster()
+        {
+            var list = new List<RosterEntry>();
+            foreach (var p in Net.Peers)
+            {
+                if (list.Count >= NetConst.MaxPlayers) break;
+                list.Add(new RosterEntry { Peer = p.Id, Alive = !_dead.ContainsKey(p.Id), RespawnAssigned = IsHostAssigned(p.Id) });
+            }
+            return list;
+        }
+
+        private static void BroadcastRoster()
+        {
+            if (!Net.IsHost) return;
+            Net.Send(new RosterMsg { Entries = BuildRoster() }, Target.Others, Delivery.Reliable);
+        }
+
+        public static void OnPeerLeft(byte peer)
+        {
+            if (!Net.IsHost) return;
+            _dead.Remove(peer);
+            _nextHostCheck = 0f;
+            BroadcastRoster();
+        }
+
+        // ================= host =================
+
+        public static void TickHost()
+        {
+            if (!Net.IsHost || _gameOverSent) return;
+            float now = Time.unscaledTime;
+            if (now < _nextHostCheck) return;
+            _nextHostCheck = now + 0.25f;
+
+            // Game over: every connected peer is dead.
+            var peers = Net.Peers;
+            bool allDead = peers.Count > 0;
+            foreach (var p in peers) if (!_dead.ContainsKey(p.Id)) { allDead = false; break; }
+            if (allDead)
+            {
+                if (_allDeadSince < 0f) _allDeadSince = now;
+                else if (now - _allDeadSince >= GameOverConfirmSeconds)
+                {
+                    _gameOverSent = true;
+                    string type = "";
+                    foreach (var d in _dead.Values) type = d.Type; // last one wins (any is fine for the death text)
+                    Net.Send(new GameOverMsg { Type = type }, Target.All, Delivery.Reliable);
+                }
+                return;
+            }
+            _allDeadSince = -1f;
+
+            // Respawn assignment.
+            foreach (var kv in _dead)
+            {
+                var d = kv.Value;
+                if (d.Assigned) continue;
+                if (!Breakrooms.TryFindAbove(d.Level, d.Local, out ushort lvl, out Vector3 local, out float yaw)) continue;
+                d.Assigned = true; d.AssignedLevel = lvl;
+                var msg = new RespawnAssignMsg { Level = lvl, LocalPos = local, Yaw = yaw };
+                if (kv.Key == Net.LocalPeer) ApplyAssignment(msg);
+                else Net.Send(in msg, Target.ToPeer(kv.Key), Delivery.Reliable);
+                CtLog.Info($"[Players] peer {kv.Key}: respawn breakroom = level {lvl} (died in level {d.Level})");
+                BroadcastRoster();
+                break; // one per tick keeps the dictionary iteration safe (BroadcastRoster doesn't mutate it, but be conservative)
+            }
+        }
+
+        // ================= vanilla game over =================
+
+        /// <summary>
+        /// The non-revive branch of CL_GameManager.Die (verified body): dead=true, _onPlayerDeath, "deaths" stat,
+        /// death text + tip on the score screen, EndGameSequence(false), localPlayer.KillEffects(type).
+        /// </summary>
+        public static void RunVanillaGameOver(string type)
+        {
+            var gm = CL_GameManager.gMan;
+            if (gm == null) return;
+            if (GameAccess.GameManagerDead) return;
+            type = (type ?? "").ToLowerInvariant();
+            GameAccess.GameManagerDead = true;
+            try { CL_GameManager._onPlayerDeath?.Invoke(); } catch (Exception e) { CtLog.Warn("[Players] _onPlayerDeath: " + e.Message); }
+            try { StatManager.sessionStats.UpdateStatistic("deaths", 1, StatManager.Statistic.DataType.Int, StatManager.Statistic.ModType.Add); } catch { }
+            try
+            {
+                if (gm.deathTypes != null && gm.deathTypes.Count > 0)
+                {
+                    CL_GameManager.curDeathType = gm.deathTypes[0];
+                    foreach (var dt in gm.deathTypes) if (dt != null && dt.name == type) CL_GameManager.curDeathType = dt;
+                }
+                string text = CL_LocalizationManager.GetLocalization("deathmessages", type);
+                if (string.IsNullOrEmpty(text)) text = CL_LocalizationManager.GetLocalization("deathmessages", "basic");
+                var screen = gm.statManager != null ? gm.statManager.GetScoreScreen(false) : null;
+                if (screen != null) { screen.SetDeathText(text); screen.SetTip(gm.GetReleventTip()); }
+            }
+            catch (Exception e) { CtLog.Warn("[Players] death text: " + e.Message); }
+            if (!GameAccess.StartEndGameSequence(gm, false)) CtLog.Error("[Players] could not start EndGameSequence");
+            try { gm.localPlayer?.KillEffects(type); } catch { }
+        }
+    }
+}

@@ -1,0 +1,182 @@
+using UnityEngine;
+
+namespace ClimbTogether.Game.Players
+{
+    /// <summary>
+    /// Visual puppet of a remote player built from Unity primitives (the game has no third-person body):
+    /// a capsule torso, a head that follows pitch, two hands placed at the replicated hold points (or idle in front of
+    /// the body) and stretched cylinders as arms. Colliders are removed (the RemotePlayerProxy carries the only
+    /// collider), everything is on the Default layer and uses the primitive's own default material (pipeline-agnostic)
+    /// tinted through a MaterialPropertyBlock. No game scripts are attached.
+    /// </summary>
+    public sealed class RemoteAvatar
+    {
+        public static readonly Color[] PeerColors =
+        {
+            new Color(0.25f, 0.85f, 1f),   // host: cyan
+            new Color(1f, 0.6f, 0.15f),    // orange
+            new Color(0.45f, 1f, 0.35f),   // green
+            new Color(1f, 0.35f, 0.85f),   // magenta
+        };
+
+        public GameObject Root { get; private set; }
+        public Vector3 HeadPosition { get; private set; }
+        public Vector3 Forward { get; private set; } = Vector3.forward;
+        public bool Visible { get; private set; }
+
+        private readonly Transform _body, _head, _visor;
+        private readonly Transform[] _hands = new Transform[2];
+        private readonly Transform[] _arms = new Transform[2];
+        private readonly Renderer[] _renderers;
+        private readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
+        private readonly Color _color;
+        private readonly Vector3[] _handSmoothed = new Vector3[2];
+        private bool _handInit;
+        private float _flashUntil;
+
+        private float _bodyHeight = 1.8f, _bodyRadius = 0.3f, _eyeHeight = 0.7f;
+        private Vector3 _bodyCenter = Vector3.zero;
+
+        public RemoteAvatar(byte peer, string name)
+        {
+            _color = PeerColors[peer % PeerColors.Length];
+            // Scene object: dies with the game scene; the module recreates it lazily in the next one.
+            Root = new GameObject("CT_RemoteAvatar_" + peer + "_" + name);
+
+            var local = ENT_Player.playerObject;
+            if (local != null && local.cCon != null)
+            {
+                _bodyHeight = Mathf.Max(1f, local.cCon.height);
+                _bodyRadius = Mathf.Max(0.2f, local.cCon.radius);
+                _bodyCenter = local.cCon.center;
+                if (local.camTransform != null)
+                    _eyeHeight = Mathf.Clamp(local.camTransform.position.y - local.transform.position.y, 0.2f, 2f);
+            }
+
+            _body = Prim(PrimitiveType.Capsule, "Body", Root.transform);
+            _body.localScale = new Vector3(_bodyRadius * 2f, (_bodyHeight - 0.35f) * 0.5f, _bodyRadius * 2f);
+            _body.localPosition = _bodyCenter + Vector3.down * 0.15f;
+
+            _head = Prim(PrimitiveType.Sphere, "Head", Root.transform);
+            _head.localScale = Vector3.one * 0.38f;
+            _visor = Prim(PrimitiveType.Cube, "Visor", _head);
+            _visor.localScale = new Vector3(0.75f, 0.25f, 0.3f);
+            _visor.localPosition = new Vector3(0f, 0.08f, 0.38f);
+
+            for (int i = 0; i < 2; i++)
+            {
+                _hands[i] = Prim(PrimitiveType.Sphere, i == 0 ? "HandL" : "HandR", Root.transform);
+                _hands[i].localScale = Vector3.one * 0.16f;
+                _arms[i] = Prim(PrimitiveType.Cylinder, i == 0 ? "ArmL" : "ArmR", Root.transform);
+            }
+
+            _renderers = Root.GetComponentsInChildren<Renderer>(true);
+            ApplyColor(_color);
+            SetVisible(false);
+        }
+
+        private static Transform Prim(PrimitiveType type, string name, Transform parent)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            var col = go.GetComponent<Collider>();
+            if (col != null) Object.Destroy(col);
+            go.layer = 0;
+            go.transform.SetParent(parent, false);
+            var r = go.GetComponent<Renderer>();
+            if (r != null) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; }
+            return go.transform;
+        }
+
+        private void ApplyColor(Color c)
+        {
+            _mpb.Clear();
+            _mpb.SetColor("_Color", c);
+            _mpb.SetColor("_BaseColor", c);
+            foreach (var r in _renderers)
+            {
+                if (r == null) continue;
+                bool visor = r.transform == _visor;
+                if (visor) { var v = new MaterialPropertyBlock(); v.SetColor("_Color", Color.black); v.SetColor("_BaseColor", Color.black); r.SetPropertyBlock(v); }
+                else r.SetPropertyBlock(_mpb);
+            }
+        }
+
+        public void Flash(float seconds = 0.25f) { _flashUntil = Time.time + seconds; }
+
+        public void SetVisible(bool v)
+        {
+            if (Root == null || Visible == v && Root.activeSelf == v) return;
+            Visible = v;
+            Root.SetActive(v);
+            if (!v) _handInit = false;
+        }
+
+        /// <summary>Places the puppet. <paramref name="handWorld"/> are hand points (world) and whether they're gripping.</summary>
+        public void Apply(Vector3 worldPos, float yaw, float pitch, bool crouch, Vector3 h0, bool g0, Vector3 h1, bool g1, float dt)
+        {
+            if (Root == null) return;
+            var rot = Quaternion.Euler(0f, yaw, 0f);
+            Root.transform.SetPositionAndRotation(worldPos, rot);
+            Forward = rot * Vector3.forward;
+
+            float crouchDrop = crouch ? _bodyHeight * 0.3f : 0f;
+            _body.localPosition = _bodyCenter + Vector3.down * (0.15f + crouchDrop * 0.5f);
+            _body.localScale = new Vector3(_bodyRadius * 2f, (_bodyHeight - 0.35f - crouchDrop) * 0.5f, _bodyRadius * 2f);
+
+            _head.localPosition = new Vector3(0f, _eyeHeight - crouchDrop, 0f);
+            _head.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+            HeadPosition = _head.position;
+
+            Vector3 shoulderBase = worldPos + Vector3.up * (_eyeHeight - crouchDrop - 0.3f);
+            Vector3 right = rot * Vector3.right;
+            Vector3[] targets = { h0, h1 };
+            bool[] grip = { g0, g1 };
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 shoulder = shoulderBase + right * (i == 0 ? -0.22f : 0.22f);
+                Vector3 target = targets[i];
+                // Keep hands within arm's reach of the shoulder (a puppet with 3 m arms looks broken).
+                Vector3 d = target - shoulder;
+                if (d.sqrMagnitude > 1.6f * 1.6f) target = shoulder + d.normalized * 1.6f;
+                if (!_handInit) _handSmoothed[i] = target;
+                // Gripping hands snap (they are anchored to a hold); free hands are smoothed.
+                _handSmoothed[i] = grip[i] ? target : Vector3.Lerp(_handSmoothed[i], target, 1f - Mathf.Exp(-dt * 18f));
+                _hands[i].position = _handSmoothed[i];
+                _hands[i].localScale = Vector3.one * (grip[i] ? 0.13f : 0.16f);
+                PlaceArm(_arms[i], shoulder, _handSmoothed[i]);
+            }
+            _handInit = true;
+
+            if (_flashUntil > 0f)
+            {
+                if (Time.time < _flashUntil) ApplyColor(Color.Lerp(_color, Color.red, 0.75f));
+                else { _flashUntil = 0f; ApplyColor(_color); }
+            }
+        }
+
+        private static void PlaceArm(Transform arm, Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a;
+            float len = d.magnitude;
+            if (len < 0.01f) { arm.gameObject.SetActive(false); return; }
+            if (!arm.gameObject.activeSelf) arm.gameObject.SetActive(true);
+            arm.position = (a + b) * 0.5f;
+            arm.rotation = Quaternion.FromToRotation(Vector3.up, d / len);
+            arm.localScale = new Vector3(0.07f, len * 0.5f, 0.07f); // cylinder is 2 units tall
+        }
+
+        /// <summary>Idle hand point (world) in front of the body when the hand holds nothing.</summary>
+        public Vector3 IdleHand(int i, Vector3 worldPos, float yaw, float pitch)
+        {
+            var look = Quaternion.Euler(Mathf.Clamp(pitch, -60f, 60f) * 0.6f, yaw, 0f);
+            return worldPos + Vector3.up * (_eyeHeight - 0.45f) + look * new Vector3(i == 0 ? -0.28f : 0.28f, 0f, 0.42f);
+        }
+
+        public void Destroy()
+        {
+            if (Root != null) Object.Destroy(Root);
+            Root = null;
+        }
+    }
+}

@@ -1,0 +1,146 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Players
+{
+    /// <summary>
+    /// Spectator mode for a dead local player in a session.
+    /// - The real ENT_Player stays dead and Lock()ed (no movement, look or interaction; re-locked if the game unlocks it).
+    /// - Its overlay camera (first-person hand sprites) is disabled.
+    /// - The dead body follows the spectated teammate (cCon is disabled by Kill), so vanilla level streaming / level
+    ///   tracking on this machine follows what the spectator is looking at; this is what lets the breakroom above the
+    ///   death point get generated/loaded locally.
+    /// - The main camera is placed behind the spectated teammate every LateUpdate (CL_CameraControl.LateUpdate, which
+    ///   writes shake into the camera transform, is skipped while spectating; see PlayerPatches).
+    /// Keys: left mouse / ']' = next teammate, right mouse / '[' = previous. Mouse X orbits.
+    /// </summary>
+    internal static class Spectator
+    {
+        public static bool Active { get; private set; }
+        public static RemotePlayer Target { get; private set; }
+
+        private static ENT_Player _player;
+        private static Transform _camT;
+        private static Vector3 _camLocalPos;
+        private static Quaternion _camLocalRot;
+        private static bool _overlayWasEnabled;
+        private static float _orbitYaw;
+        private static Vector3 _deathSpot;
+        private static readonly List<RemotePlayer> _candidates = new List<RemotePlayer>();
+        private static Vector3 _camVel;
+
+        public static void Begin(ENT_Player p)
+        {
+            if (Active || p == null) return;
+            Active = true;
+            _player = p;
+            _deathSpot = p.transform.position;
+            try { p.GetSoftParent()?.Unparent(); } catch { }
+            p.Lock();
+            if (p.overlayCam != null) { _overlayWasEnabled = p.overlayCam.enabled; p.overlayCam.enabled = false; }
+            if (p.cam != null)
+            {
+                _camT = p.cam.transform;
+                _camLocalPos = _camT.localPosition;
+                _camLocalRot = _camT.localRotation;
+            }
+            // Full health while spectating keeps the vanilla "hurt"/dying screen FX (health-driven) off; `dead` stays true.
+            p.health = p.maxHealth;
+            _orbitYaw = p.transform.eulerAngles.y;
+            Target = null;
+            PickTarget(0);
+        }
+
+        /// <summary>Restores the camera rig. The caller revives (or ends the run).</summary>
+        public static void End()
+        {
+            if (!Active) return;
+            Active = false;
+            Target = null;
+            if (_camT != null) { _camT.localPosition = _camLocalPos; _camT.localRotation = _camLocalRot; }
+            if (_player != null && _player.overlayCam != null) _player.overlayCam.enabled = _overlayWasEnabled;
+            _camT = null;
+            _player = null;
+        }
+
+        /// <summary>Scene unloaded: everything is gone, just forget.</summary>
+        public static void Reset() { Active = false; Target = null; _camT = null; _player = null; }
+
+        public static string TargetName => Target?.Name;
+
+        private static void PickTarget(int dir)
+        {
+            RemotePlayers.CollectSpectatable(_candidates);
+            if (_candidates.Count == 0) { Target = null; return; }
+            int idx = Target == null ? -1 : _candidates.IndexOf(Target);
+            if (idx < 0) { Target = _candidates[0]; return; }
+            if (dir == 0) return;
+            idx = (idx + dir + _candidates.Count) % _candidates.Count;
+            Target = _candidates[idx];
+        }
+
+        public static void Update()
+        {
+            if (!Active) return;
+            var p = ENT_Player.playerObject;
+            if (p == null || p != _player) { Reset(); return; }
+            if (!p.IsMoveLocked() || !p.IsLocked()) p.Lock();
+
+            if (Input.GetKeyDown(KeyCode.Mouse0) || Input.GetKeyDown(KeyCode.RightBracket)) PickTarget(+1);
+            else if (Input.GetKeyDown(KeyCode.Mouse1) || Input.GetKeyDown(KeyCode.LeftBracket)) PickTarget(-1);
+            if (Target == null || !RemotePlayers.All.ContainsKey(Target.Peer) || Target.PoseDead
+                || (Networking.PlayerRegistry.Get(Target.Peer)?.Alive ?? false) == false)
+            {
+                Target = null;
+                PickTarget(0);
+            }
+
+            // The dead body follows the spectated teammate so local streaming follows the camera.
+            if (Target != null && Target.Resolved)
+                p.transform.position = Target.WorldPos;
+        }
+
+        public static void LateUpdate()
+        {
+            if (!Active || _camT == null) return;
+            float dt = Time.unscaledDeltaTime;
+            Vector3 focus;
+            float targetYaw;
+            if (Target != null && Target.Resolved && Target.Avatar != null && Target.Avatar.Visible)
+            {
+                focus = Target.Avatar.HeadPosition;
+                targetYaw = Target.Current.Yaw;
+            }
+            else if (Target != null && Target.Resolved)
+            {
+                focus = Target.WorldPos + Vector3.up * 0.7f;
+                targetYaw = Target.Current.Yaw;
+            }
+            else
+            {
+                focus = (_player != null ? _player.transform.position : _deathSpot) + Vector3.up * 0.7f;
+                targetYaw = _orbitYaw;
+            }
+
+            float mouseX = 0f;
+            try { mouseX = Input.GetAxisRaw("Mouse X"); } catch { }
+            if (Mathf.Abs(mouseX) > 0.001f) _orbitYaw += mouseX * 3f;
+            else _orbitYaw = Mathf.LerpAngle(_orbitYaw, targetYaw, 1f - Mathf.Exp(-dt * 1.5f));
+
+            var rot = Quaternion.Euler(18f, _orbitYaw, 0f);
+            Vector3 desired = focus - rot * Vector3.forward * 3.2f + Vector3.up * 0.4f;
+            Vector3 dir = desired - focus;
+            float dist = dir.magnitude;
+            if (dist > 0.01f)
+            {
+                int mask = ~0;
+                if (_player != null) mask &= ~(1 << _player.gameObject.layer);
+                if (Physics.SphereCast(focus, 0.2f, dir / dist, out var hit, dist, mask, QueryTriggerInteraction.Ignore))
+                    desired = focus + dir / dist * Mathf.Max(0.3f, hit.distance - 0.1f);
+            }
+            Vector3 pos = Vector3.SmoothDamp(_camT.position, desired, ref _camVel, 0.08f, Mathf.Infinity, dt);
+            if ((pos - desired).sqrMagnitude > 25f) pos = desired; // target switched / teleported
+            _camT.SetPositionAndRotation(pos, Quaternion.LookRotation((focus - pos).sqrMagnitude > 1e-4f ? focus - pos : rot * Vector3.forward));
+        }
+    }
+}
