@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    // Wire ids: MsgIds.EntitiesBase + 0..63 (this file uses +0..+9).
+    // Wire ids: MsgIds.EntitiesBase + 0..63 (this file uses +0..+11).
 
     /// <summary>Authority → all: an entity died. Receivers run the real Kill (death anim, gibs, drops) as presentation.</summary>
     [NetMessage(MsgIds.EntitiesBase + 0, RateLimit = 60)]
@@ -176,6 +176,45 @@ namespace ClimbTogether.Game.Entities
         public NetId Id;
         public void Write(BitWriter w) { w.WriteNetId(Id); }
         public void Read(BitReader r) { Id = r.ReadNetId(); }
+    }
+
+    /// <summary>
+    /// Any peer → owner of a player: a denizen melee/charge hit, projectile or tongue landed on your proxy with a
+    /// knock-off and/or grip damage component (vanilla only applies those to a real ENT_Player). The owner replays
+    /// the same DropHang / DropHangWithThreshold / DamageGripStrength calls on its own player.
+    /// </summary>
+    [NetMessage(MsgIds.EntitiesBase + 10, RateLimit = 30)]
+    public struct GripHitMsg : INetMessage
+    {
+        /// <summary>Call DropHang.</summary>
+        public const byte FlagDrop = 1;
+        /// <summary>Use DropHangWithThreshold(Threshold) instead of DropHang.</summary>
+        public const byte FlagWithThreshold = 2;
+        /// <summary>DropHang only if the average grip of hanging hands is below Threshold (melee rule).</summary>
+        public const byte FlagGate = 4;
+        /// <summary>Grip damage only to hands that are hanging.</summary>
+        public const byte FlagOnlyHanging = 8;
+        public const byte FlagCanResist = 16;
+
+        public byte Flags;
+        public float Cooldown;
+        public float Threshold;
+        public float Stamina;
+        public void Write(BitWriter w) { w.WriteByte(Flags); w.WriteHalf(Cooldown); w.WriteHalf(Threshold); w.WriteHalf(Stamina); }
+        public void Read(BitReader r) { Flags = r.ReadByte(); Cooldown = r.ReadHalf(); Threshold = r.ReadHalf(); Stamina = r.ReadHalf(); }
+    }
+
+    /// <summary>
+    /// ENV_TickEggSack (static objects only). Client → host: Kind 0 = "I hit this sack". Host → others: Kind 1 = the
+    /// sack was damaged (replay onDamageEvent), Kind 2 = the proximity burst started (replay onSpawnStartEvent).
+    /// </summary>
+    [NetMessage(MsgIds.EntitiesBase + 11, RateLimit = 20)]
+    public struct EggSackMsg : INetMessage
+    {
+        public const byte KindHitRequest = 0, KindDamaged = 1, KindSpawnStart = 2;
+        public NetId Id; public byte Kind;
+        public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteByte(Kind); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); Kind = r.ReadByte(); }
     }
 
     internal static class DamageWire

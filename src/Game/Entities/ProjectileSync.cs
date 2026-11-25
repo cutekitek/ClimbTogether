@@ -37,7 +37,7 @@ namespace ClimbTogether.Game.Entities
         private static readonly Dictionary<ulong, Projectile> _replicas = new Dictionary<ulong, Projectile>();
         private static readonly Dictionary<string, Projectile> _prefabs = new Dictionary<string, Projectile>();
         private static float _nextPrefabScan;
-        public static int Sent, Received, Unknown;
+        public static int Sent, Received, Unknown, ReplicaHitsSkipped;
 
         private static ulong Key(byte owner, uint seq) => ((ulong)owner << 32) | seq;
 
@@ -216,26 +216,68 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPostfix]
         private static void TargetPostfix(Projectile __instance, Transform __0) => ProjectileSync.OnTarget(__instance, __0);
 
+        private static readonly AccessTools.FieldRef<Projectile, List<Transform>> HasHitList =
+            AccessTools.FieldRefAccess<Projectile, List<Transform>>("hasHit");
+
         /// <summary>
-        /// HitInteractions treats anything tagged "Player" as ENT_Player for knock-off/grip damage; a remote player's
-        /// proxy has the tag but no ENT_Player, which would throw. Disable those two effects for that one hit.
+        /// Replicas (presentation copies of another peer's projectile) skip HitInteractions entirely: no forces on
+        /// local objects, no knock-off of the local player (the shooter's copy forwards it through the proxy), no
+        /// button presses / skewering on this machine. Only the hit tagger swap (entity tagger for hitboxes, which
+        /// picks the custom hit effect) and the hit sound are kept.
+        ///
+        /// Shooter's copy: HitInteractions treats anything tagged "Player" as ENT_Player for knock-off/grip damage; a
+        /// remote player's proxy has the tag but no ENT_Player, which would throw. Those two effects are disabled for
+        /// that one hit and forwarded to the owner instead (<see cref="GripHitMsg"/>).
         /// </summary>
         [HarmonyPatch(typeof(Projectile), "HitInteractions")]
         [HarmonyPrefix]
-        private static void HitPrefix(Projectile __instance, ref RaycastHit __0, out (bool knock, float stamina, bool touched) __state)
+        private static bool HitPrefix(Projectile __instance, ref RaycastHit __0, ref ObjectTagger __1, ref bool __2, ref bool __3,
+            out (bool knock, float stamina, bool touched) __state)
         {
             __state = default;
-            if (!Net.Active) return;
+            if (!Net.Active) return true;
             var col = __0.collider;
-            if (col == null) return;
+            if (__instance != null && __instance.GetComponent<ProjectileReplica>() != null)
+            {
+                __3 = false;
+                try { ReplicaHit(__instance, col, ref __1); } catch (Exception e) { CtLog.Debug("[Entities] replica hit: " + e.Message); }
+                ProjectileSync.ReplicaHitsSkipped++;
+                return false;
+            }
+            if (col == null) return true;
             GameEntity ge = col.GetComponent<GameEntity>();
             if (ge == null && col.TryGetComponent<Hitbox>(out var hb)) ge = hb.GetGameEntity();
-            if (ge == null || ge is ENT_Player || ge.GetComponent<ENT_Player>() != null) return;
+            if (ge == null || ge is ENT_Player || ge.GetComponent<ENT_Player>() != null) return true;
             var tagger = ge.GetTagger();
-            if (tagger == null || !tagger.HasTag("Player")) return;
+            if (tagger == null || !tagger.HasTag("Player")) return true;
             __state = (__instance.knockHold, __instance.staminaDamage, true);
+            var proxy = GripForward.Proxy(ge);
+            if (proxy != null && (tagger.HasTag("Entity") || tagger.HasTag("Prop")) && (__instance.knockHold || __instance.staminaDamage > 0f))
+            {
+                var hits = HasHitList(__instance);
+                if (hits == null || !hits.Contains(ge.transform))
+                {
+                    var m = new GripHitMsg { Cooldown = 0.1f, Threshold = -1f, Stamina = __instance.staminaDamage > 0f ? __instance.staminaDamage : 0f };
+                    if (__instance.knockHold) m.Flags = GripHitMsg.FlagDrop | GripHitMsg.FlagCanResist;
+                    GripForward.Send(proxy, m);
+                }
+            }
             __instance.knockHold = false;
             __instance.staminaDamage = 0f;
+            return true;
+        }
+
+        private static void ReplicaHit(Projectile p, Collider col, ref ObjectTagger tagger)
+        {
+            if (col == null || tagger == null) return;
+            var original = tagger;
+            if (tagger.HasTag("Hitbox") && col.TryGetComponent<Hitbox>(out var hb))
+            {
+                var ge = hb.GetGameEntity();
+                if (ge != null && ge.GetTagger() != null) tagger = ge.GetTagger();
+            }
+            if (col.GetComponent<Damageable>() != null && !original.HasTag("NoHitSound"))
+                p.PlaySound(original.HasTag("WeakSpot") ? "hitWeakSpotSound" : "hitDamageSound");
         }
 
         [HarmonyPatch(typeof(Projectile), "HitInteractions")]
