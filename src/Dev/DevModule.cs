@@ -138,6 +138,40 @@ namespace ClimbTogether.Dev
                     case "kill":
                         player.Kill("ct-test", null);
                         break;
+                    case "shot":
+                    {
+                        // in-game screenshot to BepInEx/ct-logs/<name>.png (works with the window in the background)
+                        string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
+                        System.IO.Directory.CreateDirectory(dir);
+                        string file = System.IO.Path.Combine(dir, (parts.Length > 1 ? parts[1] : "shot") + ".png");
+                        ScreenCapture.CaptureScreenshot(file);
+                        CtLog.Info("[Dev] screenshot -> " + file);
+                        break;
+                    }
+                    case "look":
+                    {
+                        // turn the local camera toward the nearest remote player (for screenshots)
+                        NetPlayer target = null; float best = float.MaxValue;
+                        foreach (var np in PlayerRegistry.All)
+                        {
+                            if (np.IsLocal) continue;
+                            float d = (np.Position - player.transform.position).sqrMagnitude;
+                            if (d < best) { best = d; target = np; }
+                        }
+                        if (target == null) { CtLog.Warn("[Dev] nobody to look at"); return; }
+                        var dir = target.Position - player.transform.position;
+                        player.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z)).eulerAngles.y, 0f));
+                        CtLog.Info($"[Dev] looking at {target.Name} ({Mathf.Sqrt(best):F1} m)");
+                        break;
+                    }
+                    case "where":
+                    {
+                        var cc = player.GetComponent<CharacterController>();
+                        ushort lv = LevelSpace.ToLocal(player.transform.position, out _);
+                        bool lvActive = LevelSpace.TryGetLevel(lv, out var lvt) && lvt.gameObject.activeInHierarchy;
+                        CtLog.Info($"[Dev] where: pos={player.transform.position} level={lv} levelActive={lvActive} dead={player.dead} cCon={(cc != null && cc.enabled)} grounded={(cc != null && cc.isGrounded)} locked={player.IsLocked()}");
+                        break;
+                    }
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;
