@@ -183,9 +183,9 @@ namespace ClimbTogether.Dev
                         // teleport next to the nearest AI entity whose type name contains the argument (e.g. Turret)
                         string want = parts.Length > 1 ? parts[1] : "Turret";
                         AIGameEntity best = null; float bd = float.MaxValue;
-                        foreach (var e in UnityEngine.Object.FindObjectsByType<AIGameEntity>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        foreach (var e in UnityEngine.Object.FindObjectsByType<AIGameEntity>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                         {
-                            if (e == null || e.GetType().Name.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            if (e == null || e.dead || e.GetType().Name.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) continue;
                             float d = (e.transform.position - player.transform.position).sqrMagnitude;
                             if (d < bd) { bd = d; best = e; }
                         }
@@ -193,6 +193,36 @@ namespace ClimbTogether.Dev
                         var dest = best.transform.position + best.transform.forward * 4f + Vector3.up * 1.5f;
                         player.Teleport(dest);
                         CtLog.Info($"[Dev] teleported near {best.GetType().Name} '{best.name}' at {best.transform.position} (level {LevelSpace.LevelOf(best.transform)})");
+                        break;
+                    }
+                    case "spawnnear":
+                    {
+                        // host: spawn an AI entity prefab (name fragment) 6 m from a player (peer id, default: first remote)
+                        string want = parts.Length > 1 ? parts[1] : "Crawler";
+                        NetPlayer who = null;
+                        if (parts.Length > 2 && byte.TryParse(parts[2], out byte peerId)) who = PlayerRegistry.Get(peerId);
+                        if (who == null) foreach (var np in PlayerRegistry.All) if (!np.IsLocal) { who = np; break; }
+                        if (who == null) who = PlayerRegistry.Local;
+                        GameObject prefab = null; var names = new StringBuilder();
+                        var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
+                        if (dbs != null)
+                            foreach (var holder in dbs)
+                            {
+                                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
+                                if (db?.entityPrefabs == null) continue;
+                                foreach (var go in db.entityPrefabs)
+                                {
+                                    if (go == null || go.GetComponent<AIGameEntity>() == null) continue;
+                                    names.Append(go.name).Append(' ');
+                                    if (prefab == null && go.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
+                                }
+                            }
+                        if (prefab == null) { CtLog.Warn($"[Dev] no AI prefab matching {want}; available: {names}"); return; }
+                        var tgt = who.TargetObject != null ? who.TargetObject.transform : player.transform;
+                        var fwd = tgt.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
+                        var spawned = UnityEngine.Object.Instantiate(prefab, who.Position + fwd * 6f + Vector3.up * 1f, Quaternion.LookRotation(-fwd));
+                        bool routed = SpawnRouting.Announce(spawned);
+                        CtLog.Info($"[Dev] spawned {prefab.name} near {who.Name} (peer {who.Peer}) replicated={routed}");
                         break;
                     }
                     case "pause":
