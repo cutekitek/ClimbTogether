@@ -62,7 +62,7 @@ namespace ClimbTogether.Game.Entities
                 if (m == null || m.IsStatic || m.IsAbstract || m.IsGenericMethodDefinition || m.DeclaringType == null || m.DeclaringType.IsValueType) return false;
                 if (SkipNames.Contains(m.Name)) return false;
                 if (m.GetMethodBody() == null) return false;
-                var ins = PatchProcessor.GetOriginalInstructions(m);
+                var ins = OriginalInstructions(m);
                 return ins.Any(IsPlayerRead);
             }
             catch { return false; }
@@ -105,13 +105,13 @@ namespace ClimbTogether.Game.Entities
                     {
                         if (isLocalField) code.Add(new CodeInstruction(OpCodes.Pop)); // drop gMan
                         var a = new CodeInstruction(OpCodes.Ldarg_0);
-                        a.labels.AddRange(ci.labels); a.blocks.AddRange(ci.blocks);
+                        a.MoveLabelsFrom(ci); a.MoveBlocksFrom(ci);
                         code.Add(a);
                         var call = new CodeInstruction(OpCodes.Call, VelHelper);
-                        call.labels.AddRange(src[i + 1].labels);
+                        call.MoveLabelsFrom(src[i + 1]);
                         code.Add(call);
                         var nop = new CodeInstruction(OpCodes.Nop);
-                        nop.labels.AddRange(src[i + 2].labels);
+                        nop.MoveLabelsFrom(src[i + 2]);
                         code.Add(nop);
                         i += 2;
                         stat.Redirected++;
@@ -126,7 +126,7 @@ namespace ClimbTogether.Game.Entities
                     }
 
                     var ld = new CodeInstruction(OpCodes.Ldarg_0);
-                    ld.labels.AddRange(ci.labels); ld.blocks.AddRange(ci.blocks);
+                    ld.MoveLabelsFrom(ci); ld.MoveBlocksFrom(ci);
                     code.Add(ld);
                     code.Add(new CodeInstruction(OpCodes.Call, isLocalField ? GManHelper : GetHelper));
                     stat.Redirected++;
@@ -154,7 +154,7 @@ namespace ClimbTogether.Game.Entities
             {
                 var ins = code[k];
                 var op = ins.opcode;
-                if (ins.labels.Count > 0) return false; // control flow joins: give up
+                if (HasLabels(ins)) return false; // control flow joins: give up
 
                 if (IsPush(op)) { depth++; continue; }
 
@@ -206,6 +206,25 @@ namespace ClimbTogether.Game.Entities
                 return false;
             }
             return false;
+        }
+
+        // Harmony's Label/ILGenerator types live in mscorlib, which this netstandard build does not reference
+        // directly: touch them only through reflection / Harmony extension methods.
+        private static readonly FieldInfo LabelsF = AccessTools.Field(typeof(CodeInstruction), "labels");
+        private static MethodInfo _getOriginal;
+
+        internal static bool HasLabels(CodeInstruction ci) => LabelsF?.GetValue(ci) is System.Collections.ICollection c && c.Count > 0;
+
+        /// <summary>PatchProcessor.GetOriginalInstructions(MethodBase, ILGenerator = null) via reflection.</summary>
+        internal static List<CodeInstruction> OriginalInstructions(MethodBase m)
+        {
+            if (_getOriginal == null)
+                _getOriginal = typeof(PatchProcessor).GetMethods(BindingFlags.Public | BindingFlags.Static)
+                    .FirstOrDefault(x => x.Name == "GetOriginalInstructions" && x.GetParameters().Length >= 1 && x.GetParameters()[0].ParameterType == typeof(MethodBase));
+            if (_getOriginal == null) return new List<CodeInstruction>();
+            var args = new object[_getOriginal.GetParameters().Length];
+            args[0] = m;
+            return (_getOriginal.Invoke(null, args) as IEnumerable<CodeInstruction>)?.ToList() ?? new List<CodeInstruction>();
         }
 
         private static bool IsPush(OpCode op) =>

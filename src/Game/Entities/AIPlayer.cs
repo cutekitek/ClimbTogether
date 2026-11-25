@@ -121,7 +121,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (e != null && e.curBuffs == null)
             {
-                try { e.curBuffs = new EntityBuff(); e.curBuffs.Initialize(); e.curBuffs.gameEntity = e; } catch { }
+                try { e.curBuffs = new GameEntity.EntityBuff(); e.curBuffs.Initialize(); e.curBuffs.gameEntity = e; } catch { }
             }
             return e;
         }
