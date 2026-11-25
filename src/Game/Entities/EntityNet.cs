@@ -288,7 +288,7 @@ namespace ClimbTogether.Game.Entities
             if (Entity != null && _byEntity.TryGetValue(Entity, out var n) && n == this) _byEntity.Remove(Entity);
             try
             {
-                if (IsRegistered && Net.Active && HasAuthority && Net.IsHost && Id.IsDynamic && !LevelDying && !EntitiesModule.SceneUnloading)
+                if (IsRegistered && Net.Active && HasAuthority && Net.IsHost && Id.IsDynamic && !LevelDying && gameObject.scene.isLoaded)
                     NetSpawner.Despawn(Id);
             }
             catch (Exception e) { CtLog.Debug("[Entities] despawn: " + e.Message); }

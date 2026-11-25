@@ -92,10 +92,8 @@ namespace ClimbTogether.Game.Entities
             if (prefab.GetComponent<Item_Object>() != null) return true;
             var ge = prefab.GetComponent<GameEntity>();
             if (ge == null) return false;
-            if (ge is ENT_Player) return false;
-            var f = Of(ge);
-            if (f == EntityFamily.LocalScare) return false;
-            return true; // replicated denizen or a prop / other GameEntity handled by Interact
+            if (ge is CL_Prop) return true;           // Interact replicates props
+            return IsReplicated(Of(ge));               // replicated denizen families (not local scares / players)
         }
 
         private static List<Type> _gameTypes;

@@ -77,7 +77,11 @@ namespace ClimbTogether.Game.Entities
             var comp = SelfComponent(self);
             var ent = comp as GameEntity ?? (comp != null ? comp.GetComponentInParent<GameEntity>() : null);
             var net = ent != null ? EntityNet.Of(ent) : null;
-            if (net != null) { if (!net.HasAuthority) return null; }
+            if (ent != null)
+            {
+                if (!EntityFamilies.IsReplicated(EntityFamilies.Of(ent))) return null; // local scares, players, props: vanilla
+                if (net != null ? !net.HasAuthority : !Net.IsHost) return null;
+            }
             else if (!Net.IsHost) return null; // non-entity world logic (zones, egg sacks): host decides
             if (comp == null) return null;
 
