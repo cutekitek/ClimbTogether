@@ -59,6 +59,7 @@ namespace ClimbTogether.Game.Interact
             w.WriteVarUInt((uint)_entries.Count);
             foreach (var kv in _entries) { kv.Key.Write(w); w.WriteByte((byte)kv.Value); }
             Devices.WriteAllStates(w);
+            WorldStates.WriteAll(w);
         }
 
         private static void Read(BitReader r)
@@ -72,6 +73,7 @@ namespace ClimbTogether.Game.Interact
                 if (!r.Overflow) _later[id] = kind;
             }
             Devices.ReadAllStates(r);
+            if (!r.Overflow) WorldStates.ReadAll(r);
             ApplyResolvable();
         }
 
