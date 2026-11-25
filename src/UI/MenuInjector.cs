@@ -37,7 +37,7 @@ namespace ClimbTogether.UI
             float now = Time.unscaledTime;
 
             // ---- main menu
-            if (now >= _nextMainTry)
+            if (now >= _nextMainTry && UiInput.InMainMenu())
             {
                 _nextMainTry = now + 0.5f;
                 if (_menuManager == null) _menuManager = UnityEngine.Object.FindAnyObjectByType<MenuManager>();
