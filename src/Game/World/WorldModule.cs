@@ -44,6 +44,7 @@ namespace ClimbTogether.Game.World
             else
             {
                 RunLifecycle.ClientUpdate();
+                RunLifecycle.RetryDeferredRunStart();
                 LevelChain.ClientDriveChunks();
                 FlushHashes();
             }

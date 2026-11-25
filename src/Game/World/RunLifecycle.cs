@@ -172,7 +172,7 @@ namespace ClimbTogether.Game.World
 
         internal static void HostSessionStarted()
         {
-            if (CL_GameManager.gMan == null || WorldLoader.instance == null) return;
+            if (CL_GameManager.gMan == null || WorldLoader.instance == null || IsMenuGamemode()) return;
             // Hosting from inside a run: the current run becomes the session's run.
             var cfg = _lastConfig ?? new SessionConfig();
             HostBeginRun(cfg);
@@ -206,9 +206,36 @@ namespace ClimbTogether.Game.World
 
         // =============================================================== client
 
+        /// <summary>The main menu runs as its own gamemode (GM_MainMenu, scene Main-Menu); it is never a session run.</summary>
+        internal static bool IsMenuGamemode()
+        {
+            var gm = CL_GameManager.gamemode;
+            if (gm != null && (gm.name == "GM_MainMenu" || gm.gamemodeScene == MenuScene)) return true;
+            return SceneManager.GetActiveScene().name == MenuScene && (gm == null || gm.gamemodeScene == MenuScene);
+        }
+
+        private static RunStartMsg? _deferredRunStart;
+        private static float _deferredSince;
+
+        /// <summary>Retries a RunStart that arrived before CL_AssetManager's databases were loaded (boot/intro scenes).</summary>
+        internal static void RetryDeferredRunStart()
+        {
+            if (_deferredRunStart == null || !Net.IsClient) { _deferredRunStart = null; return; }
+            if (!AssetsReady()) { if (Time.realtimeSinceStartup - _deferredSince > 120f) { CtLog.Error("[World] gave up waiting for game assets to follow the host run"); _deferredRunStart = null; } return; }
+            var m = _deferredRunStart.Value; _deferredRunStart = null;
+            OnRunStart(m, new MessageContext(NetConst.HostPeer, Net.Time, Delivery.Reliable));
+        }
+
+        private static bool AssetsReady()
+        {
+            try { return HarmonyLib.AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) is System.Collections.ICollection c && c.Count > 0; }
+            catch { return false; }
+        }
+
         private static void OnRunStart(RunStartMsg m, MessageContext ctx)
         {
             if (!Net.IsClient || !ctx.FromHost || m.Config == null) return;
+            if (!AssetsReady()) { _deferredRunStart = m; _deferredSince = Time.realtimeSinceStartup; CtLog.Info("[World] host run start received during boot; will follow once game assets are loaded"); return; }
             var cfg = m.Config;
             var gm = CL_AssetManager.GetGamemodeAsset(cfg.GamemodeAsset);
             if (gm == null) gm = CL_AssetManager.GetGamemodeAsset(cfg.GamemodeName);
@@ -391,6 +418,7 @@ namespace ClimbTogether.Game.World
             cfg.CaptureAfterInit();
             _lastConfig = cfg;
             if (!Net.Active) return;
+            if (IsMenuGamemode()) return; // the main menu is itself a gamemode scene (GM_MainMenu): not a run
             WorldLoader.customSeed = true;
             if (Net.IsHost) { HostBeginRun(cfg); return; }
             if (ClientFollowing && ClientConfig != null)
