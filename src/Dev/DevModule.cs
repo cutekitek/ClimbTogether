@@ -164,6 +164,12 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] looking at {target.Name} ({Mathf.Sqrt(best):F1} m)");
                         break;
                     }
+                    case "fwd":
+                    {
+                        var f = player.transform.forward; f.y = 0f; f.Normalize();
+                        player.Teleport(player.transform.position + f * float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
+                        break;
+                    }
                     case "where":
                     {
                         var cc = player.GetComponent<CharacterController>();

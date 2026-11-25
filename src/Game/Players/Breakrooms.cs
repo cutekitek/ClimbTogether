@@ -82,6 +82,16 @@ namespace ClimbTogether.Game.Players
             return true;
         }
 
+        /// <summary>Layers the player's CharacterController actually collides with (raycasting ~0 found non-solid geometry).</summary>
+        private static int PlayerMask()
+        {
+            var p = ENT_Player.playerObject;
+            if (p == null) return ~0;
+            int layer = p.gameObject.layer, mask = 0;
+            for (int i = 0; i < 32; i++) if (!Physics.GetIgnoreLayerCollision(layer, i)) mask |= 1 << i;
+            return mask;
+        }
+
         private static System.Collections.Generic.IEnumerable<Component> MachinesIn(M_Level lvl)
         {
             foreach (var c in lvl.GetComponentsInChildren<ENV_VendingMachine>(true)) yield return c;
@@ -109,9 +119,9 @@ namespace ClimbTogether.Game.Players
                 foreach (var dir in new[] { mt.forward, -mt.forward, mt.right, -mt.right })
                 {
                     var p = mt.position + dir * 1.6f + Vector3.up * 1.5f;
-                    if (!Physics.Raycast(p, Vector3.down, out var hit, 4f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    if (!Physics.Raycast(p, Vector3.down, out var hit, 4f, PlayerMask(), QueryTriggerInteraction.Ignore)) continue;
                     var stand = hit.point + Vector3.up * 1.1f;
-                    if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, PlayerMask(), QueryTriggerInteraction.Ignore)) continue;
                     t = mt;
                     return stand;
                 }
@@ -127,10 +137,10 @@ namespace ClimbTogether.Game.Players
                 for (float f = 0.4f; f <= 0.8f; f += 0.2f)
                 {
                     var p = Vector3.Lerp(entrance.position, exit.position, f) + Vector3.up * 1.5f;
-                    if (Physics.Raycast(p, Vector3.down, out var hit, 20f, ~0, QueryTriggerInteraction.Ignore))
+                    if (Physics.Raycast(p, Vector3.down, out var hit, 20f, PlayerMask(), QueryTriggerInteraction.Ignore))
                     {
                         var stand = hit.point + Vector3.up * 1.1f;
-                        if (!Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, ~0, QueryTriggerInteraction.Ignore))
+                        if (!Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, PlayerMask(), QueryTriggerInteraction.Ignore))
                             return stand;
                     }
                 }
