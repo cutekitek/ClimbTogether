@@ -178,6 +178,23 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] where: pos={player.transform.position} level={lv} levelActive={lvActive} dead={player.dead} cCon={(cc != null && cc.enabled)} grounded={(cc != null && cc.isGrounded)} locked={player.IsLocked()}");
                         break;
                     }
+                    case "tpnear":
+                    {
+                        // teleport next to the nearest AI entity whose type name contains the argument (e.g. Turret)
+                        string want = parts.Length > 1 ? parts[1] : "Turret";
+                        AIGameEntity best = null; float bd = float.MaxValue;
+                        foreach (var e in UnityEngine.Object.FindObjectsByType<AIGameEntity>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        {
+                            if (e == null || e.GetType().Name.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            float d = (e.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = e; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no entity matching " + want); return; }
+                        var dest = best.transform.position + best.transform.forward * 4f + Vector3.up * 1.5f;
+                        player.Teleport(dest);
+                        CtLog.Info($"[Dev] teleported near {best.GetType().Name} '{best.name}' at {best.transform.position} (level {LevelSpace.LevelOf(best.transform)})");
+                        break;
+                    }
                     case "pause":
                         CL_GameManager.gMan.Pause();
                         CtLog.Info($"[Dev] paused: timeScale={Time.timeScale}");
