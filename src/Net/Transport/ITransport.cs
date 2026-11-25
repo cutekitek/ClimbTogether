@@ -1,6 +1,6 @@
 using System;
 
-namespace ClimbTogether.Net.Transport
+namespace ClimbTogether.Networking.Transport
 {
     /// <summary>
     /// Raw connection-oriented transport. The session layer sits on top and owns framing, peers and routing.

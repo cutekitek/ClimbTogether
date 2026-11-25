@@ -9,7 +9,7 @@ namespace ClimbTogether
     public static class GameRules
     {
         /// <summary>Players including the host.</summary>
-        public const int MaxPlayers = Net.NetConst.MaxPlayers; // 4
+        public const int MaxPlayers = Networking.NetConst.MaxPlayers; // 4
         /// <summary>A dead player respawns at the next breakroom (safe area) above the death point.</summary>
         public const bool RespawnAtNextBreakroom = true;
         /// <summary>The run ends (game over for everyone) only when all players are dead at the same time.</summary>

@@ -1,0 +1,143 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using ClimbTogether.Networking;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace ClimbTogether.Dev
+{
+    /// <summary>
+    /// Developer automation for unattended multi-instance tests. Inert unless one of these command-line flags is given:
+    /// <list type="bullet">
+    /// <item><c>-ct-autoplay [gamemode]</c>: from the main menu, start a run (default: first standard gamemode).
+    ///   In a session only the host autoplays; with <c>-ct-wait-peers N</c> it waits until N players are connected.</item>
+    /// <item><c>-ct-selftest</c>: log a one-line status (session, peers, players, levels, objects, module debug) every 5 s.</item>
+    /// <item><c>-ct-quit-after S</c>: quit the game after S seconds (realtime).</item>
+    /// </list>
+    /// </summary>
+    public sealed class DevModule : CtModule
+    {
+        public override string Name => "Dev";
+        public override int Order => 1000;
+
+        private string _autoplay;      // null = off, "" = default gamemode
+        private int _waitPeers = 1;
+        private bool _selftest;
+        private float _quitAfter = -1f;
+        private bool _autoplayDone;
+        private float _nextStatus;
+        private float _menuSince = -1f;
+
+        public override void Init()
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = args[i].ToLowerInvariant();
+                string next = i + 1 < args.Length && !args[i + 1].StartsWith("-") ? args[i + 1] : null;
+                switch (a)
+                {
+                    case "-ct-autoplay": _autoplay = next ?? ""; break;
+                    case "-ct-wait-peers": if (int.TryParse(next, out int n)) _waitPeers = Mathf.Clamp(n, 1, NetConst.MaxPlayers); break;
+                    case "-ct-selftest": _selftest = true; break;
+                    case "-ct-quit-after": if (float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float s)) _quitAfter = s; break;
+                }
+            }
+            if (_autoplay != null || _selftest || _quitAfter > 0)
+                CtLog.Info($"[Dev] autoplay={(_autoplay ?? "off")} waitPeers={_waitPeers} selftest={_selftest} quitAfter={_quitAfter}");
+        }
+
+        public override void OnSceneLoaded(string sceneName)
+        {
+            _menuSince = sceneName == "Main-Menu" ? Time.realtimeSinceStartup : -1f;
+            if (_selftest) CtLog.Info($"[SelfTest] scene loaded: {sceneName}");
+        }
+
+        public override void Update()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (_quitAfter > 0 && now > _quitAfter)
+            {
+                CtLog.Info("[Dev] quit-after reached, quitting");
+                _quitAfter = -1f;
+                Application.Quit();
+            }
+
+            if (_selftest && now >= _nextStatus)
+            {
+                _nextStatus = now + 5f;
+                CtLog.Info("[SelfTest] " + Status());
+            }
+
+            if (_autoplay != null && !_autoplayDone && _menuSince > 0 && now - _menuSince > 3f) TryAutoplay();
+        }
+
+        private void TryAutoplay()
+        {
+            if (Net.Active && !Net.IsHost) { _autoplayDone = true; return; } // clients follow the host
+            if (Net.Active && Net.PlayerCount < _waitPeers) return;
+            if (!Net.Active && _waitPeers > 1) return; // waiting for -ct-host to come up
+            var gm = FindGamemode(_autoplay);
+            if (gm == null) return; // databases not ready yet
+            _autoplayDone = true;
+            CtLog.Info($"[Dev] autoplay: starting gamemode '{gm.gamemodeName}' ({gm.name}) scene {gm.gamemodeScene}");
+            CL_GameManager.gamemode = gm;
+            SceneManager.LoadScene(gm.gamemodeScene);
+        }
+
+        private static bool _listed;
+
+        private static M_Gamemode FindGamemode(string name)
+        {
+            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
+            if (dbs == null) return null;
+            M_Gamemode first = null;
+            var names = new StringBuilder();
+            foreach (var holder in dbs)
+            {
+                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder);
+                var list = db == null ? null : AccessTools.Field(db.GetType(), "gamemodeAssets")?.GetValue(db) as IEnumerable;
+                if (list == null) continue;
+                foreach (M_Gamemode gm in list)
+                {
+                    if (gm == null) continue;
+                    names.Append(gm.gamemodeName).Append('/').Append(gm.name).Append("; ");
+                    if (!string.IsNullOrEmpty(name) && (gm.gamemodeName == name || gm.name == name)) return gm;
+                    if (first == null) first = gm;
+                }
+            }
+            if (!_listed && names.Length > 0) { _listed = true; CtLog.Info("[Dev] gamemodes: " + names); }
+            return string.IsNullOrEmpty(name) ? first : null;
+        }
+
+        /// <summary>One-line state summary, also usable from the console/overlay.</summary>
+        public static string Status()
+        {
+            var sb = new StringBuilder();
+            sb.Append($"scene={SceneManager.GetActiveScene().name} t={Net.Time:F1} ");
+            sb.Append($"session={SessionControl.State} host={Net.IsHost} me={Net.LocalPeer} ");
+            sb.Append("peers=[").Append(string.Join(",", Net.Peers.Select(p => $"{p.Id}:{p.Name}:{p.RttMs:F0}ms{(p.InGame ? ":in" : "")}"))).Append("] ");
+            sb.Append("players=[").Append(string.Join(",", PlayerRegistry.All.Select(p => $"{p.Peer}:{(p.Alive ? "A" : "D")}@{p.Position.y:F1}/L{p.Level}"))).Append("] ");
+            sb.Append($"levels={LevelSpace.Levels.Count} objs={Replicator.Objects.Count}");
+            foreach (var d in DebugDescribers.Value)
+            {
+                try { sb.Append(" | ").Append(d.Name).Append(": ").Append(d.Invoke()); }
+                catch (Exception e) { sb.Append(" | ").Append(d.Name).Append(": ERR ").Append(e.GetType().Name); }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Every static <c>Describe()</c> returning string on a type whose name ends with "Debug" (module debug surfaces).</summary>
+        private static readonly Lazy<(string Name, Func<string> Invoke)[]> DebugDescribers = new Lazy<(string, Func<string>)[]>(() =>
+            typeof(DevModule).Assembly.GetTypes()
+                .Where(t => t.Name.EndsWith("Debug") && t.Namespace != null && t.Namespace.StartsWith("ClimbTogether"))
+                .Select(t => (t, m: t.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null)))
+                .Where(x => x.m != null && x.m.ReturnType == typeof(string))
+                .Select(x => (x.t.Name, (Func<string>)Delegate.CreateDelegate(typeof(Func<string>), x.m)))
+                .ToArray());
+    }
+}

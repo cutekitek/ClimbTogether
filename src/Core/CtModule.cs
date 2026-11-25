@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using ClimbTogether.Net;
+using ClimbTogether.Networking;
 
 namespace ClimbTogether
 {
@@ -56,10 +56,10 @@ namespace ClimbTogether
             _modules.Sort((a, b) => a.Order.CompareTo(b.Order));
             CtLog.Info("Modules: " + string.Join(", ", _modules.Select(m => m.Name)));
 
-            Net.Net.SessionStarted += () => Each(m => m.OnSessionStarted(), "OnSessionStarted");
-            Net.Net.SessionEnded += r => Each(m => m.OnSessionEnded(r), "OnSessionEnded");
-            Net.Net.PeerJoined += p => Each(m => m.OnPeerJoined(p), "OnPeerJoined");
-            Net.Net.PeerLeft += p => Each(m => m.OnPeerLeft(p), "OnPeerLeft");
+            Net.SessionStarted += () => Each(m => m.OnSessionStarted(), "OnSessionStarted");
+            Net.SessionEnded += r => Each(m => m.OnSessionEnded(r), "OnSessionEnded");
+            Net.PeerJoined += p => Each(m => m.OnPeerJoined(p), "OnPeerJoined");
+            Net.PeerLeft += p => Each(m => m.OnPeerLeft(p), "OnPeerLeft");
         }
 
         internal static void InitAll() => Each(m => m.Init(), "Init");
