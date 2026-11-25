@@ -278,6 +278,24 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] teleported to item '{best.itemData.itemName}' id={best.GetComponent<NetObject>().Id} ({Mathf.Sqrt(bd):F1} m away)");
                         break;
                     }
+                    case "vend":
+                    {
+                        // press the nearest vending-machine slot (slot index argument optional) like the local player would
+                        ENV_VendingMachine_Slot best = null; float bd = 8f * 8f;
+                        foreach (var sl in UnityEngine.Object.FindObjectsByType<ENV_VendingMachine_Slot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            float d = (sl.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = sl; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no vending slot within 8 m"); return; }
+                        int before = CL_GameManager.runRoaches;
+                        best.Interact();
+                        CtLog.Info($"[Dev] pressed vending slot '{best.name}' roaches {before} -> {CL_GameManager.runRoaches} (local view)");
+                        break;
+                    }
+                    case "roaches":
+                        CtLog.Info($"[Dev] roaches: run={CL_GameManager.runRoaches}");
+                        break;
                     case "tptrap":
                     {
                         ENV_BearTrap best = null; float bd = float.MaxValue;

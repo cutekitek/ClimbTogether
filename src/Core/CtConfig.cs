@@ -59,6 +59,11 @@ namespace ClimbTogether
         public static int EffectivePort => _portOverride ?? LocalPort.Value;
         public static string EffectiveName => _nameOverride ?? PlayerName.Value;
         public static RespawnMode? RespawnOverride;
+        // Network simulation overrides (testing): -ct-sim-latency MS, -ct-sim-jitter MS, -ct-sim-loss PERCENT
+        private static int? _simLatency, _simJitter; private static float? _simLoss;
+        public static int EffectiveSimLatencyMs => _simLatency ?? SimLatencyMs.Value;
+        public static int EffectiveSimJitterMs => _simJitter ?? SimJitterMs.Value;
+        public static float EffectiveSimLossPercent => _simLoss ?? SimLossPercent.Value;
         public static RespawnMode EffectiveRespawn => RespawnOverride ?? (Respawn != null ? Respawn.Value : RespawnMode.NextBreakroom);
 
         public static void Bind(ConfigFile cfg)
@@ -91,6 +96,9 @@ namespace ClimbTogether
                     case "-ct-port": if (int.TryParse(next, out int p)) _portOverride = p; break;
                     case "-ct-name": if (next != null) _nameOverride = next; break;
                     case "-ct-verbose": CtLog.Verbose = true; break;
+                    case "-ct-sim-latency": if (int.TryParse(next, out int sl)) _simLatency = sl; break;
+                    case "-ct-sim-jitter": if (int.TryParse(next, out int sj)) _simJitter = sj; break;
+                    case "-ct-sim-loss": if (float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float slo)) _simLoss = slo; break;
                     case "-ct-respawn-team": RespawnOverride = RespawnMode.WhenTeammateReachesBreakroom; break;
                     case "-ct-respawn-next": RespawnOverride = RespawnMode.NextBreakroom; break;
                 }

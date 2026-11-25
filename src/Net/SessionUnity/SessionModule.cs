@@ -79,9 +79,9 @@ namespace ClimbTogether.Networking.SessionUnity
             if (SteamMode) return SteamGlue.CreateTransport(BuildInfo.ModVersion);
             var sim = new NetworkSimulation
             {
-                LatencyMs = CtConfig.SimLatencyMs.Value,
-                JitterMs = CtConfig.SimJitterMs.Value,
-                LossPercent = CtConfig.SimLossPercent.Value,
+                LatencyMs = CtConfig.EffectiveSimLatencyMs,
+                JitterMs = CtConfig.EffectiveSimJitterMs,
+                LossPercent = CtConfig.EffectiveSimLossPercent,
             };
             return new LocalTransport(CtConfig.EffectivePort, sim.Enabled ? sim : null);
         }
