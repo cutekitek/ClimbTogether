@@ -37,6 +37,7 @@ namespace ClimbTogether.Dev
         private float _gameSince = -1f;
         private readonly System.Collections.Generic.List<(float t, string action)> _script = new System.Collections.Generic.List<(float, string)>();
         private int _scriptPos;
+        private static readonly System.Collections.Generic.List<(double at, string action)> _atNetTime = new System.Collections.Generic.List<(double, string)>();
 
         public override void Init()
         {
@@ -94,6 +95,8 @@ namespace ClimbTogether.Dev
 
             while (_gameSince > 0 && _scriptPos < _script.Count && now - _gameSince >= _script[_scriptPos].t)
                 RunAction(_script[_scriptPos++].action);
+            for (int i = _atNetTime.Count - 1; i >= 0; i--)
+                if (Net.Time >= _atNetTime[i].at) { var a = _atNetTime[i].action; _atNetTime.RemoveAt(i); CtLog.Info($"[Dev] (net time {Net.Time:F3})"); RunAction(a); }
         }
 
         private static void RunAction(string action)
@@ -223,6 +226,51 @@ namespace ClimbTogether.Dev
                         var spawned = UnityEngine.Object.Instantiate(prefab, who.Position + fwd * 6f + Vector3.up * 1f, Quaternion.LookRotation(-fwd));
                         bool routed = SpawnRouting.Announce(spawned);
                         CtLog.Info($"[Dev] spawned {prefab.name} near {who.Name} (peer {who.Peer}) replicated={routed}");
+                        break;
+                    }
+                    case "sync":
+                    {
+                        // "sync <netTime> <action...>": run the action when the shared session clock reaches netTime
+                        double at = double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+                        _atNetTime.Add((at, string.Join(" ", parts, 2, parts.Length - 2)));
+                        CtLog.Info($"[Dev] scheduled '{string.Join(" ", parts, 2, parts.Length - 2)}' at net time {at} (now {Net.Time:F1})");
+                        break;
+                    }
+                    case "pickup":
+                    {
+                        Item_Object best = null; float bd = 6f * 6f;
+                        foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (io == null || !io.CanPickup() || io.itemData == null) continue;
+                            float d = (io.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = io; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no item within 6 m"); return; }
+                        StaticIds.TryGet(best.transform, out var sid);
+                        var ni = best.GetComponent<NetObject>();
+                        string itemName = best.itemData.itemName;
+                        Inventory.instance.AddItemToHand(best.itemData, player.hands[0]);
+                        CtLog.Info($"[Dev] pickup '{itemName}' id={(ni != null ? ni.Id.ToString() : sid.ToString())} (local accept; host arbitrates)");
+                        break;
+                    }
+                    case "inventory":
+                    {
+                        var names = new System.Collections.Generic.List<string>();
+                        foreach (var h in player.hands) { var it = h != null ? h.GetHandItem() : null; if (it != null) names.Add(it.name); }
+                        CtLog.Info("[Dev] hands: " + (names.Count == 0 ? "empty" : string.Join(", ", names)));
+                        break;
+                    }
+                    case "tptrap":
+                    {
+                        ENV_BearTrap best = null; float bd = float.MaxValue;
+                        foreach (var t in UnityEngine.Object.FindObjectsByType<ENV_BearTrap>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            float d = (t.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = t; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no active bear trap"); return; }
+                        player.Teleport(best.transform.position + Vector3.up * 0.4f);
+                        CtLog.Info($"[Dev] teleported onto bear trap '{best.name}' level {LevelSpace.LevelOf(best.transform)}");
                         break;
                     }
                     case "pause":
