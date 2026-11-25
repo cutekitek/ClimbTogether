@@ -1,0 +1,215 @@
+using System.Collections.Generic;
+using ClimbTogether.Networking;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Entities
+{
+    // Wire ids: MsgIds.EntitiesBase + 0..63 (this file uses +0..+9).
+
+    /// <summary>Authority → all: an entity died. Receivers run the real Kill (death anim, gibs, drops) as presentation.</summary>
+    [NetMessage(MsgIds.EntitiesBase + 0, RateLimit = 60)]
+    public struct EntityKilledMsg : INetMessage
+    {
+        public NetId Id;
+        public string Type;
+        /// <summary>Peer whose player landed the killing blow (255 = not a player).</summary>
+        public byte Killer;
+        public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteString(Type, 64); w.WriteByte(Killer); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); Type = r.ReadString(64); Killer = r.ReadByte(); }
+    }
+
+    /// <summary>Non-authority → entity authority: "my player hit this entity" (DamageInfo subset).</summary>
+    [NetMessage(MsgIds.EntitiesBase + 1, RateLimit = 40)]
+    public struct DamageRequestMsg : INetMessage
+    {
+        public NetId Id;
+        /// <summary>Index into the entity's ENT_Hitbox list (-1 = the entity itself).</summary>
+        public short Hitbox;
+        public float Amount;
+        public string Type;
+        public string[] Tags;
+        public ushort Level;
+        public Vector3 LocalPos;
+        public Vector3 Direction;
+        public Vector3 Force;
+        public float Intensity;
+        public bool IsLight;
+        public float Fire, Wet, Shock;
+
+        public void Write(BitWriter w)
+        {
+            w.WriteNetId(Id); w.WriteVarInt(Hitbox); w.WriteFloat(Amount); w.WriteString(Type, 64);
+            int n = Tags == null ? 0 : Mathf.Min(Tags.Length, 12);
+            w.WriteByte((byte)n);
+            for (int i = 0; i < n; i++) w.WriteString(Tags[i], 48);
+            w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteHalfVector3(Direction); w.WriteHalfVector3(Force);
+            w.WriteHalf(Intensity); w.WriteBool(IsLight); w.WriteHalf(Fire); w.WriteHalf(Wet); w.WriteHalf(Shock);
+        }
+
+        public void Read(BitReader r)
+        {
+            Id = r.ReadNetId(); Hitbox = (short)r.ReadVarInt(); Amount = r.ReadFloat(); Type = r.ReadString(64);
+            int n = r.ReadByte();
+            if (n > 12) { n = 0; }
+            Tags = new string[n];
+            for (int i = 0; i < n; i++) Tags[i] = r.ReadString(48);
+            Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); Direction = r.ReadHalfVector3(); Force = r.ReadHalfVector3();
+            Intensity = r.ReadHalf(); IsLight = r.ReadBool(); Fire = r.ReadHalf(); Wet = r.ReadHalf(); Shock = r.ReadHalf();
+        }
+    }
+
+    /// <summary>Authority → others: an attack started (animator trigger + sound on puppets).</summary>
+    [NetMessage(MsgIds.EntitiesBase + 2, RateLimit = 60)]
+    public struct EntityAttackMsg : INetMessage
+    {
+        public NetId Id; public byte Attack;
+        public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteByte(Attack); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); Attack = r.ReadByte(); }
+    }
+
+    /// <summary>Authority → others: the entity was hurt (hurt animation + sound on puppets).</summary>
+    [NetMessage(MsgIds.EntitiesBase + 3, RateLimit = 60)]
+    public struct EntityHurtMsg : INetMessage
+    {
+        public NetId Id;
+        public void Write(BitWriter w) { w.WriteNetId(Id); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); }
+    }
+
+    /// <summary>Authority → others: a turret fired (sound + tracer on puppets; damage stays on the authority).</summary>
+    [NetMessage(MsgIds.EntitiesBase + 4, RateLimit = 60)]
+    public struct TurretShotMsg : INetMessage
+    {
+        public NetId Id;
+        public void Write(BitWriter w) { w.WriteNetId(Id); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); }
+    }
+
+    /// <summary>Shooter → others: a projectile was initialized / changed. Receivers simulate a damage-less replica.</summary>
+    [NetMessage(MsgIds.EntitiesBase + 5, RateLimit = 120)]
+    public struct ProjectileMsg : INetMessage
+    {
+        public const byte KindInit = 0, KindVelMult = 1, KindTarget = 2;
+        public byte Kind;
+        public uint Seq;
+        public string Prefab;
+        public ushort Level;
+        public Vector3 LocalPos;
+        public Quaternion LocalRot;
+        public Vector3 LocalVelocity;
+        public float VelMult;
+        /// <summary>Shooting entity (denizen) or None.</summary>
+        public NetId Source;
+        /// <summary>Shooting player peer (255 = not a player).</summary>
+        public byte SourcePeer;
+        /// <summary>Homing target: entity id, or player peer.</summary>
+        public NetId TargetEntity;
+        public byte TargetPeer;
+
+        public void Write(BitWriter w)
+        {
+            w.WriteByte(Kind); w.WriteVarUInt(Seq);
+            if (Kind == KindInit)
+            {
+                w.WriteString(Prefab, 96); w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteRotation(LocalRot);
+                w.WriteVector3(LocalVelocity); w.WriteHalf(VelMult); w.WriteNetId(Source); w.WriteByte(SourcePeer);
+            }
+            else if (Kind == KindVelMult) { w.WriteHalf(VelMult); w.WriteVarUInt(Level); w.WritePos(LocalPos); }
+            else { w.WriteNetId(TargetEntity); w.WriteByte(TargetPeer); }
+        }
+
+        public void Read(BitReader r)
+        {
+            Kind = r.ReadByte(); Seq = r.ReadVarUInt();
+            if (Kind == KindInit)
+            {
+                Prefab = r.ReadString(96); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); LocalRot = r.ReadRotation();
+                LocalVelocity = r.ReadVector3(); VelMult = r.ReadHalf(); Source = r.ReadNetId(); SourcePeer = r.ReadByte();
+            }
+            else if (Kind == KindVelMult) { VelMult = r.ReadHalf(); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
+            else { TargetEntity = r.ReadNetId(); TargetPeer = r.ReadByte(); }
+        }
+    }
+
+    /// <summary>Client → host (~4 Hz): what this player contributes to the death mass simulation.</summary>
+    [NetMessage(MsgIds.EntitiesBase + 6, RateLimit = 12)]
+    public struct MassReportMsg : INetMessage
+    {
+        public float TravelDistance;
+        public float MassResist, MassSpeedMult, MassSlow, LimitMassDistance;
+        /// <summary>Product of SetUpdateSpeedMultiplier calls made on this client during the last frame (perks, goo zones).</summary>
+        public float FrameMult;
+        public void Write(BitWriter w)
+        {
+            w.WriteFloat(TravelDistance); w.WriteHalf(MassResist); w.WriteHalf(MassSpeedMult); w.WriteHalf(MassSlow);
+            w.WriteHalf(LimitMassDistance); w.WriteHalf(FrameMult);
+        }
+        public void Read(BitReader r)
+        {
+            TravelDistance = r.ReadFloat(); MassResist = r.ReadHalf(); MassSpeedMult = r.ReadHalf(); MassSlow = r.ReadHalf();
+            LimitMassDistance = r.ReadHalf(); FrameMult = r.ReadHalf();
+        }
+    }
+
+    /// <summary>Client → host: apply a timed speed multiplier to the mass (MassControl.ApplyHostEffect).</summary>
+    [NetMessage(MsgIds.EntitiesBase + 7, RateLimit = 10)]
+    public struct MassEffectMsg : INetMessage
+    {
+        public string Key; public float Mult; public float Duration;
+        public void Write(BitWriter w) { w.WriteString(Key, 48); w.WriteFloat(Mult); w.WriteFloat(Duration); }
+        public void Read(BitReader r) { Key = r.ReadString(48); Mult = r.ReadFloat(); Duration = r.ReadFloat(); }
+    }
+
+    /// <summary>Client → host: a world script on the client called a DEN_DeathFloor setter.</summary>
+    [NetMessage(MsgIds.EntitiesBase + 8, RateLimit = 20)]
+    public struct MassCommandMsg : INetMessage
+    {
+        public byte Cmd; public float Value;
+        public void Write(BitWriter w) { w.WriteByte(Cmd); w.WriteFloat(Value); }
+        public void Read(BitReader r) { Cmd = r.ReadByte(); Value = r.ReadFloat(); }
+    }
+
+    /// <summary>Host → victim: a tick leapt onto your proxy; attach it to your local player (authority moves to you).</summary>
+    [NetMessage(MsgIds.EntitiesBase + 9, HostOnly = true)]
+    public struct TickAttachMsg : INetMessage
+    {
+        public NetId Id;
+        public void Write(BitWriter w) { w.WriteNetId(Id); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); }
+    }
+
+    internal static class DamageWire
+    {
+        public static DamageRequestMsg From(NetId id, short hitbox, Damageable.DamageInfo info)
+        {
+            var m = new DamageRequestMsg
+            {
+                Id = id, Hitbox = hitbox, Amount = Mathf.Clamp(info.amount, -1000f, 1000f), Type = info.type ?? "",
+                Tags = info.tags != null ? info.tags.ToArray() : new string[0],
+                Direction = info.direction, Force = info.force, Intensity = info.intensity, IsLight = info.isLight,
+            };
+            m.Level = LevelSpace.ToLocal(info.position, out m.LocalPos);
+            if (info.hitEffects != null) { m.Fire = info.hitEffects.fire; m.Wet = info.hitEffects.wet; m.Shock = info.hitEffects.shock; }
+            return m;
+        }
+
+        public static Damageable.DamageInfo ToInfo(in DamageRequestMsg m, GameEntity source)
+        {
+            var info = new Damageable.DamageInfo
+            {
+                amount = Mathf.Clamp(m.Amount, 0f, 500f),
+                type = m.Type ?? "",
+                tags = new List<string>(m.Tags ?? new string[0]),
+                direction = m.Direction,
+                force = m.Force,
+                intensity = m.Intensity,
+                isLight = m.IsLight,
+                sourceEntity = source,
+            };
+            if (LevelSpace.TryToWorld(m.Level, m.LocalPos, out var wp)) info.position = wp;
+            if (m.Fire > 0f || m.Wet > 0f || m.Shock > 0f)
+                info.hitEffects = new GameEntity.EntityEffects { fire = m.Fire, wet = m.Wet, shock = m.Shock };
+            return info;
+        }
+    }
+}

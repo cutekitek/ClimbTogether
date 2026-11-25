@@ -1,0 +1,332 @@
+using System;
+using System.Collections.Generic;
+using ClimbTogether.Networking;
+using DarkMachine.AI;
+using HarmonyLib;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Entities
+{
+    /// <summary>
+    /// Replicated denizen. The authority (host, or the victim of an attached tick) runs the real AI and writes state;
+    /// everybody else runs the same prefab as a puppet: decision logic skipped (<see cref="PuppetPatches"/>), rigidbody
+    /// kinematic, transform interpolated from snapshots, animator fed from replicated walking/grounded flags.
+    ///
+    /// State (base): level-local pose, velocity, walking/grounded/dead flags, AI state index, target peer, health,
+    /// then family extras (<see cref="WriteExtra"/>).
+    /// </summary>
+    public class EntityNet : NetObject
+    {
+        private static readonly Dictionary<GameEntity, EntityNet> _byEntity = new Dictionary<GameEntity, EntityNet>();
+        public static IEnumerable<EntityNet> All => _byEntity.Values;
+        public static int Count => _byEntity.Count;
+
+        public static EntityNet Of(GameEntity e) => e != null && _byEntity.TryGetValue(e, out var n) && n != null ? n : null;
+
+        /// <summary>True if <paramref name="e"/> is replicated and this machine only renders it.</summary>
+        public static bool IsPuppet(GameEntity e)
+        {
+            if (!Net.Active || e == null) return false;
+            return _byEntity.TryGetValue(e, out var n) && n != null && !n.HasAuthority;
+        }
+
+        internal static readonly AccessTools.FieldRef<AIGameEntity, List<AIStateComponent>> AiStates =
+            AccessTools.FieldRefAccess<AIGameEntity, List<AIStateComponent>>("aiStates");
+        internal static readonly AccessTools.FieldRef<AIGameEntity, AIStateComponent> CurrentState =
+            AccessTools.FieldRefAccess<AIGameEntity, AIStateComponent>("currentState");
+
+        public GameEntity Entity { get; private set; }
+        public AIGameEntity AI { get; private set; }
+        public DEN_BasicDenizen Basic { get; private set; }
+        public Rigidbody Body { get; private set; }
+        public EntityFamily Family { get; private set; }
+
+        /// <summary>Replicated animation inputs (puppet side), read by the movement-module postfix.</summary>
+        internal bool RepWalking, RepGrounded;
+        internal bool KillSent;
+        /// <summary>Set when the level owning this entity is being torn down locally (no despawn broadcast).</summary>
+        internal bool LevelDying;
+        internal ushort SpawnLevel;
+
+        private bool _puppetApplied;
+        private bool _savedKinematic;
+        private int _repState = -1;
+        private byte _repTarget = NetConst.InvalidPeer;
+        private bool _hasSnap;
+
+        protected struct Snap
+        {
+            public ushort Level;
+            public Vector3 Pos;
+            public Quaternion Rot;
+            public Vector3 Vel;
+        }
+
+        private static Snap LerpSnap(in Snap a, in Snap b, float t)
+        {
+            if (a.Level != b.Level) return b;
+            return new Snap
+            {
+                Level = b.Level,
+                Pos = Vector3.LerpUnclamped(a.Pos, b.Pos, t),
+                Rot = Quaternion.SlerpUnclamped(a.Rot, b.Rot, Mathf.Clamp(t, 0f, 1.5f)),
+                Vel = Vector3.Lerp(a.Vel, b.Vel, t),
+            };
+        }
+
+        private readonly SnapshotBuffer<Snap> _buf = new SnapshotBuffer<Snap>(LerpSnap, 16);
+
+        public bool IsPuppetNow => Net.Active && !HasAuthority;
+
+        // ---------------------------------------------------------------- attach
+
+        /// <summary>Adds (or returns) the family-specific NetObject for <paramref name="e"/>. Null for excluded types.</summary>
+        public static EntityNet AttachFor(GameEntity e)
+        {
+            if (e == null) return null;
+            var existing = Of(e);
+            if (existing != null) return existing;
+            var fam = EntityFamilies.Of(e);
+            if (!EntityFamilies.IsReplicated(fam)) return null;
+            EntityNet n;
+            var go = e.gameObject;
+            switch (fam)
+            {
+                case EntityFamily.Flier: n = go.AddComponent<FlierNet>(); break;
+                case EntityFamily.Turret: n = go.AddComponent<TurretNet>(); break;
+                case EntityFamily.Barnacle: n = go.AddComponent<BarnacleNet>(); break;
+                case EntityFamily.Segmented: n = go.AddComponent<SegmentedNet>(); break;
+                case EntityFamily.Swarm: n = go.AddComponent<SwarmNet>(); break;
+                case EntityFamily.Singleton: n = go.AddComponent<SingletonNet>(); break;
+                case EntityFamily.Tick: n = go.AddComponent<TickNet>(); break;
+                default: n = go.AddComponent<WalkerNet>(); break;
+            }
+            n.Bind(e, fam);
+            return n;
+        }
+
+        private void Bind(GameEntity e, EntityFamily fam)
+        {
+            Entity = e;
+            AI = e as AIGameEntity;
+            Basic = e as DEN_BasicDenizen;
+            Body = e.GetComponent<Rigidbody>();
+            Family = fam;
+            _byEntity[e] = this;
+            OnBind();
+        }
+
+        protected virtual void OnBind() { }
+
+        // ---------------------------------------------------------------- replication settings
+
+        public override float SendRateHz => 15f;
+        public override float RelevanceRadius => 120f;
+
+        // ---------------------------------------------------------------- authority side
+
+        public override void WriteState(BitWriter w)
+        {
+            var t = Entity != null ? Entity.transform : transform;
+            ushort lvl = LevelSpace.LevelOf(t);
+            Vector3 local;
+            if (lvl == LevelSpace.NoLevel) lvl = LevelSpace.ToLocal(t.position, out local);
+            else local = LevelSpace.ToLocal(lvl, t.position);
+            w.WriteVarUInt(lvl);
+            w.WritePos(local);
+            w.WriteRotation(LevelSpace.RotToLocal(lvl, t.rotation));
+
+            Vector3 vel = Body != null && !Body.isKinematic ? Body.linearVelocity : (Entity != null ? Entity.GetTrueVelocity() : Vector3.zero);
+            if (lvl != LevelSpace.NoLevel && LevelSpace.TryGetLevel(lvl, out var lt)) vel = lt.InverseTransformDirection(vel);
+            w.WriteHalfVector3(Quantize(vel, 0.05f));
+
+            bool dead = Entity != null && Entity.dead;
+            bool walking = false, grounded = true;
+            var mm = Basic != null ? Basic.movementModule : null;
+            if (mm != null) { try { walking = mm.IsWalking(); grounded = mm.IsGrounded(); } catch { } }
+            w.WriteBool(dead); w.WriteBool(walking); w.WriteBool(grounded);
+
+            int stateIdx = -1;
+            if (AI != null)
+            {
+                var states = AiStates(AI);
+                var cur = CurrentState(AI);
+                if (states != null && cur != null) stateIdx = states.IndexOf(cur);
+            }
+            w.WriteByte((byte)(stateIdx < 0 ? 255 : Mathf.Min(stateIdx, 254)));
+
+            byte targetPeer = NetConst.InvalidPeer;
+            if (AI != null && AI.target != null) { var p = AIPlayer.ForTransform(AI.target); if (p != null) targetPeer = p.Peer; }
+            w.WriteByte(targetPeer);
+            w.WriteHalf(Entity != null ? Mathf.Round(Entity.health * 10f) / 10f : 0f);
+
+            WriteExtra(w);
+        }
+
+        protected virtual void WriteExtra(BitWriter w) { }
+
+        protected static Vector3 Quantize(Vector3 v, float q) =>
+            new Vector3(Mathf.Round(v.x / q) * q, Mathf.Round(v.y / q) * q, Mathf.Round(v.z / q) * q);
+
+        // ---------------------------------------------------------------- receiver side
+
+        public override void ReadState(BitReader r, double time)
+        {
+            var s = new Snap
+            {
+                Level = (ushort)r.ReadVarUInt(),
+                Pos = r.ReadPos(),
+                Rot = r.ReadRotation(),
+                Vel = r.ReadHalfVector3(),
+            };
+            bool dead = r.ReadBool();
+            RepWalking = r.ReadBool();
+            RepGrounded = r.ReadBool();
+            int stateIdx = r.ReadByte();
+            byte targetPeer = r.ReadByte();
+            float health = r.ReadHalf();
+            ReadExtra(r, time);
+            if (r.Overflow || HasAuthority || Entity == null) return;
+
+            _buf.Push(time, s);
+            if (!_hasSnap) { _hasSnap = true; ApplySnap(s); }
+
+            Entity.health = health;
+            if (stateIdx != _repState) { _repState = stateIdx; ApplyState(stateIdx); }
+            if (targetPeer != _repTarget) { _repTarget = targetPeer; ApplyTarget(targetPeer); }
+            if (dead && !Entity.dead) EntityKills.ApplyRemoteKill(this, "", NetConst.InvalidPeer);
+        }
+
+        protected virtual void ReadExtra(BitReader r, double time) { }
+
+        private void ApplyState(int idx)
+        {
+            if (AI == null || idx == 255) return;
+            var states = AiStates(AI);
+            if (states == null || idx < 0 || idx >= states.Count) return;
+            var st = states[idx];
+            if (CurrentState(AI) == st) return;
+            try
+            {
+                using (Net.Suppress()) AI.ChangeState(st.name);
+                if (CurrentState(AI) != st) CurrentState(AI) = st; // CanEnterState refused: force (presentation only)
+            }
+            catch (Exception e) { CtLog.Debug($"[Entities] puppet state {st?.name} on {name}: {e.Message}"); }
+        }
+
+        private void ApplyTarget(byte peer)
+        {
+            if (AI == null) return;
+            var p = peer == NetConst.InvalidPeer ? null : PlayerRegistry.Get(peer);
+            AI.target = p != null && p.TargetObject != null ? p.TargetObject.transform : null;
+        }
+
+        private void ApplySnap(in Snap s)
+        {
+            if (!LevelSpace.TryToWorld(s.Level, s.Pos, out var wp)) return;
+            var t = Entity.transform;
+            t.SetPositionAndRotation(wp, LevelSpace.RotToWorld(s.Level, s.Rot));
+        }
+
+        /// <summary>Interpolated velocity (world) of the puppet, for families that animate from it.</summary>
+        protected Vector3 PuppetVelocity { get; private set; }
+
+        protected virtual void Update()
+        {
+            if (Entity == null) return;
+            bool puppet = IsPuppetNow;
+            if (puppet != _puppetApplied) ApplyPuppetMode(puppet);
+            if (!puppet) return;
+
+            if (_buf.SampleNow(out var s))
+            {
+                ApplySnap(s);
+                PuppetVelocity = s.Level != LevelSpace.NoLevel && LevelSpace.TryGetLevel(s.Level, out var lt) ? lt.TransformDirection(s.Vel) : s.Vel;
+            }
+            try { PuppetUpdate(); }
+            catch (Exception e) { CtLog.Debug($"[Entities] puppet update {name}: {e.Message}"); }
+        }
+
+        /// <summary>Per-frame presentation on puppets (after the pose was applied).</summary>
+        protected virtual void PuppetUpdate()
+        {
+            if (Basic != null && !Basic.dead) Basic.AnimationUpdate();
+        }
+
+        private void ApplyPuppetMode(bool puppet)
+        {
+            _puppetApplied = puppet;
+            if (Body != null)
+            {
+                if (puppet) { _savedKinematic = Body.isKinematic; Body.isKinematic = true; }
+                else Body.isKinematic = _savedKinematic;
+            }
+            if (!puppet) _buf.Clear();
+            OnPuppetModeChanged(puppet);
+        }
+
+        protected virtual void OnPuppetModeChanged(bool puppet) { }
+
+        public override void OnAuthorityChanged(byte oldPeer, byte newPeer)
+        {
+            _hasSnap = false;
+            if (Entity != null) ApplyPuppetMode(IsPuppetNow);
+        }
+
+        public override void OnNetRegistered()
+        {
+            if (Entity != null) ApplyPuppetMode(IsPuppetNow);
+        }
+
+        public override void OnNetUnregistered()
+        {
+            if (Entity != null && _puppetApplied) ApplyPuppetMode(false);
+        }
+
+        protected override void OnDestroy()
+        {
+            if (Entity != null && _byEntity.TryGetValue(Entity, out var n) && n == this) _byEntity.Remove(Entity);
+            try
+            {
+                if (IsRegistered && Net.Active && HasAuthority && Net.IsHost && Id.IsDynamic && !LevelDying && !EntitiesModule.SceneUnloading)
+                    NetSpawner.Despawn(Id);
+            }
+            catch (Exception e) { CtLog.Debug("[Entities] despawn: " + e.Message); }
+            base.OnDestroy();
+        }
+
+        internal static void ClearAll() => _byEntity.Clear();
+
+        /// <summary>Removes dead dictionary keys (destroyed without OnDestroy, e.g. scene unload edge cases).</summary>
+        internal static void Gc()
+        {
+            List<GameEntity> dead = null;
+            foreach (var kv in _byEntity) if (kv.Key == null || kv.Value == null) (dead ??= new List<GameEntity>()).Add(kv.Key);
+            if (dead != null) foreach (var k in dead) _byEntity.Remove(k);
+        }
+    }
+
+    // ------------------------------------------------------------------------ simple families
+
+    /// <summary>Ground creatures: 15 Hz, 120 m relevance.</summary>
+    public class WalkerNet : EntityNet { }
+
+    /// <summary>Fliers: slightly higher rate (fast movers).</summary>
+    public class FlierNet : EntityNet
+    {
+        public override float SendRateHz => 20f;
+        public override float RelevanceRadius => 150f;
+    }
+
+    /// <summary>Swarms: root only; sub-objects are cosmetic and freeze relative to the root on puppets.</summary>
+    public class SwarmNet : EntityNet
+    {
+        public override float SendRateHz => 10f;
+    }
+
+    /// <summary>DEN_Teeth / DEN_Face: global stalkers, always relevant.</summary>
+    public class SingletonNet : EntityNet
+    {
+        public override bool AlwaysRelevant => true;
+    }
+}
