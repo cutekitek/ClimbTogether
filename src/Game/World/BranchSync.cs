@@ -41,6 +41,10 @@ namespace ClimbTogether.Game.World
         private static readonly List<(BranchCreatedMsg msg, float time)> _stash = new List<(BranchCreatedMsg, float)>();
         /// <summary>Host: the generator each branch was generated with (continuations keep using it).</summary>
         private static readonly Dictionary<BranchInfo, WorldGenerator> _generatorOf = new Dictionary<BranchInfo, WorldGenerator>();
+        /// <summary>Host: generations waiting for this machine to show its world again (see HostGenerate).</summary>
+        private static readonly List<(UT_BranchGenerator g, NetId id, bool local)> _hostDeferred = new List<(UT_BranchGenerator, NetId, bool)>();
+
+        private static bool WorldShown() { var wl = WorldLoader.instance; return wl != null && wl.gameObject.activeInHierarchy; }
         public static int Created, Requests;
 
         private static AccessTools.FieldRef<T, F> SafeRef<T, F>(string name)
@@ -57,7 +61,7 @@ namespace ClimbTogether.Game.World
 
         public static void Reset()
         {
-            _branchOf.Clear(); _pendingSwitch.Clear(); _stash.Clear(); _generatorOf.Clear();
+            _branchOf.Clear(); _pendingSwitch.Clear(); _stash.Clear(); _generatorOf.Clear(); _hostDeferred.Clear();
         }
 
         // ------------------------------------------------------------------ trigger
@@ -68,7 +72,27 @@ namespace ClimbTogether.Game.World
             if (!Net.Active || g == null) return true;
             var wl = WorldLoader.instance;
             if (wl == null || g.branch == null || g.branch.Count == 0) return true;
-            bool local = TriggeredByLocalPlayer(g);
+            // A group transit (GroupTransit: Hadal Diver exit) moves every player: each machine fires the generator for
+            // its own player, whoever is closest to it.
+            bool group = GroupTransit.InGroupScope;
+            if (group) GroupTransit.MarkGroupGenerator(g);
+            bool local = group || TriggeredByLocalPlayer(g);
+            if (!group && local && ENT_Player.playerObject != null && ENT_Player.playerObject.dead)
+            {
+                // A spectator's body follows its teammate around; it does not walk into side branches.
+                CtLog.Info($"[World] ignoring branch generator {g.name}: the local player is dead (spectating)");
+                return false;
+            }
+            if (!group && local && GroupTransit.Arriving)
+            {
+                // Between a group exit and the arrival the player stands at the chamber exit spot for a moment, which can
+                // lie inside a just-built level of the new branch: no walk-in generator fires there.
+                CtLog.Info($"[World] ignoring branch generator {g.name}: the local player is on the way into a group branch");
+                return false;
+            }
+            // Vanilla unparents such a generator at once (DelayedBranchSwitch's first step), so destroying its parent
+            // right after Generate (DEN_HadalDiver.ExitDiver) does not kill it; the prefix skips that body.
+            if (g.unparentAndDestroyAfterSwitch && g.transform.parent != null) g.transform.parent = null;
             if (!StaticIds.TryGet(g, out var id))
             {
                 // Not indexed (should not happen for level content). The host may still generate for itself.
@@ -122,6 +146,15 @@ namespace ClimbTogether.Game.World
 
         private static void HostGenerate(UT_BranchGenerator g, NetId id, bool local)
         {
+            if (!WorldShown())
+            {
+                // GenerateBranchFromLevel runs coroutines on the WorldLoader, which HideWorld (a chamber, e.g. the Hadal Diver
+                // domain) deactivated: generate once this machine shows the world again.
+                int i = _hostDeferred.FindIndex(x => x.g == g);
+                if (i >= 0) { if (local) _hostDeferred[i] = (g, id, true); }
+                else { _hostDeferred.Add((g, id, local)); CtLog.Info($"[World] world hidden here: branch from {g.name} is generated once it is shown"); }
+                return;
+            }
             int index = 0;
             if (BG_rng != null) { ref var rng = ref BG_rng(g); index = rng.NextRange(0, g.branch.Count); }
             index = Mathf.Clamp(index, 0, g.branch.Count - 1);
@@ -175,6 +208,7 @@ namespace ClimbTogether.Game.World
         private static bool TryApplyCreated(BranchCreatedMsg m)
         {
             if (_branchOf.ContainsKey(m.Generator)) return true;
+            if (!WorldShown()) return false; // hidden by a chamber: GenerateBranchFromLevel could not start its coroutines
             if (!StaticIds.TryResolve(m.Generator, out var t) || t == null) return false;
             var g = t.GetComponent<UT_BranchGenerator>();
             if (g == null || g.branch == null || m.Index >= g.branch.Count)
@@ -194,7 +228,23 @@ namespace ClimbTogether.Game.World
         /// <summary>Per frame (module Update): retry stashed announcements.</summary>
         public static void Update()
         {
+            if (Net.IsHost && _hostDeferred.Count > 0 && WorldShown())
+            {
+                var list = _hostDeferred.ToArray();
+                _hostDeferred.Clear();
+                foreach (var (g, id, local) in list)
+                {
+                    if (g == null) continue;
+                    if (!id.IsNone && _branchOf.TryGetValue(id, out var existing)) { if (local) StartSwitch(g, existing); }
+                    else HostGenerate(g, id, local);
+                }
+            }
             if (!Net.IsClient || _stash.Count == 0) return;
+            if (!WorldShown())
+            {
+                for (int i = 0; i < _stash.Count; i++) _stash[i] = (_stash[i].msg, Time.realtimeSinceStartup);
+                return;
+            }
             for (int i = _stash.Count - 1; i >= 0; i--)
             {
                 var (msg, time) = _stash[i];
@@ -224,7 +274,7 @@ namespace ClimbTogether.Game.World
         private static void StartSwitch(UT_BranchGenerator g, string branchId)
         {
             var wl = WorldLoader.instance;
-            if (wl != null) wl.StartCoroutine(SwitchRoutine(g, branchId));
+            GroupTransit.StartRoutine(SwitchRoutine(g, branchId)); // not on WorldLoader: HideWorld (diver domain) deactivates it
         }
 
         /// <summary>The vanilla DelayedBranchSwitch, for the local player only, once the branch levels exist here.</summary>
@@ -246,13 +296,17 @@ namespace ClimbTogether.Game.World
                 wl = WorldLoader.instance;
             }
             if (g == null) { wl.ChangeBranch(b); yield break; }
-            CtLog.Info($"[World] local player enters branch {branchId} (teleport={g.teleportPlayerIntoBranch}, switch={g.switchToBranchAfterGenerating})");
+            bool group = GroupTransit.IsGroupGenerator(g);
+            CtLog.Info($"[World] local player enters branch {branchId} (teleport={g.teleportPlayerIntoBranch}, switch={g.switchToBranchAfterGenerating}{(group ? ", group transit" : "")})");
             var first = b.levelTracker[0].GetLevel();
             if (g.teleportPlayerIntoBranch && first != null)
             {
                 wl.ChangeBranch(b);
                 first.SetAsCurrentLevel();
-                ENT_Player.playerObject.Teleport(first.GetSpawnPosition(), first.GetSpawnPositionTransform().rotation);
+                var rot = first.GetSpawnPositionTransform().rotation;
+                var pos = first.GetSpawnPosition();
+                if (group) pos = GroupTransit.Spread(pos, rot);   // one spawn point for everybody: side by side
+                ENT_Player.playerObject.Teleport(pos, rot);
             }
             if (g.switchToBranchAfterGenerating)
             {
@@ -264,6 +318,7 @@ namespace ClimbTogether.Game.World
                 wl.DeleteOtherBranches();
                 if (first != null) first.SetAsCurrentLevel();
             }
+            if (group) GroupTransit.OnGroupSwitched(b);
             yield return new WaitForSeconds(0.3f);
             if (g != null && g.unparentAndDestroyAfterSwitch) UnityEngine.Object.Destroy(g.gameObject);
         }
