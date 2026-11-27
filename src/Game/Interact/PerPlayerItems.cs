@@ -1,0 +1,435 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using BepInEx.Configuration;
+using ClimbTogether.Networking;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Interact
+{
+    /// <summary>
+    /// Every player gets their own set of the guaranteed equipment.
+    ///
+    /// Vanilla places story/guaranteed tools as plain <see cref="Item_Object"/>s inside level prefabs (no spawner):
+    /// e.g. <c>Campaign_Interlude_Chute_To_Habitation</c> (flashlight + flare gun + 3 flares, before the Service Shaft),
+    /// <c>Campaign_Interlude_Duct_To_Abyss_01</c> (flashlight + flare gun), <c>Campaign_Interlude_Abyss_To_Nest_01_SafeArea</c>
+    /// and <c>Campaign_Interlude_Diver_To_Nest_SafeArea_01</c> (handgun + 2×10mm ammo, before the Nest), the endless
+    /// start levels. Random loot comes from <c>UT_SPT_Spawner</c> tables and <c>UT_SpawnChance</c>-gated placements of
+    /// consumables, and stays shared. See docs/STATUS.md and the dev action <c>itemscan</c>.
+    ///
+    /// The host groups the level's placed items whose prefab is in <c>[Items] PerPlayerItems</c> by (parent, prefab)
+    /// into clusters. Once the cluster's level has been active for a moment (so UT_SpawnChance / respawn limits have
+    /// decided), it counts the originals that are present and spawns copies from the item prefab until the cluster
+    /// holds one per player (up to 4). Items of <c>[Items] PerPlayerCompanions</c> (ammo) that lie next to such an item
+    /// (same parent) are copied with each extra kit. Copies are ordinary runtime items: the item adoption announces them
+    /// (dynamic NetId, ItemObject spawn kind), so pickups, races, despawns and join sync are the normal world-item paths.
+    /// Clients never run this; they only receive the host's copies. When a player joins later, clusters that are not
+    /// below every player are topped up to the new player count.
+    /// </summary>
+    public sealed class PerPlayerItemsModule : CtModule
+    {
+        public override string Name => "PerPlayerItems";
+        public override int Order => 31;
+
+        public override void Init()
+        {
+            PerPlayerItems.Bind();
+            PerPlayerReserve.Init();
+            StaticIds.LevelIndexed += PerPlayerItems.OnLevelIndexed;
+            StaticIds.LevelForgotten += PerPlayerItems.OnLevelForgotten;
+        }
+
+        public override void Update()
+        {
+            if (Net.IsHost && PerPlayerItems.TickHost()) PerPlayerReserve.TickHost();
+        }
+
+        // levels are generated (and indexed) before sceneLoaded fires: only drop clusters of destroyed levels here
+        public override void OnSceneLoaded(string sceneName) { PerPlayerItems.Prune(); PerPlayerReserve.Reset(); }
+        public override void OnSessionStarted() => PerPlayerReserve.Reset();
+        public override void OnSessionEnded(string reason) { PerPlayerItems.Reset(); PerPlayerReserve.Reset(); }
+        public override void OnPeerJoined(NetPeerInfo peer)
+        {
+            if (!Net.IsHost) return;
+            PerPlayerItems.RequestTopUp();
+            PerPlayerReserve.OnPeerJoined(peer.Id);
+        }
+        public override void OnPeerLeft(NetPeerInfo peer) { if (Net.IsHost) PerPlayerReserve.OnPeerLeft(peer.Id); }
+    }
+
+    public static class PerPlayerItems
+    {
+        public const string DefaultItems = "Item_Flashlight,Item_Flaregun,Item_Handgun,Item_EntityScanner,Item_Cryogun";
+        public const string DefaultCompanions = "Item_10mm_Ammo,Item_Flaregun_Ammo";
+
+        private static ConfigEntry<bool> _enabled, _reserve;
+        private static ConfigEntry<string> _itemsCfg, _companionsCfg;
+        private static readonly HashSet<string> _items = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> _companions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        internal sealed class Cluster
+        {
+            public ushort Level;
+            public Transform Parent;
+            public string Prefab;
+            public Cluster Main;                 // companions: the per-player item they belong to
+            public readonly List<Item_Object> Originals = new List<Item_Object>();
+            public readonly List<NetId> OriginalIds = new List<NetId>();
+            public float ActiveFor;              // seconds the parent has been active on the host
+            public int Present;                  // originals that exist (in the world or taken) once settled
+            public int Created;                  // copies spawned so far
+            public readonly List<GameObject> Copies = new List<GameObject>();
+            public readonly List<NetId> CopyIds = new List<NetId>();
+            public bool Settled => ActiveFor >= SettleSeconds;
+            /// <summary>Items of this cluster each player is entitled to (1, or the companion count of one kit).</summary>
+            public int Share => Main == null ? 1 : Mathf.Max(1, Main.Present > 0 ? Present / Main.Present : Present);
+        }
+
+        private const float SettleSeconds = 1.5f;
+        private const float TickInterval = 0.5f;
+        /// <summary>A cluster is still "ahead" of a player when it is no more than this far below them.</summary>
+        private const float AheadMargin = 25f;
+
+        private static readonly List<Cluster> _clusters = new List<Cluster>();
+        internal static List<Cluster> Clusters => _clusters;
+        private static float _nextTick, _lastTick;
+        public static int CopiesSpawned;
+
+        internal static void Bind()
+        {
+            var cfg = Plugin.Instance != null ? Plugin.Instance.Config : null;
+            if (cfg != null)
+            {
+                _enabled = cfg.Bind("Items", "PerPlayerItems_Enabled", true,
+                    "Host: the guaranteed equipment placed in levels (flashlight, flare gun, handgun...) gets one copy per player.");
+                _reserve = cfg.Bind("Items", "PerPlayerItems_Reserve", true,
+                    "Host: a player who already took their per-player item cannot take the copies left for the other players.");
+                _itemsCfg = cfg.Bind("Items", "PerPlayerItems", DefaultItems,
+                    "Host: item prefab names (comma separated) that every player gets their own copy of when they are placed in a level.");
+                _companionsCfg = cfg.Bind("Items", "PerPlayerCompanions", DefaultCompanions,
+                    "Host: item prefab names copied along with each extra per-player item when they lie next to it (e.g. its ammo).");
+            }
+            Parse(_itemsCfg != null ? _itemsCfg.Value : DefaultItems, _items);
+            Parse(_companionsCfg != null ? _companionsCfg.Value : DefaultCompanions, _companions);
+        }
+
+        private static void Parse(string list, HashSet<string> into)
+        {
+            into.Clear();
+            foreach (var s in (list ?? "").Split(',', ';'))
+                if (s.Trim().Length > 0) into.Add(s.Trim());
+        }
+
+        public static bool Enabled => _enabled == null || _enabled.Value;
+        public static bool ReserveEnabled => Enabled && (_reserve == null || _reserve.Value);
+        public static bool IsPerPlayer(string prefab) => prefab != null && _items.Contains(prefab);
+
+        public static void Reset() { _clusters.Clear(); _lastTick = 0f; }
+
+        internal static void Prune() { _clusters.RemoveAll(c => c.Parent == null); _lastTick = 0f; }
+
+        /// <summary>Host: re-check every cluster on the next tick (a player joined).</summary>
+        internal static void RequestTopUp() => _nextTick = 0f;
+
+        // ------------------------------------------------------------------ discovery
+
+        internal static void OnLevelIndexed(ushort level, Transform root)
+        {
+            if (root == null || _items.Count == 0) return;
+            try
+            {
+                _clusters.RemoveAll(c => c.Level == level);
+                var byKey = new Dictionary<(int, string), Cluster>();
+                var all = root.GetComponentsInChildren<Item_Object>(true);
+                foreach (var io in all) TryAdd(io, level, byKey, companion: false);
+                foreach (var io in all) TryAdd(io, level, byKey, companion: true);
+                if (byKey.Count > 0)
+                    CtLog.Info($"[PerPlayer] level {level} ({root.name}): {Describe(byKey.Values)}");
+            }
+            catch (Exception e) { CtLog.Error("[PerPlayer] level indexed", e); }
+        }
+
+        private static void TryAdd(Item_Object io, ushort level, Dictionary<(int, string), Cluster> byKey, bool companion)
+        {
+            var prefab = io != null && io.itemData != null ? io.itemData.prefabName : null;
+            if (string.IsNullOrEmpty(prefab) || io.transform.parent == null) return;
+            if (companion ? !_companions.Contains(prefab) : !_items.Contains(prefab)) return;
+            if (io.GetComponent<AIGameEntity>() != null) return;
+            var parent = io.transform.parent;
+            Cluster main = null;
+            if (companion)
+            {
+                // a companion belongs to a per-player item lying under the same parent
+                foreach (var c in byKey.Values) if (c.Main == null && c.Parent == parent) { main = c; break; }
+                if (main == null) return;
+            }
+            var key = (parent.GetInstanceID(), prefab);
+            if (!byKey.TryGetValue(key, out var cl))
+            {
+                cl = new Cluster { Level = level, Parent = parent, Prefab = prefab, Main = main };
+                byKey[key] = cl;
+                _clusters.Add(cl);
+            }
+            StaticIds.TryGet(io.transform, out var id);
+            cl.Originals.Add(io);
+            cl.OriginalIds.Add(id);
+        }
+
+        internal static void OnLevelForgotten(ushort level) => _clusters.RemoveAll(c => c.Level == level);
+
+        // ------------------------------------------------------------------ host tick
+
+        /// <summary>Host, every frame; returns true when the (0.5 s) cluster tick ran.</summary>
+        internal static bool TickHost()
+        {
+            if (!Net.Active || !Enabled || _clusters.Count == 0) return false;
+            float now = Time.time;
+            if (now < _nextTick) return false;
+            float dt = _lastTick > 0f ? Mathf.Clamp(now - _lastTick, 0f, 2f) : TickInterval;
+            _lastTick = now;
+            _nextTick = now + TickInterval;
+            int players = Mathf.Clamp(Net.PlayerCount, 1, NetConst.MaxPlayers);
+            // main items first, so their companions see this tick's copies
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = _clusters.Count - 1; i >= 0; i--)
+                {
+                    var c = _clusters[i];
+                    if ((c.Main != null) != (pass == 1)) continue;
+                    if (c.Parent == null) { _clusters.RemoveAt(i); continue; }
+                    try { TickCluster(c, players, dt); }
+                    catch (Exception e) { CtLog.Error("[PerPlayer] cluster " + c.Prefab, e); _clusters.RemoveAt(i); }
+                }
+            return true;
+        }
+
+        private static void TickCluster(Cluster c, int players, float dt)
+        {
+            if (!c.Parent.gameObject.activeInHierarchy) { if (!c.Settled) c.ActiveFor = 0f; return; }
+            c.ActiveFor += dt;
+            if (!c.Settled) return;
+            CaptureCopyIds(c);
+
+            int present = 0;
+            for (int i = 0; i < c.Originals.Count; i++) if (Exists(c.Originals[i], c.OriginalIds[i])) present++;
+            if (present > c.Present) c.Present = present;   // an original enabled later by a level event counts too
+            if (c.Present == 0) return;
+
+            int wanted = c.Main == null
+                ? Mathf.Max(0, players - c.Present)
+                : (c.Main.Present > 0 ? Mathf.CeilToInt((float)c.Main.Created * c.Present / c.Main.Present) : 0);
+            if (c.Created >= wanted) return;
+            if (!IsAhead(c)) return;
+
+            var sources = new List<Item_Object>();
+            foreach (var o in c.Originals) if (o != null && o.gameObject.activeInHierarchy) sources.Add(o);
+            if (sources.Count == 0) foreach (var o in c.Originals) if (o != null) sources.Add(o);
+            if (sources.Count == 0) return;
+
+            var asset = CL_AssetManager.GetItemObjectPrefab(c.Prefab);
+            if (asset == null) { CtLog.Warn("[PerPlayer] no item prefab " + c.Prefab); c.Created = wanted; return; }
+            var placed = new List<Vector3>();
+            foreach (var o in sources) placed.Add(o.transform.position);
+            foreach (var g in c.Copies) if (g != null) placed.Add(g.transform.position);
+
+            var sb = new StringBuilder();
+            while (c.Created < wanted)
+            {
+                var src = sources[c.Created % sources.Count];
+                var pos = FindSpot(src, c.Created / sources.Count + 1, placed, out bool stacked);
+                var go = SpawnCopy(asset, src, pos, c.Level, stacked);
+                c.Created++;
+                if (go == null) continue;
+                c.Copies.Add(go);
+                placed.Add(go.transform.position);
+                CopiesSpawned++;
+                sb.Append(stacked ? "stacked " : "beside ");
+                CtLog.Debug($"[PerPlayer] copy of {c.Prefab} at {go.transform.position} next to {src.transform.position} (parent {(go.transform.parent != null ? go.transform.parent.name : "-")})");
+            }
+            CtLog.Info($"[PerPlayer] level {c.Level}: {c.Prefab} x{c.Present} + {c.Copies.Count} copies for {players} players ({sb.ToString().Trim()})");
+        }
+
+        internal static void CaptureCopyIds(Cluster c)
+        {
+            foreach (var g in c.Copies)
+            {
+                if (g == null) continue;
+                var ni = g.GetComponent<NetItem>();
+                if (ni != null && ni.IsRegistered && ni.Id.IsDynamic && !c.CopyIds.Contains(ni.Id)) c.CopyIds.Add(ni.Id);
+            }
+        }
+
+        private static bool Exists(Item_Object io, NetId id)
+        {
+            if (!id.IsNone && Items.IsTakenOnHost(id)) return true;
+            if (io == null) return !id.IsNone && Items.IsTakenOnHost(id);
+            if (io.itemData != null && io.itemData.inventory != null) return true;
+            return io.gameObject.activeInHierarchy;
+        }
+
+        /// <summary>Some player is not yet past the room: at most <see cref="AheadMargin"/> metres above its items.</summary>
+        private static bool IsAhead(Cluster c)
+        {
+            var all = PlayerRegistry.All;
+            if (all.Count == 0) return true;
+            float y = c.Parent.position.y;
+            for (int i = 0; i < all.Count; i++)
+                if (all[i].Position.y <= y + AheadMargin) return true;
+            return false;
+        }
+
+        private static GameObject SpawnCopy(Item_Object asset, Item_Object src, Vector3 pos, ushort level, bool stacked)
+        {
+            var parent = InteractScope.LevelParent(level);
+            var io = UnityEngine.Object.Instantiate(asset, pos, src.transform.rotation, parent);
+            io.transform.localScale = asset.transform.localScale;   // same as the clients' spawn factory
+            io.name = asset.name + " (per-player)";
+            var srcRb = src.GetComponent<Rigidbody>();
+            var rb = io.GetComponent<Rigidbody>();
+            // same physics state as the original: a kinematic original may hang on a wall mount or sit high on a
+            // ledge (Shaft_Intro's flashlight), where a falling copy would end up far away
+            if (srcRb != null && rb != null) rb.isKinematic = srcRb.isKinematic;
+            // The item adoption (Item_Object.Start → Items.TickAdoption) announces it next frame as a host runtime item.
+            return io.gameObject;
+        }
+
+        // ------------------------------------------------------------------ placement
+
+        private static readonly Vector3[] Dirs = new Vector3[8];
+
+        /// <summary>
+        /// A free spot on the same surface beside the original (rings of 8 directions, item-sized steps, no walls in
+        /// between, no overlap with geometry or other items). Falls back to stacking on top of the original.
+        /// </summary>
+        internal static Vector3 FindSpot(Item_Object src, int stackIndex, List<Vector3> taken, out bool stacked)
+        {
+            stacked = false;
+            var t = src.transform;
+            var b = WorldBounds(src.gameObject);
+            float step = Mathf.Clamp(Mathf.Max(b.size.x, b.size.z) + 0.08f, 0.22f, 0.9f);
+            Vector3 right = Flat(t.right).normalized, fwd = Flat(t.forward).normalized;
+            if (right == Vector3.zero) right = Vector3.right;
+            if (fwd == Vector3.zero) fwd = Vector3.Cross(right, Vector3.up).normalized;
+            Dirs[0] = right; Dirs[1] = -right; Dirs[2] = fwd; Dirs[3] = -fwd;
+            Dirs[4] = (right + fwd).normalized; Dirs[5] = (right - fwd).normalized; Dirs[6] = (-right + fwd).normalized; Dirs[7] = (-right - fwd).normalized;
+            // from the item's centre: a ray starting inside the shelf collider (bounds dip into it) would miss it
+            bool hasSupport = Support(src.transform, b.center, b.extents.y + 0.6f, out float supportY);
+            int nNear = 0, nWall = 0, nFloor = 0, nHeight = 0, nOverlap = 0;
+            for (int ring = 1; ring <= 3; ring++)
+                foreach (var d in Dirs)
+                {
+                    var c = b.center + d * step * ring;
+                    bool near = false;
+                    foreach (var p in taken) if ((Flat(p - (t.position + (c - b.center)))).sqrMagnitude < step * step * 0.6f) { near = true; break; }
+                    if (near) { nNear++; continue; }
+                    if (Blocked(src.transform, b.center, c)) { nWall++; continue; }
+                    float dy = 0f;
+                    if (hasSupport)
+                    {
+                        if (!Support(src.transform, new Vector3(c.x, b.max.y + 0.05f, c.z), b.size.y + 0.35f, out float y2)) { nFloor++; continue; }
+                        dy = y2 - supportY;
+                        if (Mathf.Abs(dy) > 0.12f) { nHeight++; continue; }   // other height = off the shelf / different surface
+                    }
+                    var center = c + Vector3.up * (dy + 0.02f);
+                    if (Overlaps(src.transform, center, b.extents * 0.85f)) { nOverlap++; continue; }
+                    return t.position + (center - b.center);
+                }
+            stacked = true;
+            CtLog.Debug($"[PerPlayer] no free spot beside {src.name} (size {b.size}, step {step:F2}, support {hasSupport}): near {nNear} wall {nWall} noFloor {nFloor} height {nHeight} overlap {nOverlap}");
+            return t.position + Vector3.up * ((b.size.y + 0.04f) * stackIndex);
+        }
+
+        private static Vector3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude < 1e-8f ? Vector3.zero : v; }
+
+        private static Bounds WorldBounds(GameObject go)
+        {
+            bool any = false; var b = new Bounds(go.transform.position, Vector3.zero);
+            foreach (var col in go.GetComponentsInChildren<Collider>())
+            {
+                if (col.isTrigger || !col.enabled) continue;
+                if (!any) { b = col.bounds; any = true; } else b.Encapsulate(col.bounds);
+            }
+            if (!any)
+                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                {
+                    if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+                }
+            if (!any) b = new Bounds(go.transform.position, Vector3.one * 0.3f);
+            return b;
+        }
+
+        /// <summary>Colliders that do not count as world geometry: the item itself, players and their proxies.</summary>
+        private static bool Ignored(Collider col, Transform self)
+        {
+            if (col == null || col.isTrigger) return true;
+            if (col.transform.IsChildOf(self)) return true;
+            if (col.GetComponentInParent<ENT_Player>() != null) return true;
+            if (col.GetComponentInParent<Players.RemotePlayerProxy>() != null) return true;
+            return false;
+        }
+
+        private static bool Support(Transform self, Vector3 from, float dist, out float y)
+        {
+            y = 0f; float best = float.MaxValue; bool found = false;
+            foreach (var h in Physics.RaycastAll(from, Vector3.down, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (Ignored(h.collider, self) || h.collider.GetComponentInParent<Item_Object>() != null) continue;
+                if (h.distance < best) { best = h.distance; y = h.point.y; found = true; }
+            }
+            return found;
+        }
+
+        private static bool Blocked(Transform self, Vector3 a, Vector3 b)
+        {
+            var d = b - a; float len = d.magnitude;
+            if (len < 1e-3f) return false;
+            foreach (var h in Physics.RaycastAll(a, d / len, len, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!Ignored(h.collider, self) && h.collider.GetComponentInParent<Item_Object>() == null) return true;
+            return false;
+        }
+
+        private static bool Overlaps(Transform self, Vector3 center, Vector3 half)
+        {
+            foreach (var col in Physics.OverlapBox(center, half, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!Ignored(col, self)) return true;
+            return false;
+        }
+
+        // ------------------------------------------------------------------ debug
+
+        private static string Describe(IEnumerable<Cluster> cs)
+        {
+            var sb = new StringBuilder();
+            foreach (var c in cs) sb.Append(c.Prefab).Append('x').Append(c.Originals.Count).Append(c.Main != null ? "(companion of " + c.Main.Prefab + ")" : "").Append(' ');
+            return sb.ToString().Trim();
+        }
+
+        /// <summary>Dev action <c>ppitems</c>: host clusters and the listed items around the local player.</summary>
+        public static string Report(Vector3 around, float radius)
+        {
+            var sb = new StringBuilder();
+            if (Net.IsHost)
+            {
+                sb.Append($"clusters={_clusters.Count} copies={CopiesSpawned} players={Net.PlayerCount} denials={PerPlayerReserve.Denials}: ");
+                foreach (var c in _clusters)
+                    sb.Append($"L{c.Level}:{c.Prefab} orig={c.Originals.Count} present={c.Present} copies={c.Created}{(c.Settled ? "" : " (unsettled)")}; ");
+            }
+            var counts = new SortedDictionary<string, (int stat, int dyn, int taken)>();
+            var detail = new StringBuilder();
+            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                var p = io != null && io.itemData != null ? io.itemData.prefabName : null;
+                if (p == null || !(_items.Contains(p) || _companions.Contains(p))) continue;
+                if ((io.transform.position - around).sqrMagnitude > radius * radius || io.itemData.inventory != null) continue;
+                var ni = io.GetComponent<NetItem>();
+                if (detail.Length < 1500)
+                    detail.Append($"{p}@{(ni != null && ni.IsRegistered ? ni.Id.ToString() : "unreg")}({io.transform.position.x:F1},{io.transform.position.y:F1},{io.transform.position.z:F1}) L{LevelSpace.LevelOf(io.transform)} parent={(io.transform.parent != null ? io.transform.parent.name : "-")}; ");
+                counts.TryGetValue(p, out var v);
+                if (ni != null && ni.IsRegistered && ni.Id.IsDynamic) v.dyn++; else v.stat++;
+                counts[p] = v;
+            }
+            sb.Append($"| reserved-for-others here={PerPlayerReserve.BlockedLocalCount} refusals={PerPlayerReserve.LocalRefusals} | within {radius:F0} m: ");
+            foreach (var kv in counts) sb.Append($"{kv.Key} placed={kv.Value.stat} copies={kv.Value.dyn}; ");
+            return sb.Append("| ").Append(detail).ToString();
+        }
+    }
+}
