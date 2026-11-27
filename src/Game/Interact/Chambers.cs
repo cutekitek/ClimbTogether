@@ -49,8 +49,9 @@ namespace ClimbTogether.Game.Interact
             public bool HostShadow;         // host copy kept live for the others
         }
 
-        /// <summary>Host: where its live copy of a chamber sits, relative to the hatch (far from every level).</summary>
-        private static readonly Vector3 HostOffset = new Vector3(3000f, 0f, 3000f);
+        /// <summary>Host: where its live copy of a chamber sits, relative to the hatch: away from the level stack, but
+        /// within 5000 m (Manhattan) of the players, or CL_Prop deactivates the sale items.</summary>
+        private static readonly Vector3 HostOffset = new Vector3(2000f, 0f, 0f);
 
         private static readonly AccessTools.FieldRef<UT_ChamberLoader, M_Chamber> Spawned = AccessTools.FieldRefAccess<UT_ChamberLoader, M_Chamber>("spawnedChamber");
         private static readonly AccessTools.FieldRef<UT_ChamberLoader, PcgRandom> LoaderRng = AccessTools.FieldRefAccess<UT_ChamberLoader, PcgRandom>("rng");
@@ -242,7 +243,7 @@ namespace ClimbTogether.Game.Interact
             var sb = new System.Text.StringBuilder($"chambers={_byLevel.Count} registered={Registered} requests={Requests} hostLoads={HostLoads}");
             foreach (var r in _byLevel.Values)
                 sb.Append($" [{r.Level}:{(r.Chamber != null ? r.Chamber.name : "-")}{(r.LocalInside ? " inside" : "")}{(r.HostShadow ? " live" : "")}]");
-            return sb.ToString();
+            return sb.Append(" | ").Append(BazaarSales.Describe()).ToString();
         }
 
         /// <summary>Dev: the nearest bazaar loader (any distance).</summary>
@@ -269,10 +270,11 @@ namespace ClimbTogether.Game.Interact
     {
         public override string Name => "Chambers";
         public override int Order => 32;
-        public override void Init() => Chambers.Init();
-        public override void Update() { if (Net.Active) Chambers.Tick(); }
-        public override void OnSessionEnded(string reason) => Chambers.Reset();
-        public override void OnSceneLoaded(string sceneName) => Chambers.Reset();
+        public override void Init() { Chambers.Init(); BazaarSales.Init(); }
+        public override void Update() { if (Net.Active) { Chambers.Tick(); BazaarSales.Tick(); } }
+        public override void OnSessionEnded(string reason) { Chambers.Reset(); BazaarSales.Reset(); }
+        public override void OnSceneLoaded(string sceneName) { Chambers.Reset(); BazaarSales.Reset(); }
+        public override void OnPeerJoined(NetPeerInfo peer) => BazaarSales.SendTo(peer.Id);
     }
 
     [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.LoadChamber))]
@@ -280,6 +282,143 @@ namespace ClimbTogether.Game.Interact
     {
         private static bool Prefix(UT_ChamberLoader __instance) => Chambers.BeforeLoad(__instance);
         private static void Postfix(UT_ChamberLoader __instance) { try { Chambers.AfterLoad(__instance); } catch (Exception e) { CtLog.Error("[Chambers] load", e); } }
+    }
+
+    /// <summary>Host → everybody: these sale items were bought (no longer "unpurchased" / "ItemLocked").</summary>
+    [NetMessage(MsgIds.InteractBase + 34, HostOnly = true)]
+    public struct BazaarSold : INetMessage
+    {
+        public List<NetId> Ids;
+        public void Write(BitWriter w)
+        {
+            int n = Ids != null ? Math.Min(Ids.Count, 64) : 0;
+            w.WriteVarUInt((uint)n);
+            for (int i = 0; i < n; i++) Ids[i].Write(w);
+        }
+        public void Read(BitReader r)
+        {
+            Ids = new List<NetId>();
+            uint n = r.ReadVarUInt();
+            if (n > 64) return;
+            for (uint i = 0; i < n && !r.Overflow; i++) Ids.Add(NetId.Read(r));
+        }
+    }
+
+    /// <summary>
+    /// Purchases. The host's barterer decides (TryPurchase is host-only); the item a player carried to the counter is a
+    /// dropped item owned by that player, so its "unpurchased" state does not flow back through the item replication
+    /// (the owner sends it). The host therefore announces what was bought; every machine (and late joiners, from the
+    /// host's list) removes "unpurchased"/"ItemLocked" from those items. The items given in exchange are destroyed by
+    /// the trader's sweep on the host (normal item removal).
+    /// </summary>
+    public static class BazaarSales
+    {
+        private static readonly AccessTools.FieldRef<ENV_Barterer, int> Value = AccessTools.FieldRefAccess<ENV_Barterer, int>("currentValue");
+        private static readonly HashSet<NetId> _sold = new HashSet<NetId>();        // host: everything sold this run
+        private static readonly HashSet<NetId> _pending = new HashSet<NetId>();     // client: not resolvable yet
+        public static int Sales, Applied;
+
+        internal static void Init()
+        {
+            Net.On<BazaarSold>(OnSold);
+        }
+
+        internal static void Reset() { _sold.Clear(); _pending.Clear(); _payments.Clear(); _lastPayments = null; }
+
+        /// <summary>Host: items given in exchange, destroyed if the trader's sweep (an animation event) does not.</summary>
+        private static readonly List<(Item_Object io, float at)> _payments = new List<(Item_Object, float)>();
+        private static List<Item_Object> _lastPayments;
+
+        internal static List<NetId> BeforePurchase(ENV_Barterer b)
+        {
+            _lastPayments = null;
+            if (!Net.IsHost || b == null) return null;
+            var forSale = new List<NetId>();
+            var pay = new List<Item_Object>();
+            var sb = new System.Text.StringBuilder();
+            foreach (var io in b.itemsInZone)
+            {
+                if (io == null || io.itemData == null) continue;
+                bool sale = io.itemData.HasTag("unpurchased");
+                sb.Append($"{io.itemData.prefabName}(worth {io.itemData.worth}{(sale ? " for sale" : "")}) ");
+                var ni = io.GetComponent<NetItem>();
+                if (sale && ni != null && ni.IsRegistered) forSale.Add(ni.Id);
+                if (!sale) pay.Add(io);
+            }
+            _lastPayments = pay;
+            CtLog.Info($"[Bazaar] purchase tried on the host: value {Value(b)}, counter: {sb}");
+            return forSale;
+        }
+
+        internal static void AfterPurchase(List<NetId> forSale)
+        {
+            if (forSale == null || forSale.Count == 0) return;
+            if (_lastPayments != null)
+                foreach (var io in _lastPayments) _payments.Add((io, Time.time + 4f));
+            _lastPayments = null;
+            var sold = new List<NetId>();
+            foreach (var id in forSale)
+            {
+                var ni = Replicator.TryGet(id, out var o) ? o as NetItem : null;
+                if (ni != null && ni.ItemObject != null && ni.ItemObject.itemData != null && !ni.ItemObject.itemData.HasTag("unpurchased")) sold.Add(id);
+            }
+            if (sold.Count == 0) return;
+            foreach (var id in sold) _sold.Add(id);
+            Sales++;
+            CtLog.Info($"[Bazaar] sold {sold.Count} item(s): {string.Join(", ", sold)}");
+            Net.Send(new BazaarSold { Ids = sold }, Target.Others);
+        }
+
+        /// <summary>Host: a joiner gets the sold list after its join sync.</summary>
+        internal static void SendTo(byte peer)
+        {
+            if (!Net.IsHost || _sold.Count == 0) return;
+            Net.Send(new BazaarSold { Ids = new List<NetId>(_sold) }, Target.ToPeer(peer));
+        }
+
+        private static void OnSold(BazaarSold m, MessageContext ctx)
+        {
+            if (!ctx.FromHost || ctx.IsLocal || m.Ids == null) return;
+            foreach (var id in m.Ids) _pending.Add(id);
+            Tick();
+        }
+
+        internal static void Tick()
+        {
+            // host: the trader's sweep is an animation event, which does not fire while its animator is culled (nobody
+            // looks at it on the host): take the payment ourselves
+            for (int i = _payments.Count - 1; i >= 0; i--)
+            {
+                var (io, at) = _payments[i];
+                if (io == null || io.itemData == null || io.itemData.inventory != null) { _payments.RemoveAt(i); continue; }
+                if (Time.time < at) continue;
+                _payments.RemoveAt(i);
+                CtLog.Info($"[Bazaar] trader takes the payment {io.itemData.prefabName}");
+                try { io.itemData.Destroy(); } catch (Exception e) { CtLog.Warn("[Bazaar] payment: " + e.Message); }
+            }
+            if (_pending.Count == 0) return;
+            List<NetId> done = null;
+            foreach (var id in _pending)
+            {
+                var ni = Replicator.TryGet(id, out var o) ? o as NetItem : null;
+                if (ni == null || ni.ItemObject == null || ni.ItemObject.itemData == null) continue;
+                var data = ni.ItemObject.itemData;
+                data.itemTags?.Remove("unpurchased");
+                ni.ItemObject.GetTagger()?.RemoveTag("ItemLocked");
+                Applied++;
+                (done ?? (done = new List<NetId>())).Add(id);
+            }
+            if (done != null) foreach (var id in done) _pending.Remove(id);
+        }
+
+        public static string Describe() => $"bazaar sales={Sales} sold={_sold.Count} applied={Applied} pending={_pending.Count}";
+    }
+
+    [HarmonyPatch(typeof(ENV_Barterer), nameof(ENV_Barterer.TryPurchase))]
+    internal static class Patch_ENV_Barterer_TryPurchase_Sales
+    {
+        private static void Prefix(ENV_Barterer __instance, out List<NetId> __state) => __state = BazaarSales.BeforePurchase(__instance);
+        private static void Postfix(List<NetId> __state) { try { BazaarSales.AfterPurchase(__state); } catch (Exception e) { CtLog.Error("[Bazaar] sale", e); } }
     }
 
     [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.EnterChamber))]

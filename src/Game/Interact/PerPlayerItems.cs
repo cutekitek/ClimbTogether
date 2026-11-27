@@ -266,6 +266,7 @@ namespace ClimbTogether.Game.Interact
             if (!c.Parent.gameObject.activeInHierarchy) { if (!c.Settled) c.ActiveFor = 0f; return; }
             c.ActiveFor += dt;
             if (c.Spawner != null) RefreshSpawned(c);
+            if (c.Spt != null && c.Originals.Count == 0) FindSptOriginals(c);
             RefreshIds(c);
             if (!c.Settled) return;
             CaptureCopyIds(c);
@@ -350,6 +351,35 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Info($"[PerPlayer] {s.name} ({c.Prefab}) spawned {io.itemData?.prefabName}: per player");
             }
             _sptBefore.Clear();
+        }
+
+        /// <summary>
+        /// The spawner often runs (its Start) before the level is indexed, so the spawn was not seen: adopt the runtime
+        /// item of one of the table's prefabs lying at the spawn location instead.
+        /// </summary>
+        private static void FindSptOriginals(Cluster c)
+        {
+            var s = c.Spt; var table = s.spawnTable;
+            if (table?.spawnList == null) return;
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var a in table.spawnList)
+                if (a?.prefabs != null)
+                    foreach (var p in a.prefabs)
+                    {
+                        var pio = p != null ? p.GetComponent<Item_Object>() : null;
+                        if (pio?.itemData != null && !string.IsNullOrEmpty(pio.itemData.prefabName)) names.Add(pio.itemData.prefabName);
+                    }
+            var at = (s.spawnLocation != null ? s.spawnLocation : s.transform).position;
+            float r = s.randomOffset + 2f;
+            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (io?.itemData == null || !names.Contains(io.itemData.prefabName) || io.itemData.inventory != null) continue;
+                if (_copyIds.Contains(io.gameObject.GetInstanceID()) || (io.transform.position - at).sqrMagnitude > r * r) continue;
+                if (StaticIds.TryGet(io.transform, out var sid) && sid.IsStatic) continue;   // placed in the level, not this spawn
+                c.Originals.Add(io);
+                c.OriginalIds.Add(NetId.None);
+                CtLog.Info($"[PerPlayer] {s.name} ({c.Prefab}) spawned {io.itemData.prefabName} (found at the spawner): per player");
+            }
         }
 
         /// <summary>Prefab of a spawn-table cluster's next copy: rolled from the table (own stream), else the original's.</summary>

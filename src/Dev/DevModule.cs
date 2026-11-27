@@ -701,6 +701,22 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] teleported to {best.itemData.prefabName} at {best.transform.position} ({Mathf.Sqrt(bd):F1} m away, level {LevelSpace.LevelOf(best.transform)})");
                         break;
                     }
+                    case "tptag":
+                    {
+                        // "tptag tag": stand on the nearest world item carrying that item tag (e.g. artifact), any distance
+                        string tag = parts.Length > 1 ? parts[1] : "artifact";
+                        Item_Object best = null; float bd = float.MaxValue;
+                        foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (io == null || io.itemData == null || io.itemData.inventory != null || !io.itemData.HasTag(tag)) continue;
+                            float d = (io.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = io; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no world item tagged " + tag); break; }
+                        player.Teleport(best.transform.position + Vector3.up * 0.8f);
+                        CtLog.Info($"[Dev] teleported to {best.itemData.prefabName} ({tag}) {best.GetComponent<NetObject>()?.Id} at {best.transform.position}");
+                        break;
+                    }
                     case "itemorigin":
                         // "itemorigin [fragment] [R]": hierarchy path (with component types) of active world items near the player
                         CtLog.Info("[Dev] itemorigin: " + Game.Interact.PerPlayerItemsScan.Origins(player.transform.position,
@@ -718,6 +734,7 @@ namespace ClimbTogether.Dev
                     }
                     case "bazaarput":
                     case "bazaarpress":
+                    case "counter":
                         CtLog.Info("[Dev] " + Game.Interact.BazaarDev.Run(parts[0], player));
                         break;
                     case "compscan":
