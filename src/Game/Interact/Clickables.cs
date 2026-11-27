@@ -99,10 +99,15 @@ namespace ClimbTogether.Game.Interact
             if (b != null && Computers.IsLocalOnly(b)) return;
             if (Net.IsHost)
             {
-                if (b == null || !b.CanInteract() || !InteractScope.InRange(ctx.Sender, b.transform.position, 10f)) { Denied++; return; }
+                // lift start buttons are only "interactable" for the player standing in the cabin on each machine
+                // (vanilla zone trigger): the host checks the cabin itself instead (Lifts)
+                bool lift = b != null && Lifts.IsLiftButton(b);
+                if (b == null || !(b.CanInteract() || (lift && !Cooldown(b))) || !InteractScope.InRange(ctx.Sender, b.transform.position, 10f)) { Denied++; return; }
                 // seal buttons (Hatches): only once every living player is past the hatch; the presser did not mirror it
                 bool seal = Hatches.IsSeal(b);
                 if (seal && !Hatches.HostMayPress(b, ctx.Sender)) { Denied++; return; }
+                if (lift && !Lifts.HostMayPress(b, ctx.Sender)) { Denied++; return; }
+                seal |= lift;   // not mirrored by the presser either: relay to everybody
                 int before = Presses(b);
                 using (InteractScope.Apply())
                 {

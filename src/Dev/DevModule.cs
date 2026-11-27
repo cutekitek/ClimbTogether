@@ -758,6 +758,15 @@ namespace ClimbTogether.Dev
                     case "tphatch":   // tphatch [dy]: into (or dy m above) the nearest animator-hatch close trigger
                         CtLog.Info("[Dev] " + Game.Interact.Hatches.DevGoHatchTrigger(player, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
+                    case "tplift":    // tplift [m]: into the nearest lift cabin, or m metres beside it
+                        CtLog.Info("[Dev] " + Game.Interact.Lifts.DevGoLift(player, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0f));
+                        break;
+                    case "presslift": // press the nearest lift's start button as the local player
+                        CtLog.Info("[Dev] " + Game.Interact.Lifts.DevPressLift(player));
+                        break;
+                    case "lifts":     // lift state (segment, lerp, who is outside) + counters
+                        CtLog.Info("[Dev] lifts: " + Game.Interact.Lifts.Dump(player.transform.position) + " | " + Game.Interact.Lifts.Describe());
+                        break;
                     case "hatches":   // hatches [R]: seal buttons + door-like animator bools within R m (default 60)
                         CtLog.Info("[Dev] hatches: " + Game.Interact.Hatches.Dump(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f) + " | " + Game.Interact.Hatches.Describe() + " | " + Game.Interact.Doors.Describe());

@@ -86,6 +86,7 @@ namespace ClimbTogether.Dev
                     massCalls += n;
                     if (n > 0 || detail || !Mathf.Approximately(lvl.massSpeedMult, 1f)) sb.Append(head).Append('\n').Append(lsb);
                 }
+                sb.Append("LEVELNAMES ").Append(string.Join(" ", seen)).Append('\n');
                 sb.Insert(0, $"massscan: {seen.Count} level prefabs, {massCalls} mass-related calls, filter '{filter}'\n");
             }
             catch (Exception e) { sb.Append("ERROR " + e); }
@@ -106,11 +107,12 @@ namespace ClimbTogether.Dev
                 if (mb == null) continue;
                 string path = Path(mb.transform, root.transform) + ":" + mb.GetType().Name;
                 if (mb is DEN_DeathFloor) { sb.Append($"  MASS OBJECT {path} active={mb.gameObject.activeSelf}\n"); n++; }
+                if (mb is UT_Platform || mb is UT_PathMover || mb is UT_MovingGeometry) sb.Append($"  LIFT component {path} activeSelf={mb.gameObject.activeSelf} y={mb.transform.position.y - root.transform.position.y:0.0}\n");
                 if (mb is UT_GooTakeover || mb is UT_GooSpeedZone || mb is UT_GooVisualOverride || mb is UT_GooDoorBreak)
                     sb.Append($"  goo component {path} activeSelf={mb.gameObject.activeSelf}\n");
                 bool interesting = detail && (mb is UT_Door || mb is CL_HoldButton || mb is CL_Button || mb is UT_TriggerZone || mb is UT_PlayerTriggerRadius
                                                || mb is UT_ActivatableController || mb is UT_EventController || mb is M_Level || mb is UT_GooTrigger || mb is UT_SimpleAnimatorController
-                                               || mb is UT_Timer || mb is UT_Counter || mb.GetType().Name.IndexOf("Hatch", StringComparison.OrdinalIgnoreCase) >= 0
+                                               || mb is UT_Timer || mb is UT_Counter || mb is UT_Platform || mb is UT_PathMover || mb.GetType().Name.IndexOf("Hatch", StringComparison.OrdinalIgnoreCase) >= 0
                                                || mb.name.IndexOf("hatch", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (interesting)
                 {
@@ -191,9 +193,11 @@ namespace ClimbTogether.Dev
                 string arg = Arg(c);
                 bool mass = IsMass(target, method);
                 if (mass) n++;
-                if (!mass && !all) continue;
+                bool lift = target is UT_Platform || target is UT_PathMover;
+                if (lift) n++;
+                if (!mass && !lift && !all) continue;
                 string tname = target == null ? "null" : target is Component tc ? $"{tc.GetType().Name}@{tc.name}" : $"{target.GetType().Name}@{target.name}";
-                sb.Append($"    {(mass ? "MASS " : "")}{path} -> {tname}.{method}({arg})\n");
+                sb.Append($"    {(mass ? "MASS " : lift ? "LIFT " : "")}{path} -> {tname}.{method}({arg})\n");
             }
             return n;
         }
