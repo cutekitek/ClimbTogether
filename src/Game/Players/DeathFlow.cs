@@ -72,6 +72,30 @@ namespace ClimbTogether.Game.Players
         public static bool IsHostDead(byte peer) => _dead.ContainsKey(peer);
         public static bool IsHostAssigned(byte peer) => _dead.TryGetValue(peer, out var d) && d.Assigned;
 
+        // ================= admin respawn (AdminMoves: ct_respawn / menu button) =================
+
+        private static Func<Vector3?> _forcedSpot;
+        private static float _forcedYaw, _forcedSince;
+
+        /// <summary>
+        /// Local: respawn the dead local player now at the spot <paramref name="spot"/> returns (null = not ready yet, e.g.
+        /// the level is not active here). Same Respawn as a breakroom respawn (Revive keeps the inventory, spectator and
+        /// killcam end, RespawnedMsg makes everybody, the host's dead set and the mass chase see the player alive).
+        /// </summary>
+        /// <summary>Host: an admin respawn was sent to this dead peer; no breakroom assignment meanwhile.</summary>
+        internal static void MarkAdminRespawn(byte peer)
+        {
+            if (_dead.TryGetValue(peer, out var d)) d.Assigned = true;
+        }
+
+        internal static bool ForceRespawn(Func<Vector3?> spot, float yaw)
+        {
+            if (!Spectator.Active || _gameOverRan || spot == null) return false;
+            _forcedSpot = spot; _forcedYaw = yaw; _forcedSince = Time.unscaledTime;
+            CtLog.Info("[Players] forced respawn requested (admin)");
+            return true;
+        }
+
         // ================= group transits (World/GroupTransit: the whole team moved into another branch) =================
 
         /// <summary>Host: while this returns true no respawn breakroom is assigned (a group transit is in progress).</summary>
@@ -109,7 +133,7 @@ namespace ClimbTogether.Game.Players
         public static void ResetRun()
         {
             _dead.Clear(); _allDeadSince = -1f; _gameOverSent = false;
-            _hasPending = false; _gameOverRan = false; _localDeathType = ""; _deferredGameOver = null;
+            _hasPending = false; _gameOverRan = false; _localDeathType = ""; _deferredGameOver = null; _forcedSpot = null;
         }
 
         // ================= local player =================
@@ -156,6 +180,18 @@ namespace ClimbTogether.Game.Players
                 _deferredGameOver = null;
                 Spectator.End();
                 RunVanillaGameOver(type);
+                return;
+            }
+            if (_forcedSpot != null)
+            {
+                // Admin respawn (AdminMoves, ct_respawn): skip the killcam, respawn as soon as the spot resolves here.
+                if (!Spectator.Active || _gameOverRan) { _forcedSpot = null; return; }
+                if (Spectator.InKillcam) Killcam.Finish();
+                var fp = ENT_Player.playerObject;
+                Vector3? spot = null;
+                try { spot = _forcedSpot(); } catch (Exception e) { CtLog.Warn("[Players] forced respawn spot: " + e.Message); }
+                if (fp != null && spot.HasValue) { _forcedSpot = null; _hasPending = false; Respawn(fp, spot.Value, _forcedYaw); return; }
+                if (Time.unscaledTime - _forcedSince > 15f) { _forcedSpot = null; CtLog.Warn("[Players] forced respawn: the spot never became available here"); }
                 return;
             }
             // The killcam plays out first; the body stays on the death spot meanwhile (see Spectator.Update).

@@ -11,7 +11,7 @@ namespace ClimbTogether.UI
     internal static class MultiplayerMenu
     {
         private const int WindowId = 0x5C7A11;
-        private static Rect _rect = new Rect(0, 0, 640, 560);
+        private static Rect _rect = new Rect(0, 0, 820, 560); // wide enough for the host admin buttons in the player list
         private static bool _placed;
         private static string _address;
         private static string _steamCode = "";
@@ -261,6 +261,16 @@ namespace ClimbTogether.UI
                     UiStyle.ColorLabel(status, statusColor, UiStyle.Label, GUILayout.Width(90));
                     if (Net.IsHost && !p.IsLocal && GUILayout.Button("Kick", UiStyle.Button, GUILayout.Width(60)))
                         Net.Kick(p.Id, "Kicked by host");
+                    // Host admin moves (Game/Players/AdminMoves; console ct_respawn / ct_tp / ct_tpto)
+                    if (Net.IsHost && np != null && p.InGame)
+                    {
+                        if (!np.Alive && GUILayout.Button("Respawn", UiStyle.Button, GUILayout.Width(80)))
+                            Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KRespawn, new[] { p.Id }, Game.Players.AdminMoves.DefaultAnchor()));
+                        if (!p.IsLocal && np.Alive && GUILayout.Button("Bring", UiStyle.Button, GUILayout.Width(64)))
+                            Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KTeleport, new[] { p.Id }, Net.LocalPeer));
+                        if (!p.IsLocal && np.Alive && GUILayout.Button("Go to", UiStyle.Button, GUILayout.Width(64)))
+                            Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KTeleport, new[] { Net.LocalPeer }, p.Id));
+                    }
                     GUILayout.EndHorizontal();
                 }
             }

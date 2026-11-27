@@ -59,6 +59,11 @@ namespace ClimbTogether.Game.Players
         public int AnimHash { get; private set; }
         /// <summary>Animator states started from the owner's stream (debug).</summary>
         public int Plays { get; private set; }
+        /// <summary>Dev: draw this item prefab in the hand instead of the replicated one (null = off).</summary>
+        public string DebugPrefab;
+        /// <summary>Dev: the current item rig (handcycle measures it).</summary>
+        internal HandRigs.ItemRig ItemRigForDebug => _item;
+        internal HandRigs.BareRig BareRigForDebug => _bare;
 
         private HandRigs.BareRig _bare;
         private HandRigs.ItemRig _item;
@@ -142,8 +147,13 @@ namespace ClimbTogether.Game.Players
             // held item view model (rebuilt when the item changes)
             string prefab = heldPrefab ?? "";
             if (prefab.Length == 0 && anim != null) prefab = anim.Prefab ?? "";
+            if (DebugPrefab != null) prefab = DebugPrefab; // dev handforce / handcycle
             if (_item != null && _item.Prefab != prefab) { HandRigs.Destroy(_item); _item = null; _animVersion = -1; }
-            if (_item == null && prefab.Length > 0) { _item = HandRigs.BuildItem(prefab, Id, Root.transform); _animVersion = -1; _primed = false; }
+            if (_item == null && prefab.Length > 0)
+            {
+                _item = HandRigs.BuildItem(prefab, Id, Root.transform);
+                _animVersion = -1; _primed = false;
+            }
             _itemShown = _item != null;
             _bareShown = !_itemShown;
             if (_bare.Root.activeSelf != _bareShown) _bare.Root.SetActive(_bareShown);

@@ -15,7 +15,7 @@ namespace ClimbTogether.Game.Entities
     /// State (base): level-local pose, velocity, walking/grounded/dead flags, AI state index, target peer, health,
     /// then family extras (<see cref="WriteExtra"/>).
     /// </summary>
-    public class EntityNet : NetObject
+    public partial class EntityNet : NetObject
     {
         private static readonly Dictionary<GameEntity, EntityNet> _byEntity = new Dictionary<GameEntity, EntityNet>();
         public static IEnumerable<EntityNet> All => _byEntity.Values;
@@ -78,6 +78,9 @@ namespace ClimbTogether.Game.Entities
 
         public bool IsPuppetNow => Net.Active && !HasAuthority;
 
+        /// <summary>Aiming parts driven by a DenizenMovementModule_Turret (gantry turret head...), replicated for every family.</summary>
+        internal readonly AimSegments Aim = new AimSegments();
+
         // ---------------------------------------------------------------- attach
 
         /// <summary>Adds (or returns) the family-specific NetObject for <paramref name="e"/>. Null for excluded types.</summary>
@@ -118,6 +121,9 @@ namespace ClimbTogether.Game.Entities
             Body = e.GetComponent<Rigidbody>();
             Family = fam;
             _byEntity[e] = this;
+            AimSegments.Bind(this);
+            RideAuthority.TryAttach(this);
+            BindCarry();
             OnBind();
         }
 
@@ -166,6 +172,7 @@ namespace ClimbTogether.Game.Entities
             w.WriteHalf(Entity != null ? Mathf.Round(Entity.health * 10f) / 10f : 0f);
 
             WriteExtra(w);
+            Aim.Write(w);
         }
 
         protected virtual void WriteExtra(BitWriter w) { }
@@ -191,6 +198,7 @@ namespace ClimbTogether.Game.Entities
             byte targetPeer = r.ReadByte();
             float health = r.ReadHalf();
             ReadExtra(r, time);
+            Aim.Read(r);
             if (r.Overflow || HasAuthority || Entity == null) return;
 
             _buf.Push(time, s);
@@ -241,6 +249,7 @@ namespace ClimbTogether.Game.Entities
             if (Entity == null) return;
             bool puppet = IsPuppetNow;
             if (puppet != _puppetApplied) ApplyPuppetMode(puppet);
+            CarryTick();
             if (!puppet) return;
 
             if (!PoseOverridden && _buf.SampleNow(out var s))
@@ -248,7 +257,7 @@ namespace ClimbTogether.Game.Entities
                 ApplySnap(s);
                 PuppetVelocity = s.Level != LevelSpace.NoLevel && LevelSpace.TryGetLevel(s.Level, out var lt) ? lt.TransformDirection(s.Vel) : s.Vel;
             }
-            try { PuppetUpdate(); }
+            try { PuppetUpdate(); Aim.Apply(Time.deltaTime); }
             catch (Exception e) { CtLog.Debug($"[Entities] puppet update {name}: {e.Message}"); }
         }
 
@@ -256,7 +265,7 @@ namespace ClimbTogether.Game.Entities
         /// Puppet: this machine drives the root pose itself for now (e.g. the local player carries a turret), so
         /// snapshots are buffered but not applied.
         /// </summary>
-        protected virtual bool PoseOverridden => false;
+        protected virtual bool PoseOverridden => CarryOverride;
 
         /// <summary>Drops buffered snapshots (after a local pose override, so stale samples never pull it back).</summary>
         protected void ClearSnapshots() { _buf.Clear(); _hasSnap = false; }
@@ -265,6 +274,7 @@ namespace ClimbTogether.Game.Entities
         protected virtual void PuppetUpdate()
         {
             if (Basic != null && !Basic.dead) Basic.AnimationUpdate();
+            if (Entity is DEN_Strider st && !st.dead) EntityPickups.StriderAnim(st, PuppetVelocity);
         }
 
         private void ApplyPuppetMode(bool puppet)
@@ -283,6 +293,8 @@ namespace ClimbTogether.Game.Entities
 
         public override void OnAuthorityChanged(byte oldPeer, byte newPeer)
         {
+            GetComponent<RideAuthority>()?.OnAuthorityChanged(newPeer);
+            ResetCarry();
             _hasSnap = false;
             if (Entity != null) ApplyPuppetMode(IsPuppetNow);
         }
