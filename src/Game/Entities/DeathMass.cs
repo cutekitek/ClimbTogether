@@ -118,6 +118,8 @@ namespace ClimbTogether.Game.Entities
         }
 
         /// <summary>Transpiled over the local kill in DEN_DeathFloor.Update: never "kill" a dead / spectating local body.</summary>
+        public static void MassKill1(GameEntity player, string type) => MassKill(player, type, null);
+
         public static void MassKill(GameEntity player, string type, Damageable.DamageInfo info)
         {
             if (player == null) return;

@@ -80,10 +80,16 @@ namespace ClimbTogether.Game.Entities
             var killSites = new List<int>();
             for (int i = 0; i < list.Count; i++)
                 if ((list[i].opcode == OpCodes.Callvirt || list[i].opcode == OpCodes.Call) && list[i].operand is MethodInfo km && km.Name == nameof(GameEntity.Kill) &&
-                    !km.IsStatic && typeof(GameEntity).IsAssignableFrom(km.DeclaringType) && km.GetParameters().Length == 2)
+                    !km.IsStatic && typeof(GameEntity).IsAssignableFrom(km.DeclaringType) && (km.GetParameters().Length == 1 || km.GetParameters().Length == 2))
                     killSites.Add(i);
             bool killOk = killSites.Count == 1;
-            if (killOk) { list[killSites[0]].opcode = OpCodes.Call; list[killSites[0]].operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.MassKill)); }
+            if (killOk)
+            {
+                // vanilla calls GameEntity.Kill(string) (one argument); the two-argument overload is handled too
+                bool one = ((MethodInfo)list[killSites[0]].operand).GetParameters().Length == 1;
+                list[killSites[0]].opcode = OpCodes.Call;
+                list[killSites[0]].operand = AccessTools.Method(typeof(MassControl), one ? nameof(MassControl.MassKill1) : nameof(MassControl.MassKill));
+            }
 
             Summary = $"speed {(speedOk ? "ok" : "MISSING(" + speedSites.Count + ")")}, clamps {(clampOk ? "ok" : "MISSING(" + clampSites.Count + ")")}, buffs {buffs}/4, travel {travel}/2, " +
                       $"level {(levelOk ? "ok" : "MISSING(" + levelSites.Count + ")")}, kill {(killOk ? "ok" : "MISSING(" + killSites.Count + ")")}";

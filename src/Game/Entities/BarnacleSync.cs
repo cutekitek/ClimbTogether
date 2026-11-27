@@ -86,6 +86,22 @@ namespace ClimbTogether.Game.Entities
             if (!puppet) SetLocalGrapple(false);
         }
 
+        /// <summary>
+        /// The tongue's damage parts. Vanilla fills tongueDamage in Barnacle_Tongue_Basic.Initialize (falling back to
+        /// the visual child's UT_Damage); on a puppet that never initialized the list can be empty, so resolve the
+        /// same fallback here.
+        /// </summary>
+        internal static List<UT_Damage> Parts(Barnacle_Tongue_Basic t)
+        {
+            if (t == null) return null;
+            if (t.tongueDamage != null && t.tongueDamage.Count > 0 && t.tongueDamage[0] != null) return t.tongueDamage;
+            if (t.tongue == null || t.tongue.childCount == 0) return t.tongueDamage;
+            var d = t.tongue.GetChild(0).GetComponent<UT_Damage>();
+            if (d == null) return t.tongueDamage;
+            t.tongueDamage = new List<UT_Damage> { d };
+            return t.tongueDamage;
+        }
+
         /// <summary>(tongue index, damage part index) of a tongue UT_Damage of this barnacle.</summary>
         internal bool TryIndex(UT_Damage d, out int tongue, out int part)
         {
@@ -93,7 +109,7 @@ namespace ClimbTogether.Game.Entities
             if (_tongues == null || d == null) return false;
             for (int i = 0; i < _tongues.Count && i < MaxTongues; i++)
             {
-                var list = _tongues[i]?.tongueDamage;
+                var list = Parts(_tongues[i]);
                 if (list == null) continue;
                 int k = list.IndexOf(d);
                 if (k < 0) continue;
@@ -324,7 +340,7 @@ namespace ClimbTogether.Game.Entities
             var sender = PlayerRegistry.Get(ctx.Sender);
             if (sender == null || !sender.Alive) { HitsRejected++; return; }
             if (m.Tongue >= net.Tongues.Count || net.Tongues[m.Tongue] == null) { HitsRejected++; return; }
-            var parts = net.Tongues[m.Tongue].tongueDamage;
+            var parts = BarnacleNet.Parts(net.Tongues[m.Tongue]);
             if (parts == null || m.Part >= parts.Count || parts[m.Part] == null) { HitsRejected++; return; }
             if (!(m.Hit.Amount >= 0f) || m.Hit.Amount > 500f) { HitsRejected++; return; }
             if (Vector3.Distance(sender.Position, net.transform.position) > EntityKills.MaxHitDistance)

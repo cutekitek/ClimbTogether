@@ -64,6 +64,8 @@ namespace ClimbTogether.Game.Entities
                 if ((dest - t.tongue.position).sqrMagnitude < 1f) dest = t.tongue.position + t.tongue.forward * 2.5f;
                 break;
             }
+            // stand on the floor below that point (a mid-air teleport just falls), so the tongue can grab us
+            if (Physics.Raycast(dest, Vector3.down, out var hit, 60f, ~0, QueryTriggerInteraction.Ignore)) dest = hit.point + Vector3.up * 1.1f;
             p.Teleport(dest);
             return $"teleported to barnacle '{b.name}' level {LevelSpace.LevelOf(b.transform)} at {dest}";
         }
@@ -81,8 +83,9 @@ namespace ClimbTogether.Game.Entities
             int ti = Grabbing(b);
             if (ti < 0) ti = 0;
             var t = b.Tongues.Count > ti ? b.Tongues[ti] : null;
-            if (t?.tongueDamage == null || t.tongueDamage.Count == 0 || t.tongueDamage[0] == null) return $"{b.name}: tongue {ti} has no UT_Damage";
-            var d = t.tongueDamage[0];
+            var parts = BarnacleNet.Parts(t);
+            if (parts == null || parts.Count == 0 || parts[0] == null) return $"{b.name}: tongue {ti} has no UT_Damage";
+            var d = parts[0];
             var info = Damageable.DamageInfo.CreateDamageInfo(amount, "Melee");
             info.tags.Add("player");
             info.sourceEntity = p;
