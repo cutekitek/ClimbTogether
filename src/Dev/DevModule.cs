@@ -553,13 +553,18 @@ namespace ClimbTogether.Dev
                         break;
                     case "tpvent":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TeleportToVent(player,
-                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 6f));
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 6f,
+                            parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
                     case "hitvent":
                         // "hitvent [amount] [grab]": grab = only if an arm is holding someone
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitVent(player,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1f,
                             parts.Length > 2 && parts[2] == "grab"));
+                        break;
+                    case "lookvent":
+                    case "lookaway":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.LookAtVent(player, parts[0] == "lookaway"));
                         break;
                     // ---- end play-test 3
                     case "tpobj":

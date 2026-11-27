@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using ClimbTogether.Game.Players;
 using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -8,59 +10,41 @@ using UnityEngine;
 namespace ClimbTogether.Game.Entities
 {
     /// <summary>
-    /// DEN_VentThing (the arm that reaches out of a vent, grabs a player and drags them in).
-    /// <para>Play-test bug: it was a "local scare" (every peer ran its own copy, nothing replicated). Each copy targets
-    /// ENT_Player.playerObject (set in Awake), so every machine saw a different arm chasing its own player, and an arm
-    /// reaching for someone on one screen vanished when it grabbed (that grab only existed on the victim's machine).</para>
-    /// <para>Now it is a replicated family. Its AI is player-view dependent (it flees while the victim looks at it,
-    /// ENT_Player.camRoot.CanSeeTarget; it drains the victim's grip, shows a first-person hand sprite, turns the
-    /// victim's body, disables gravity and kills at the vent), so — like ticks — the simulation runs on the TARGETED
-    /// player's machine, where all of that is vanilla: the host decides the target (nearest living player within
-    /// activationDistance, switched only while the arm is retracted and not grabbing, or when the current target left
-    /// range / died) and hands authority to that peer (<see cref="Replicator.SetAuthority"/>). The authority runs the
-    /// vanilla DEN_VentThing against its own ENT_Player; everyone else draws a puppet from replicated state: grab flag
-    /// + victim peer, retreating, dead, the hand pose (vent-local; while grabbing it is placed relative to the victim's
-    /// avatar so it tracks them), the arm segment chain and hand stamina.</para>
-    /// <para>Hits on the arm/body from any peer are forwarded to the authority by the generic puppet damage path
-    /// (DEN_VentThing.Damage → DropTarget + retreat; explosions kill), escapes (ClearGrapple → ReleaseGrapple, stamina
-    /// running out while hanging) run on the victim's own machine, and the result reaches everyone through the state.</para>
+    /// DEN_VentThing (the arm that reaches out of a vent, grabs a player and drags them in): replicated state, puppet
+    /// presentation and the grab effects on the victim's own machine. The AI itself always runs on the host and
+    /// considers every player (<see cref="VentBrain"/>).
+    /// <para>History: it was a "local scare" (every peer ran its own copy against its own player), then (0.3.0) its
+    /// simulation moved to the one targeted player's machine, which made it ignore everybody else. Now the host runs
+    /// the vanilla AI with its target re-chosen among all living players every frame and all player-view checks
+    /// evaluated for every player; a remote victim's machine applies the vanilla "local player is held" effects.</para>
+    /// <para>State: grab flag + victim peer, retreating, dead, hand pose (vent-local; while grabbing, relative to the
+    /// victim so it tracks them on every screen), arm segment chain and hand stamina.</para>
     /// </summary>
     public class VentNet : EntityNet
     {
-        private static readonly AccessTools.FieldRef<DEN_VentThing, Rigidbody> HandRigidbody = AccessTools.FieldRefAccess<DEN_VentThing, Rigidbody>("handRigidbody");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, Animator> BodyAnimator = AccessTools.FieldRefAccess<DEN_VentThing, Animator>("bodyAnimator");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, bool> HasGrabbed = AccessTools.FieldRefAccess<DEN_VentThing, bool>("hasGrabbedTarget");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, bool> Retreating = AccessTools.FieldRefAccess<DEN_VentThing, bool>("retreating");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, float> RetreatTime = AccessTools.FieldRefAccess<DEN_VentThing, float>("retreatTime");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, bool> Repathing = AccessTools.FieldRefAccess<DEN_VentThing, bool>("repathing");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, bool> AboutToGrab = AccessTools.FieldRefAccess<DEN_VentThing, bool>("aboutToGrabTarget");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, float> StuckTime = AccessTools.FieldRefAccess<DEN_VentThing, float>("stuckTime");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, float> UnstickTime = AccessTools.FieldRefAccess<DEN_VentThing, float>("unstickTime");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, float> PathCheckTime = AccessTools.FieldRefAccess<DEN_VentThing, float>("pathCheckTime");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, float> CurHandStamina = AccessTools.FieldRefAccess<DEN_VentThing, float>("curHandStamina");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, int> CurrentWaypoint = AccessTools.FieldRefAccess<DEN_VentThing, int>("currentWaypoint");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, int> LastWaypoint = AccessTools.FieldRefAccess<DEN_VentThing, int>("lastWaypoint");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, int> TargetWaypointIndex = AccessTools.FieldRefAccess<DEN_VentThing, int>("targetWaypointIndex");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, int> RepathTargetIndex = AccessTools.FieldRefAccess<DEN_VentThing, int>("repathTargetIndex");
+        internal static readonly AccessTools.FieldRef<DEN_VentThing, Rigidbody> HandRigidbody = AccessTools.FieldRefAccess<DEN_VentThing, Rigidbody>("handRigidbody");
+        internal static readonly AccessTools.FieldRef<DEN_VentThing, Animator> BodyAnimator = AccessTools.FieldRefAccess<DEN_VentThing, Animator>("bodyAnimator");
+        internal static readonly AccessTools.FieldRef<DEN_VentThing, bool> HasGrabbed = AccessTools.FieldRefAccess<DEN_VentThing, bool>("hasGrabbedTarget");
+        internal static readonly AccessTools.FieldRef<DEN_VentThing, bool> Retreating = AccessTools.FieldRefAccess<DEN_VentThing, bool>("retreating");
+        internal static readonly AccessTools.FieldRef<DEN_VentThing, float> CurHandStamina = AccessTools.FieldRefAccess<DEN_VentThing, float>("curHandStamina");
+        internal static readonly AccessTools.FieldRef<DEN_VentThing, GameEntity> TargetEntity = AccessTools.FieldRefAccess<DEN_VentThing, GameEntity>("targetEntity");
         private static readonly AccessTools.FieldRef<DEN_VentThing, int> LastArmId = AccessTools.FieldRefAccess<DEN_VentThing, int>("lastArmID");
-        private static readonly AccessTools.FieldRef<DEN_VentThing, List<Vector3>> ChasePath = AccessTools.FieldRefAccess<DEN_VentThing, List<Vector3>>("chasePlayerPath");
         private static readonly AccessTools.FieldRef<DEN_VentThing, List<Transform>> Arms = AccessTools.FieldRefAccess<DEN_VentThing, List<Transform>>("arms");
         private static readonly AccessTools.FieldRef<DEN_VentThing, List<MeshRenderer>> ArmRenderers = AccessTools.FieldRefAccess<DEN_VentThing, List<MeshRenderer>>("armRenderers");
-        private static readonly FieldInfo ReachPathF = AccessTools.Field(typeof(DEN_VentThing), "reachPath");
-        private static readonly FieldInfo TargetPathF = AccessTools.Field(typeof(DEN_VentThing), "targetPath");
         private static readonly AccessTools.FieldRef<GameEntity, bool> GrappledF = AccessTools.FieldRefAccess<GameEntity, bool>("grappled");
+        private static readonly MethodInfo DropHandSpriteM = AccessTools.Method(typeof(DEN_VentThing), "DropHandSprite");
         private static readonly int SlackId = Shader.PropertyToID("_Slack");
         private static readonly int WiggleId = Shader.PropertyToID("_Wiggle");
 
         private static readonly List<VentNet> _all = new List<VentNet>();
         internal static IReadOnlyList<VentNet> AllVents => _all;
-        public static int AuthorityMoves, GrabsSeen, ReleasesSeen;
+        public static int GrabsSeen, ReleasesSeen, VictimGrabs, VictimKills, VictimReleasesSent;
 
         private const int MaxArms = 40;
         private DEN_VentThing _vent;
 
         // replicated (puppet side)
-        private bool _hasRep, _repRetreating, _repDead;
+        private bool _hasRep, _repRetreating;
         private byte _repGrab = NetConst.InvalidPeer;
         private Vector3 _repHand, _repOffset;
         private Quaternion _repHandRot = Quaternion.identity;
@@ -69,14 +53,20 @@ namespace ClimbTogether.Game.Entities
         private byte _shownGrab = NetConst.InvalidPeer;
         private bool _deathShown;
 
-        // authority side
-        private bool _wasPuppet;
+        // victim side (this machine's player is held by a host-simulated arm)
+        private bool _victim;
+        private float _grabTime, _shakeTime, _nextReport, _releaseRequestedUntil;
+        private Vector3 _handShake;
+
+        // host side
+        internal bool VictimHanging;
+        internal float VictimReportAt;
         private bool _lastGrabbing;
-        private float _nextAssign;
+        private byte _lastVictim = NetConst.InvalidPeer;
 
         public override float SendRateHz => 15f;
         public override float RelevanceRadius => 150f;
-        /// <summary>Only the host moves the simulation (to the targeted player's machine).</summary>
+        /// <summary>The host always simulates it.</summary>
         public override bool CanTransferAuthority(byte requester) => false;
 
         internal DEN_VentThing Vent => _vent;
@@ -90,14 +80,21 @@ namespace ClimbTogether.Game.Entities
         protected override void OnDestroy()
         {
             _all.Remove(this);
+            EndVictim(false);
             base.OnDestroy();
         }
 
-        /// <summary>The arm holds a player (authority: real flag; puppet: replicated).</summary>
-        internal bool Grabbing => HasAuthority ? (_vent != null && HasGrabbed(_vent)) : _repGrab != NetConst.InvalidPeer;
-        internal byte GrabbedPeer => HasAuthority ? (Grabbing ? Net.LocalPeer : NetConst.InvalidPeer) : _repGrab;
-        private bool IsRetreating => HasAuthority ? (_vent != null && Retreating(_vent)) : _repRetreating;
-        private bool HandRetracted =>_vent == null || _vent.hand == null || Vector3.Distance(_vent.hand.position, _vent.transform.position) < 2f;
+        /// <summary>The player held by the arm (host: from the AI; puppet: replicated), or InvalidPeer.</summary>
+        internal byte GrabbedPeer
+        {
+            get
+            {
+                if (!HasAuthority) return _repGrab;
+                if (_vent == null || !HasGrabbed(_vent)) return NetConst.InvalidPeer;
+                return AIPlayer.PeerOf(TargetEntity(_vent));
+            }
+        }
+        internal bool Grabbing => GrabbedPeer != NetConst.InvalidPeer;
 
         // ---------------------------------------------------------------- authority: state
 
@@ -108,17 +105,18 @@ namespace ClimbTogether.Game.Entities
             w.WriteBool(ok);
             if (!ok) return;
             var root = v.transform;
-            bool grabbing = HasGrabbed(v);
+            byte victim = GrabbedPeer;
+            bool grabbing = victim != NetConst.InvalidPeer;
             w.WriteBool(grabbing);
             w.WriteBool(Retreating(v));
             w.WriteBool(v.dead);
-            w.WriteByte(grabbing ? Net.LocalPeer : NetConst.InvalidPeer);
+            w.WriteByte(victim);
             w.WritePos(Quantize(root.InverseTransformPoint(v.hand.position), 0.01f));
             w.WriteRotation(Quaternion.Inverse(root.rotation) * v.hand.rotation);
             if (grabbing)
             {
-                var lp = ENT_Player.GetPlayer();
-                Vector3 off = lp != null ? v.hand.position - lp.transform.position : Vector3.zero;
+                // hand relative to the victim (vanilla PullTarget: victim position + pull direction)
+                Vector3 off = v.target != null ? v.hand.position - v.target.position : Vector3.zero;
                 w.WriteHalfVector3(root.InverseTransformVector(off));
             }
             var arms = Arms(v);
@@ -150,7 +148,6 @@ namespace ClimbTogether.Game.Entities
             _hasRep = true;
             _repGrab = grabbing ? victim : NetConst.InvalidPeer;
             _repRetreating = retreating;
-            _repDead = dead;
             _repHand = hand; _repHandRot = handRot; _repOffset = off;
             _repStamina = stamina;
             // the vent never dies through Kill (DEN_VentThing.Damage sets dead directly): show it here so the base
@@ -178,15 +175,23 @@ namespace ClimbTogether.Game.Entities
             if (v == null || v.hand == null) return;
             var root = v.transform;
             float dt = Time.deltaTime;
+            var lp = ENT_Player.GetPlayer();
+            bool localUsable = lp != null && !lp.dead && !Spectator.Active;
+            bool onLocal = _hasRep && _repGrab != NetConst.InvalidPeer && _repGrab == Net.LocalPeer && localUsable && !v.dead
+                           && Time.time >= _releaseRequestedUntil;
 
             Vector3 target = _hasRep ? root.TransformPoint(_repHand) : root.position;
             if (_hasRep && _repGrab != NetConst.InvalidPeer)
             {
-                var p = PlayerRegistry.Get(_repGrab);
-                if (p != null && !p.IsLocal) target = p.Position + root.TransformVector(_repOffset);   // track the victim's avatar
+                if (onLocal) target = lp.transform.position + root.TransformVector(_repOffset);
+                else
+                {
+                    var p = PlayerRegistry.Get(_repGrab);
+                    if (p != null && !p.IsLocal) target = p.Position + root.TransformVector(_repOffset);   // track the victim's avatar
+                }
             }
             var hand = v.hand;
-            if ((hand.position - target).sqrMagnitude > 16f) hand.position = target;
+            if ((hand.position - target).sqrMagnitude > 16f || onLocal) hand.position = target;
             else hand.position = Vector3.Lerp(hand.position, target, 1f - Mathf.Exp(-15f * dt));
             hand.rotation = Quaternion.Slerp(hand.rotation, root.rotation * _repHandRot, 1f - Mathf.Exp(-12f * dt));
             var hrb = HandRigidbody(v);
@@ -194,8 +199,6 @@ namespace ClimbTogether.Game.Entities
 
             DrawArms(v, root, hand.position);
 
-            if (v.handRenderer != null && !v.handRenderer.activeSelf && !v.dead) v.handRenderer.SetActive(true);
-            if (v.handSpriteRenderer != null && v.handSpriteRenderer.gameObject.activeSelf) v.handSpriteRenderer.gameObject.SetActive(false);
             if (v.handAnimator != null) v.handAnimator.SetBool("retreating", _repRetreating);
             var body = BodyAnimator(v);
             if (body != null) body.SetBool("chomping", _repGrab != NetConst.InvalidPeer);
@@ -205,11 +208,134 @@ namespace ClimbTogether.Game.Entities
                 bool grab = _repGrab != NetConst.InvalidPeer;
                 try { v.clipHandler?.PlaySound(grab ? "hand:grabplayer" : "hand:dropplayer", hand.position); } catch { }
                 if (grab) GrabsSeen++; else ReleasesSeen++;
+                Vector3 victimPos = _repGrab == Net.LocalPeer && lp != null ? lp.transform.position : PlayerRegistry.Get(_repGrab)?.Position ?? hand.position;
                 CtLog.Info(grab
-                    ? $"[Entities] vent {name}: arm grabbed #{_repGrab} (simulated by #{Authority}), hand {Vector3.Distance(hand.position, PlayerRegistry.Get(_repGrab)?.Position ?? hand.position):0.0} m from them"
+                    ? $"[Entities] vent {name}: arm grabbed #{_repGrab}{(_repGrab == Net.LocalPeer ? " (local player)" : "")}, hand {Vector3.Distance(hand.position, victimPos):0.0} m from them"
                     : $"[Entities] vent {name}: arm released #{_shownGrab}");
                 _shownGrab = _repGrab;
             }
+
+            if (onLocal) VictimUpdate(v, lp, dt);
+            else EndVictim(true);
+            if (!_victim)
+            {
+                if (v.handRenderer != null && !v.handRenderer.activeSelf && !v.dead) v.handRenderer.SetActive(true);
+            }
+        }
+
+        // ---------------------------------------------------------------- victim side
+
+        /// <summary>
+        /// This machine's player is held: the vanilla PullTarget "target is the local player" branch (grapple
+        /// registration, gravity off, first-person hand sprite, body turned toward the pull, grip drain while hanging /
+        /// recovery otherwise, vignettes, kill at the vent). The pull force itself arrives from the host through the
+        /// proxy force forwarding; the hanging flag goes to the host (stamina / stuck logic).
+        /// </summary>
+        private void VictimUpdate(DEN_VentThing v, ENT_Player lp, float dt)
+        {
+            if (!_victim)
+            {
+                _victim = true;
+                _grabTime = 0f;
+                VictimGrabs++;
+                CtLog.Info($"[Entities] vent {name}: local player held by the host's arm (grapple + gravity off)");
+            }
+            Vector3 pull = _repOffset.sqrMagnitude > 1e-6f ? v.transform.TransformVector(_repOffset).normalized : (v.transform.position - lp.transform.position).normalized;
+            try
+            {
+                using (Net.Suppress()) lp.SetGrappled(true, v);
+                lp.SetGravity(false);
+                lp.SetGravityMult(0f);
+                if (v.handSpriteRenderer != null && !v.handSpriteRenderer.gameObject.activeSelf) v.handSpriteRenderer.gameObject.SetActive(true);
+                if (v.handRenderer != null && v.handRenderer.activeSelf) v.handRenderer.SetActive(false);
+                var cam = lp.cam != null ? lp.cam.transform : null;
+                if (cam != null && v.handSpriteRenderer != null)
+                {
+                    _grabTime = Mathf.Lerp(_grabTime, 1f, dt * 5f);
+                    _shakeTime -= dt;
+                    if (_shakeTime <= 0f) { _shakeTime = 0.1f; _handShake = UnityEngine.Random.insideUnitSphere * (1f - _repStamina) * 0.02f; }
+                    Vector3 hp = cam.TransformPoint(v.handOffset);
+                    v.handSpriteRenderer.transform.position = Vector3.Lerp(hp - cam.up, hp, _grabTime) + _handShake;
+                    v.handSpriteRenderer.transform.rotation = cam.rotation;
+                    v.handSpriteRenderer.color = Color.Lerp(Color.red, Color.white, _repStamina);
+                }
+                float fromBody = Vector3.Distance(v.transform.position, lp.transform.position);
+                var rot = lp.transform.rotation;
+                Vector3 flat = Vector3.Scale(pull, new Vector3(1f, 0f, 1f));
+                if (flat.sqrMagnitude > 1e-4f)
+                {
+                    if (fromBody > 10f) { if (Vector3.Angle(-flat, lp.transform.forward) > 60f) lp.transform.rotation = Quaternion.Lerp(rot, Quaternion.LookRotation(-flat, Vector3.up), dt * 2f); }
+                    else if (Vector3.Angle(flat, lp.transform.forward) > 10f) lp.transform.rotation = Quaternion.Lerp(rot, Quaternion.LookRotation(flat, Vector3.up), dt * 2f);
+                }
+                if (lp.IsHanging())
+                {
+                    float hard = CL_GameManager.IsHardmode() ? 1.5f : 1f;
+                    lp.DamageGripStrength(v.playerStaminaDrainMult * dt * hard, onlyToGrabbingHands: true);
+                    CL_CameraControl.Shake(0.05f * dt);
+                }
+                else lp.AddGripStrength(v.playerStaminaRecoveryMult * dt);
+                CL_UIManager.instance?.SetVignetteTarget("bloodied", 0.8f);
+                CL_UIManager.instance?.SetVignetteTarget("fade", 0.5f);
+                CL_UIManager.instance?.SetVignetteTarget("hurt", 0.5f);
+
+                if (Time.unscaledTime >= _nextReport)
+                {
+                    _nextReport = Time.unscaledTime + 0.1f;
+                    Net.Send(new VentVictimMsg { Id = Id, Hanging = lp.IsHanging() }, Target.ToPeer(Authority), Delivery.Unreliable);
+                }
+                if (fromBody < 2f)
+                {
+                    // dragged into the vent: vanilla DropTarget + Kill(objectType) on the victim
+                    VictimKills++;
+                    CtLog.Info($"[Entities] vent {name}: local player dragged into the vent");
+                    EndVictim(true);
+                    lp.Kill(v.objectType);
+                }
+            }
+            catch (Exception e) { CtLog.Debug($"[Entities] vent victim update {name}: {e.Message}"); }
+        }
+
+        /// <summary>Undo the victim effects (vanilla DropTarget's local-player branch).</summary>
+        private void EndVictim(bool animateSprite)
+        {
+            if (!_victim) return;
+            _victim = false;
+            var v = _vent;
+            var lp = ENT_Player.GetPlayer();
+            try
+            {
+                if (lp != null)
+                {
+                    lp.SetGravity(true);
+                    using (Net.Suppress()) lp.SetGrappled(false, v);
+                    lp.SetGravityMult(1f);
+                }
+                CL_UIManager.instance?.SetVignetteTarget("bloodied", 0f);
+                CL_UIManager.instance?.SetVignetteTarget("fade", 0f);
+                CL_UIManager.instance?.SetVignetteTarget("hurt", 0f);
+                if (v != null)
+                {
+                    if (v.handRenderer != null && !v.dead) v.handRenderer.SetActive(true);
+                    if (animateSprite && v.isActiveAndEnabled && DropHandSpriteM != null && lp != null && lp.cam != null)
+                        v.StartCoroutine((IEnumerator)DropHandSpriteM.Invoke(v, null));
+                    else if (v.handSpriteRenderer != null) v.handSpriteRenderer.gameObject.SetActive(false);
+                }
+            }
+            catch (Exception e) { CtLog.Debug($"[Entities] vent victim end {name}: {e.Message}"); }
+            CtLog.Info($"[Entities] vent {name}: local player released");
+        }
+
+        /// <summary>
+        /// Victim: vanilla released us locally (ClearGrapple from a teleport, blink eye, rewind... → ReleaseGrapple on
+        /// the puppet): ask the host to let go.
+        /// </summary>
+        internal void RequestRelease()
+        {
+            if (!_victim || !IsRegistered) return;
+            Net.Send(new VentReleaseMsg { Id = Id }, Target.ToPeer(Authority), Delivery.Reliable);
+            VictimReleasesSent++;
+            _releaseRequestedUntil = Time.time + 1f;
+            EndVictim(false);
         }
 
         /// <summary>Puppet: the arm chain from the replicated segment starts (vanilla CalculateArms layout).</summary>
@@ -251,8 +377,6 @@ namespace ClimbTogether.Game.Entities
             LastArmId(v) = Mathf.Max(0, n - 1);
         }
 
-        // ---------------------------------------------------------------- authority moves
-
         protected override void OnPuppetModeChanged(bool puppet)
         {
             var v = _vent;
@@ -260,101 +384,28 @@ namespace ClimbTogether.Game.Entities
             var hrb = HandRigidbody(v);
             if (puppet)
             {
-                _wasPuppet = true;
-                if (HasGrabbed(v))
-                {
-                    // the simulation moves away while this machine's arm holds the local player: let go here
-                    try { v.DropTarget(false); } catch (Exception e) { CtLog.Debug("[Entities] vent drop on authority loss: " + e.Message); }
-                }
                 if (hrb != null) { hrb.linearVelocity = Vector3.zero; hrb.isKinematic = true; }
                 _shownGrab = NetConst.InvalidPeer;
                 return;
             }
+            EndVictim(false);
             if (hrb != null) hrb.isKinematic = false;
-            if (_wasPuppet) ResetForAuthority();
-            _wasPuppet = false;
-            _lastGrabbing = false;
         }
 
-        /// <summary>This machine starts simulating: target our own player and restart the path search from the vent.</summary>
-        private void ResetForAuthority()
-        {
-            var v = _vent;
-            var lp = ENT_Player.GetPlayer();
-            try
-            {
-                if (lp != null) v.SetTarget(lp.transform);
-                ReachPathF?.SetValue(v, null);
-                TargetPathF?.SetValue(v, null);
-                ChasePath(v) = new List<Vector3>();
-                CurrentWaypoint(v) = 0; LastWaypoint(v) = 0; TargetWaypointIndex(v) = 0; RepathTargetIndex(v) = -1;
-                PathCheckTime(v) = 0f;
-                HasGrabbed(v) = false; Retreating(v) = false; RetreatTime(v) = 0f; Repathing(v) = false;
-                AboutToGrab(v) = false; StuckTime(v) = 0f; UnstickTime(v) = 0f;
-                if (!HandRetracted) v.hand.position = v.transform.position;
-                var hrb = HandRigidbody(v);
-                if (hrb != null) hrb.linearVelocity = Vector3.zero;
-            }
-            catch (Exception e) { CtLog.Debug("[Entities] vent reset: " + e.Message); }
-            CtLog.Info($"[Entities] vent {name}: now simulated here (target = local player)");
-        }
+        // ---------------------------------------------------------------- host bookkeeping
 
         protected override void Update()
         {
             base.Update();
-            if (_vent == null || !Net.Active || !IsRegistered) return;
-            if (HasAuthority)
-            {
-                bool g = HasGrabbed(_vent);
-                if (g != _lastGrabbing)
-                {
-                    _lastGrabbing = g;
-                    var lp = ENT_Player.GetPlayer();
-                    CtLog.Info(g
-                        ? $"[Entities] vent {name}: arm grabbed the local player (#{Net.LocalPeer}); pulling (grappled={lp != null && GrappledF(lp)})"
-                        : $"[Entities] vent {name}: arm let go of the local player (stamina {CurHandStamina(_vent):0.0})");
-                }
-            }
-            if (Net.IsHost) HostAssign();
-        }
-
-        /// <summary>Host: give the simulation to the nearest living player's machine (sticky while the arm is out).</summary>
-        private void HostAssign()
-        {
-            if (Time.time < _nextAssign || _vent.dead) return;
-            _nextAssign = Time.time + 0.25f;
-            Vector3 body = _vent.transform.position;
-            float range = _vent.activationDistance;
-            var cur = PlayerRegistry.Get(Authority);
-            bool curOk = cur != null && cur.Alive && (cur.IsLocal || cur.TargetObject != null);
-            float curD = curOk ? Vector3.Distance(cur.Position, body) : float.MaxValue;
-
-            NetPlayer best = null; float bestD = float.MaxValue;
-            var all = PlayerRegistry.All;
-            for (int i = 0; i < all.Count; i++)
-            {
-                var p = all[i];
-                if (p == null || !p.Alive || (!p.IsLocal && p.TargetObject == null)) continue;
-                float d = Vector3.Distance(p.Position, body);
-                if (d < bestD) { bestD = d; best = p; }
-            }
-            byte want;
-            if (best == null || bestD > range)
-            {
-                if (curOk) return;                                   // nobody near: leave it where it is
-                want = NetConst.HostPeer;                            // the simulating player died / left
-            }
-            else want = best.Peer;
-            if (want == Authority) return;
-
-            bool free = !curOk || curD > range;                      // current target gone or out of reach
-            // otherwise only between reaches: not holding anyone, arm home or heading home, clearly closer target
-            bool between = !Grabbing && (HandRetracted || IsRetreating);
-            if (!free && (!between || bestD > curD * 0.7f)) return;
-            if (want != NetConst.HostPeer && Net.GetPeer(want) == null) return;
-            CtLog.Info($"[Entities] vent {name} {Id}: target #{want} ({bestD:0.0} m) instead of #{Authority} ({(curOk ? curD.ToString("0.0") + " m" : "gone")}): moving the simulation");
-            AuthorityMoves++;
-            Replicator.SetAuthority(Id, want);
+            if (_vent == null || !Net.Active || !IsRegistered || !HasAuthority) return;
+            byte victim = GrabbedPeer;
+            if (victim == _lastVictim) return;
+            if (victim != NetConst.InvalidPeer)
+                CtLog.Info($"[Entities] vent {name}: arm grabbed #{victim}{(victim == Net.LocalPeer ? " (local player)" : " (effects on their machine)")}");
+            else
+                CtLog.Info($"[Entities] vent {name}: arm let go of #{_lastVictim} (hand stamina {CurHandStamina(_vent):0.0})");
+            _lastVictim = victim;
+            VictimHanging = false;
         }
 
         internal string Describe()
@@ -363,8 +414,10 @@ namespace ClimbTogether.Game.Entities
             if (v == null) return "?";
             float handD = v.hand != null ? Vector3.Distance(v.hand.position, v.transform.position) : -1f;
             var lp = ENT_Player.GetPlayer();
-            return $"grab={(GrabbedPeer == NetConst.InvalidPeer ? "-" : "#" + GrabbedPeer)} retreating={(HasAuthority ? Retreating(v) : _repRetreating)} hand {handD:0.0} m out, arms {(HasAuthority ? CountActive(Arms(v)) : _repArms.Count)}, " +
-                   $"localGrappled={(lp != null && GrappledF(lp))} moves {AuthorityMoves} grabsSeen {GrabsSeen} releasesSeen {ReleasesSeen}";
+            byte tgt = HasAuthority && v.target != null ? (AIPlayer.ForTransform(v.target)?.Peer ?? NetConst.InvalidPeer) : NetConst.InvalidPeer;
+            return $"target={(tgt == NetConst.InvalidPeer ? "-" : "#" + tgt)} grab={(GrabbedPeer == NetConst.InvalidPeer ? "-" : "#" + GrabbedPeer)} " +
+                   $"retreating={(HasAuthority ? Retreating(v) : _repRetreating)} hand {handD:0.0} m out, arms {(HasAuthority ? CountActive(Arms(v)) : _repArms.Count)}, " +
+                   $"localGrappled={(lp != null && GrappledF(lp))} victimHere={_victim} | {VentBrain.Describe()}";
         }
 
         private static int CountActive(List<Transform> arms)

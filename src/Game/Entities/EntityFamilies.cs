@@ -30,7 +30,7 @@ namespace ClimbTogether.Game.Entities
         /// is replicated and none of our patches touch them.
         /// </summary>
         LocalScare = 8,
-        /// <summary>DEN_VentThing: simulated on the targeted player's machine (authority follows the host's target choice).</summary>
+        /// <summary>DEN_VentThing: host-simulated against all players (VentBrain); victim effects on the victim's machine.</summary>
         VentThing = 9,
         /// <summary>Not an entity we handle (players, props, items, bear traps, the death floor...).</summary>
         Excluded = 255,
