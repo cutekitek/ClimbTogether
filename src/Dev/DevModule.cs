@@ -756,6 +756,10 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] hatches: " + Game.Interact.Hatches.Dump(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f) + " | " + Game.Interact.Hatches.Describe() + " | " + Game.Interact.Doors.Describe());
                         break;
+                    // ---- group transits: Hadal Diver dive / teleport (Game/World/GroupTransit*.cs, Dev/DiverScan.cs) ----
+                    case "diverscan": // diverscan [levelFilter]: branch generators / teleporters / diver wiring -> ct-logs/diverscan.txt
+                        CtLog.Info("[Dev] diverscan: " + DiverScan.Run(parts.Length > 1 ? parts[1] : ""));
+                        break;
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;
