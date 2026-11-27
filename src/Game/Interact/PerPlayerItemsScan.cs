@@ -18,6 +18,42 @@ namespace ClimbTogether.Game.Interact
     {
         private static readonly Dictionary<Type, FieldInfo[]> _fields = new Dictionary<Type, FieldInfo[]>();
 
+        /// <summary>
+        /// Dev (<c>compscan Type</c>): every level prefab and every chamber prefab (M_Chamber reached through a level's
+        /// UT_ChamberLoader) containing a component of that type name, with the path and the chamber loader.
+        /// </summary>
+        public static string Components(string typeName)
+        {
+            var db = CL_AssetManager.GetFullCombinedAssetDatabase();
+            if (db?.levelAssets == null) return "no asset database";
+            var sb = new StringBuilder();
+            var seenChambers = new HashSet<M_Chamber>();
+            void ScanRoot(string label, Transform root)
+            {
+                foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
+                    if (mb != null && mb.GetType().Name == typeName)
+                        sb.Append($"\n  {label}: {Path(mb.transform, root)}");
+            }
+            foreach (var la in db.levelAssets)
+            {
+                M_Level lvl = null;
+                try { lvl = la?.GetLevel(); } catch { }
+                if (lvl == null) continue;
+                ScanRoot("level " + lvl.name, lvl.transform);
+                foreach (var cl in lvl.GetComponentsInChildren<UT_ChamberLoader>(true))
+                {
+                    if (cl?.chambers == null) continue;
+                    foreach (var ch in cl.chambers)
+                    {
+                        if (ch == null) continue;
+                        if (seenChambers.Add(ch)) ScanRoot($"chamber {ch.name}", ch.transform);
+                        sb.Append($"\n  (loader in level {lvl.name}: {Path(cl.transform, lvl.transform)} -> chamber {ch.name})");
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
         public static string Run(string filter)
         {
             var db = CL_AssetManager.GetFullCombinedAssetDatabase();
@@ -224,13 +260,13 @@ namespace ClimbTogether.Game.Interact
         public static string Origins(Vector3 around, string fragment, float radius)
         {
             var sb = new StringBuilder();
-            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
-                if (io == null || io.itemData == null || io.itemData.inventory != null) continue;
+                if (io == null || io.itemData == null) continue;
                 if (fragment.Length > 0 && io.itemData.prefabName.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 if ((io.transform.position - around).sqrMagnitude > radius * radius) continue;
                 var no = io.GetComponent<NetObject>();
-                sb.Append($"\n  {io.itemData.prefabName} {(no != null && no.IsRegistered ? no.Id.ToString() : "unreg")} scene={io.gameObject.scene.name}: ");
+                sb.Append($"\n  {io.itemData.prefabName} {(no != null && no.IsRegistered ? no.Id.ToString() : "unreg")} at {io.transform.position} active={io.gameObject.activeInHierarchy} inv={io.itemData.inventory != null} kin={(io.GetComponent<Rigidbody>() != null && io.GetComponent<Rigidbody>().isKinematic)} tags={(io.itemData.itemTags != null ? string.Join(",", io.itemData.itemTags) : "")}: ");
                 int depth = 0;
                 for (var t = io.transform.parent; t != null && depth < 8; t = t.parent, depth++)
                 {

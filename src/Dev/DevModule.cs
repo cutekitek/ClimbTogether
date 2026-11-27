@@ -701,11 +701,51 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] teleported to {best.itemData.prefabName} at {best.transform.position} ({Mathf.Sqrt(bd):F1} m away, level {LevelSpace.LevelOf(best.transform)})");
                         break;
                     }
+                    case "tptag":
+                    {
+                        // "tptag tag": stand on the nearest world item carrying that item tag (e.g. artifact), any distance
+                        string tag = parts.Length > 1 ? parts[1] : "artifact";
+                        Item_Object best = null; float bd = float.MaxValue;
+                        foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (io == null || io.itemData == null || io.itemData.inventory != null || !io.itemData.HasTag(tag)) continue;
+                            float d = (io.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = io; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no world item tagged " + tag); break; }
+                        player.Teleport(best.transform.position + Vector3.up * 0.8f);
+                        CtLog.Info($"[Dev] teleported to {best.itemData.prefabName} ({tag}) {best.GetComponent<NetObject>()?.Id} at {best.transform.position}");
+                        break;
+                    }
                     case "itemorigin":
                         // "itemorigin [fragment] [R]": hierarchy path (with component types) of active world items near the player
                         CtLog.Info("[Dev] itemorigin: " + Game.Interact.PerPlayerItemsScan.Origins(player.transform.position,
                             parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 60f));
                         break;
+                    case "chamber":
+                    {
+                        // "chamber enter|leave|status": the nearest bazaar hatch's UT_ChamberLoader (Interact/Chambers.cs)
+                        string what = parts.Length > 1 ? parts[1] : "status";
+                        var l = Game.Interact.Chambers.NearestLoader(player.transform.position);
+                        if (what == "enter" && l != null) l.EnterChamber();
+                        else if (what == "leave" && l != null) l.LeaveChamber();
+                        CtLog.Info($"[Dev] chamber {what}: loader {(l != null ? l.name + " at " + l.transform.position + (l.isActiveAndEnabled ? "" : " (inactive)") : "none")} | {Game.Interact.Chambers.Describe()} | pos {player.transform.position}");
+                        break;
+                    }
+                    case "bazaarput":
+                    case "bazaarpress":
+                    case "counter":
+                        CtLog.Info("[Dev] " + Game.Interact.BazaarDev.Run(parts[0], player));
+                        break;
+                    case "compscan":
+                    {
+                        // "compscan Type": level / chamber prefabs containing that component (writes ct-logs/compscan.txt)
+                        string res = Game.Interact.PerPlayerItemsScan.Components(parts.Length > 1 ? parts[1] : "ENV_RoachTrader");
+                        string file = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs", "compscan.txt");
+                        System.IO.File.AppendAllText(file, $"== {(parts.Length > 1 ? parts[1] : "ENV_RoachTrader")}{res}\n");
+                        CtLog.Info($"[Dev] compscan -> {file} ({res.Split('\n').Length - 1} lines)");
+                        break;
+                    }
                     case "replacers":
                     {
                         // CL_GameManager.replacementScopes (perks/trinkets/events that swap spawned entities, e.g. food bar → beans)
