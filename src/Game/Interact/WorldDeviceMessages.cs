@@ -17,6 +17,7 @@ namespace ClimbTogether.Game.Interact
         PrinterCrafts = 6, // value: ENV_ItemPrinter.curCrafts
         Door = 7,          // value: bit0 open, bit1 locked (UT_Door)
         Hatch = 8,         // UT_SimpleAnimatorController door-like bool: (Animator.StringToHash(name) & ~1) | value; seal CL_Button: 1 sealed (Hatches)
+        Lift = 9,          // UT_PathMover lift progress: segment index | active<<8 | forward<<9 | (lerp*1000)<<10 (Lifts)
     }
 
     public struct WorldStateEntry
