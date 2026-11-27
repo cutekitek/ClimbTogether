@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3
+
+Both players need this version: it does not connect with 0.3.2.
+
+- Other players' hands are drawn with their own hand cosmetic (skin and palette) instead of plain spheres: the grab pose on handholds, ropes and ladders, the open hand on buttons, every held item with its real animations (swings, charging, shooting, reloading, eating, pumping the flashlight) and item skins, stamina fill, buff tint, hurt flash, and the hands dropping away on death. A cosmetic the other player doesn't have installed falls back to the default hands tinted in that player's colour.
+- New settings under [Players]: RemoteHandStyle (Sprites, Primitives or Both; default Sprites), RemoteHandSize, RemoteHandReach.
+
 ## 0.3.2
 
 Both players need this version: it does not connect with 0.3.1.
