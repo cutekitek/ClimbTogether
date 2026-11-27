@@ -82,7 +82,7 @@ namespace ClimbTogether.Game.Interact
             Net.On<DoorRequest>(OnDoorRequest);
         }
 
-        public static void Reset() { _byInstance.Clear(); _byId.Clear(); _wasAlive.Clear(); _arrivedAt.Clear(); _requestRate.Clear(); }
+        public static void Reset() { if (_byId.Count > 0) CtLog.Info($"[Doors] reset ({_byId.Count} gated zones dropped)"); _byInstance.Clear(); _byId.Clear(); _wasAlive.Clear(); _arrivedAt.Clear(); _requestRate.Clear(); }
 
         public static void OnPeerLeft(byte peer)
         {
@@ -117,7 +117,7 @@ namespace ClimbTogether.Game.Interact
                 Add(new Zone { Id = id, Radius = pr, GateEnter = true });
                 n++;
             }
-            if (n > 0) CtLog.Debug($"[Doors] level {level}: {n} gated door zones");
+            if (n > 0) CtLog.Info($"[Doors] level {level}: {n} gated door zones");
         }
 
         private static void Add(Zone z)
@@ -183,8 +183,26 @@ namespace ClimbTogether.Game.Interact
                 }
                 else if (target is UT_ActivatableController ac)
                 {
-                    if (ControllerCloseMethods.Contains(m) && ControllerHasDoor(ac)) return true;
+                    if (ControllerCloseMethods.Contains(m) && ControllerHasDoor(ac, depth)) return true;
                     if (ClosesDoor(ac.activateEvent, depth + 1) || ClosesDoor(ac.deactivateEvent, depth + 1)) return true;
+                }
+                else if (target is UT_Toggle tg && !LegacyScan)
+                {
+                    // toggles driving doors / bulkheads (HabBlue doors: deactivateEvent → SetAnimatorBool("Open:false"),
+                    // many barriers: activateEvent → UT_Door.Close)
+                    bool on = m == "Activate" || (m == "SetState" && BoolArg(ev, i)), off = m == "Deactivate" || (m == "SetState" && !BoolArg(ev, i));
+                    bool flip = m == "Toggle" || m == "ToggleActivated";
+                    if ((on || flip) && ClosesDoor(tg.activateEvent, depth + 1)) return true;
+                    if ((off || flip) && ClosesDoor(tg.deactivateEvent, depth + 1)) return true;
+                }
+                else if (target is UT_Timer tm && !LegacyScan)
+                {
+                    // a zone that starts a door timer (airlocks): the timer's door close counts as the zone's
+                    if (m == "Play")
+                    {
+                        if (ClosesDoor(tm.endEvent, depth + 1)) return true;
+                        if (tm.otherEvents != null) foreach (var oe in tm.otherEvents) if (oe != null && ClosesDoor(oe.timeEvent, depth + 1)) return true;
+                    }
                 }
                 else if (target is UT_SimpleAnimatorController)
                 {
@@ -208,16 +226,53 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        private static bool ControllerHasDoor(UT_ActivatableController ac)
+        /// <summary>Does a group of this controller hold a door, or a toggle / nested controller that closes one?</summary>
+        private static bool ControllerHasDoor(UT_ActivatableController ac, int depth)
         {
-            if (ac.activatableGroups == null) return false;
+            if (ac.activatableGroups == null || depth > 4) return false;
             foreach (var g in ac.activatableGroups)
             {
                 if (g?.activatables == null) continue;
-                foreach (var go in g.activatables) if (go != null && go.GetComponent<UT_Door>() != null) return true;
+                foreach (var go in g.activatables)
+                {
+                    if (go == null) continue;
+                    if (go.GetComponent<UT_Door>() != null) return true;
+                    if (LegacyScan) continue;
+                    var tg = go.GetComponent<UT_Toggle>();
+                    if (tg != null && (ClosesDoor(tg.activateEvent, depth + 1) || ClosesDoor(tg.deactivateEvent, depth + 1))) return true;
+                    var sub = go.GetComponent<UT_ActivatableController>();
+                    if (sub != null && sub != ac && ControllerHasDoor(sub, depth + 1)) return true;
+                }
             }
             return false;
         }
+
+        private static FieldInfo _fBool;
+
+        private static bool BoolArg(UnityEventBase ev, int index)
+        {
+            try
+            {
+                if (_fGroup == null) _fGroup = AccessTools.Field(typeof(UnityEventBase), "m_PersistentCalls");
+                var group = _fGroup?.GetValue(ev);
+                if (group == null) return false;
+                if (_fCalls == null) _fCalls = AccessTools.Field(group.GetType(), "m_Calls");
+                if (!(_fCalls?.GetValue(group) is IList calls) || index >= calls.Count || calls[index] == null) return false;
+                var call = calls[index];
+                if (_fArgs == null) _fArgs = AccessTools.Field(call.GetType(), "m_Arguments");
+                var args = _fArgs?.GetValue(call);
+                if (args == null) return false;
+                if (_fBool == null) _fBool = AccessTools.Field(args.GetType(), "m_BoolArgument");
+                return _fBool?.GetValue(args) is bool b && b;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Dev / tests: would a player zone or radius with this event be gated?</summary>
+        internal static bool ClosesDoorPublic(UnityEventBase ev) => SafeCloses(ev);
+
+        /// <summary>Dev: evaluate with the rules before the toggle / timer fix (no toggles, timers, nested controllers).</summary>
+        [ThreadStatic] internal static bool LegacyScan;
 
         private static FieldInfo _fGroup, _fCalls, _fArgs, _fString;
 

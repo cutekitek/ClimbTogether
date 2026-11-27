@@ -91,6 +91,21 @@ namespace ClimbTogether.Game.Interact
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
+            // levels can be built and indexed before this callback (the level tester, "-ct-autoplay levels:"): give
+            // the scan-based gates (door zones, hatches, seals, lifts) back their levels, or nothing would be gated there
+            if (!Net.Active) return;
+            foreach (var kv in LevelSpace.Levels)
+            {
+                if (kv.Value == null || !StaticIds.IsIndexed(kv.Key)) continue;
+                try
+                {
+                    Doors.OnLevelIndexed(kv.Key, kv.Value);
+                    WorldStates.OnLevelIndexed(kv.Key, kv.Value);
+                    Hatches.OnLevelIndexed(kv.Key, kv.Value);
+                    Lifts.OnLevelIndexed(kv.Key, kv.Value);
+                }
+                catch (Exception e) { CtLog.Error("[Interact] re-index after scene load", e); }
+            }
         }
 
         public override void OnPeerLeft(NetPeerInfo peer)
