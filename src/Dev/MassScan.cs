@@ -195,11 +195,30 @@ namespace ClimbTogether.Dev
                 if (mass) n++;
                 bool lift = target is UT_Platform || target is UT_PathMover;
                 if (lift) n++;
-                if (!mass && !lift && !all) continue;
+                bool door = IsDoorClose(target, method, arg);
+                if (door) n++;
+                bool ctrl = !door && (target is UT_EventController || target is UT_Timer || target is UT_ActivatableController || target is UT_Counter);
+                if (!mass && !lift && !door && !ctrl && !all) continue;
                 string tname = target == null ? "null" : target is Component tc ? $"{tc.GetType().Name}@{tc.name}" : $"{target.GetType().Name}@{target.name}";
-                sb.Append($"    {(mass ? "MASS " : lift ? "LIFT " : "")}{path} -> {tname}.{method}({arg})\n");
+                sb.Append($"    {(mass ? "MASS " : lift ? "LIFT " : door ? "DOOR " : ctrl ? "CTRL " : "")}{path} -> {tname}.{method}({arg})\n");
             }
             return n;
+        }
+
+        /// <summary>A call that closes a door-like thing (what Doors' zone gating has to catch).</summary>
+        private static bool IsDoorClose(UnityEngine.Object target, string method, string arg)
+        {
+            string s = arg != null ? arg.Trim('"') : "";
+            bool word = s.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("shut", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        s.IndexOf("seal", StringComparison.OrdinalIgnoreCase) >= 0;
+            switch (target)
+            {
+                case UT_Door _: return method == "Close" || method == "Deactivate" || method == "Toggle" || method == "ToggleActivated" || method == "SetOpenAmount" || method == "AddOpenAmount";
+                case UT_SimpleAnimatorController _: return method == "SetAnimatorBool" && Game.Interact.Hatches.IsClosingArg(s);
+                case Animator _: return (method == "SetTrigger" || method == "SetBool") && word;
+                case UT_ActivatableController _: return method.StartsWith("Deactivate") || method.StartsWith("Toggle") || method.StartsWith("SoloActivate") || method.StartsWith("SetGroupState");
+                default: return false;
+            }
         }
 
         private static bool IsMass(UnityEngine.Object target, string method)
@@ -257,6 +276,48 @@ namespace ClimbTogether.Dev
                 }
             }
             catch { return "?"; }
+        }
+
+        /// <summary>
+        /// Dev: every player zone / radius in every level prefab whose chain closes a door, gated by Doors or not, and the
+        /// ones only the toggle / timer / nested-controller rules catch ("NEW"). Also door closes from per-player sources
+        /// the gate cannot see (non-run-once radii, M_Level.enterEvent). Written to ct-logs/doorgates.txt.
+        /// </summary>
+        public static string DoorGates()
+        {
+            var sb = new StringBuilder();
+            int gated = 0, added = 0, loose = 0;
+            var seen = new HashSet<string>();
+            foreach (var lvl in Resources.FindObjectsOfTypeAll<M_Level>())
+            {
+                if (lvl == null || lvl.gameObject.scene.IsValid() || !seen.Add(lvl.name)) continue;
+                foreach (var tz in lvl.GetComponentsInChildren<UT_TriggerZone>(true))
+                {
+                    if (tz == null || tz.entityTags == null || Array.IndexOf(tz.entityTags, "Player") < 0) continue;
+                    bool now = Game.Interact.Doors.ClosesDoorPublic(tz.onEnter) || Game.Interact.Doors.ClosesDoorPublic(tz.onExit);
+                    if (!now) continue;
+                    Game.Interact.Doors.LegacyScan = true;
+                    bool old;
+                    try { old = Game.Interact.Doors.ClosesDoorPublic(tz.onEnter) || Game.Interact.Doors.ClosesDoorPublic(tz.onExit); }
+                    finally { Game.Interact.Doors.LegacyScan = false; }
+                    gated++;
+                    if (!old) added++;
+                    sb.Append($"{(old ? "GATED" : "NEW  ")} {lvl.name} :: zone {Path(tz.transform, lvl.transform)} runOnce={tz.runOnce}\n");
+                }
+                foreach (var pr in lvl.GetComponentsInChildren<UT_PlayerTriggerRadius>(true))
+                {
+                    if (pr == null || !Game.Interact.Doors.ClosesDoorPublic(pr.enterEvent)) continue;
+                    if (pr.runOnce) { gated++; sb.Append($"GATED {lvl.name} :: radius {Path(pr.transform, lvl.transform)}\n"); }
+                    else { loose++; sb.Append($"LOOSE {lvl.name} :: radius {Path(pr.transform, lvl.transform)} (not run-once: per player, not gated)\n"); }
+                }
+                if (Game.Interact.Doors.ClosesDoorPublic(lvl.enterEvent)) { loose++; sb.Append($"LOOSE {lvl.name} :: M_Level.enterEvent closes a door\n"); }
+            }
+            sb.Insert(0, $"doorgates: {seen.Count} level prefabs, {gated} gated player zones/radii ({added} only with the toggle/timer rules), {loose} ungated per-player closers\n");
+            string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
+            System.IO.Directory.CreateDirectory(dir);
+            string file = System.IO.Path.Combine(dir, "doorgates.txt");
+            System.IO.File.WriteAllText(file, sb.ToString());
+            return $"{gated} gated ({added} new), {loose} loose -> {file}";
         }
 
         /// <summary>Dev: teleport the local player to the spawn point of the first loaded level whose name contains the fragment.</summary>

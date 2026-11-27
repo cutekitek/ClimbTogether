@@ -861,14 +861,22 @@ namespace ClimbTogether.Dev
                     case "massscan":
                         CtLog.Info("[Dev] massscan: " + MassScan.Run(parts.Length > 1 ? parts[1] : ""));
                         break;
+                    case "doorgates": // every gated / missed door-closing player zone in all level prefabs -> ct-logs/doorgates.txt
+                        CtLog.Info("[Dev] doorgates: " + MassScan.DoorGates());
+                        break;
                     case "tplevel":   // tplevel NameFragment [up]: spawn point of the first loaded level matching
                         CtLog.Info("[Dev] " + MassScan.TeleportToLevel(player, parts.Length > 1 ? parts[1] : "Interlude",
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
-                    case "tpname":    // tpname NameFragment [dist]: next to the nearest active object whose name matches
-                        CtLog.Info("[Dev] " + MassScan.TeleportToNamed(player, parts.Length > 1 ? parts[1] : "SiloDoor",
-                            parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 2f));
+                    case "tpname":    // tpname Name Fragment With Spaces [dist]: next to the nearest active object whose name matches
+                    {
+                        float dist = 2f;
+                        int last = parts.Length;
+                        if (parts.Length > 2 && float.TryParse(parts[parts.Length - 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dd)) { dist = dd; last--; }
+                        string frag = parts.Length > 1 ? string.Join(" ", parts, 1, last - 1) : "SiloDoor";
+                        CtLog.Info("[Dev] " + MassScan.TeleportToNamed(player, frag, dist));
                         break;
+                    }
                     case "press":     // press NameFragment: press the nearest CL_Button whose name matches (as the local player)
                         CtLog.Info("[Dev] " + MassScan.Press(player, parts.Length > 1 ? parts[1] : "Prop_Button_02_Switch"));
                         break;
