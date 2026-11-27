@@ -510,6 +510,52 @@ namespace ClimbTogether.Dev
                     case "cleargrapple":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.ClearGrapple(player));
                         break;
+                    // ---- play-test 3 (Entities): scissors projectile, movable turrets, vent thing (EntitiesDebugPlaytest3.cs)
+                    case "scissorsinfo":
+                        CtLog.Info("[Dev] scissors: " + Game.Entities.EntitiesDebug.ScissorsInfo());
+                        break;
+                    case "throwscissors":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.ThrowScissors(player));
+                        break;
+                    case "projectiles":
+                        CtLog.Info("[Dev] projectiles:" + Game.Entities.EntitiesDebug.Projectiles(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 120f));
+                        break;
+                    case "turrets":
+                        CtLog.Info("[Dev] turrets:" + Game.Entities.EntitiesDebug.Turrets(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f));
+                        break;
+                    case "tpturret":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TeleportToTurret(player));
+                        break;
+                    case "grabturret":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabTurret(player));
+                        break;
+                    case "dropturret":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.DropTurret(player));
+                        break;
+                    case "turretoff":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TurretOff(player));
+                        break;
+                    case "turn":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.Turn(player,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 90f));
+                        break;
+                    case "vents":
+                        CtLog.Info("[Dev] vents:" + Game.Entities.EntitiesDebug.Vents(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 120f));
+                        break;
+                    case "tpvent":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TeleportToVent(player,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 6f));
+                        break;
+                    case "hitvent":
+                        // "hitvent [amount] [grab]": grab = only if an arm is holding someone
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitVent(player,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1f,
+                            parts.Length > 2 && parts[2] == "grab"));
+                        break;
+                    // ---- end play-test 3
                     case "tpobj":
                     {
                         // teleport next to the nearest active component whose type name equals the argument

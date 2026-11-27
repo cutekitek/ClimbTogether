@@ -103,6 +103,7 @@ namespace ClimbTogether.Game.Entities
                     else n = go.AddComponent<SingletonNet>();
                     break;
                 case EntityFamily.Tick: n = go.AddComponent<TickNet>(); break;
+                case EntityFamily.VentThing: n = go.AddComponent<VentNet>(); break;
                 default: n = go.AddComponent<WalkerNet>(); break;
             }
             n.Bind(e, fam);
@@ -193,7 +194,7 @@ namespace ClimbTogether.Game.Entities
             if (r.Overflow || HasAuthority || Entity == null) return;
 
             _buf.Push(time, s);
-            if (!_hasSnap) { _hasSnap = true; ApplySnap(s); }
+            if (!_hasSnap && !PoseOverridden) { _hasSnap = true; ApplySnap(s); }
 
             Entity.health = health;
             if (stateIdx != _repState) { _repState = stateIdx; ApplyState(stateIdx); }
@@ -242,7 +243,7 @@ namespace ClimbTogether.Game.Entities
             if (puppet != _puppetApplied) ApplyPuppetMode(puppet);
             if (!puppet) return;
 
-            if (_buf.SampleNow(out var s))
+            if (!PoseOverridden && _buf.SampleNow(out var s))
             {
                 ApplySnap(s);
                 PuppetVelocity = s.Level != LevelSpace.NoLevel && LevelSpace.TryGetLevel(s.Level, out var lt) ? lt.TransformDirection(s.Vel) : s.Vel;
@@ -250,6 +251,15 @@ namespace ClimbTogether.Game.Entities
             try { PuppetUpdate(); }
             catch (Exception e) { CtLog.Debug($"[Entities] puppet update {name}: {e.Message}"); }
         }
+
+        /// <summary>
+        /// Puppet: this machine drives the root pose itself for now (e.g. the local player carries a turret), so
+        /// snapshots are buffered but not applied.
+        /// </summary>
+        protected virtual bool PoseOverridden => false;
+
+        /// <summary>Drops buffered snapshots (after a local pose override, so stale samples never pull it back).</summary>
+        protected void ClearSnapshots() { _buf.Clear(); _hasSnap = false; }
 
         /// <summary>Per-frame presentation on puppets (after the pose was applied).</summary>
         protected virtual void PuppetUpdate()

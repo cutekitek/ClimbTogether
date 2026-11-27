@@ -34,7 +34,8 @@ namespace ClimbTogether.Game.Entities
                 foreach (var m in t.GetMethods(F))
                 {
                     if (m.IsAbstract || m.IsGenericMethodDefinition || m.GetMethodBody() == null) continue;
-                    bool barnacleLate = m.Name == "LateUpdate" && typeof(DEN_Barnacle).IsAssignableFrom(t);
+                    // DEN_Barnacle and DEN_VentThing run their AI in LateUpdate
+                    bool barnacleLate = m.Name == "LateUpdate" && (typeof(DEN_Barnacle).IsAssignableFrom(t) || typeof(DEN_VentThing).IsAssignableFrom(t));
                     if (!Names.Contains(m.Name) && !barnacleLate) continue;
                     n++;
                     yield return m;

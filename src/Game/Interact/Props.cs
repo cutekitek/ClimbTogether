@@ -25,6 +25,9 @@ namespace ClimbTogether.Game.Interact
             SpawnRouting.Register(20, go =>
             {
                 if (go == null || go.GetComponent<CL_Prop>() == null || go.GetComponent<Item_Object>() != null) return false;
+                // AI entities that are also props (DEN_Turret carries its own CL_Prop) belong to the Entities module
+                // (order 50): as a plain prop the turret's AI ran unregistered (no shots, hits or kills replicated).
+                if (go.GetComponent<AIGameEntity>() != null) return false;
                 var nb = Items.EnsureBody(go);
                 return nb.IsRegistered || AnnounceProp(go, nb, NetConst.HostPeer, nb.Rigid != null ? nb.Rigid.linearVelocity : Vector3.zero);
             });
