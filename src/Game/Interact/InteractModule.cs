@@ -7,7 +7,8 @@ namespace ClimbTogether.Game.Interact
 {
     /// <summary>
     /// Workstream F: handholds, items, props, clickables, devices, vehicles, world devices (ropes, traps,
-    /// electrifiers, lamps, radios, lockouts, fissures, computers, printers) (economy and perks: EconomyModule).
+    /// electrifiers, lamps, radios, lockouts, fissures, computers, printers), doors and door trigger zones,
+    /// machine effects (recycler, barterer, vending), bazaar stock (economy and perks: EconomyModule).
     /// </summary>
     public sealed class InteractModule : CtModule
     {
@@ -27,6 +28,9 @@ namespace ClimbTogether.Game.Interact
             Traps.Init();
             Devices2.Init();
             Ledger.Init();
+            Doors.Init();
+            Machines.Init();
+            Bazaar.Init();
             StaticIds.LevelIndexed += OnLevelIndexed;
             StaticIds.LevelForgotten += OnLevelForgotten;
         }
@@ -38,7 +42,11 @@ namespace ClimbTogether.Game.Interact
                 StaticObjects.OnLevelIndexed(level, root);
                 Ledger.ApplyResolvable();
                 Devices.OnLevelIndexed(level, root);
+                Doors.OnLevelIndexed(level, root);
                 WorldStates.OnLevelIndexed(level, root);
+                Computers.OnLevelIndexed(level, root);
+                Machines.OnLevelIndexed(level, root);
+                Bazaar.OnLevelIndexed(level, root);
             }
             catch (Exception e) { CtLog.Error("[Interact] level indexed", e); }
         }
@@ -48,6 +56,8 @@ namespace ClimbTogether.Game.Interact
             InteractScope.LastLevelForgetFrame = Time.frameCount;
             Devices.OnLevelForgotten(level);
             WorldStates.OnLevelForgotten(level);
+            Doors.OnLevelForgotten(level);
+            Bazaar.OnLevelForgotten(level);
             Ledger.ForgetLevel(level);
         }
 
@@ -61,6 +71,7 @@ namespace ClimbTogether.Game.Interact
             Ropes.Tick();
             WorldStates.TickHost();
             WorldStates.TickClient();
+            Doors.TickHost();
         }
 
         public override void OnSessionStarted() => ResetAll();
@@ -71,6 +82,7 @@ namespace ClimbTogether.Game.Interact
             // a scene reload rebuilds every level: drop all per-run state
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
+            Doors.Reset(); Bazaar.Reset(); Computers.Reset();
         }
 
         public override void OnPeerLeft(NetPeerInfo peer)
@@ -80,12 +92,14 @@ namespace ClimbTogether.Game.Interact
             Vehicles.OnPeerLeft(peer.Id);
             Ropes.OnPeerLeft(peer.Id);
             Traps.OnPeerLeft(peer.Id);
+            Doors.OnPeerLeft(peer.Id);
         }
 
         private static void ResetAll()
         {
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
+            Doors.Reset(); Bazaar.Reset();
             InteractScope.LastLevelForgetFrame = -100;
         }
     }
@@ -113,6 +127,10 @@ namespace ClimbTogether.Game.Interact
             sb.Append(Ropes.Describe()).Append("; ");
             sb.Append(Traps.Describe()).Append("; ");
             sb.Append(Devices2.Describe()).Append("; ");
+            sb.Append(Doors.Describe()).Append("; ");
+            sb.Append(Machines.Describe()).Append("; ");
+            sb.Append(Bazaar.Describe()).Append("; ");
+            sb.Append(Computers.Describe()).Append("; ");
             sb.Append($"ledger={Ledger.Count} waiting={Ledger.Waiting} mirror={InteractScope.MirrorDepth}");
             return sb.ToString();
         }

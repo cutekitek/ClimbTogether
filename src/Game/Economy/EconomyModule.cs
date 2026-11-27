@@ -64,7 +64,7 @@ namespace ClimbTogether.Game.Economy
         }
 
         public override void OnSessionStarted() { Reset(); _dirty = true; }
-        public override void OnSessionEnded(string reason) { Reset(); Perks.Reset(); }
+        public override void OnSessionEnded(string reason) { Reset(); Perks.Reset(); PerkComputers.Reset(); }
         public override void OnPeerJoined(NetPeerInfo peer) { if (Net.IsHost) { _acks[peer.Id % NetConst.MaxPlayers] = 0; _dirty = true; } }
         public override void OnPeerLeft(NetPeerInfo peer) { Perks.OnPeerLeft(peer.Id); }
 
@@ -150,6 +150,6 @@ namespace ClimbTogether.Game.Economy
 
     public static class EconomyDebug
     {
-        public static string Describe() => EconomyModule.Describe() + "; " + Perks.Describe();
+        public static string Describe() => EconomyModule.Describe() + "; " + Perks.Describe() + "; " + PerkComputers.Describe();
     }
 }

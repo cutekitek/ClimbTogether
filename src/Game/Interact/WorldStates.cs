@@ -9,7 +9,7 @@ namespace ClimbTogether.Game.Interact
     /// <summary>
     /// Host-authoritative state of event-driven world devices that have no SaveableObject format: electrifiers
     /// (power), lamps (fade target), radios (playing / track), denizen security lockouts (cleared), bear traps (dead),
-    /// warp fissures (peeked / open) and item printers (crafts left).
+    /// warp fissures (peeked / open), item printers (crafts left) and doors (UT_Door open / locked, see <see cref="Doors"/>).
     /// <list type="bullet">
     /// <item>Every peer still runs the device's own UnityEvent chain from replicated inputs (buttons, levers), so
     /// changes show without latency; the host's value wins.</item>
@@ -69,6 +69,12 @@ namespace ClimbTogether.Game.Interact
             List<NetId> rm = null;
             foreach (var id in keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
             if (rm != null) foreach (var id in rm) remove(id);
+        }
+
+        /// <summary>Every peer, at level index: the prefab value of a device (never sent; changes are compared to it).</summary>
+        public static void Baseline(NetId id, WorldStateKind kind, int value)
+        {
+            if (id.IsStatic && !_known.ContainsKey(id)) _known[id] = (kind, value);
         }
 
         // ---------------- host ----------------
@@ -228,6 +234,8 @@ namespace ClimbTogether.Game.Interact
                         PrinterCrafts(p) = Mathf.Clamp(value, 0, Math.Max(p.maxCrafts, 0));
                         return true;
                     }
+                    case WorldStateKind.Door:
+                        return Doors.Apply(t.GetComponent<UT_Door>(), value);
                 }
             }
             return false;
