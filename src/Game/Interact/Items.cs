@@ -92,6 +92,7 @@ namespace ClimbTogether.Game.Interact
             var drop = DropObject(item);
             if (drop == null || !drop.gameObject.activeInHierarchy) return true;   // not a world pickup
             var ni = drop.GetComponent<NetItem>();
+            if (ni == null && Game.Entities.EntityPickups.OnLocalPickup(drop)) return true;   // a denizen picked up as an item (slug grub...)
             if (ni == null || !ni.IsRegistered) return true;        // unsynchronised object
             var id = ni.Id;
             if (Net.IsHost)

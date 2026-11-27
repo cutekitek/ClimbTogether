@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    // Wire ids: MsgIds.EntitiesBase + 34..38 (steered projectiles, carried turrets, vent victim). +39..+41 reserved.
+    // Wire ids: MsgIds.EntitiesBase + 34..40 (steered projectiles, carried props, vent victim, gantry battery, denizen pickups). +41..+45 reserved.
 
     /// <summary>
     /// Shooter → others (~20 Hz, unreliable): pose of a steered projectile (boomerang scissors, return rebar, homing).
@@ -49,6 +49,27 @@ namespace ClimbTogether.Game.Entities
         public bool Hanging;
         public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteBool(Hanging); }
         public void Read(BitReader r) { Id = r.ReadNetId(); Hanging = r.ReadBool(); }
+    }
+
+    /// <summary>Client → host: my puppet DEN_GantryTurret lost a powercell (OnRemoveBattery); run it on the real one.</summary>
+    [NetMessage(MsgIds.EntitiesBase + 39, RateLimit = 10)]
+    public struct GantryBatteryMsg : INetMessage
+    {
+        public NetId Id;
+        public void Write(BitWriter w) { w.WriteNetId(Id); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); }
+    }
+
+    /// <summary>
+    /// Picker → host (client) / host → others: a denizen that is also a world item (slug grub, gold roach...) was picked
+    /// up; hide it.
+    /// </summary>
+    [NetMessage(MsgIds.EntitiesBase + 40, RateLimit = 20)]
+    public struct EntityTakenMsg : INetMessage
+    {
+        public NetId Id;
+        public void Write(BitWriter w) { w.WriteNetId(Id); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); }
     }
 
     /// <summary>Held victim → host: vanilla released me on my machine (ClearGrapple → ReleaseGrapple); let go.</summary>
