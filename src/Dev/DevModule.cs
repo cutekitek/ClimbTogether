@@ -672,6 +672,19 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] itemorigin: " + Game.Interact.PerPlayerItemsScan.Origins(player.transform.position,
                             parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 60f));
                         break;
+                    case "replacers":
+                    {
+                        // CL_GameManager.replacementScopes (perks/trinkets/events that swap spawned entities, e.g. food bar → beans)
+                        var sb = new StringBuilder();
+                        var gm = CL_GameManager.gMan;
+                        if (gm?.replacementScopes != null)
+                            foreach (var r in gm.replacementScopes)
+                                sb.Append($"{(r.replacementPrefab != null ? r.replacementPrefab.name : "null")} tags=[{string.Join(",", r.entityReplaceTags ?? new string[0])}] ignore=[{string.Join(",", r.entityIgnoreTags ?? new string[0])}] chance={r.replaceChance} onEnable={r.replaceOnEnable} disable={r.disableOnReplace}; ");
+                        var perks = new System.Collections.Generic.List<string>();
+                        if (player?.perks != null) foreach (var p in player.perks) if (p != null) perks.Add(p.name);
+                        CtLog.Info($"[Dev] replacers ({gm?.replacementScopes?.Count ?? 0}): {sb} | perks: {string.Join(",", perks)}");
+                        break;
+                    }
                     case "bag":
                     {
                         var inv = Inventory.instance;

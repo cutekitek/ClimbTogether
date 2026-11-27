@@ -17,6 +17,7 @@ param(
     [int]$Height = 540,
     [string]$ExtraArgs = '',
     [switch]$HostOnly,
+    [switch]$SinglePlayer,
     [switch]$Loud
 )
 
@@ -56,6 +57,11 @@ function Start-Instance([string]$label, [string]$modArgs) {
     }
 }
 
+if ($SinglePlayer) {
+    # one instance, no session (vanilla behaviour with the mod loaded): log unity-single.log; -ct-autoplay still works
+    Start-Instance 'single' "-ct-name Single"
+    return
+}
 Start-Instance 'host' "-ct-local -ct-port $Port -ct-host -ct-name Host"
 if ($HostOnly) { return }
 Write-Host "Waiting $DelaySeconds s for the host to start listening..."
