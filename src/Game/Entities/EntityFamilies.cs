@@ -30,6 +30,8 @@ namespace ClimbTogether.Game.Entities
         /// is replicated and none of our patches touch them.
         /// </summary>
         LocalScare = 8,
+        /// <summary>DEN_VentThing: simulated on the targeted player's machine (authority follows the host's target choice).</summary>
+        VentThing = 9,
         /// <summary>Not an entity we handle (players, props, items, bear traps, the death floor...).</summary>
         Excluded = 255,
     }
@@ -42,7 +44,7 @@ namespace ClimbTogether.Game.Entities
         /// <summary>Per-player scares: simulated locally on every peer (report 03 R5).</summary>
         private static readonly HashSet<string> LocalScareTypes = new HashSet<string>
         {
-            "DEN_Phage", "DEN_VentThing", "DEN_Remains_Active", "DEN_Mask", "DEN_EngravedDoor", "DEN_Mother",
+            "DEN_Phage", "DEN_Remains_Active", "DEN_Mask", "DEN_EngravedDoor", "DEN_Mother",
         };
 
         public static EntityFamily Of(GameEntity e) => e == null ? EntityFamily.Excluded : Of(e.GetType());
@@ -63,6 +65,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (!typeof(AIGameEntity).IsAssignableFrom(t)) return EntityFamily.Excluded; // players, props, mass, rat king...
             if (typeof(ENV_BearTrap).IsAssignableFrom(t)) return EntityFamily.Excluded;   // owned by Interact (ENV_*)
+            if (typeof(DEN_VentThing).IsAssignableFrom(t)) return EntityFamily.VentThing;  // was a local scare (play-test 3)
             for (var b = t; b != null && b != typeof(AIGameEntity); b = b.BaseType)
                 if (LocalScareTypes.Contains(b.Name)) return EntityFamily.LocalScare;
 

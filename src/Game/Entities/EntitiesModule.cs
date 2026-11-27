@@ -36,6 +36,9 @@ namespace ClimbTogether.Game.Entities
             Net.On<EggSackMsg>(EggSacks.OnMessage);
             Net.On<TongueHitMsg>(BarnacleSync.OnTongueHitMsg);
             Net.On<TongueReleaseMsg>(BarnacleSync.OnReleaseMsg);
+            Net.On<ProjectilePoseMsg>(ProjectileSync.OnPose);
+            Net.On<ProjectileEndMsg>(ProjectileSync.OnEnd);
+            Net.On<TurretCarryMsg>(TurretNet.OnCarryMsg);
 
             NetSpawner.RegisterKind(SpawnKinds.Entity, EntitySpawns.Factory);
             SpawnRouting.Register(50, EntitySpawns.Route);
@@ -357,6 +360,11 @@ namespace ClimbTogether.Game.Entities
               .Append(" ambient ").Append(Explosions.AmbientCount);
             sb.Append(" | eggsack fwd ").Append(EggSacks.HitsForwarded).Append(" applied ").Append(EggSacks.HitsApplied);
             sb.Append(" | ").Append(BarnacleSync.Describe());
+            sb.Append(" | ").Append(ProjectileSteering.Describe());
+            sb.Append(" | turret carry sent ").Append(TurretNet.CarrySent).Append(" applied ").Append(TurretNet.CarryApplied)
+              .Append(" rejected ").Append(TurretNet.CarryRejected);
+            sb.Append(" | vents moves ").Append(VentNet.AuthorityMoves).Append(" grabs seen ").Append(VentNet.GrabsSeen)
+              .Append(" releases seen ").Append(VentNet.ReleasesSeen);
             sb.Append(" | retargets ").Append(Targeting.Retargets);
             int redirected = 0, kept = 0;
             lock (AIPlayerRewriter.Stats) foreach (var s in AIPlayerRewriter.Stats) { redirected += s.Redirected; kept += s.Kept; }

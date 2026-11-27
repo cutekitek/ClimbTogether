@@ -70,6 +70,7 @@ namespace ClimbTogether.Game.Entities
                 Hitbox hb = null;
                 if (col.TryGetComponent<Hitbox>(out hb)) { var ge = hb.GetGameEntity(); if (ge != null) tr = ge.transform; }
                 if (!seen.Add(tr)) continue;
+                if (ProjectileSteering.SkipCandidate(self, tr)) continue;   // player-fired homing projectile: never a player
                 if (!ObjectTagger.TagCheck(tr.gameObject, tc.targetScanTags, out var tagger) || tagger.HasTagInList(tc.targetIgnoreTags)) continue;
                 if (defend != null && (!tr.TryGetComponent<AIGameEntity>(out var other) || other.targetComponent.target.targetEntity != defend)) continue;
                 GameEntity ent = null;

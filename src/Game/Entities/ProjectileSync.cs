@@ -80,6 +80,8 @@ namespace ClimbTogether.Game.Entities
             };
             Net.Send(m, Target.Others, Delivery.Reliable);
             Sent++;
+            if (ProjectileSteering.IsSteered(p) && p.GetComponent<ProjectilePoseStreamer>() == null)
+                p.gameObject.AddComponent<ProjectilePoseStreamer>().Seq = origin.Seq;
         }
 
         internal static void OnVelMult(Projectile p)
@@ -157,6 +159,9 @@ namespace ClimbTogether.Game.Entities
                         p = UnityEngine.Object.Instantiate(prefab, pos, rot);
                         var rep = p.gameObject.AddComponent<ProjectileReplica>();
                         rep.Owner = ctx.Sender; rep.Seq = m.Seq;
+                        // steered kinds (boomerang scissors, return rebar, homing) follow the shooter's pose stream
+                        // instead of running their own steering against THIS machine's player
+                        if (ProjectileSteering.IsSteered(p)) p.gameObject.AddComponent<ProjectileReplicaDriver>();
                         _replicas[key] = p;
                     }
                     else p.transform.SetPositionAndRotation(pos, rot);
@@ -169,6 +174,25 @@ namespace ClimbTogether.Game.Entities
             catch (Exception e) { CtLog.Debug("[Entities] projectile replica: " + e.Message); }
 
             if (_replicas.Count > 256) Gc();
+        }
+
+        /// <summary>Pose stream of a steered projectile (shooter → replicas).</summary>
+        internal static void OnPose(ProjectilePoseMsg m, MessageContext ctx)
+        {
+            if (ctx.IsLocal) return;
+            if (!_replicas.TryGetValue(Key(ctx.Sender, m.Seq), out var p) || p == null) return;
+            var d = p.GetComponent<ProjectileReplicaDriver>();
+            if (d != null) d.Push(m);
+        }
+
+        /// <summary>The shooter's steered projectile is gone: remove the replica.</summary>
+        internal static void OnEnd(ProjectileEndMsg m, MessageContext ctx)
+        {
+            if (ctx.IsLocal) return;
+            ulong key = Key(ctx.Sender, m.Seq);
+            if (!_replicas.TryGetValue(key, out var p)) return;
+            _replicas.Remove(key);
+            if (p != null) { ProjectileSteering.ReplicasEnded++; UnityEngine.Object.Destroy(p.gameObject); }
         }
 
         private static void Gc()

@@ -7,8 +7,11 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>DEN_Turret: gun aim (local rotation), active, knocked over. Shots are <see cref="TurretShotMsg"/> events.</summary>
-    public class TurretNet : EntityNet
+    /// <summary>
+    /// DEN_Turret: gun aim (local rotation), active, knocked over, prop stuck. Shots are <see cref="TurretShotMsg"/>
+    /// events. Carrying by a client: see TurretCarry.cs.
+    /// </summary>
+    public partial class TurretNet : EntityNet
     {
         private static readonly AccessTools.FieldRef<DEN_Turret, bool> KnockedOver = AccessTools.FieldRefAccess<DEN_Turret, bool>("knockedOver");
 
@@ -16,7 +19,7 @@ namespace ClimbTogether.Game.Entities
         private Quaternion _aim = Quaternion.identity;
         private bool _hasAim;
 
-        public override float SendRateHz => 10f;
+        public override float SendRateHz => CarryActive ? 20f : 10f;
 
         protected override void OnBind() { _turret = Entity as DEN_Turret; }
 
@@ -28,6 +31,7 @@ namespace ClimbTogether.Game.Entities
             w.WriteBool(_turret.active);
             w.WriteBool(KnockedOver(_turret));
             w.WriteRotation(_turret.turretGun.localRotation);
+            w.WriteBool(_turret.prop != null && _turret.prop.stuck);
         }
 
         protected override void ReadExtra(BitReader r, double time)
@@ -36,7 +40,9 @@ namespace ClimbTogether.Game.Entities
             bool active = r.ReadBool();
             bool knocked = r.ReadBool();
             var aim = r.ReadRotation();
+            bool stuck = r.ReadBool();
             if (_turret == null || HasAuthority) return;
+            if (_turret.prop != null && !CarryActive) _turret.prop.stuck = stuck;
             _turret.active = active;
             KnockedOver(_turret) = knocked;
             _aim = aim; _hasAim = true;
