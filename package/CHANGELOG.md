@@ -9,6 +9,7 @@ Both players need this version: it does not connect with 0.3.1.
 - Hadal Diver: when someone jumps in, everyone jumps in; when someone reaches the teleport at the head, everyone is teleported into the shortcut together. Dead players follow the group and respawn on the new path. Nobody is left in a deleted level.
 - Endless modes: every player gets their own full start kit (Endless Core: pitons, beans, crossbow, pouch; Endless Nest and the other Endless starts likewise). Each player can take one share; the rest stays reserved for teammates.
 - Fixed beans being doubled when several players have the "Pitons And Beans" binding.
+- Death mass: a teammate taking a secret shortcut alone no longer switches the mass off (or moves it) for the players who stayed on the main path.
 
 ## 0.3.1
 
