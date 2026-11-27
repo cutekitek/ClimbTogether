@@ -14,6 +14,82 @@ namespace ClimbTogether.Game.Players
     {
         public static string Describe() => RemoteHands.Describe();
 
+        private static RemoteHand NearestRemoteHand(int hand)
+        {
+            var p = ENT_Player.playerObject;
+            RemotePlayer best = null; float bd = float.MaxValue;
+            foreach (var rp in RemotePlayers.All.Values)
+            {
+                if (rp.Avatar?.Hands == null) continue;
+                float d = p != null ? (rp.WorldPos - p.transform.position).sqrMagnitude : 0f;
+                if (d < bd) { bd = d; best = rp; }
+            }
+            return best?.Avatar.Hands[Mathf.Clamp(hand, 0, 1)];
+        }
+
+        /// <summary>Dev: draw item <paramref name="prefab"/> in the nearest remote player's hand (null/"off" = their real one).</summary>
+        public static string ForceItem(string prefab, int hand)
+        {
+            var h = NearestRemoteHand(hand);
+            if (h == null) return "no remote player";
+            h.DebugPrefab = string.IsNullOrEmpty(prefab) || prefab == "off" ? null : prefab;
+            return $"peer {h.Peer} hand {h.Id} item override {(h.DebugPrefab ?? "off")}";
+        }
+
+        /// <summary>Live height of a remote hand's current rig (item or bare) in metres, along the rig's up axis.</summary>
+        internal static float LiveHeight(RemoteHand h, out string what)
+        {
+            what = "-";
+            if (h?.Root == null || !h.Shown) return 0f;
+            var rig = h.ItemRigForDebug;
+            float scale = Mathf.Abs(h.Root.transform.lossyScale.y);
+            if (rig?.Root != null && rig.Root.activeSelf) { what = rig.Prefab; return HandScan.LocalHeight(rig.Root, h.Root.transform) * scale; }
+            var bare = h.BareRigForDebug;
+            if (bare?.Root != null) { what = "bare"; return HandScan.LocalHeight(bare.Root, h.Root.transform) * scale; }
+            return 0f;
+        }
+
+        /// <summary>Dev: put every item view model in turn into the nearest remote player's hand and log the rig sizes.</summary>
+        public static string CycleItems(float interval, int hand)
+        {
+            var h = NearestRemoteHand(hand);
+            if (h == null) return "no remote player";
+            Plugin.Instance.StartCoroutine(Cycle(h, interval));
+            return $"cycling item view models on peer {h.Peer} hand {h.Id} every {interval:F2} s";
+        }
+
+        private static IEnumerator Cycle(RemoteHand h, float interval)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"remote hand peer {h.Peer} hand {h.Id}; RemoteHandSize {HandConfig.HandSize:F2} m");
+            h.DebugPrefab = null;
+            yield return new WaitForSeconds(interval);
+            float bareH = LiveHeight(h, out _);
+            sb.AppendLine($"bare hand {bareH:F3} m");
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var io in HandScan.AllItemPrefabs()) names.Add(io.name);
+            int outliers = 0;
+            foreach (var n in names)
+            {
+                if (h.Root == null) break;
+                h.DebugPrefab = n;
+                yield return new WaitForSeconds(interval);
+                float ih = LiveHeight(h, out string what);
+                float ratio = bareH > 1e-3f ? ih / bareH : 0f;
+                bool odd = ratio > 3.5f || (ratio > 0f && ratio < 0.4f);
+                if (odd) outliers++;
+                sb.AppendLine($"{(odd ? "CHECK " : "")}{n}: rig {what} {ih:F3} m = x{ratio:F2} hand");
+            }
+            if (h.Root != null) h.DebugPrefab = null;
+            yield return new WaitForSeconds(interval);
+            float bareAfter = LiveHeight(h, out string after);
+            sb.AppendLine($"after: {after} {bareAfter:F3} m (before {bareH:F3} m)");
+            string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "handcycle.txt"), sb.ToString());
+            CtLog.Info($"[Hands] handcycle: {names.Count} items, {outliers} outside x0.4..x3.5 of the hand, bare hand {bareH:F3} m before / {bareAfter:F3} m after -> ct-logs/handcycle.txt");
+        }
+
         /// <summary>Dev: use the item in local hand <paramref name="hand"/> (fire button down, up after <paramref name="hold"/> s).</summary>
         public static string UseItem(int hand, float hold)
         {

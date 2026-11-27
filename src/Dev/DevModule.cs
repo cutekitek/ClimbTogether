@@ -799,6 +799,20 @@ namespace ClimbTogether.Dev
                         Game.Players.HandLook.DebugSkinOverride = parts.Length > 1 && parts[1] != "off" ? parts[1] : null;
                         CtLog.Info("[Dev] handskinsend: " + (Game.Players.HandLook.DebugSkinOverride ?? "off"));
                         break;
+                    case "handscan":    // handscan [tolerance]: every item view model, remote size vs the owner's on-screen size -> ct-logs/handscan.txt
+                        CtLog.Info("[Dev] handscan: " + Game.Players.HandScan.ScanAll(parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1.3f));
+                        break;
+                    case "handforce":   // handforce <prefab|off> [hand]: draw that item in the nearest remote player's hand (default hand 1)
+                        CtLog.Info("[Dev] handforce: " + Game.Players.HandSpritesDebug.ForceItem(parts.Length > 1 ? parts[1] : "off", parts.Length > 2 ? int.Parse(parts[2]) : 1));
+                        break;
+                    case "handlegacy":  // handlegacy on|off: size newly built item rigs like 0.3.3 (before/after comparisons)
+                        Game.Players.HandScan.LegacySizing = parts.Length > 1 && parts[1] == "on";
+                        CtLog.Info("[Dev] handlegacy: " + Game.Players.HandScan.LegacySizing);
+                        break;
+                    case "handcycle":   // handcycle [interval s] [hand]: every item view model in turn in the nearest remote hand -> ct-logs/handcycle.txt
+                        CtLog.Info("[Dev] handcycle: " + Game.Players.HandSpritesDebug.CycleItems(
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0.25f, parts.Length > 2 ? int.Parse(parts[2]) : 1));
+                        break;
                     case "lookhands":   // aim the camera (yaw + pitch) at the nearest remote player's hands; "lookhands head" at the head
                         CtLog.Info("[Dev] lookhands: " + Game.Players.HandSpritesDebug.LookAtRemote(parts.Length > 1 && parts[1] == "head"));
                         break;
