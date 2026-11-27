@@ -39,9 +39,11 @@ namespace ClimbTogether.Game.Entities
             Net.On<TongueReleaseMsg>(BarnacleSync.OnReleaseMsg);
             Net.On<ProjectilePoseMsg>(ProjectileSync.OnPose);
             Net.On<ProjectileEndMsg>(ProjectileSync.OnEnd);
-            Net.On<TurretCarryMsg>(TurretNet.OnCarryMsg);
+            Net.On<TurretCarryMsg>(EntityNet.OnCarryMsg);
             Net.On<VentVictimMsg>(VentBrain.OnVictimMsg);
             Net.On<VentReleaseMsg>(VentBrain.OnReleaseMsg);
+            Net.On<GantryBatteryMsg>(EntityPickups.OnBatteryMsg);
+            Net.On<EntityTakenMsg>(EntityPickups.OnTakenMsg);
 
             NetSpawner.RegisterKind(SpawnKinds.Entity, EntitySpawns.Factory);
             SpawnRouting.Register(50, EntitySpawns.Route);
@@ -364,9 +366,10 @@ namespace ClimbTogether.Game.Entities
             sb.Append(" | eggsack fwd ").Append(EggSacks.HitsForwarded).Append(" applied ").Append(EggSacks.HitsApplied);
             sb.Append(" | ").Append(BarnacleSync.Describe());
             sb.Append(" | ").Append(ProjectileSteering.Describe());
-            sb.Append(" | turret carry sent ").Append(TurretNet.CarrySent).Append(" applied ").Append(TurretNet.CarryApplied)
-              .Append(" rejected ").Append(TurretNet.CarryRejected);
+            sb.Append(" | turret carry sent ").Append(EntityNet.CarrySent).Append(" applied ").Append(EntityNet.CarryApplied)
+              .Append(" rejected ").Append(EntityNet.CarryRejected);
             sb.Append(" | ").Append(VentBrain.Describe());
+            sb.Append(" | ").Append(RideAuthority.Describe()).Append(" | ").Append(EntityPickups.Describe());
             sb.Append(" | retargets ").Append(Targeting.Retargets);
             int redirected = 0, kept = 0;
             lock (AIPlayerRewriter.Stats) foreach (var s in AIPlayerRewriter.Stats) { redirected += s.Redirected; kept += s.Kept; }

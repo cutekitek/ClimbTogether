@@ -14,6 +14,7 @@ namespace ClimbTogether.Game.Entities
     public partial class TurretNet : EntityNet
     {
         private static readonly AccessTools.FieldRef<DEN_Turret, bool> KnockedOver = AccessTools.FieldRefAccess<DEN_Turret, bool>("knockedOver");
+        internal static bool IsKnockedOver(DEN_Turret t) => t != null && KnockedOver(t);
 
         private DEN_Turret _turret;
         private Quaternion _aim = Quaternion.identity;
@@ -52,6 +53,12 @@ namespace ClimbTogether.Game.Entities
         {
             if (_turret != null && _hasAim && _turret.turretGun != null)
                 _turret.turretGun.localRotation = Quaternion.Slerp(_turret.turretGun.localRotation, _aim, Mathf.Clamp01(Time.deltaTime * 15f));
+            // DEN_GantryTurret: the head aim comes from AimSegments; its "eyes" spin while it hunts (vanilla Update,
+            // cosmetic, run locally from the replicated target)
+            if (Entity is DEN_GantryTurret g && g.eyes != null && AI != null && AI.target != null && !g.dead)
+                foreach (var eye in g.eyes)
+                    if (eye != null && !DG.Tweening.DOTween.IsTweening(eye))
+                        DG.Tweening.ShortcutExtensions.DOLocalRotate(eye, new Vector3(0f, 0f, UnityEngine.Random.Range(-90, 90)), UnityEngine.Random.Range(0.5f, 1.5f));
         }
 
         private static readonly MethodInfo PlayTracerM = AccessTools.Method(typeof(DEN_Turret), "PlayTracer");

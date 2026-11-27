@@ -567,6 +567,39 @@ namespace ClimbTogether.Dev
                     case "lookaway":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.LookAtVent(player, parts[0] == "lookaway"));
                         break;
+                    // play-test 5: interactable entities audit, moth riding, gantry aim (EntitiesDebugInteract.cs)
+                    case "interactscan":
+                        CtLog.Info("[Dev] interactscan: " + Game.Entities.EntitiesDebug.InteractScan());
+                        break;
+                    case "eventscan":
+                        CtLog.Info("[Dev] eventscan: " + Game.Entities.EntitiesDebug.EventScan(parts.Length > 1 ? parts[1] : "GantryTurret"));
+                        break;
+                    case "ents":
+                        CtLog.Info("[Dev] ents:" + Game.Entities.EntitiesDebug.Ents(parts.Length > 1 ? parts[1] : "", player.transform.position));
+                        break;
+                    case "pickupent":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.PickupEntity(player, parts.Length > 1 ? parts[1] : "SlugGrub", parts.Length > 2 && parts[2] == "tp"));
+                        break;
+                    case "pullbattery":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.PullBattery(player));
+                        break;
+                    case "grabprop":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabEntityProp(player));
+                        break;
+                    case "carriables":
+                        CtLog.Info("[Dev] carriables:" + Game.Entities.EntitiesDebug.Carriables(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 40f));
+                        break;
+                    case "grabmoth":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabMoth(player));
+                        break;
+                    case "moths":
+                        CtLog.Info("[Dev] moths:" + Game.Entities.EntitiesDebug.Moths(player.transform.position));
+                        break;
+                    case "aims":
+                        CtLog.Info("[Dev] aims:" + Game.Entities.EntitiesDebug.Aims(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 120f));
+                        break;
                     // ---- end play-test 3
                     case "tpobj":
                     {
