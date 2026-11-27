@@ -156,6 +156,8 @@ namespace ClimbTogether.Game.Players
             public SpriteRenderer[] Renderers;
             public Hand_SpriteController[] Controllers;
             public float ScaleVsHand = 1f;    // item root scale relative to the bare hand model (vanilla: inventory root vs hand model)
+            public float SwayScale = 1f;      // the view model's ViewSway.scale (applied at Start in vanilla)
+            public float AssetScale = 1f;     // the prefab root's localScale.x
             public Item FakeItem;
             public readonly List<Material> Owned = new List<Material>();
             public AnimatorControllerParameter[] Params;
@@ -237,10 +239,15 @@ namespace ClimbTogether.Game.Players
                 inst.name = asset.name;
                 inst.transform.localPosition = Vector3.zero;
                 inst.transform.localRotation = Quaternion.identity;
+                // like Item.InitializeInHand (x mirrored for the left hand) and then ViewSway.Start, which multiplies the
+                // view model's scale by its sway scale (changeInitialScale). Many view models are authored at scale 1 with
+                // a 0.32 sway scale (handgun, crossbow, roaches, slug grubs, cleaver...): without it they came out ~3x too big.
                 var ls = asset.transform.localScale;
-                inst.transform.localScale = new Vector3(hand == 0 ? -ls.x : ls.x, ls.y, ls.z); // like Item.InitializeInHand
+                var sway = asset.GetComponent<ViewSway>();
+                float swayScale = sway != null && sway.changeInitialScale && !HandScan.LegacySizing ? sway.scale : 1f;
+                inst.transform.localScale = new Vector3(hand == 0 ? -ls.x : ls.x, ls.y, ls.z) * swayScale;
                 Strip(holder);
-                var rig = new ItemRig { Prefab = prefab, Root = holder };
+                var rig = new ItemRig { Prefab = prefab, Root = holder, SwayScale = swayScale, AssetScale = ls.x };
                 Prepare(holder, rig.Owned);
                 rig.Anim = inst.GetComponent<Animator>();
                 if (rig.Anim != null)
