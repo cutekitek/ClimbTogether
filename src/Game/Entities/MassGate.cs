@@ -271,7 +271,7 @@ namespace ClimbTogether.Game.Entities
         /// <summary>Host, every frame (MassControl.HostUpdate).</summary>
         internal static void OnChasedChanged(NetPlayer chased) => Enforce(DEN_DeathFloor.instance, chased, null);
 
-        public static string Describe() => $"gate session {AppliedSession} local {AppliedLocal} recorded {Recorded} ignored {Ignored} proxyIgnored {ProxyIgnored} clientDropped {ClientDropped} peers {_loc.Count}";
+        public static string Describe() => $"gate session {AppliedSession} local {AppliedLocal} recorded {Recorded} ignored {Ignored} proxyIgnored {ProxyIgnored} clientDropped {ClientDropped} peers {_loc.Count} {MassScopes.Describe()}";
 
         public static string DescribeState()
         {

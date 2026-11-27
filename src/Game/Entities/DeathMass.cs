@@ -179,7 +179,7 @@ namespace ClimbTogether.Game.Entities
             lock (_effects) _effects.Clear();
             _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; _clientZoneAcc = 1f; _clientZoneLast = 1f;
             _chasedPeer = NetConst.InvalidPeer; _stuckSince = -1f; _chase = null; _chaseFrame = -1;
-            MassGate.Clear(); MassLevels.Clear();
+            MassGate.Clear(); MassLevels.Clear(); MassScopes.Clear();
         }
 
         // ------------------------------------------------------------ client reporting
