@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.4
+
+Both players need this version: it does not connect with 0.3.3.
+
+- Bazaar: every player sees the same items for sale and can buy them; a bought item stops being "for sale" for everyone and the payment disappears for everyone. Re-entering keeps the stock, late joiners see it too.
+- After the Rotten Duct shortcut, the random artifact in the Duct → Abyss room is per player: every player gets their own random greater artifact.
+- Moths (Abyss) and bloodbugs: clients can ride and steer them; everyone sees the flight.
+- Drones, bloodbugs, adenocells and sprider creatures can be grabbed and carried by clients (like turrets).
+- Gantry turret (Core): its head turns toward its target for every player. Pulling a powercell out of it as a client now knocks it out for real.
+- Creatures picked up as items (roaches, rats, slug grubs, spiders) disappear for everyone.
+- Doors: the Nest break room bulkheads after the Hadal Diver, and 23 more door-close triggers (mostly in the Nest), only close once every living player has passed. Door gating also works in the very first level of a run.
+- Host commands (console): ct_players, ct_respawn <player|all> [to <player>], ct_tp <player|all> [to <player>], ct_tpto <player> (clients only with client cheats allowed). The F7 player list has Respawn / Bring / Go to buttons.
+- Saving: when every player is dead (or the run is won), each player's game saves the run like single player (stats, roaches, unlocks, logbook). Your single-player "continue" save is never deleted; leaderboards stay off; nothing is saved mid-run.
+- Held items on other players (handgun, crossbow, roaches, and 18 more) are no longer drawn several times too large.
+- Fixed an error spam on a player who died in a kill zone, and an error when leaving a session while dead.
+
 ## 0.3.3
 
 Both players need this version: it does not connect with 0.3.2.
