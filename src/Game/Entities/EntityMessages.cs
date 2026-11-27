@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    // Wire ids: MsgIds.EntitiesBase + 0..63 (this file uses +0..+11).
+    // Wire ids: MsgIds.EntitiesBase + 0..63 (this file uses +0..+11 and +32..+33).
 
     /// <summary>Authority → all: an entity died. Receivers run the real Kill (death anim, gibs, drops) as presentation.</summary>
     [NetMessage(MsgIds.EntitiesBase + 0, RateLimit = 60)]
@@ -137,17 +137,19 @@ namespace ClimbTogether.Game.Entities
     {
         public float TravelDistance;
         public float MassResist, MassSpeedMult, MassSlow, LimitMassDistance;
-        /// <summary>Product of SetUpdateSpeedMultiplier calls made on this client during the last frame (perks, goo zones).</summary>
+        /// <summary>Product of SetUpdateSpeedMultiplier calls made on this client during the last frame (perks), goo zones excluded.</summary>
         public float FrameMult;
+        /// <summary>Product of the UT_GooSpeedZone multipliers this client's player stood in (only used while this player is chased).</summary>
+        public float ZoneMult;
         public void Write(BitWriter w)
         {
             w.WriteFloat(TravelDistance); w.WriteHalf(MassResist); w.WriteHalf(MassSpeedMult); w.WriteHalf(MassSlow);
-            w.WriteHalf(LimitMassDistance); w.WriteHalf(FrameMult);
+            w.WriteHalf(LimitMassDistance); w.WriteHalf(FrameMult); w.WriteHalf(ZoneMult);
         }
         public void Read(BitReader r)
         {
             TravelDistance = r.ReadFloat(); MassResist = r.ReadHalf(); MassSpeedMult = r.ReadHalf(); MassSlow = r.ReadHalf();
-            LimitMassDistance = r.ReadHalf(); FrameMult = r.ReadHalf();
+            LimitMassDistance = r.ReadHalf(); FrameMult = r.ReadHalf(); ZoneMult = r.ReadHalf();
         }
     }
 
@@ -215,6 +217,33 @@ namespace ClimbTogether.Game.Entities
         public NetId Id; public byte Kind;
         public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteByte(Kind); }
         public void Read(BitReader r) { Id = r.ReadNetId(); Kind = r.ReadByte(); }
+    }
+
+    /// <summary>
+    /// Non-authority → barnacle authority: "my player hit tongue <see cref="Tongue"/>'s damage part <see cref="Part"/>"
+    /// (a Barnacle_Tongue_Basic UT_Damage). The authority replays UT_Damage.Damage on its own copy, so the vanilla
+    /// tongue health → KillTongue → Retract (release) runs where the grab is simulated.
+    /// </summary>
+    [NetMessage(MsgIds.EntitiesBase + 32, RateLimit = 40)]
+    public struct TongueHitMsg : INetMessage
+    {
+        public byte Tongue, Part;
+        /// <summary>Hit payload; <c>Hit.Id</c> is the barnacle, <c>Hit.Hitbox</c> is unused (-1).</summary>
+        public DamageRequestMsg Hit;
+        public void Write(BitWriter w) { w.WriteByte(Tongue); w.WriteByte(Part); Hit.Write(w); }
+        public void Read(BitReader r) { Tongue = r.ReadByte(); Part = r.ReadByte(); Hit = default; Hit.Read(r); }
+    }
+
+    /// <summary>
+    /// Grabbed client → barnacle authority: my player called ClearGrapple (teleport, blink eye, spear shot, rewind,
+    /// rapier pogo...) while held by this barnacle; run the vanilla DEN_Barnacle.ReleaseGrapple there.
+    /// </summary>
+    [NetMessage(MsgIds.EntitiesBase + 33, RateLimit = 10)]
+    public struct TongueReleaseMsg : INetMessage
+    {
+        public NetId Id;
+        public void Write(BitWriter w) { w.WriteNetId(Id); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); }
     }
 
     internal static class DamageWire
