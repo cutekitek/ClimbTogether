@@ -11,7 +11,7 @@ namespace ClimbTogether.Game.Interact
     /// (ENV_VendingMachine / ENV_RationVendor GetSaveInfo/SetSaveInfo), sent when a client indexes a level, after
     /// every host purchase/kill, and in the join ledger. Purchases execute on the host only (spawns are replicated by
     /// runtime-spawn adoption, roach costs hit the shared pool). Spawning device code (printer, recycler, barterer,
-    /// roach trader stock, artifact device, disk vendor) is skipped on clients.
+    /// roach trader stock, disk vendor) is skipped on clients. The artifact altar rolls per player (ArtifactAltar.cs).
     /// </summary>
     public static class Devices
     {

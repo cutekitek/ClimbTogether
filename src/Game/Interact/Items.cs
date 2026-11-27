@@ -246,6 +246,7 @@ namespace ClimbTogether.Game.Interact
             if (!Net.Active || go == null) return false;
             // props that are AI entities (DEN_Turret) are replicated by the Entities module
             if (go.GetComponent<Item_Object>() == null && go.GetComponent<AIGameEntity>() != null) return false;
+            if (ArtifactAltar.IsLocalOnly(go)) return true;   // this player's own altar artifacts stay local
             var nb = EnsureBody(go);
             if (nb.IsRegistered) return true;
             var vel = nb.Rigid != null ? nb.Rigid.linearVelocity : Vector3.zero;
@@ -382,6 +383,7 @@ namespace ClimbTogether.Game.Interact
                 // here (a client would otherwise destroy the host-spawned copy as a "suppressed birth")
                 if (go.GetComponent<Item_Object>() == null && go.GetComponent<AIGameEntity>() != null) { _adopt.RemoveAt(i); continue; }
                 if (Time.frameCount <= frame) continue;
+                if (ArtifactAltar.IsLocalOnly(go)) { _adopt.RemoveAt(i); continue; }   // this player's own altar artifacts
                 var nb = go.GetComponent<NetBody>();
                 if (nb != null && (nb.IsRegistered || (nb is NetItem ni && (ni.LocalOrigin || ni.LocallyTaken)))) { _adopt.RemoveAt(i); continue; }
                 var io = go.GetComponent<Item_Object>();

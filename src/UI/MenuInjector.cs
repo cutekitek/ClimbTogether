@@ -138,6 +138,7 @@ namespace ClimbTogether.UI
                     OffsetBelow(clone.GetComponent<RectTransform>(), template.GetComponent<RectTransform>(), parent);
                 }
                 clone.SetActive(true);
+                try { FitLabel(clone, parent); } catch (Exception e) { CtLog.Warn("[UI] menu label fit: " + e.Message); }
             }
             finally
             {
@@ -168,6 +169,51 @@ namespace ClimbTogether.UI
             string label = upper ? "MULTIPLAYER" : "Multiplayer";
             if (tmp != null) tmp.text = label;
             if (txt != null) txt.text = label;
+        }
+
+        /// <summary>
+        /// "MULTIPLAYER" is longer than the template's label (usually QUIT): give the button the width of the widest
+        /// sibling button, keep the label on one line and let it shrink (never grow) to fit that width, so it doesn't
+        /// wrap onto two lines and overlap the buttons around it.
+        /// </summary>
+        private static void FitLabel(GameObject clone, Transform parent)
+        {
+            var rt = clone.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                float widest = rt.rect.width;
+                foreach (Transform c in parent)
+                    if (c != clone.transform && c.gameObject.activeInHierarchy && c.GetComponent<Button>() != null && c is RectTransform s)
+                        widest = Mathf.Max(widest, s.rect.width);
+                if (widest > rt.rect.width + 0.5f) rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, widest);
+                var le = clone.GetComponent<LayoutElement>();
+                if (le != null && le.preferredWidth > 0f && le.preferredWidth < widest) le.preferredWidth = widest;
+            }
+            foreach (var tmp in clone.GetComponentsInChildren<TMPro.TMP_Text>(true))
+            {
+                var fitter = tmp.GetComponent<ContentSizeFitter>();
+                if (fitter != null) fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+                var lrt = tmp.rectTransform;
+                if (rt != null && lrt != rt && lrt.anchorMin.x == lrt.anchorMax.x && lrt.rect.width < rt.rect.width)
+                    lrt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, rt.rect.width);
+                float size = tmp.fontSize;
+                tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                tmp.overflowMode = TMPro.TextOverflowModes.Overflow;
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMax = size;
+                tmp.fontSizeMin = Mathf.Max(1f, size * 0.35f);
+                tmp.ForceMeshUpdate();
+                CtLog.Info($"[UI] menu label: button {rt?.rect.width:0}x{rt?.rect.height:0}, label {lrt.rect.width:0}, font {size:0} -> {tmp.fontSize:0}");
+            }
+            foreach (var txt in clone.GetComponentsInChildren<Text>(true))
+            {
+                int size = txt.fontSize;
+                txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                txt.verticalOverflow = VerticalWrapMode.Truncate;
+                txt.resizeTextForBestFit = true;
+                txt.resizeTextMaxSize = size;
+                txt.resizeTextMinSize = Mathf.Max(1, Mathf.RoundToInt(size * 0.35f));
+            }
         }
 
         private static void OffsetBelow(RectTransform clone, RectTransform template, Transform parent)

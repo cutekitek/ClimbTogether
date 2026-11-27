@@ -608,6 +608,16 @@ namespace ClimbTogether.Dev
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;
+                    // ---- per-player artifact altar (Game/Interact/ArtifactAltar.cs) ----
+                    case "altars":
+                        CtLog.Info("[Dev] altars:" + Game.Interact.ArtifactAltar.Describe(player.transform.position));
+                        break;
+                    case "tpaltar":
+                        CtLog.Info("[Dev] " + Game.Interact.ArtifactAltar.TeleportTo(player));
+                        break;
+                    case "takeartifact":
+                        CtLog.Info("[Dev] " + Game.Interact.ArtifactAltar.Take(player, parts.Length > 1 && int.TryParse(parts[1], out int ai) ? ai : 0));
+                        break;
                     // ---- per-player guaranteed items (Game/Interact/PerPlayerItems*.cs) ----
                     case "itemscan":
                         CtLog.Info("[Dev] itemscan: " + Game.Interact.PerPlayerItemsScan.Run(parts.Length > 1 ? parts[1] : null));

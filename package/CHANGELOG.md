@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+Both players need this version: it does not connect with 0.3.0.
+
+- Artifact altar (the Rho device before the Abyss): every player gets their own pair of artifacts to choose from. Each player only sees their own pair, and taking one only removes their own other choice.
+- Main menu: the MULTIPLAYER button no longer wraps onto two lines and overlaps SETTINGS / QUIT.
+
 ## 0.3.0
 
 Fixes from the second Steam play test. Both players need this version: it does not connect with 0.2.0.

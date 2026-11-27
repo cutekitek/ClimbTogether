@@ -82,11 +82,7 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    [HarmonyPatch(typeof(ENV_ArtifactDevice), "Start")]
-    internal static class Patch_ENV_ArtifactDevice_Start
-    {
-        private static bool Prefix() => !Net.IsClient;   // host rolls artifacts (local-perk dependent) and replicates them
-    }
+    // ENV_ArtifactDevice.Start: every player rolls their own artifacts, see ArtifactAltar.cs
 
     // ======================= vehicles =======================
 
