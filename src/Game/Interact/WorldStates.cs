@@ -234,6 +234,8 @@ namespace ClimbTogether.Game.Interact
                         PrinterCrafts(p) = Mathf.Clamp(value, 0, Math.Max(p.maxCrafts, 0));
                         return true;
                     }
+                    case WorldStateKind.Hatch:
+                        return Hatches.Apply(t, value);
                     case WorldStateKind.Door:
                         return Doors.Apply(t.GetComponent<UT_Door>(), value);
                 }

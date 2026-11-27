@@ -76,6 +76,12 @@ namespace ClimbTogether.Game.Entities
             if (levelOk)
                 foreach (int i in levelSites) { list[i].opcode = OpCodes.Call; list[i].operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.LevelForMass)); }
 
+            // 5b) M_Level.massSpeedMult: the chased player's own value for that level (MassLevels, location scripts)
+            var lvlMultF = AccessTools.Field(typeof(M_Level), nameof(M_Level.massSpeedMult));
+            int lvlMult = 0;
+            foreach (var ci in list)
+                if (ci.opcode == OpCodes.Ldfld && Equals(ci.operand, lvlMultF)) { ci.opcode = OpCodes.Call; ci.operand = AccessTools.Method(typeof(MassLevels), nameof(MassLevels.For)); lvlMult++; }
+
             // 6) the local kill: skipped for a dead / spectating local body
             var killSites = new List<int>();
             for (int i = 0; i < list.Count; i++)
@@ -92,8 +98,8 @@ namespace ClimbTogether.Game.Entities
             }
 
             Summary = $"speed {(speedOk ? "ok" : "MISSING(" + speedSites.Count + ")")}, clamps {(clampOk ? "ok" : "MISSING(" + clampSites.Count + ")")}, buffs {buffs}/4, travel {travel}/2, " +
-                      $"level {(levelOk ? "ok" : "MISSING(" + levelSites.Count + ")")}, kill {(killOk ? "ok" : "MISSING(" + killSites.Count + ")")}";
-            if (!speedOk || !clampOk || buffs != 4 || travel != 2 || !levelOk || !killOk) CtLog.Warn("[Entities] DeathFloor lowest-player rewrite partial: " + Summary);
+                      $"level {(levelOk ? "ok" : "MISSING(" + levelSites.Count + ")")}, levelMult {lvlMult}/1, kill {(killOk ? "ok" : "MISSING(" + killSites.Count + ")")}";
+            if (!speedOk || !clampOk || buffs != 4 || travel != 2 || !levelOk || lvlMult != 1 || !killOk) CtLog.Warn("[Entities] DeathFloor lowest-player rewrite partial: " + Summary);
             else CtLog.Debug("[Entities] DeathFloor rewrite: " + Summary);
             return list;
         }

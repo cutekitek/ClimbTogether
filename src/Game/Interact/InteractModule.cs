@@ -29,6 +29,7 @@ namespace ClimbTogether.Game.Interact
             Devices2.Init();
             Ledger.Init();
             Doors.Init();
+            Hatches.Init();
             Machines.Init();
             Bazaar.Init();
             StaticIds.LevelIndexed += OnLevelIndexed;
@@ -43,6 +44,7 @@ namespace ClimbTogether.Game.Interact
                 Ledger.ApplyResolvable();
                 Devices.OnLevelIndexed(level, root);
                 Doors.OnLevelIndexed(level, root);
+                Hatches.OnLevelIndexed(level, root);
                 WorldStates.OnLevelIndexed(level, root);
                 Computers.OnLevelIndexed(level, root);
                 Machines.OnLevelIndexed(level, root);
@@ -57,6 +59,7 @@ namespace ClimbTogether.Game.Interact
             Devices.OnLevelForgotten(level);
             WorldStates.OnLevelForgotten(level);
             Doors.OnLevelForgotten(level);
+            Hatches.OnLevelForgotten(level);
             Bazaar.OnLevelForgotten(level);
             Ledger.ForgetLevel(level);
         }
@@ -72,6 +75,7 @@ namespace ClimbTogether.Game.Interact
             WorldStates.TickHost();
             WorldStates.TickClient();
             Doors.TickHost();
+            Hatches.TickClient();
         }
 
         public override void OnSessionStarted() => ResetAll();
@@ -82,7 +86,7 @@ namespace ClimbTogether.Game.Interact
             // a scene reload rebuilds every level: drop all per-run state
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
-            Doors.Reset(); Bazaar.Reset(); Computers.Reset();
+            Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset();
         }
 
         public override void OnPeerLeft(NetPeerInfo peer)
@@ -99,7 +103,7 @@ namespace ClimbTogether.Game.Interact
         {
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
-            Doors.Reset(); Bazaar.Reset();
+            Doors.Reset(); Bazaar.Reset(); Hatches.Reset();
             InteractScope.LastLevelForgetFrame = -100;
         }
     }
@@ -128,6 +132,7 @@ namespace ClimbTogether.Game.Interact
             sb.Append(Traps.Describe()).Append("; ");
             sb.Append(Devices2.Describe()).Append("; ");
             sb.Append(Doors.Describe()).Append("; ");
+            sb.Append(Hatches.Describe()).Append("; ");
             sb.Append(Machines.Describe()).Append("; ");
             sb.Append(Bazaar.Describe()).Append("; ");
             sb.Append(Computers.Describe()).Append("; ");

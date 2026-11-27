@@ -177,7 +177,13 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(CL_Button), nameof(CL_Button.Interact), new[] { typeof(Clickable.InteractionInfo) })]
     internal static class Patch_CL_Button_Interact
     {
-        private static void Prefix(CL_Button __instance, out Clickables.PressState __state) => __state = Clickables.BeforeButton(__instance);
+        private static bool Prefix(CL_Button __instance, out Clickables.PressState __state)
+        {
+            __state = default;
+            if (!Hatches.BeforePress(__instance)) return false;   // seal button: host-gated (see Hatches)
+            __state = Clickables.BeforeButton(__instance);
+            return true;
+        }
 
         private static Exception Finalizer(Exception __exception, CL_Button __instance, Clickables.PressState __state)
         {
