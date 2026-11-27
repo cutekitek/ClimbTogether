@@ -6,6 +6,8 @@
 # Deploy first (scripts/deploy.ps1). Extra mod flags can be appended with -ExtraArgs (e.g. '-ct-verbose').
 # Instances are quiet by default (-ct-quiet: no sound, no keyboard/mouse/gamepad capture, free cursor) and focus is
 # handed back to the window that was active before each launch; pass -Loud for normal sound and input.
+# Saves are isolated by default (-ct-save-dir <profile>\BepInEx\ct-saves): test runs never write the real
+# %USERPROFILE%\AppData\LocalLow\Dark Machine\White Knuckle save; pass -RealSave to use it.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/launch-two.ps1 [-DelaySeconds 8] [-Port 27777] [-ExtraArgs '-ct-verbose']
 param(
@@ -18,7 +20,8 @@ param(
     [string]$ExtraArgs = '',
     [switch]$HostOnly,
     [switch]$SinglePlayer,
-    [switch]$Loud
+    [switch]$Loud,
+    [switch]$RealSave
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,6 +36,7 @@ $plugin = Join-Path $ProfileDir 'BepInEx\plugins\ClimbTogether\ClimbTogether.dll
 if (-not (Test-Path $plugin)) { Write-Warning "ClimbTogether.dll is not deployed to the profile ($plugin). Run scripts/deploy.ps1." }
 
 if (-not $Loud) { $ExtraArgs = "-ct-quiet $ExtraArgs" }
+if (-not $RealSave) { $ExtraArgs = "-ct-save-dir `"$(Join-Path $ProfileDir 'BepInEx\ct-saves')`" $ExtraArgs" }
 Add-Type -Namespace CtLaunch -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
