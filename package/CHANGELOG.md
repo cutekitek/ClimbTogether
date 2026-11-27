@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0
+
+Fixes from the first Steam play test. Both players need this version: it does not connect with 0.1.0.
+
+- Secret shortcuts / side branches no longer break the world. The host generates every branch, every player gets the same levels, only the player who entered switches into it, and nobody's level is deleted while someone is in it. This fixes the "No Rooms Left" error and the death mass stopping or not hurting the other player afterwards.
+- Pausing pauses the game for everyone (shows who paused). The game resumes when everyone who paused closes their menu.
+- Killcam: after dying, the camera shows your body and the killer for a few seconds (Space/LMB to skip), then follows a living teammate (Q/E or mouse buttons to switch) until you respawn.
+- Items held by other players are visible in their hands, and a teammate's flashlight really lights the world.
+- Moving an item to the other hand no longer makes it disappear on the client.
+- Doors are synchronized and a door that closes behind you now waits until every living player has passed.
+- Bazaar items for sale appear for every player.
+- Recycler and vending/barter effects play for every player.
+- Breakroom computers are per player: your own perk offers and rerolls, and the host is no longer pulled into a client's computer.
+- Barnacles: hitting a tongue that holds a player (yourself or a teammate) frees them for every player; tongues no longer hang to the floor on clients.
+- Death mass: it no longer stalls because of a dead player's or the host's location, world scripts only affect it through the player it is chasing, and the mass kill check never fires on a dead/spectating player.
+
 ## 0.1.0
 
 - First release: co-op for up to 4 players over Steam lobbies or a direct LAN connection.

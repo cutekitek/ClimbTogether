@@ -70,7 +70,7 @@ namespace ClimbTogether.Networking
         public const byte InvalidPeer = 255;
         /// <summary>Game rule: hard cap on players including the host.</summary>
         public const int MaxPlayers = 4;
-        public const byte ProtocolVersion = 1;
+        public const byte ProtocolVersion = 2; // 0.2.0: mass/barnacle/held-item/join-sync layouts changed
         public const ushort Magic = 0xC17B;
         /// <summary>Network tick rate (Hz) for snapshots / pose sends.</summary>
         public const int TickRate = 30;
