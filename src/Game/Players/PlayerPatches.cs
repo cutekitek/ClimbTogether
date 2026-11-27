@@ -32,20 +32,29 @@ namespace ClimbTogether.Game.Players
     {
         private static void Prefix(ENT_Player __instance, out bool __state) => __state = __instance != null && __instance.dead;
 
-        private static void Postfix(ENT_Player __instance, string type, bool __state)
+        private static void Postfix(ENT_Player __instance, string type, Damageable.DamageInfo damageInfo, bool __state)
         {
             if (!Net.Active || __state || __instance == null || !__instance.dead) return;
             if (__instance != ENT_Player.playerObject) return;
             // Not gated on Net.Suppressed: the owner's own death is never an echo, even when a forwarded hit caused it.
-            try { DeathFlow.OnLocalDeath(__instance, type); }
+            try { DeathFlow.OnLocalDeath(__instance, type, damageInfo); }
             catch (Exception e) { CtLog.Error("[Players] OnLocalDeath", e); }
         }
     }
 
-    /// <summary>ENT_Player.Damage: tell peers the real player was hurt (puppet flash, logs).</summary>
+    /// <summary>
+    /// ENT_Player.Damage: tell peers the real player was hurt (puppet flash, logs). The prefix remembers the attacker for
+    /// the killcam (a lethal hit runs Kill from inside Damage, i.e. before the postfix).
+    /// </summary>
     [HarmonyPatch(typeof(ENT_Player), nameof(ENT_Player.Damage), new[] { typeof(Damageable.DamageInfo) })]
     internal static class Patch_ENT_Player_Damage
     {
+        private static void Prefix(ENT_Player __instance, Damageable.DamageInfo info)
+        {
+            if (!Net.Active || info == null || __instance != ENT_Player.playerObject || __instance.dead) return;
+            try { Killcam.RecordHit(info); } catch (Exception e) { CtLog.Debug("[Players] killcam hit: " + e.Message); }
+        }
+
         private static void Postfix(ENT_Player __instance, Damageable.DamageInfo info)
         {
             if (!Net.Active || info == null || info.amount <= 0f || __instance != ENT_Player.playerObject) return;

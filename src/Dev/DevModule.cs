@@ -499,6 +499,58 @@ namespace ClimbTogether.Dev
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;
+                    case "spawnitem":
+                    {
+                        // "spawnitem Prefab|fragment": drop a fresh item 1 m in front of the player (replicated by the item
+                        // adoption); then "pickup". Default: the first flashlight (Item_Object_Flashlight) in the asset database.
+                        string pf = parts.Length > 1 ? parts[1] : "";
+                        Item_Object asset = pf.Length > 0 ? CL_AssetManager.GetItemObjectPrefab(pf) : null;
+                        var names = new StringBuilder();
+                        var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
+                        if (asset == null && dbs != null)
+                            foreach (var holder in dbs)
+                            {
+                                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
+                                if (!(AccessTools.Field(typeof(WKAssetDatabase), "itemPrefabs")?.GetValue(db) is IEnumerable items)) continue;
+                                foreach (var o in items)
+                                {
+                                    var io0 = (o as GameObject)?.GetComponent<Item_Object>() ?? o as Item_Object;
+                                    if (io0 == null) continue;
+                                    names.Append(io0.name).Append(' ');
+                                    bool match = pf.Length == 0 ? io0 is Item_Object_Flashlight : io0.name.IndexOf(pf, StringComparison.OrdinalIgnoreCase) >= 0;
+                                    if (asset == null && match) asset = io0;
+                                }
+                            }
+                        if (asset == null) { CtLog.Warn($"[Dev] no item prefab matching '{pf}'; available: {names}"); return; }
+                        pf = asset.name;
+                        var fwd = player.transform.forward; fwd.y = 0f; fwd.Normalize();
+                        var io = UnityEngine.Object.Instantiate(asset, player.transform.position + fwd + Vector3.up * 0.5f, Quaternion.identity, WorldLoader.GetCurrentLevelParentRoot());
+                        CtLog.Info($"[Dev] spawned item {pf} at {io.transform.position}");
+                        break;
+                    }
+                    case "swaphands":
+                    {
+                        // the vanilla "Hand-Swap" key (Inventory.SwapHands): moves the held item to the other hand
+                        AccessTools.Method(typeof(Inventory), "SwapHands")?.Invoke(Inventory.instance, null);
+                        var h = Inventory.instance.itemHands;
+                        CtLog.Info($"[Dev] swaphands -> L={h[0].currentItem?.prefabName ?? "-"} R={h[1].currentItem?.prefabName ?? "-"} | {Game.Interact.Items.Describe()}");
+                        break;
+                    }
+                    case "held":
+                    {
+                        // replicated held items of every remote player (prefab, lamp on, intensity), hands + body lamp
+                        var sb = new StringBuilder();
+                        foreach (var rp in Game.Players.RemotePlayers.All.Values)
+                        {
+                            sb.Append(rp.Name).Append(": ");
+                            for (int i = 0; i < rp.Held.Length; i++)
+                                sb.Append(i).Append('=').Append(string.IsNullOrEmpty(rp.Held[i].Prefab) ? "-" : rp.Held[i].Prefab)
+                                  .Append(rp.Held[i].LampOn ? $"(lamp {rp.Held[i].Intensity:F2})" : "").Append(' ');
+                            sb.Append(rp.Avatar != null && rp.Avatar.Visible ? "[visible] " : "[hidden] ");
+                        }
+                        CtLog.Info("[Dev] held: " + (sb.Length == 0 ? "no remote players" : sb.ToString()));
+                        break;
+                    }
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;

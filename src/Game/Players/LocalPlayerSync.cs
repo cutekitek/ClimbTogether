@@ -6,7 +6,7 @@ namespace ClimbTogether.Game.Players
 {
     /// <summary>
     /// The local player: PlayerRegistry.Local maintenance, the pose sender (~30 Hz, only on change, keyframe every 2 s),
-    /// reliable hand/held-item events, and owner-side application of everything forwarded from remote proxies.
+    /// reliable hand events (held items: HeldItems), and owner-side application of everything forwarded from remote proxies.
     /// </summary>
     internal static class LocalPlayerSync
     {
@@ -19,14 +19,13 @@ namespace ClimbTogether.Game.Players
         private static PoseState _lastSent;
         private static bool _hasLastSent;
         private static readonly BitWriter _cmpA = new BitWriter(128), _cmpB = new BitWriter(128);
-        private static readonly string[] _sentItems = { null, null };
         private static float _ascent;
 
         /// <summary>Force a keyframe + held-item resend (peer joined, respawn...).</summary>
         public static void ForceResend()
         {
             _hasLastSent = false;
-            _sentItems[0] = _sentItems[1] = null;
+            HeldItems.ForceResend();
             _nextSend = 0f;
         }
 
@@ -114,7 +113,7 @@ namespace ClimbTogether.Game.Players
             var p = ENT_Player.playerObject;
             if (!Net.Active || p == null) return;
 
-            SendHeldItems(p);
+            HeldItems.TickSend(p);
 
             float now = Time.unscaledTime;
             if (now < _nextSend) return;
@@ -171,18 +170,6 @@ namespace ClimbTogether.Game.Players
             try { hp.RelPos = LevelSpace.ToLocal(level, h.GetHoldWorldPosition()) - bodyLocal; } catch { hp.RelPos = Vector3.zero; }
             if (float.IsNaN(hp.RelPos.x)) hp.RelPos = Vector3.zero;
             return hp;
-        }
-
-        private static void SendHeldItems(ENT_Player p)
-        {
-            if (p.hands == null) return;
-            for (int i = 0; i < 2 && i < p.hands.Length; i++)
-            {
-                string name = GameAccess.HeldItemName(p.hands[i]);
-                if (name == _sentItems[i]) continue;
-                _sentItems[i] = name;
-                Net.Send(new HeldItemMsg { Hand = (byte)i, PrefabName = name }, Target.Others, Delivery.Reliable);
-            }
         }
 
         // ---------------- owner side: things done to my proxy on other machines ----------------

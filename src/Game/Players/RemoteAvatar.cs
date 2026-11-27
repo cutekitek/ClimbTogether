@@ -34,6 +34,9 @@ namespace ClimbTogether.Game.Players
         private bool _handInit;
         private float _flashUntil;
 
+        private readonly HeldItemVisual[] _held = new HeldItemVisual[HeldItems.Slots];
+        private readonly float[] _useKickUntil = new float[2];
+
         private float _bodyHeight = 1.8f, _bodyRadius = 0.3f, _eyeHeight = 0.7f;
         private Vector3 _bodyCenter = Vector3.zero;
 
@@ -132,6 +135,9 @@ namespace ClimbTogether.Game.Players
 
         public void Flash(float seconds = 0.25f) { _flashUntil = Time.time + seconds; }
 
+        /// <summary>Remote item use (Items.RemoteItemUse): a short forward jab of the held item.</summary>
+        public void UseKick(int hand) { if (hand >= 0 && hand < 2) _useKickUntil[hand] = Time.time + 0.18f; }
+
         public void SetVisible(bool v)
         {
             if (Root == null || Visible == v && Root.activeSelf == v) return;
@@ -141,7 +147,7 @@ namespace ClimbTogether.Game.Players
         }
 
         /// <summary>Places the puppet. <paramref name="handWorld"/> are hand points (world) and whether they're gripping.</summary>
-        public void Apply(Vector3 worldPos, float yaw, float pitch, bool crouch, Vector3 h0, bool g0, Vector3 h1, bool g1, float dt)
+        public void Apply(Vector3 worldPos, float yaw, float pitch, bool crouch, Vector3 h0, bool g0, Vector3 h1, bool g1, float dt, HeldSlot[] held = null)
         {
             if (Root == null) return;
             var rot = Quaternion.Euler(0f, yaw, 0f);
@@ -191,6 +197,65 @@ namespace ClimbTogether.Game.Players
                 _hiddenNear = near;
                 foreach (var r in _renderers) if (r != null) r.enabled = !near;
             }
+
+            UpdateHeld(held, Quaternion.Euler(Mathf.Clamp(pitch, -89f, 89f), yaw, 0f), near);
+        }
+
+        /// <summary>Creates / replaces / places the visual copies of the held items (and the bag flashlight's lamp).</summary>
+        private void UpdateHeld(HeldSlot[] held, Quaternion aim, bool hideModels)
+        {
+            for (int i = 0; i < _held.Length; i++)
+            {
+                var want = held != null && i < held.Length ? held[i] : default;
+                string prefab = want.Prefab ?? "";
+                var v = _held[i];
+                if (v != null && (v.Root == null || v.Prefab != prefab)) { v.Destroy(); v = _held[i] = null; }
+                if (v == null && prefab.Length > 0)
+                {
+                    // The body lamp (bag flashlight) has no model: only its light is shown, like vanilla.
+                    v = _held[i] = HeldItemVisual.Create(prefab, Root.transform, i < 2);
+                    if (v == null) continue;
+                }
+                if (v == null) continue;
+                Vector3 pos;
+                if (i < 2)
+                {
+                    float kick = Time.time < _useKickUntil[i] ? 0.16f : 0f;
+                    pos = _hands[i].position + aim * new Vector3(0f, -0.03f, 0.1f + kick);
+                }
+                else pos = _head.position + aim * new Vector3(0f, 0f, 0.25f);
+                v.Place(pos, aim, want.LampOn, want.Intensity, hideModels);
+            }
+        }
+
+        /// <summary>
+        /// Static "corpse" pose for the local killcam: the puppet lies on its back at <paramref name="feet"/>
+        /// (raycast to the floor below), arms at its sides. Nothing else drives it.
+        /// </summary>
+        public void PoseCorpse(Vector3 spot, float yaw, int ignoreLayer)
+        {
+            if (Root == null) return;
+            SetVisible(true);
+            Vector3 floor = spot;
+            int mask = ~0;
+            if (ignoreLayer >= 0) mask &= ~(1 << ignoreLayer);
+            if (Physics.Raycast(spot + Vector3.up * 0.5f, Vector3.down, out var hit, 4f, mask, QueryTriggerInteraction.Ignore)) floor = hit.point;
+            var rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(-90f, 0f, 0f);
+            // The puppet's local up axis now runs along the floor; lift it by the body radius so it rests on the floor.
+            Root.transform.SetPositionAndRotation(floor + Vector3.up * _bodyRadius - rot * (_bodyCenter + Vector3.up * (_eyeHeight * 0.5f)), rot);
+            _body.localPosition = _bodyCenter + Vector3.down * 0.15f;
+            _head.localPosition = new Vector3(0f, _eyeHeight, 0f);
+            _head.localRotation = Quaternion.Euler(-25f, 0f, 20f);
+            HeadPosition = _head.position;
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 shoulder = Root.transform.TransformPoint(new Vector3(i == 0 ? -0.22f : 0.22f, _eyeHeight - 0.3f, 0f));
+                Vector3 hand = Root.transform.TransformPoint(new Vector3(i == 0 ? -0.55f : 0.5f, _eyeHeight - 0.75f, i == 0 ? 0.1f : -0.05f));
+                _hands[i].position = hand;
+                _hands[i].localScale = Vector3.one * 0.16f;
+                PlaceArm(_arms[i], shoulder, hand);
+            }
+            ApplyColor(Color.Lerp(_color, new Color(0.35f, 0.05f, 0.05f), 0.45f));
         }
 
         private bool _hiddenNear;
@@ -215,6 +280,7 @@ namespace ClimbTogether.Game.Players
 
         public void Destroy()
         {
+            for (int i = 0; i < _held.Length; i++) { _held[i]?.Destroy(); _held[i] = null; }
             if (Root != null) Object.Destroy(Root);
             Root = null;
         }

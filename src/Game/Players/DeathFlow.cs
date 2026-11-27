@@ -55,6 +55,7 @@ namespace ClimbTogether.Game.Players
         private static float _deadSince;
         private static bool _gameOverRan;
         private static bool _vanillaDieOnSessionEnd;
+        private static string _deferredGameOver; // GameOver arrived during the killcam: run it when the killcam ends
 
         public static bool LocalDead => Spectator.Active;
         public static bool HasPendingRespawn => _hasPending;
@@ -74,13 +75,13 @@ namespace ClimbTogether.Game.Players
         public static void ResetRun()
         {
             _dead.Clear(); _allDeadSince = -1f; _gameOverSent = false;
-            _hasPending = false; _gameOverRan = false; _localDeathType = "";
+            _hasPending = false; _gameOverRan = false; _localDeathType = ""; _deferredGameOver = null;
         }
 
         // ================= local player =================
 
         /// <summary>Called from the ENT_Player.Kill postfix when the local player just died in a session.</summary>
-        public static void OnLocalDeath(ENT_Player p, string type)
+        public static void OnLocalDeath(ENT_Player p, string type, Damageable.DamageInfo killInfo = null)
         {
             if (p == null || Spectator.Active || _gameOverRan) return;
             _localDeathType = type ?? "";
@@ -89,7 +90,7 @@ namespace ClimbTogether.Game.Players
             try { p.KillEffects(type ?? ""); } catch { }
             _hasPending = false;
             _deadSince = Time.unscaledTime;
-            Spectator.Begin(p);
+            Spectator.Begin(p, _localDeathType, killInfo);
             Net.Send(new DiedMsg { Type = _localDeathType, Level = lvl, LocalPos = local }, Target.All, Delivery.Reliable);
         }
 
@@ -115,7 +116,16 @@ namespace ClimbTogether.Game.Players
                 var p = ENT_Player.playerObject;
                 if (gm != null && p != null && p.dead) { CtLog.Info("[Players] session ended while dead: vanilla death flow"); gm.Die(_localDeathType); }
             }
-            if (!Spectator.Active || !_hasPending) return;
+            if (_deferredGameOver != null && !Spectator.InKillcam)
+            {
+                string type = _deferredGameOver;
+                _deferredGameOver = null;
+                Spectator.End();
+                RunVanillaGameOver(type);
+                return;
+            }
+            // The killcam plays out first; the body stays on the death spot meanwhile (see Spectator.Update).
+            if (!Spectator.Active || !_hasPending || Spectator.InKillcam) return;
             var player = ENT_Player.playerObject;
             if (player == null) return;
             // The breakroom must be streamed in (active colliders) here, or the respawned player falls through it.
@@ -175,7 +185,7 @@ namespace ClimbTogether.Game.Players
                 Spectator.End();
                 _vanillaDieOnSessionEnd = true; // resolved next frame once Net.Active is false
             }
-            _hasPending = false;
+            _hasPending = false; _deferredGameOver = null;
             _dead.Clear(); _gameOverSent = false; _allDeadSince = -1f;
         }
 
@@ -207,9 +217,11 @@ namespace ClimbTogether.Game.Players
             if (!ctx.FromHost || _gameOverRan) return;
             _gameOverRan = true;
             _hasPending = false;
-            Spectator.End();
+            string type = string.IsNullOrEmpty(m.Type) ? _localDeathType : m.Type;
             CtLog.Info("[Players] all players are dead: game over");
-            RunVanillaGameOver(string.IsNullOrEmpty(m.Type) ? _localDeathType : m.Type);
+            if (Spectator.InKillcam) { _deferredGameOver = type ?? ""; return; } // let the last death's killcam finish (TickLocal)
+            Spectator.End();
+            RunVanillaGameOver(type);
         }
 
         public static void OnRoster(RosterMsg m, MessageContext ctx)
