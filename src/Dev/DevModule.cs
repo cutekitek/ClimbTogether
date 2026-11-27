@@ -614,6 +614,37 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] held: " + (sb.Length == 0 ? "no remote players" : sb.ToString()));
                         break;
                     }
+                    // ---- death mass life cycle / hatches (MassProgression, Hatches) ----
+                    case "massscan":
+                        CtLog.Info("[Dev] massscan: " + MassScan.Run(parts.Length > 1 ? parts[1] : ""));
+                        break;
+                    case "tplevel":   // tplevel NameFragment [up]: spawn point of the first loaded level matching
+                        CtLog.Info("[Dev] " + MassScan.TeleportToLevel(player, parts.Length > 1 ? parts[1] : "Interlude",
+                            parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
+                        break;
+                    case "tpname":    // tpname NameFragment [dist]: next to the nearest active object whose name matches
+                        CtLog.Info("[Dev] " + MassScan.TeleportToNamed(player, parts.Length > 1 ? parts[1] : "SiloDoor",
+                            parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 2f));
+                        break;
+                    case "press":     // press NameFragment: press the nearest CL_Button whose name matches (as the local player)
+                        CtLog.Info("[Dev] " + MassScan.Press(player, parts.Length > 1 ? parts[1] : "Prop_Button_02_Switch"));
+                        break;
+                    case "mass":      // mass flags + session / per-peer world-script state (MassGate)
+                        CtLog.Info("[Dev] mass: " + Game.Entities.MassGate.DescribeState() + " | " + Game.Entities.MassLevels.Describe());
+                        break;
+                    case "tpseal":    // tpseal [dist]: in front of the first active seal button (Silos→Pipeworks large hatch)
+                        CtLog.Info("[Dev] " + Game.Interact.Hatches.DevGoSeal(player, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1.2f));
+                        break;
+                    case "pressseal": // press the first active seal button as the local player
+                        CtLog.Info("[Dev] " + Game.Interact.Hatches.DevPressSeal(player));
+                        break;
+                    case "tphatch":   // tphatch [dy]: into (or dy m above) the nearest animator-hatch close trigger
+                        CtLog.Info("[Dev] " + Game.Interact.Hatches.DevGoHatchTrigger(player, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0f));
+                        break;
+                    case "hatches":   // hatches [R]: seal buttons + door-like animator bools within R m (default 60)
+                        CtLog.Info("[Dev] hatches: " + Game.Interact.Hatches.Dump(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f) + " | " + Game.Interact.Hatches.Describe() + " | " + Game.Interact.Doors.Describe());
+                        break;
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;

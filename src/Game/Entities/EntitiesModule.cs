@@ -31,6 +31,7 @@ namespace ClimbTogether.Game.Entities
             Net.On<MassReportMsg>(MassControl.OnReport);
             Net.On<MassEffectMsg>(MassControl.OnEffectMsg);
             Net.On<MassCommandMsg>(MassGate.OnCommand);
+            MassLevels.Init();
             Net.On<TickAttachMsg>(OnTickAttach);
             Net.On<GripHitMsg>(GripForward.OnMessage);
             Net.On<EggSackMsg>(EggSacks.OnMessage);

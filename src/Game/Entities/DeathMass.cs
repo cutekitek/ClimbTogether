@@ -172,14 +172,14 @@ namespace ClimbTogether.Game.Entities
             r.Msg = m; r.Time = Time.time;
         }
 
-        internal static void ForgetPeer(byte peer) { _reports.Remove(peer); MassGate.ForgetPeer(peer); }
+        internal static void ForgetPeer(byte peer) { _reports.Remove(peer); MassGate.ForgetPeer(peer); MassLevels.ForgetPeer(peer); }
 
         internal static void Clear()
         {
             lock (_effects) _effects.Clear();
             _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; _clientZoneAcc = 1f; _clientZoneLast = 1f;
             _chasedPeer = NetConst.InvalidPeer; _stuckSince = -1f; _chase = null; _chaseFrame = -1;
-            MassGate.Clear();
+            MassGate.Clear(); MassLevels.Clear();
         }
 
         // ------------------------------------------------------------ client reporting
@@ -235,9 +235,10 @@ namespace ClimbTogether.Game.Entities
                 CtLog.Info($"[Entities] mass now chases {(chased != null ? chased.ToString() : "nobody (no living player)")}" +
                            (chased != null ? $" at y {chased.Position.y:0.0} in {(lvl != null ? lvl.name : "unknown level")}" : "") +
                            $"; mass y {f.transform.position.y:0.0} active {MassNet.Active(f)}");
-                MassGate.OnChasedChanged(chased);
                 _stuckSince = -1f;
             }
+            // session writes + the chased player's location writes (last write wins), every frame
+            MassGate.OnChasedChanged(chased);
             Watchdog(f, chased, m);
         }
 
@@ -264,7 +265,7 @@ namespace ClimbTogether.Game.Entities
             try
             {
                 var lvl = LevelForMass(WorldLoader.instance != null ? WorldLoader.instance.GetCurrentLevel() : null);
-                if (lvl != null) lvlMult = lvl.massSpeedMult * (lvl.subRegion != null ? lvl.subRegion.massSpeedMult : 1f);
+                if (lvl != null) lvlMult = MassLevels.For(lvl) * (lvl.subRegion != null ? lvl.subRegion.massSpeedMult : 1f);
             }
             catch { }
             // a world script / zone of the chased player pausing it is legitimate (Info); anything else is a bug (Warn)
@@ -400,7 +401,28 @@ namespace ClimbTogether.Game.Entities
             w.WriteHalf(SpeedMult(f));
             w.WriteHalf(f.maxSpeed);
             w.WriteBool(Active(f)); w.WriteBool(CanKill(f)); w.WriteBool(HasStarted(f)); w.WriteBool(Rubberband(f));
-            // the visual root is NOT replicated: only UT_GooVisualOverride (per-machine, per-level presentation) toggles it
+            w.WriteBool(MassGate.ObjectActive);   // SetGooObjectActive / DestroyMass: hidden + stopped everywhere
+            // the visual root itself is NOT replicated: UT_GooVisualOverride is per-machine, per-level presentation;
+            // only the "object active" bit above hides it (MassGate: SetGooObjectActive(false) / DestroyMass)
+        }
+
+        private static bool _hiddenByGate;
+
+        /// <summary>Every machine: SetGooObjectActive(false) / DestroyMass hide the mass (vanilla disables the object;
+        /// here it stays alive so replication and the kill check keep working). Leaves UT_GooVisualOverride alone.</summary>
+        internal static void ApplyObjectVisual(DEN_DeathFloor f, bool objectActive)
+        {
+            if (f == null || f.visualRoot == null) return;
+            if (!objectActive)
+            {
+                if (!_hiddenByGate && f.visualRoot.activeSelf) { f.visualRoot.SetActive(false); _hiddenByGate = true; }
+                if (f.setCorruptionHeight && FXManager.fxMan != null) FXManager.fxMan.corruptionHeight = -10000f;
+            }
+            else if (_hiddenByGate)
+            {
+                _hiddenByGate = false;
+                if (DEN_DeathFloor.currentGooVisualOverride == null) f.visualRoot.SetActive(true);
+            }
         }
 
         public override void ReadState(BitReader r, double time)
@@ -412,12 +434,14 @@ namespace ClimbTogether.Game.Entities
             float smult = r.ReadHalf();
             float maxSpeed = r.ReadHalf();
             bool active = r.ReadBool(), canKill = r.ReadBool(), started = r.ReadBool(), rubber = r.ReadBool();
+            bool objectActive = r.ReadBool();
             if (r.Overflow || HasAuthority) return;
             _buf.Push(time, new MSnap { Y = y, V = v });
             RepY = y; RepV = v;
-            _repActive = active; _repCanKill = canKill;
+            _repActive = active; _repCanKill = canKill; _repObject = objectActive;
             var f = Floor;
             if (f == null) return;
+            ApplyObjectVisual(f, objectActive);
             if (!HasState) { HasState = true; ApplyHeight(); }
             Active(f) = active; CanKill(f) = canKill; Rubberband(f) = rubber;
             f.speed = speed; SpeedMult(f) = smult; f.maxSpeed = maxSpeed;
@@ -429,7 +453,9 @@ namespace ClimbTogether.Game.Entities
             else HasStarted(f) = started;
         }
 
-        private bool _repActive = true, _repCanKill = true;
+        private bool _repActive = true, _repCanKill = true, _repObject = true;
+        /// <summary>Client: replicated "object active" (false = the host hid / stopped the mass object).</summary>
+        public bool RepObjectActive => _repObject;
 
         /// <summary>Client: put the floor at the replicated height (x/z follow the local player, as vanilla).</summary>
         internal void ApplyHeight()

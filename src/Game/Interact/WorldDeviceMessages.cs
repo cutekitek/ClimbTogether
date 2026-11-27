@@ -16,6 +16,7 @@ namespace ClimbTogether.Game.Interact
         Fissure = 5,       // value: ENV_WarpFissure.FissureState (1 peeked, 2 open)
         PrinterCrafts = 6, // value: ENV_ItemPrinter.curCrafts
         Door = 7,          // value: bit0 open, bit1 locked (UT_Door)
+        Hatch = 8,         // UT_SimpleAnimatorController door-like bool: (Animator.StringToHash(name) & ~1) | value; seal CL_Button: 1 sealed (Hatches)
     }
 
     public struct WorldStateEntry

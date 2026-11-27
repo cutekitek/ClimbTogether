@@ -100,6 +100,9 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsHost)
             {
                 if (b == null || !b.CanInteract() || !InteractScope.InRange(ctx.Sender, b.transform.position, 10f)) { Denied++; return; }
+                // seal buttons (Hatches): only once every living player is past the hatch; the presser did not mirror it
+                bool seal = Hatches.IsSeal(b);
+                if (seal && !Hatches.HostMayPress(b, ctx.Sender)) { Denied++; return; }
                 int before = Presses(b);
                 using (InteractScope.Apply())
                 {
@@ -107,7 +110,7 @@ namespace ClimbTogether.Game.Interact
                 }
                 if (Presses(b) == before) { Denied++; return; }
                 Relayed++;
-                Net.Send(Make(m.Id, b), Target.AllExcept(ctx.Sender));
+                Net.Send(Make(m.Id, b), seal ? Target.Others : Target.AllExcept(ctx.Sender));
                 return;
             }
             if (!ctx.FromHost || b == null) return;

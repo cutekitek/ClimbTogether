@@ -186,6 +186,11 @@ namespace ClimbTogether.Game.Interact
                     if (ControllerCloseMethods.Contains(m) && ControllerHasDoor(ac)) return true;
                     if (ClosesDoor(ac.activateEvent, depth + 1) || ClosesDoor(ac.deactivateEvent, depth + 1)) return true;
                 }
+                else if (target is UT_SimpleAnimatorController)
+                {
+                    // animator hatches (Silos "SiloDoor" Close Trigger: SetAnimatorBool("close:true")), see Hatches
+                    if (m == "SetAnimatorBool" && Hatches.IsClosingArg(StringArg(ev, i))) return true;
+                }
                 else if (target is Animator)
                 {
                     // animator-driven doors/shutters: SetTrigger("Close") and similar
