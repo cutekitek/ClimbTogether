@@ -19,6 +19,9 @@ namespace ClimbTogether.Game.Players
         public double LastPoseTime;
         /// <summary>Replicated held items: 0/1 = hands, 2 = body lamp (see <see cref="HeldItems"/>).</summary>
         public readonly HeldSlot[] Held = new HeldSlot[HeldItems.Slots];
+        /// <summary>Replicated hand cosmetics and held-item animator state (see <see cref="HandLook"/>).</summary>
+        public readonly HandSkin Skin = new HandSkin();
+        public readonly HandAnimState[] Anim = { new HandAnimState(), new HandAnimState() };
 
         // Reliable hand events override the interpolated hand briefly (they arrive before the pose that shows them).
         public readonly bool[] EventGrip = new bool[2];
@@ -174,7 +177,9 @@ namespace ClimbTogether.Game.Players
                         Vector3 h0 = HandWorld(rp, 0, in s, in s.H0, world, out bool g0);
                         Vector3 h1 = HandWorld(rp, 1, in s, in s.H1, world, out bool g1);
                         rp.Avatar.Apply(world, s.Yaw, s.Pitch, s.Has(PoseFlags.Crouch), h0, g0, h1, g1, dt, rp.Held);
+                        rp.Avatar.ApplyHands(rp, in s);
                     }
+                    else rp.Avatar.HandsHidden(dead && rp.Resolved, rp.Resolved ? s.Vel : Vector3.zero, dt);
                 }
 
                 if (rp.Proxy != null)
@@ -200,12 +205,12 @@ namespace ClimbTogether.Game.Players
             {
                 gripping = rp.EventGrip[i];
                 if (gripping && LevelSpace.TryToWorld(rp.EventLevel[i], rp.EventPos[i], out var ew)) return ew;
-                if (!gripping) return rp.Avatar.IdleHand(i, bodyWorld, s.Yaw, s.Pitch);
+                if (!gripping) return rp.Avatar.ViewHand(i, bodyWorld, in s, in h);
             }
             gripping = h.IsGripping;
             if (gripping && LevelSpace.TryToWorld(s.Level, s.Pos + h.RelPos, out var hw)) return hw;
             gripping = false;
-            return rp.Avatar.IdleHand(i, bodyWorld, s.Yaw, s.Pitch);
+            return rp.Avatar.ViewHand(i, bodyWorld, in s, in h);
         }
 
         private static void EnsureVisuals(RemotePlayer rp)

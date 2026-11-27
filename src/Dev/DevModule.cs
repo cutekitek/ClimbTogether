@@ -769,6 +769,46 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] held: " + (sb.Length == 0 ? "no remote players" : sb.ToString()));
                         break;
                     }
+                    // ---- sprite hands on remote avatars (Players/RemoteHands, HandSprites*) ----
+                    case "handsinfo":   // dump the local hand rig (renderers, materials, layers, animator, cosmetics) -> ct-logs/handsinfo.txt
+                        CtLog.Info("[Dev] handsinfo: " + Game.Players.HandSpritesDebug.DumpLocalRig(parts.Length > 1 ? parts[1] : ""));
+                        break;
+                    case "hands":       // remote sprite hands (style, skins, shown, sprite / item + animator state); "hands dump [suffix]" -> ct-logs/remotehands*.txt
+                        CtLog.Info("[Dev] hands: " + (parts.Length > 1 && parts[1] == "dump"
+                            ? Game.Players.HandSpritesDebug.DumpRemote(parts.Length > 2 ? parts[2] : "")
+                            : Game.Players.HandSpritesDebug.Describe()));
+                        break;
+                    case "useitem":     // useitem [hand 0/1] [hold s]: use the item in that hand (fire down, up after hold s; default 0, 0.1)
+                        CtLog.Info("[Dev] useitem: " + Game.Players.HandSpritesDebug.UseItem(parts.Length > 1 ? int.Parse(parts[1]) : 0,
+                            parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0.1f));
+                        break;
+                    case "grabhold":    // grabhold [0|1|both]: grab the nearest handhold (not a rope) within 3.5 m
+                        CtLog.Info("[Dev] grabhold: " + Game.Players.HandSpritesDebug.GrabHold(parts.Length > 1 && parts[1] != "both" ? int.Parse(parts[1]) : -1));
+                        break;
+                    case "tphold":      // tphold [radius] [up]: stand below/in front of the nearest wall handhold (radius m, default 25; searched from up m above the feet)
+                        CtLog.Info("[Dev] tphold: " + Game.Players.HandSpritesDebug.TpHold(
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 25f,
+                            parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 1.5f));
+                        break;
+                    case "tpbehind":    // tpbehind [dist] [side]: dist m behind the nearest remote player (default 2.5), side m to their right, facing their way
+                        CtLog.Info("[Dev] tpbehind: " + Game.Players.HandSpritesDebug.TpBehind(
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 2.5f,
+                            parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
+                        break;
+                    case "handskinsend": // handskinsend <id|off>: replicate that hand cosmetic id instead of the real one (observer fallback test)
+                        Game.Players.HandLook.DebugSkinOverride = parts.Length > 1 && parts[1] != "off" ? parts[1] : null;
+                        CtLog.Info("[Dev] handskinsend: " + (Game.Players.HandLook.DebugSkinOverride ?? "off"));
+                        break;
+                    case "lookhands":   // aim the camera (yaw + pitch) at the nearest remote player's hands; "lookhands head" at the head
+                        CtLog.Info("[Dev] lookhands: " + Game.Players.HandSpritesDebug.LookAtRemote(parts.Length > 1 && parts[1] == "head"));
+                        break;
+                    case "handskins":   // hand cosmetics known here: id(palette count)
+                        CtLog.Info("[Dev] handskins: " + Game.Players.HandSpritesDebug.ListSkins());
+                        break;
+                    case "handskin":    // handskin <id|none> [palette] [hand 0/1]: put a hand cosmetic on the local hands (not saved)
+                        CtLog.Info("[Dev] handskin: " + Game.Players.HandSpritesDebug.SetLocalSkin(parts.Length > 1 ? parts[1] : "none",
+                            parts.Length > 2 ? int.Parse(parts[2]) : -1, parts.Length > 3 ? int.Parse(parts[3]) : -1));
+                        break;
                     // ---- death mass life cycle / hatches (MassProgression, Hatches) ----
                     case "massscan":
                         CtLog.Info("[Dev] massscan: " + MassScan.Run(parts.Length > 1 ? parts[1] : ""));

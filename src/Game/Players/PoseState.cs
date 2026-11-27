@@ -28,6 +28,19 @@ namespace ClimbTogether.Game.Players
         public float Grip;
         /// <summary>Hand (hold) position relative to the body, in the body's level frame.</summary>
         public Vector3 RelPos;
+        /// <summary>
+        /// Where the owner sees this hand on screen: the visible hand (or held item) point in the owner's camera space,
+        /// projected (x/z, y/z). Observers place a free hand along that ray at arm's length (RemoteHands).
+        /// </summary>
+        public Vector2 View;
+        /// <summary>The hand (bare sprite or held item) is not drawn on the owner's screen.</summary>
+        public bool Hidden;
+        /// <summary>
+        /// The bare hand shows a sprite that is not one of the five vanilla poses (special handholds, computers,
+        /// Hand_Takeover...): <see cref="BgHash"/> / <see cref="FgHash"/> are FNV-1a hashes of the sprite names (0 = none).
+        /// </summary>
+        public bool CustomSprite;
+        public uint BgHash, FgHash;
 
         public bool IsGripping => State == (byte)ENT_Player.InteractType.hanging || State == (byte)ENT_Player.InteractType.hold || State == (byte)ENT_Player.InteractType.grab;
     }
@@ -48,6 +61,8 @@ namespace ClimbTogether.Game.Players
         public float Visibility; // 0..1 (GameEntity.GetVisibility of the real player, for AI sight on the proxy)
         public float Ascent;     // world-offset-free max height
         public HandPose H0, H1;
+        /// <summary>Hand sprite tint (vanilla buff colours: grab-anything yellow, pilled / boosted pulses); alpha 0 or white = none.</summary>
+        public Color32 Tint;
 
         public bool Has(PoseFlags f) => (Flags & f) != 0;
 
@@ -64,6 +79,9 @@ namespace ClimbTogether.Game.Players
             w.WriteFixed(Ascent, 0.1f);
             WriteHand(w, in H0);
             WriteHand(w, in H1);
+            bool tinted = Tint.a > 127 && (Tint.r < 250 || Tint.g < 250 || Tint.b < 250);
+            w.WriteBool(tinted);
+            if (tinted) { w.WriteBits((uint)(Tint.r >> 2), 6); w.WriteBits((uint)(Tint.g >> 2), 6); w.WriteBits((uint)(Tint.b >> 2), 6); }
         }
 
         public void Read(BitReader r)
@@ -79,6 +97,8 @@ namespace ClimbTogether.Game.Players
             Ascent = r.ReadFixed(0.1f);
             H0 = ReadHand(r);
             H1 = ReadHand(r);
+            if (r.ReadBool()) Tint = new Color32((byte)(r.ReadBits(6) << 2 | 3), (byte)(r.ReadBits(6) << 2 | 3), (byte)(r.ReadBits(6) << 2 | 3), 255);
+            else Tint = default; // alpha 0 = no tint
             Sanitize();
         }
 
@@ -88,7 +108,15 @@ namespace ClimbTogether.Game.Players
             w.WriteBits(h.Pose, 3);
             w.WriteRanged(h.Grip, 0f, 1f, 6);
             w.WritePos(Vector3.ClampMagnitude(h.RelPos, 8f));
+            w.WriteRanged(Mathf.Clamp(h.View.x, -ViewRange, ViewRange), -ViewRange, ViewRange, 8);
+            w.WriteRanged(Mathf.Clamp(h.View.y, -ViewRange, ViewRange), -ViewRange, ViewRange, 8);
+            w.WriteBool(h.Hidden);
+            w.WriteBool(h.CustomSprite);
+            if (h.CustomSprite) { w.WriteUInt(h.BgHash); w.WriteUInt(h.FgHash); }
         }
+
+        /// <summary>Range of the projected view coordinates (about ±56° off the view axis).</summary>
+        public const float ViewRange = 1.5f;
 
         private static HandPose ReadHand(BitReader r)
         {
@@ -98,7 +126,11 @@ namespace ClimbTogether.Game.Players
                 Pose = (byte)r.ReadBits(3),
                 Grip = r.ReadRanged(0f, 1f, 6),
                 RelPos = r.ReadPos(),
+                View = new Vector2(r.ReadRanged(-ViewRange, ViewRange, 8), r.ReadRanged(-ViewRange, ViewRange, 8)),
+                Hidden = r.ReadBool(),
+                CustomSprite = r.ReadBool(),
             };
+            if (h.CustomSprite) { h.BgHash = r.ReadUInt(); h.FgHash = r.ReadUInt(); }
             if (h.State > 4) h.State = 0;
             if (h.Pose >= GameAccess.PoseNames.Length) h.Pose = 0;
             if (!Valid(h.RelPos) || h.RelPos.sqrMagnitude > 64f * 1.01f) h.RelPos = Vector3.zero;
@@ -132,6 +164,7 @@ namespace ClimbTogether.Game.Players
             o.Visibility = Mathf.Lerp(a.Visibility, b.Visibility, tc);
             o.H0 = LerpHand(a.H0, b.H0, tc);
             o.H1 = LerpHand(a.H1, b.H1, tc);
+            o.Tint = Color32.Lerp(a.Tint, b.Tint, tc);
             return o;
         }
 
@@ -141,6 +174,7 @@ namespace ClimbTogether.Game.Players
             o.Grip = Mathf.Lerp(a.Grip, b.Grip, t);
             // While gripping the same thing the anchor is fixed; otherwise blend.
             o.RelPos = Vector3.Lerp(a.RelPos, b.RelPos, t);
+            o.View = Vector2.Lerp(a.View, b.View, t);
             return o;
         }
 

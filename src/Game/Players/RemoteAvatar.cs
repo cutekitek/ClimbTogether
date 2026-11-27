@@ -36,6 +36,15 @@ namespace ClimbTogether.Game.Players
 
         private readonly HeldItemVisual[] _held = new HeldItemVisual[HeldItems.Slots];
         private readonly float[] _useKickUntil = new float[2];
+        private readonly Vector3[] _shoulder = new Vector3[2];
+        private float _crouchDrop;
+
+        /// <summary>The player's sprite hands (RemoteHand): their cosmetic, poses, held item view models and animations.</summary>
+        internal RemoteHand[] Hands { get; }
+        private RemoteHandStyle _style;
+        private bool _heldModels = true;
+        private bool _deadSeen;
+        private readonly byte _peer;
 
         private float _bodyHeight = 1.8f, _bodyRadius = 0.3f, _eyeHeight = 0.7f;
         private Vector3 _bodyCenter = Vector3.zero;
@@ -43,6 +52,8 @@ namespace ClimbTogether.Game.Players
         public RemoteAvatar(byte peer, string name)
         {
             _color = PeerColors[peer % PeerColors.Length];
+            _peer = peer;
+            Hands = new[] { new RemoteHand(peer, 0, _color), new RemoteHand(peer, 1, _color) };
             // Scene object: dies with the game scene; the module recreates it lazily in the next one.
             Root = new GameObject("CT_RemoteAvatar_" + peer + "_" + name);
 
@@ -75,6 +86,8 @@ namespace ClimbTogether.Game.Players
 
             _renderers = Root.GetComponentsInChildren<Renderer>(true);
             ApplyColor(_color);
+            _style = (RemoteHandStyle)(-1); // first Apply sets the primitive renderers for the configured style
+            _heldModels = HandConfig.Primitives;
             SetVisible(false);
         }
 
@@ -144,6 +157,7 @@ namespace ClimbTogether.Game.Players
             Visible = v;
             Root.SetActive(v);
             if (!v) _handInit = false;
+            if (!v && Hands != null) foreach (var h in Hands) h.Hide();
         }
 
         /// <summary>Places the puppet. <paramref name="handWorld"/> are hand points (world) and whether they're gripping.</summary>
@@ -155,6 +169,7 @@ namespace ClimbTogether.Game.Players
             Forward = rot * Vector3.forward;
 
             float crouchDrop = crouch ? _bodyHeight * 0.3f : 0f;
+            _crouchDrop = crouchDrop;
             _body.localPosition = _bodyCenter + Vector3.down * (0.15f + crouchDrop * 0.5f);
             _body.localScale = new Vector3(_bodyRadius * 2f, (_bodyHeight - 0.35f - crouchDrop) * 0.5f, _bodyRadius * 2f);
 
@@ -169,6 +184,7 @@ namespace ClimbTogether.Game.Players
             for (int i = 0; i < 2; i++)
             {
                 Vector3 shoulder = shoulderBase + right * (i == 0 ? -0.22f : 0.22f);
+                _shoulder[i] = shoulder;
                 Vector3 target = targets[i];
                 // Keep hands within arm's reach of the shoulder (a puppet with 3 m arms looks broken).
                 Vector3 d = target - shoulder;
@@ -192,10 +208,25 @@ namespace ClimbTogether.Game.Players
             // (seen in game: a teammate's hands filling the view). Hide it while it is that close.
             var cam = Camera.main;
             bool near = cam != null && (cam.transform.position - (worldPos + Vector3.up * 1.0f)).sqrMagnitude < 1.3f * 1.3f;
-            if (near != _hiddenNear)
+            var style = HandConfig.Current;
+            if (near != _hiddenNear || style != _style)
             {
                 _hiddenNear = near;
-                foreach (var r in _renderers) if (r != null) r.enabled = !near;
+                _style = style;
+                // RemoteHandStyle: the sprite hands replace the sphere hands / cylinder arms (Sprites) or overlay them (Both)
+                bool prims = style != RemoteHandStyle.Sprites;
+                foreach (var r in _renderers)
+                {
+                    if (r == null) continue;
+                    bool handPart = r.transform == _hands[0] || r.transform == _hands[1] || r.transform == _arms[0] || r.transform == _arms[1];
+                    r.enabled = !near && (prims || !handPart);
+                }
+            }
+            if (_heldModels != HandConfig.Primitives)
+            {
+                // the 3D item copies are rebuilt with / without their model (a flashlight keeps its lamp either way)
+                _heldModels = HandConfig.Primitives;
+                for (int i = 0; i < _held.Length; i++) { _held[i]?.Destroy(); _held[i] = null; }
             }
 
             UpdateHeld(held, Quaternion.Euler(Mathf.Clamp(pitch, -89f, 89f), yaw, 0f), near);
@@ -213,7 +244,7 @@ namespace ClimbTogether.Game.Players
                 if (v == null && prefab.Length > 0)
                 {
                     // The body lamp (bag flashlight) has no model: only its light is shown, like vanilla.
-                    v = _held[i] = HeldItemVisual.Create(prefab, Root.transform, i < 2);
+                    v = _held[i] = HeldItemVisual.Create(prefab, Root.transform, i < 2 && _heldModels);
                     if (v == null) continue;
                 }
                 if (v == null) continue;
@@ -254,7 +285,11 @@ namespace ClimbTogether.Game.Players
                 _hands[i].position = hand;
                 _hands[i].localScale = Vector3.one * 0.16f;
                 PlaceArm(_arms[i], shoulder, hand);
+                if (HandConfig.Sprites)
+                    Hands[i].PoseStatic(hand + Vector3.up * 0.03f, Quaternion.LookRotation(Vector3.down, Root.transform.up), HandLook.LocalSkin);
             }
+            if (HandConfig.Current == RemoteHandStyle.Sprites)
+                for (int i = 0; i < 2; i++) { _hands[i].gameObject.SetActive(false); _arms[i].gameObject.SetActive(false); }
             ApplyColor(Color.Lerp(_color, new Color(0.35f, 0.05f, 0.05f), 0.45f));
         }
 
@@ -271,6 +306,48 @@ namespace ClimbTogether.Game.Players
             arm.localScale = new Vector3(0.07f, len * 0.5f, 0.07f); // cylinder is 2 units tall
         }
 
+        /// <summary>
+        /// Free hand point (world): along the direction its owner sees the hand (or held item) on screen, at arm's length
+        /// from the eyes. Falls back to <see cref="IdleHand"/> without a replicated direction.
+        /// </summary>
+        public Vector3 ViewHand(int i, Vector3 worldPos, in PoseState s, in HandPose h)
+        {
+            if (h.View.sqrMagnitude < 1e-6f) return IdleHand(i, worldPos, s.Yaw, s.Pitch);
+            float crouchDrop = s.Has(PoseFlags.Crouch) ? _bodyHeight * 0.3f : 0f;
+            Vector3 eye = worldPos + Vector3.up * (_eyeHeight - crouchDrop);
+            var look = Quaternion.Euler(Mathf.Clamp(s.Pitch, -89f, 89f), s.Yaw, 0f);
+            // first-person hands sit low on screen; a little lower still reads as "hands in front of the chest"
+            Vector3 p = eye + look * new Vector3(h.View.x, h.View.y, 1f).normalized * HandConfig.HandReach + Vector3.down * 0.18f;
+            // keep a free hand outside the body capsule's silhouette, or it vanishes behind the body seen from behind
+            var bodyRot = Quaternion.Euler(0f, s.Yaw, 0f);
+            Vector3 local = Quaternion.Inverse(bodyRot) * (p - worldPos);
+            float minSide = _bodyRadius + 0.09f, side = i == 0 ? -1f : 1f;
+            if (local.x * side < minSide && local.z < _bodyRadius + 0.2f) local.x = side * minSide;
+            return worldPos + bodyRot * local;
+        }
+
+        /// <summary>Sprite hands of a visible player (after <see cref="Apply"/>, which placed the hand points).</summary>
+        public void ApplyHands(RemotePlayer rp, in PoseState s)
+        {
+            _deadSeen = false;
+            bool sprites = HandConfig.Sprites && !_hiddenNear;
+            bool flash = _flashUntil > 0f && Time.time < _flashUntil;
+            for (int i = 0; i < 2; i++)
+            {
+                var hp = i == 0 ? s.H0 : s.H1;
+                Hands[i].Update(_handSmoothed[i], _shoulder[i], HeadPosition, in hp, rp.Held[i].Prefab, rp.Anim[i], rp.Skin, s.Tint, flash, sprites);
+            }
+        }
+
+        /// <summary>The player is not drawn: on death the sprite hands drop for a moment, otherwise they are hidden.</summary>
+        public void HandsHidden(bool dead, Vector3 vel, float dt)
+        {
+            if (dead && !_deadSeen)
+                foreach (var h in Hands) h.StartFall(vel);
+            _deadSeen = dead;
+            foreach (var h in Hands) h.TickFall(dt);
+        }
+
         /// <summary>Idle hand point (world) in front of the body when the hand holds nothing.</summary>
         public Vector3 IdleHand(int i, Vector3 worldPos, float yaw, float pitch)
         {
@@ -281,6 +358,7 @@ namespace ClimbTogether.Game.Players
         public void Destroy()
         {
             for (int i = 0; i < _held.Length; i++) { _held[i]?.Destroy(); _held[i] = null; }
+            if (Hands != null) foreach (var h in Hands) h.Destroy();
             if (Root != null) Object.Destroy(Root);
             Root = null;
         }

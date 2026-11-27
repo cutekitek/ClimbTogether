@@ -26,10 +26,14 @@ namespace ClimbTogether.Game.Players
         {
             _hasLastSent = false;
             HeldItems.ForceResend();
+            HandLook.ForceResend();
             _nextSend = 0f;
         }
 
         public static void ResetRun() { _ascent = 0f; ForceResend(); }
+
+        /// <summary>Pose messages sent (debug: rate in HandSpritesDebug).</summary>
+        public static int PosesSent;
 
         // ---------------- registry ----------------
 
@@ -114,6 +118,7 @@ namespace ClimbTogether.Game.Players
             if (!Net.Active || p == null) return;
 
             HeldItems.TickSend(p);
+            HandLook.TickSend(p);
 
             float now = Time.unscaledTime;
             if (now < _nextSend) return;
@@ -124,6 +129,7 @@ namespace ClimbTogether.Game.Players
             if (!keyframe && PoseState.SameEncoding(_cmpA, _cmpB, in s, in _lastSent)) return;
 
             Net.Send(new PoseMsg { State = s }, Target.Others, Delivery.Unreliable);
+            PosesSent++;
             _lastSent = s; _hasLastSent = true; _lastSentAt = now;
         }
 
@@ -152,13 +158,15 @@ namespace ClimbTogether.Game.Players
             s.Ascent = _ascent;
             if (p.hands != null && p.hands.Length >= 2)
             {
-                s.H0 = SampleHand(p.hands[0], s.Level, s.Pos);
-                s.H1 = SampleHand(p.hands[1], s.Level, s.Pos);
+                s.H0 = SampleHand(p, p.hands[0], s.Level, s.Pos);
+                s.H1 = SampleHand(p, p.hands[1], s.Level, s.Pos);
+                // HandAnimation: handSprite.color = buff tint (alpha untouched by the cosmetic swap's opacity on RGB)
+                try { if (p.hands[0].handSprite != null) { s.Tint = (Color32)p.hands[0].handSprite.color; s.Tint.a = 255; } } catch { }
             }
             return s;
         }
 
-        private static HandPose SampleHand(ENT_Player.Hand h, ushort level, Vector3 bodyLocal)
+        private static HandPose SampleHand(ENT_Player p, ENT_Player.Hand h, ushort level, Vector3 bodyLocal)
         {
             if (h == null) return default;
             var hp = new HandPose
@@ -169,6 +177,7 @@ namespace ClimbTogether.Game.Players
             try { hp.Grip = Mathf.Clamp01(h.GetGripStrengthPercent()); } catch { hp.Grip = 1f; }
             try { hp.RelPos = LevelSpace.ToLocal(level, h.GetHoldWorldPosition()) - bodyLocal; } catch { hp.RelPos = Vector3.zero; }
             if (float.IsNaN(hp.RelPos.x)) hp.RelPos = Vector3.zero;
+            HandLook.SampleView(p, h, ref hp);
             return hp;
         }
 

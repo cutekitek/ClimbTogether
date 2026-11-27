@@ -34,6 +34,7 @@ namespace ClimbTogether.Game.Players
         }
 
         public static float CamY(ENT_Player p) => _camY != null && p != null ? _camY(p) : 0f;
+        public static void SetCamY(ENT_Player p, float v) { if (_camY != null && p != null) _camY(p) = v; }
 
         public static Vector3 Velocity(ENT_Player p)
         {
@@ -77,16 +78,31 @@ namespace ClimbTogether.Game.Players
         {
             try
             {
-                if (hand?.handPoses == null || hand.curForegroundSprite == null) return 0;
+                // HandAnimation sets the pose with SetSprite(background) (foreground null): compare the background sprite
+                if (hand?.handPoses == null || hand.curBackgroundSprite == null) return 0;
                 foreach (var hp in hand.handPoses)
                 {
-                    if (hp == null || hp.sprite != hand.curForegroundSprite) continue;
+                    if (hp == null || hp.sprite != hand.curBackgroundSprite) continue;
                     int i = Array.IndexOf(PoseNames, hp.id);
                     return (byte)(i < 0 ? 0 : i);
                 }
             }
             catch { }
             return 0;
+        }
+
+        /// <summary>True when the hand shows one of its vanilla pose sprites (or none) and no foreground sprite.</summary>
+        public static bool IsPoseSprite(ENT_Player.Hand hand)
+        {
+            try
+            {
+                if (hand == null) return true;
+                if (hand.curForegroundSprite != null) return false;
+                if (hand.curBackgroundSprite == null || hand.handPoses == null) return true;
+                foreach (var hp in hand.handPoses) if (hp != null && hp.sprite == hand.curBackgroundSprite) return true;
+                return false;
+            }
+            catch { return true; }
         }
     }
 }
