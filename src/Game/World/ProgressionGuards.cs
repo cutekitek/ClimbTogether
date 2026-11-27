@@ -10,7 +10,10 @@ namespace ClimbTogether.Game.World
     /// <list type="bullet">
     /// <item>no leaderboard submission (sessions are custom-seed runs; M_Gamemode.Finish additionally forces it),</item>
     /// <item>no achievements (CL_AchievementManager.SetAchievementValue),</item>
-    /// <item>no stat/profile save (StatManager.SaveStats),</item>
+    /// <item>no stat/profile save (StatManager.SaveStats) mid-run. When the run ends (all players dead → game over on
+    /// every peer, or a win) every machine runs the vanilla end-of-run save for its own player (score-screen SaveStats:
+    /// session stats into lifetime/gamemode stats, unlocks, run roaches into the bank, achievements file), and the
+    /// session-end profile restore keeps that saved state,</item>
     /// <item>no session saves / disk checkpoints on disk, no session-save loading or deletion, no in-place world
     /// regeneration from a save (CL_SaveManager.SaveSession/SaveSessionToFile/SaveLastSessionToFile/LoadSession/LoadSave/
     /// DeleteSessionSave). Disk revives therefore cannot regenerate a client's world; co-op death is WS-D's flow.</item>
@@ -23,6 +26,14 @@ namespace ClimbTogether.Game.World
     {
         private static string _snapshot;
         private static int _blockedLogs;
+        public static int RunEndSaves;
+
+        /// <summary>
+        /// The run is over on this machine: vanilla EndGameSequence (every player dead → DeathFlow game over on every
+        /// peer, or a win) set <c>CL_GameManager.runHasEnded</c> before its score screen saves. Each machine then writes
+        /// its own player's profile (vanilla StatManager.SaveStats). Mid-run it is never set (InitializeGlobals clears it).
+        /// </summary>
+        internal static bool RunEndSaveAllowed => CL_GameManager.runHasEnded && CL_GameManager.gMan != null;
 
         internal static void Blocked(string what)
         {
@@ -60,7 +71,23 @@ namespace ClimbTogether.Game.World
     [HarmonyPatch(typeof(StatManager), nameof(StatManager.SaveStats))]
     internal static class Patch_StatManager_SaveStats
     {
-        private static bool Prefix() { if (!Net.Active) return true; ProgressionGuards.Blocked("StatManager.SaveStats"); return false; }
+        private static bool Prefix(out bool __state)
+        {
+            __state = false;
+            if (!Net.Active) return true;
+            if (ProgressionGuards.RunEndSaveAllowed)
+            {
+                __state = true;
+                ProgressionGuards.RunEndSaves++;
+                CtLog.Info($"[World] run ended (game over / win): saving this player's profile (StatManager.SaveStats, allowScores={(CL_GameManager.gMan != null && CL_GameManager.gMan.allowScores)}, cheated={CommandConsole.hasCheated})");
+                return true;
+            }
+            ProgressionGuards.Blocked("StatManager.SaveStats");
+            return false;
+        }
+
+        // The written profile is the new base: the session-end restore must not roll it back.
+        private static void Postfix(bool __state) { if (__state) ProgressionGuards.SnapshotProfile(); }
     }
 
     [HarmonyPatch(typeof(CL_AchievementManager), nameof(CL_AchievementManager.SetAchievementValue))]
