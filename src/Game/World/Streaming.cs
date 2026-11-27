@@ -130,7 +130,47 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        public static void Reset() { _keep.Clear(); _infoByLevel.Clear(); _keepFrame = -1; }
+        private static readonly HashSet<LevelInfo> _foreignActive = new HashSet<LevelInfo>();
+        private static readonly List<LevelInfo> _tmp = new List<LevelInfo>();
+
+        /// <summary>
+        /// LoadUnload only walks the current branch of this machine. Levels of OTHER branches (a teammate took a side
+        /// branch, or this player did and teammates stayed on the main path) that are in the keep set are activated
+        /// here, and deactivated again when nobody is around them any more.
+        /// </summary>
+        public static void KeepForeignBranches(WorldLoader wl)
+        {
+            var cur = wl?.currentBranch;
+            if (cur == null) return;
+            foreach (var li in _keep)
+            {
+                if (li == null || li.branch == cur || li == cur.parentLevel) continue;
+                var lvl = li.GetLevel();
+                if (lvl == null) continue;
+                bool was = li.loaded && lvl.gameObject.activeSelf;
+                if (!lvl.gameObject.activeSelf) lvl.gameObject.SetActive(true);
+                li.loaded = true;
+                li.adjacent = false;
+                if (!was)
+                {
+                    lvl.OnLevelActivate();
+                    WorldLoader.onLevelActivate?.Invoke(li);
+                }
+                _foreignActive.Add(li);
+            }
+            _tmp.Clear();
+            foreach (var li in _foreignActive) if (li == null || !_keep.Contains(li) || li.branch == cur) _tmp.Add(li);
+            foreach (var li in _tmp)
+            {
+                _foreignActive.Remove(li);
+                if (li == null || li.branch == cur || li == cur.parentLevel) continue;
+                var lvl = li.GetLevel();
+                if (lvl != null && lvl.gameObject.activeSelf) lvl.gameObject.SetActive(false);
+                li.loaded = false;
+            }
+        }
+
+        public static void Reset() { _keep.Clear(); _infoByLevel.Clear(); _foreignActive.Clear(); _keepFrame = -1; }
     }
 
     /// <summary>
@@ -155,6 +195,12 @@ namespace ClimbTogether.Game.World
             var last = t[t.Count - 1];
             __state = new State { Last = last, Orig = last.stopLevel };
             last.stopLevel = true;
+        }
+
+        private static void Postfix(WorldLoader __instance)
+        {
+            if (!Net.Active) return;
+            try { Streaming.KeepForeignBranches(__instance); } catch (Exception e) { CtLog.Debug("[World] foreign branches: " + e.Message); }
         }
 
         private static void Finalizer(State __state)

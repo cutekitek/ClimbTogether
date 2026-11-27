@@ -20,8 +20,8 @@ namespace ClimbTogether.Game.World
     [HarmonyPatch(typeof(WorldLoader), "GenerateLevels")]
     internal static class Patch_WorldLoader_GenerateLevels
     {
-        private static bool Prefix(WorldLoader __instance, BranchInfo branch, GenerationParameters genParams, ref IEnumerator __result)
-            => LevelChain.GenerateLevelsPrefix(__instance, branch, genParams, ref __result);
+        private static bool Prefix(WorldLoader __instance, BranchInfo branch, ref GenerationParameters genParams, ref IEnumerator __result)
+            => LevelChain.GenerateLevelsPrefix(__instance, branch, ref genParams, ref __result);
     }
 
     /// <summary>Binds the new level to its id (host) or to the next host entry (client): id, region, subregion.</summary>

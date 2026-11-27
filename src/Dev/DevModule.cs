@@ -106,6 +106,12 @@ namespace ClimbTogether.Dev
             {
                 var parts = action.Split(' ');
                 var player = ENT_Player.GetPlayer();
+                if ((parts[0] == "host" || parts[0] == "client") && parts.Length > 1)
+                {
+                    // "host <action>" / "client <action>": run only on that side
+                    if ((parts[0] == "host") == Net.IsHost) RunAction(action.Substring(parts[0].Length + 1));
+                    return;
+                }
                 switch (parts[0])
                 {
                     case "tp":
@@ -410,6 +416,31 @@ namespace ClimbTogether.Dev
                         player.DropHang(0.5f);
                         CtLog.Info("[Dev] released holds");
                         break;
+                    case "branchgen":
+                    {
+                        // teleport to the nearest side-branch generator (secret shortcut etc.) and fire it
+                        UT_BranchGenerator best = null; float bd = float.MaxValue;
+                        foreach (var g in UnityEngine.Object.FindObjectsByType<UT_BranchGenerator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        {
+                            if (g == null || g.branch == null || g.branch.Count == 0) continue;
+                            float d = (g.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = g; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no branch generator"); return; }
+                        var at = best.startTransform != null ? best.startTransform.position : best.transform.position;
+                        player.Teleport(at + Vector3.up * 0.5f);
+                        CtLog.Info($"[Dev] firing branch generator '{best.name}' level {LevelSpace.LevelOf(best.transform)} ({best.branch.Count} options, teleport={best.teleportPlayerIntoBranch} switch={best.switchToBranchAfterGenerating} deleteRoot={best.deleteRootBranch})");
+                        best.Generate();
+                        break;
+                    }
+                    case "branches":
+                    {
+                        var wl = WorldLoader.instance;
+                        if (wl == null) return;
+                        foreach (var b in ClimbTogether.Game.World.DevWorldAccess.Branches(wl))
+                            CtLog.Info($"[Dev] branch {b.id}: {b.levelTracker?.Count ?? 0} levels{(b == wl.currentBranch ? " (current)" : "")} parent={(b.parentLevel != null ? b.parentLevel.GetLevel()?.name : "-")}");
+                        break;
+                    }
                     case "tptrap":
                     {
                         ENV_BearTrap best = null; float bd = float.MaxValue;

@@ -214,8 +214,9 @@ namespace ClimbTogether.Game.World
         // =============================================================== patch handlers
 
         /// <summary>WorldLoader.GenerateLevels prefix. Clients replace every generation with a host-driven one.</summary>
-        public static bool GenerateLevelsPrefix(WorldLoader wl, BranchInfo branch, GenerationParameters genParams, ref IEnumerator result)
+        public static bool GenerateLevelsPrefix(WorldLoader wl, BranchInfo branch, ref GenerationParameters genParams, ref IEnumerator result)
         {
+            if (Net.IsHost) { BranchSync.HostResolveGenerator(wl, branch, ref genParams); return true; }
             if (!Net.IsClient) return true;
             if (genParams != null && _passThrough.Contains(genParams)) return true;
             if (!RunLifecycle.ClientFollowing)
@@ -237,7 +238,7 @@ namespace ClimbTogether.Game.World
             while ((chunk = TakeChunkFor(isRoot, parentKey, !InitialGenDone)) == null)
             {
                 float waited = Time.realtimeSinceStartup - t0;
-                if (!RunLifecycle.ClientFollowing || waited > (isRoot ? 90f : 20f))
+                if (!RunLifecycle.ClientFollowing || waited > (isRoot ? 90f : 60f))
                 {
                     if (isRoot)
                     {
@@ -246,11 +247,21 @@ namespace ClimbTogether.Game.World
                         RunLifecycle.ClientAbortToMenu("no world from host");
                         yield break;
                     }
-                    CtLog.Warn($"[World] no host chunk for branch {branch?.id} (parent level {parentKey}); generating locally (may not match the host)");
-                    var p = original ?? new GenerationParameters();
-                    _passThrough.Add(p);
-                    yield return GameAccess.GenerateLevels(wl, branch, p);
-                    _passThrough.Remove(p);
+                    // Never generate locally: the levels would not match the host and a branch generated from a
+                    // stale current branch throws (GetLevelIdsAfterRegion). Drop the empty branch instead.
+                    CtLog.Error($"[World] no host chunk for branch {branch?.id} (parent level {parentKey}) after {waited:F0}s; dropping the branch here");
+                    try
+                    {
+                        var list = GameAccess.WL_branches?.Invoke(wl);
+                        if (branch != null && branch.levelTracker != null && branch.levelTracker.Count == 0)
+                        {
+                            list?.Remove(branch);
+                            branch.parent?.children?.Remove(branch);
+                            if (wl.currentBranch == branch && list != null && list.Count > 0) wl.currentBranch = branch.parent ?? list[0];
+                        }
+                    }
+                    catch (Exception e) { CtLog.Error("[World] dropping branch", e); }
+                    WorldLoader.isLoaded = true;
                     yield break;
                 }
                 yield return null;
@@ -269,7 +280,8 @@ namespace ClimbTogether.Game.World
             for (int i = 0; i < Pending.Count; i++)
             {
                 var c = Pending[i].chunk;
-                if (isRoot ? c.ParentLevel != LevelSpace.NoLevel : c.ParentLevel != parentKey) continue;
+                // A branch's first batch has no previous level; later batches of that branch are continuations.
+                if (isRoot ? c.ParentLevel != LevelSpace.NoLevel : (c.ParentLevel != parentKey || c.PrevId >= 0)) continue;
                 Pending.RemoveAt(i);
                 if (!isRoot || !mergeRoot) return c;
                 var merged = new ChainChunk { PrevId = c.PrevId, ParentLevel = c.ParentLevel, HasAnchor = c.HasAnchor, AnchorPos = c.AnchorPos, AnchorRot = c.AnchorRot };
@@ -301,7 +313,9 @@ namespace ClimbTogether.Game.World
                     Pending.RemoveAt(i);
                 }
 
-            int idx = Pending.FindIndex(p => p.chunk.ParentLevel == LevelSpace.NoLevel);
+            // Root chunks, and continuation chunks of side branches whose previous level exists here.
+            int idx = Pending.FindIndex(p => p.chunk.ParentLevel == LevelSpace.NoLevel
+                                             || (p.chunk.PrevId >= 0 && FindByGameId(wl, p.chunk.PrevId) != null));
             if (idx < 0) return;
             var chunk = Pending[idx].chunk;
             Pending.RemoveAt(idx);

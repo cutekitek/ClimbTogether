@@ -25,6 +25,8 @@ namespace ClimbTogether.Game.World
 
             RunLifecycle.Init();
             FlagSync.Init();
+            BranchSync.Init();
+            SessionPause.Init();
             Net.On<ChainChunkMsg>(OnChainChunk);
             Net.On<LevelHashMsg>(OnLevelHash);
             Net.On<LevelMismatchMsg>(OnLevelMismatch);
@@ -46,6 +48,7 @@ namespace ClimbTogether.Game.World
                 RunLifecycle.ClientUpdate();
                 RunLifecycle.RetryDeferredRunStart();
                 LevelChain.ClientDriveChunks();
+                BranchSync.Update();
                 FlushHashes();
             }
             Recenter(wl);
@@ -54,6 +57,7 @@ namespace ClimbTogether.Game.World
         public override void OnSceneLoaded(string sceneName)
         {
             WorldPause.MenuOpen = false;
+            BranchSync.Reset();
             if (Net.IsHost) RunLifecycle.HostSceneLoaded(sceneName);
             else if (Net.IsClient) RunLifecycle.ClientSceneLoaded(sceneName);
         }
@@ -73,18 +77,23 @@ namespace ClimbTogether.Game.World
         public override void OnSessionEnded(string reason)
         {
             WorldPause.MenuOpen = false;
+            SessionPause.Reset();
             RunLifecycle.SessionEnded();
             LevelChain.ForgetAllIndices();
             Streaming.Reset();
+            BranchSync.Reset();
             HashStatus.Clear();
             ProgressionGuards.RestoreProfile();
         }
 
-        public override void OnPeerJoined(NetPeerInfo peer) => RunLifecycle.PeerJoined(peer);
+        public override void OnPeerJoined(NetPeerInfo peer) { RunLifecycle.PeerJoined(peer); SessionPause.PeerJoined(peer.Id); }
+
+        public override void OnGUI() { if (Net.Active) SessionPause.OnGUI(); }
 
         public override void OnPeerLeft(NetPeerInfo peer)
         {
             RunLifecycle.PeerLeft(peer);
+            SessionPause.PeerLeft(peer.Id);
             HashStatus.Remove(peer.Id);
         }
 
