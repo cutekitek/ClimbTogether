@@ -662,15 +662,35 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] teleported to {best.itemData.prefabName} at {best.transform.position} ({Mathf.Sqrt(bd):F1} m away, level {LevelSpace.LevelOf(best.transform)})");
                         break;
                     }
+                    case "itemorigin":
+                        // "itemorigin [fragment] [R]": hierarchy path (with component types) of active world items near the player
+                        CtLog.Info("[Dev] itemorigin: " + Game.Interact.PerPlayerItemsScan.Origins(player.transform.position,
+                            parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 60f));
+                        break;
+                    case "bag":
+                    {
+                        var inv = Inventory.instance;
+                        var names = new System.Collections.Generic.List<string>();
+                        if (inv != null)
+                        {
+                            foreach (var h in inv.itemHands) if (h?.currentItem != null) names.Add("hand:" + h.currentItem.prefabName);
+                            foreach (var it in inv.bagItems) if (it != null) names.Add(it.prefabName);
+                        }
+                        CtLog.Info($"[Dev] bag ({names.Count}): {string.Join(", ", names)}");
+                        break;
+                    }
                     case "pickupall":
                     {
-                        // pick up every per-player item within 8 m into the bag (tests that copies are real world items)
+                        // "pickupall [all] [R]": pick up every per-player item (or every item) within R m (default 8) into the
+                        // bag, like a greedy player (tests that copies are real world items and the reservation)
                         int n = 0;
+                        bool any = parts.Length > 1 && parts[1] == "all";
+                        float pr = parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 8f;
                         foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                         {
                             if (io == null || io.itemData == null || io.itemData.inventory != null || !io.CanPickup()) continue;
-                            if (!Game.Interact.PerPlayerItems.IsPerPlayer(io.itemData.prefabName)) continue;
-                            if ((io.transform.position - player.transform.position).sqrMagnitude > 64f) continue;
+                            if (!any && !Game.Interact.PerPlayerItems.IsPerPlayer(io.itemData.prefabName)) continue;
+                            if ((io.transform.position - player.transform.position).sqrMagnitude > pr * pr) continue;
                             var ni = io.GetComponent<NetObject>();
                             CtLog.Info($"[Dev] pickupall: {io.itemData.prefabName} id={(ni != null ? ni.Id.ToString() : "-")}");
                             Inventory.instance.AddItemToHand(io.itemData, player.hands[n % 2]);
