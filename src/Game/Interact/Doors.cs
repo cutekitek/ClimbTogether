@@ -82,7 +82,7 @@ namespace ClimbTogether.Game.Interact
             Net.On<DoorRequest>(OnDoorRequest);
         }
 
-        public static void Reset() { if (_byId.Count > 0) CtLog.Info($"[Doors] reset ({_byId.Count} gated zones dropped)"); _byInstance.Clear(); _byId.Clear(); _wasAlive.Clear(); _arrivedAt.Clear(); _requestRate.Clear(); }
+        public static void Reset() { _byInstance.Clear(); _byId.Clear(); _wasAlive.Clear(); _arrivedAt.Clear(); _requestRate.Clear(); }
 
         public static void OnPeerLeft(byte peer)
         {
@@ -117,7 +117,7 @@ namespace ClimbTogether.Game.Interact
                 Add(new Zone { Id = id, Radius = pr, GateEnter = true });
                 n++;
             }
-            if (n > 0) CtLog.Info($"[Doors] level {level}: {n} gated door zones");
+            if (n > 0) CtLog.Debug($"[Doors] level {level}: {n} gated door zones");
         }
 
         private static void Add(Zone z)
