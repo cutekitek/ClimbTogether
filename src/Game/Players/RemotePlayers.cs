@@ -17,7 +17,8 @@ namespace ClimbTogether.Game.Players
         public bool Resolved;              // Current level is loaded here and the puppet is placed
         public Vector3 WorldPos;
         public double LastPoseTime;
-        public readonly string[] HeldItems = { "", "" };
+        /// <summary>Replicated held items: 0/1 = hands, 2 = body lamp (see <see cref="HeldItems"/>).</summary>
+        public readonly HeldSlot[] Held = new HeldSlot[HeldItems.Slots];
 
         // Reliable hand events override the interpolated hand briefly (they arrive before the pose that shows them).
         public readonly bool[] EventGrip = new bool[2];
@@ -122,13 +123,6 @@ namespace ClimbTogether.Game.Players
             rp.EventUntil[m.Hand] = Time.time + 0.3f;
         }
 
-        public static void OnHeldItem(HeldItemMsg m, MessageContext ctx)
-        {
-            if (ctx.IsLocal || m.Hand > 1) return;
-            var rp = GetOrAdd(ctx.Sender);
-            if (rp != null) rp.HeldItems[m.Hand] = m.PrefabName ?? "";
-        }
-
         public static void OnDamageTaken(DamageTakenMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
@@ -179,7 +173,7 @@ namespace ClimbTogether.Game.Players
                     {
                         Vector3 h0 = HandWorld(rp, 0, in s, in s.H0, world, out bool g0);
                         Vector3 h1 = HandWorld(rp, 1, in s, in s.H1, world, out bool g1);
-                        rp.Avatar.Apply(world, s.Yaw, s.Pitch, s.Has(PoseFlags.Crouch), h0, g0, h1, g1, dt);
+                        rp.Avatar.Apply(world, s.Yaw, s.Pitch, s.Has(PoseFlags.Crouch), h0, g0, h1, g1, dt, rp.Held);
                     }
                 }
 

@@ -56,6 +56,13 @@ namespace ClimbTogether.Game.Interact
 
         internal static bool IsTakenOnHost(NetId id) => _taken.ContainsKey(id);
 
+        /// <summary>
+        /// &gt; 0 while the local inventory moves an item between its own hands (Inventory.SwapHands). Vanilla does that by
+        /// DropItemFromHand → DropItemIntoWorld(item, Vector3.zero) followed by AddItemToHand in the same frame, so the
+        /// world drop/pickup hooks must ignore it: the item never leaves the player (see ItemHandMoves.cs).
+        /// </summary>
+        internal static int LocalHandMoveDepth;
+
         // =============== attach / registration ===============
 
         /// <summary>Gets or adds the NetItem / NetBody for a world object (does not register).</summary>
@@ -75,6 +82,8 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active || item == null) return true;
             if (InteractScope.LocalEffectsBlocked) return false;    // re-running another player's interaction never fills OUR inventory
+            if (LocalHandMoveDepth > 0) return true;                 // hand ↔ hand swap: not a world pickup
+            if (item.inventory != null) return true;                 // bag / pocket / hand → hand: already ours, not a world pickup
             var drop = DropObject(item);
             if (drop == null || !drop.gameObject.activeInHierarchy) return true;   // not a world pickup
             var ni = drop.GetComponent<NetItem>();
@@ -196,6 +205,7 @@ namespace ClimbTogether.Game.Interact
         internal static void AfterDropIntoWorld(Inventory inv, Item item)
         {
             if (!Net.Active || Net.Suppressed || item == null || inv != Inventory.instance) return;
+            if (LocalHandMoveDepth > 0) return;   // SwapHands' transient drop at Vector3.zero: the item goes straight back into a hand
             var drop = DropObject(item);
             if (drop == null) return;
             var nb = EnsureBody(drop.gameObject) as NetItem;

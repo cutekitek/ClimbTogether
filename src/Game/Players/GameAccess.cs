@@ -88,11 +88,5 @@ namespace ClimbTogether.Game.Players
             catch { }
             return 0;
         }
-
-        public static string HeldItemName(ENT_Player.Hand hand)
-        {
-            try { return hand?.inventoryHand?.currentItem?.prefabName ?? ""; }
-            catch { return ""; }
-        }
     }
 }

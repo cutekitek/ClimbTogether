@@ -9,7 +9,7 @@ namespace ClimbTogether.Game.Players
     {
         public const ushort Pose = MsgIds.PlayersBase + 0;
         public const ushort HandEvent = MsgIds.PlayersBase + 1;
-        public const ushort HeldItem = MsgIds.PlayersBase + 2;
+        // PlayersBase + 2 (old HeldItemMsg, prefab name only) is retired: see HeldVisual.
         public const ushort DamageTaken = MsgIds.PlayersBase + 3;
         public const ushort Teleported = MsgIds.PlayersBase + 4;
         public const ushort Died = MsgIds.PlayersBase + 5;
@@ -23,6 +23,7 @@ namespace ClimbTogether.Game.Players
         public const ushort ProxyEffect = MsgIds.PlayersBase + 13;
         public const ushort ProxyBuff = MsgIds.PlayersBase + 14;
         public const ushort ProxyKill = MsgIds.PlayersBase + 15;
+        public const ushort HeldVisual = MsgIds.PlayersBase + 32;
     }
 
     /// <summary>Owner → others, unreliable, ~30 Hz on change + 2 s keyframe. Stamp = ctx.SentTime (host session time).</summary>
@@ -58,16 +59,6 @@ namespace ClimbTogether.Game.Players
             Handhold = r.ReadNetId();
             Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos();
         }
-    }
-
-    /// <summary>Owner → others, reliable: item held in a hand changed (Item.prefabName, "" = empty).</summary>
-    [NetMessage(PlayerMsgIds.HeldItem, RateLimit = 20)]
-    public struct HeldItemMsg : INetMessage
-    {
-        public byte Hand;
-        public string PrefabName;
-        public void Write(BitWriter w) { w.WriteBits(Hand, 1); w.WriteString(PrefabName, 64); }
-        public void Read(BitReader r) { Hand = (byte)r.ReadBits(1); PrefabName = r.ReadString(64); }
     }
 
     /// <summary>Owner → others, reliable: the real player took damage (puppet flash / log).</summary>

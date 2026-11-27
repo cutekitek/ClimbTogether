@@ -24,7 +24,11 @@ namespace ClimbTogether.Game.Players
             Net.On<PoseMsg>(RemotePlayers.OnPose);
             Net.On<TeleportedMsg>(RemotePlayers.OnTeleported);
             Net.On<HandEventMsg>(RemotePlayers.OnHandEvent);
-            Net.On<HeldItemMsg>(RemotePlayers.OnHeldItem);
+            Net.On<HeldVisualMsg>(HeldItems.OnHeldVisual);
+            Interact.Items.RemoteItemUse += (peer, hand, kind, prefab) =>
+            {
+                if (kind == Interact.ItemUseKind.Use && RemotePlayers.All.TryGetValue(peer, out var user)) user.Avatar?.UseKick(hand);
+            };
             Net.On<DamageTakenMsg>(RemotePlayers.OnDamageTaken);
 
             Net.On<DiedMsg>(DeathFlow.OnDied);
@@ -41,8 +45,8 @@ namespace ClimbTogether.Game.Players
             Net.On<ProxyKillMsg>(LocalPlayerSync.OnProxyKill);
 
             JoinSync.Register(JoinSyncKey, JoinSyncOrder,
-                w => RosterEntry.WriteList(w, DeathFlow.BuildRoster()),
-                r => DeathFlow.ApplyRoster(RosterEntry.ReadList(r)));
+                w => { RosterEntry.WriteList(w, DeathFlow.BuildRoster()); HeldItems.WriteJoin(w); },
+                r => { DeathFlow.ApplyRoster(RosterEntry.ReadList(r)); HeldItems.ReadJoin(r); });
 
             LocalPlayerSync.UpdateRegistry(); // the local entry exists in single player too
         }
@@ -129,7 +133,7 @@ namespace ClimbTogether.Game.Players
                     Vector3 sp = cam.WorldToScreenPoint(head);
                     if (sp.z <= 0.1f || sp.z > 120f) continue;
                     string label = rp.Name;
-                    string items = HeldLabel(rp);
+                    string items = HeldItems.Label(rp);
                     if (items.Length > 0) label += "\n<size=11>" + items + "</size>";
                     var col = RemoteAvatar.PeerColors[rp.Peer % RemoteAvatar.PeerColors.Length];
                     float y = Screen.height - sp.y;
@@ -141,24 +145,24 @@ namespace ClimbTogether.Game.Players
                 GUI.color = Color.white;
             }
 
-            if (Spectator.Active && !DeathFlow.GameOverRan)
+            if (Spectator.InKillcam)
+            {
+                string cause = Killcam.DeathMessage ?? "";
+                string by = Killcam.KillerName != null ? "Killed by " + Killcam.KillerName : "";
+                string detail = cause.Length > 0 && by.Length > 0 ? cause + "\n" + by : cause + by;
+                string text = $"YOU DIED\n{detail}\n<size={Mathf.RoundToInt(13 * ui)}>[Space / LMB to skip]</size>";
+                _hud.richText = true;
+                GUI.Box(new Rect(Screen.width * 0.5f - 280f * ui, 24f * ui, 560f * ui, 100f * ui), text, _hud);
+            }
+            else if (Spectator.Active && !DeathFlow.GameOverRan)
             {
                 string who = Spectator.TargetName != null ? "Spectating " + Spectator.TargetName : "No living teammate to watch";
                 string respawn = DeathFlow.HasPendingRespawn
                     ? "Respawning at the next breakroom as soon as it is loaded..."
                     : "Waiting for the next breakroom above you to be generated...";
-                string text = $"YOU DIED  ({DeathFlow.DeadSeconds:0}s)\n{who}   [LMB / RMB to switch]\n{respawn}";
-                GUI.Box(new Rect(Screen.width * 0.5f - 260f, 24f, 520f, 74f), text, _hud);
+                string text = $"YOU DIED  ({DeathFlow.DeadSeconds:0}s)\n{who}   [LMB / RMB or Q / E to switch]\n{respawn}";
+                GUI.Box(new Rect(Screen.width * 0.5f - 280f * ui, 24f * ui, 560f * ui, 80f * ui), text, _hud);
             }
-        }
-
-        private static string HeldLabel(RemotePlayer rp)
-        {
-            string a = rp.HeldItems[0], b = rp.HeldItems[1];
-            if (string.IsNullOrEmpty(a) && string.IsNullOrEmpty(b)) return "";
-            if (string.IsNullOrEmpty(a)) return b;
-            if (string.IsNullOrEmpty(b)) return a;
-            return a + " | " + b;
         }
     }
 
@@ -181,6 +185,9 @@ namespace ClimbTogether.Game.Players
                 if (Net.IsHost && DeathFlow.IsHostDead(e.Peer)) sb.Append(DeathFlow.IsHostAssigned(e.Peer) ? " respawn-assigned" : " awaiting-breakroom");
                 sb.Append(']');
             }
+            if (Spectator.InKillcam) sb.Append(" killcam(").Append(Killcam.KillerName ?? "-").Append(')');
+            sb.Append(" held=").Append(HeldItems.Local[0].Prefab).Append('|').Append(HeldItems.Local[1].Prefab);
+            if (HeldItems.Local[0].LampOn || HeldItems.Local[1].LampOn || HeldItems.Local[HeldItems.BodySlot].LampOn) sb.Append("(lamp)");
             if (Spectator.Active) sb.Append(" spectating=").Append(Spectator.TargetName ?? "-").Append(DeathFlow.HasPendingRespawn ? " pending-respawn" : "");
             sb.Append(" nextBreakroom=").Append(Breakrooms.NextAboveLocal());
             if (DeathFlow.GameOverRan) sb.Append(" GAMEOVER");
