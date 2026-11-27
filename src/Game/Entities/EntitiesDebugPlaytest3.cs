@@ -234,7 +234,7 @@ namespace ClimbTogether.Game.Entities
             return sb.Length == 0 ? " none" : sb.ToString();
         }
 
-        public static string TeleportToVent(ENT_Player player, float dist)
+        public static string TeleportToVent(ENT_Player player, float dist, float sideOffset = 0f)
         {
             DEN_VentThing best = null; float bd = float.MaxValue;
             foreach (var v in UnityEngine.Object.FindObjectsByType<DEN_VentThing>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -245,7 +245,8 @@ namespace ClimbTogether.Game.Entities
             }
             if (best == null) return "no vent thing";
             var dir = best.transform.forward; if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
-            var dest = best.transform.position + dir.normalized * dist;
+            var side = Vector3.Cross(Vector3.up, dir).normalized;
+            var dest = best.transform.position + dir.normalized * dist + side * sideOffset;
             bool floor = Physics.Raycast(dest + Vector3.up * 0.5f, Vector3.down, out var hit, 25f, ~0, QueryTriggerInteraction.Ignore);
             if (floor) dest = hit.point + Vector3.up * 1.1f;
             player.Teleport(dest);

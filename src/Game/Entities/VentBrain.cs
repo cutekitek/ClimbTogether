@@ -150,12 +150,13 @@ namespace ClimbTogether.Game.Entities
                 if (curOk) return;                                    // nobody in range: vanilla retreats from the current one
                 best = fallback; bestT = fallbackT;
                 if (best == null) return;
+                bestHand = Vector3.Distance(hand, bestT.position);
             }
             if (best == cur && curOk) return;
             if (curInRange && bestHand > curHand * 0.8f) return;      // stick to the current target unless clearly closer
             v.SetTarget(bestT);
             Retargets++;
-            CtLog.Info($"[Entities] vent {v.name}: reach target #{best.Peer} ({bestHand:0.0} m from the hand) instead of {(cur == null ? "-" : "#" + cur.Peer)}{(curOk ? $" ({curHand:0.0} m)" : " (gone)")}");
+            CtLog.Info($"[Entities] vent {v.name}: reach target #{best.Peer} ({bestHand:0.0} m from the hand) instead of {(cur == null ? "-" : "#" + cur.Peer)}{(curOk ? $" ({curHand:0.0} m)" : " (dead, gone or held by another arm)")}");
         }
 
         /// <summary>A remote victim died, left or became unusable: let go (no damage).</summary>
