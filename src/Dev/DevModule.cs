@@ -429,6 +429,7 @@ namespace ClimbTogether.Dev
                         foreach (var g in UnityEngine.Object.FindObjectsByType<UT_BranchGenerator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                         {
                             if (g == null || g.branch == null || g.branch.Count == 0) continue;
+                            if (parts.Length > 1 && g.name.IndexOf(parts[1], StringComparison.OrdinalIgnoreCase) < 0) continue; // branchgen [NameFragment]
                             float d = (g.transform.position - player.transform.position).sqrMagnitude;
                             if (d < bd) { bd = d; best = g; }
                         }
@@ -862,6 +863,14 @@ namespace ClimbTogether.Dev
                     case "hatches":   // hatches [R]: seal buttons + door-like animator bools within R m (default 60)
                         CtLog.Info("[Dev] hatches: " + Game.Interact.Hatches.Dump(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f) + " | " + Game.Interact.Hatches.Describe() + " | " + Game.Interact.Doors.Describe());
+                        break;
+                    // ---- admin moves / run-end saves (Game/Players/AdminMoves.cs, World/ProgressionGuards.cs) ----
+                    case "cmd":       // cmd <console line>: run a game console line, e.g. "cmd ct_respawn all" ("-ct-do" splits on ';')
+                        if (CommandConsole.instance == null) { CtLog.Warn("[Dev] no console"); break; }
+                        CommandConsole.instance.ExecuteCommand(action.Substring(4), false);
+                        break;
+                    case "saves":     // run-end save state: runHasEnded, allowed, saves written, save folder
+                        CtLog.Info($"[Dev] saves: runHasEnded={CL_GameManager.runHasEnded} allowed={Game.World.ProgressionGuards.RunEndSaveAllowed} written={Game.World.ProgressionGuards.RunEndSaves} folder={ShipmatesIO.PersistentDataPath}");
                         break;
                     // ---- group transits: Hadal Diver dive / teleport (Game/World/GroupTransit*.cs, Dev/DiverScan.cs) ----
                     case "diverscan": // diverscan [levelFilter]: branch generators / teleporters / diver wiring -> ct-logs/diverscan.txt
