@@ -70,7 +70,7 @@ namespace ClimbTogether.Networking
         public const byte InvalidPeer = 255;
         /// <summary>Game rule: hard cap on players including the host.</summary>
         public const int MaxPlayers = 4;
-        public const byte ProtocolVersion = 4; // 0.3.1: per-player artifact altar (0.3.0: mass state, turret state, vent thing, hatch world state, projectile steering)
+        public const byte ProtocolVersion = 5; // 0.3.2: vent thing (host AI, victim msgs), lifts, group transit (Hadal Diver). 0.3.1: per-player artifact altar (0.3.0: mass state, turret state, vent thing, hatch world state, projectile steering)
         public const ushort Magic = 0xC17B;
         /// <summary>Network tick rate (Hz) for snapshots / pose sends.</summary>
         public const int TickRate = 30;

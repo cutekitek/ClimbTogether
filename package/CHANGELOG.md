@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2
+
+Both players need this version: it does not connect with 0.3.1.
+
+- Vent thing: reacts to every player again. It reaches for the nearest player (and switches to a closer one while it isn't holding anyone), flees when any player looks at it, and a grabbed player feels the grab on their own screen while everyone sees the arm holding them. Any player's hit frees them.
+- Interlude lift (Pipeworks → Habitation "ascend"): the lift only starts when every living player is inside the cabin ("waiting for X to get in" otherwise), and it moves the same way and at the same time for everyone. Players who join later get the lift where it is.
+- Hadal Diver: when someone jumps in, everyone jumps in; when someone reaches the teleport at the head, everyone is teleported into the shortcut together. Dead players follow the group and respawn on the new path. Nobody is left in a deleted level.
+- Endless modes: every player gets their own full start kit (Endless Core: pitons, beans, crossbow, pouch; Endless Nest and the other Endless starts likewise). Each player can take one share; the rest stays reserved for teammates.
+- Fixed beans being doubled when several players have the "Pitons And Beans" binding.
+
 ## 0.3.1
 
 Both players need this version: it does not connect with 0.3.0.
