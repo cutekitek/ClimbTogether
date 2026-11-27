@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+Fixes from the second Steam play test. Both players need this version: it does not connect with 0.2.0.
+
+- Death mass: it stops at the second rest room when the large hatch is sealed (Silos → Pipeworks, also Sink → Pipeworks) and starts again with the next region's elevator, as in single player. Endless mode keeps the continuous mass. The stop no longer undoes itself when the mass switches to chasing another player.
+- The seal button only works once every living player has climbed up to the rest room; otherwise it says who the group is waiting for.
+- Hatches between rooms in the Silos close for every player, and only once the last living player has passed.
+- Every player gets their own set of guaranteed equipment (flashlight and flare gun before the Service Shaft, handgun and ammo before the Nest, and the other guaranteed tools). Each player can take one; the rest stay reserved for teammates who haven't taken theirs. Players who join later get theirs too.
+- Scissors artifact: thrown scissors no longer chase teammates; every player sees the same throw and return.
+- Turrets can be picked up and moved by every player, not only the host.
+- Vent thing: every player sees the same arm reach, grab and pull the same player; hitting the arm frees them.
+
 ## 0.2.0
 
 Fixes from the first Steam play test. Both players need this version: it does not connect with 0.1.0.
