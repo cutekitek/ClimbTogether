@@ -843,6 +843,17 @@ namespace ClimbTogether.Dev
                         Game.Players.HandScan.LegacySizing = parts.Length > 1 && parts[1] == "on";
                         CtLog.Info("[Dev] handlegacy: " + Game.Players.HandScan.LegacySizing);
                         break;
+                    case "triggerkill": // kill the local player from inside a physics trigger callback (like a kill volume)
+                        CtLog.Info("[Dev] triggerkill: " + Game.Players.TriggerKiller.Spawn());
+                        break;
+                    case "leave":       // leave the session (the other side sees the player leave)
+                        CtLog.Info("[Dev] leave: leaving the session");
+                        SessionControl.Leave();
+                        break;
+                    case "handdefer":   // handdefer on|off: off = build the killcam corpse hands immediately (0.3.3 bug repro)
+                        Game.Players.RemoteHand.DeferStatic = !(parts.Length > 1 && parts[1] == "off");
+                        CtLog.Info("[Dev] handdefer: " + Game.Players.RemoteHand.DeferStatic);
+                        break;
                     case "handcycle":   // handcycle [interval s] [hand]: every item view model in turn in the nearest remote hand -> ct-logs/handcycle.txt
                         CtLog.Info("[Dev] handcycle: " + Game.Players.HandSpritesDebug.CycleItems(
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0.25f, parts.Length > 2 ? int.Parse(parts[2]) : 1));

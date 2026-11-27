@@ -331,6 +331,29 @@ namespace ClimbTogether.Game.Players
         /// <summary>Static pose (killcam corpse): the open hand lying on the floor, palm up.</summary>
         public void PoseStatic(Vector3 pos, Quaternion rot, HandSkin skin)
         {
+            // Deferred to the next LateUpdate: the killcam poses the corpse from the death path, which can run inside a
+            // physics trigger callback, where the rig copy cannot be stripped (DestroyImmediate is refused there and the
+            // copied Hand_Base would stay alive and throw every frame).
+            _pendingStatic = (pos, rot, skin);
+            if (!DeferStatic) ProcessPending(); // dev (handdefer off): the 0.3.3 behaviour, to reproduce the bug
+        }
+
+        /// <summary>Dev (handdefer): false = build the corpse hands immediately like 0.3.3.</summary>
+        public static bool DeferStatic = true;
+
+        private (Vector3 pos, Quaternion rot, HandSkin skin)? _pendingStatic;
+
+        /// <summary>LateUpdate: applies a pending static pose (see <see cref="PoseStatic"/>).</summary>
+        public void ProcessPending()
+        {
+            if (_pendingStatic == null) return;
+            var (pos, rot, skin) = _pendingStatic.Value;
+            _pendingStatic = null;
+            ApplyStatic(pos, rot, skin);
+        }
+
+        private void ApplyStatic(Vector3 pos, Quaternion rot, HandSkin skin)
+        {
             if (Root == null) return;
             _falling = false;
             if (_bare == null || _bare.Root == null) { _bare = HandRigs.BuildBare(Id, Root.transform); if (_bare == null) return; }
@@ -438,6 +461,7 @@ namespace ClimbTogether.Game.Players
             {
                 var h = live[i];
                 if (h.Root == null) { live.RemoveAt(i); continue; }
+                h.ProcessPending();
                 h.Late();
             }
         }

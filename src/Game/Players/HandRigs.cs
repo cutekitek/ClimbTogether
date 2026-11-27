@@ -104,7 +104,11 @@ namespace ClimbTogether.Game.Players
             return _sortingGroup != null && _sortingGroup.IsInstanceOfType(c);
         }
 
-        /// <summary>Removes every non-visual component (dependents first; a few passes for RequireComponent chains).</summary>
+        /// <summary>
+        /// Removes every non-visual component (dependents first; a few passes for RequireComponent chains). Behaviours are
+        /// disabled first, so a component that cannot be destroyed immediately (Unity refuses DestroyImmediate inside
+        /// physics / animation-event / render callbacks) never runs; leftovers are destroyed at the end of the frame.
+        /// </summary>
         private static void Strip(GameObject go)
         {
             for (int pass = 0; pass < 4; pass++)
@@ -116,11 +120,32 @@ namespace ClimbTogether.Game.Players
                     var c = comps[i];
                     if (c == null || Keep(c)) continue;
                     any = true;
-                    try { UnityEngine.Object.DestroyImmediate(c); } catch { }
+                    try
+                    {
+                        if (c is Behaviour b) b.enabled = false;
+                        else if (c is Renderer r) r.enabled = false;
+                        UnityEngine.Object.DestroyImmediate(c);
+                    }
+                    catch { }
                 }
                 if (!any) break;
             }
+            int left = 0;
+            foreach (var c in go.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null || Keep(c)) continue;
+                left++;
+                if (c is ParticleSystem ps) { try { ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); } catch { } }
+                UnityEngine.Object.Destroy(c);
+            }
+            if (left > 0 && !_warnedStrip)
+            {
+                _warnedStrip = true;
+                CtLog.Warn($"[Hands] {left} components of a rig copy could not be removed at once (disabled, destroyed at the end of the frame)");
+            }
         }
+
+        private static bool _warnedStrip;
 
         /// <summary>Default layer + an own material instance per renderer (Hand_SpriteController writes stamina into sharedMaterial).</summary>
         private static void Prepare(GameObject go, List<Material> owned)
