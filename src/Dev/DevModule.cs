@@ -17,6 +17,8 @@ namespace ClimbTogether.Dev
     ///   In a session only the host autoplays; with <c>-ct-wait-peers N</c> it waits until N players are connected.</item>
     /// <item><c>-ct-selftest</c>: log a one-line status (session, peers, players, levels, objects, module debug) every 5 s.</item>
     /// <item><c>-ct-quit-after S</c>: quit the game after S seconds (realtime).</item>
+    /// <item><c>-ct-quiet</c>: no sound and no input capture (cursor free, keyboard/mouse/gamepads disabled); the
+    ///   launch script adds it by default.</item>
     /// <item><c>-ct-do "T:action;T:action"</c>: scripted actions, T = seconds after Game-Main loaded.
     ///   Actions: <c>tp N</c> (teleport the local player to level instance N's spawn point), <c>tpbreak</c> (next breakroom above), <c>kill</c> (kill the local
     ///   player), <c>up M</c> (teleport M metres straight up), <c>status</c>.</item>
@@ -51,6 +53,7 @@ namespace ClimbTogether.Dev
                     case "-ct-autoplay": _autoplay = next ?? ""; break;
                     case "-ct-wait-peers": if (int.TryParse(next, out int n)) _waitPeers = Mathf.Clamp(n, 1, NetConst.MaxPlayers); break;
                     case "-ct-selftest": _selftest = true; break;
+                    case "-ct-quiet": QuietTest.Enabled = true; break;
                     case "-ct-do":
                         if (next == null) break;
                         foreach (var part in next.Split(';'))
@@ -75,9 +78,12 @@ namespace ClimbTogether.Dev
             if (_selftest) CtLog.Info($"[SelfTest] scene loaded: {sceneName}");
         }
 
+        public override void LateUpdate() => QuietTest.Tick();
+
         public override void Update()
         {
             float now = Time.realtimeSinceStartup;
+            QuietTest.Tick();
             if (_quitAfter > 0 && now > _quitAfter)
             {
                 CtLog.Info("[Dev] quit-after reached, quitting");
