@@ -465,6 +465,20 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] targets: " + (m != null ? (string)m.Invoke(null, new object[] { player.transform.position, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 80f }) : "EntitiesDebug.Targets not available"));
                         break;
                     }
+                    case "barnacles":
+                        CtLog.Info("[Dev] barnacles:" + Game.Entities.EntitiesDebug.Barnacles(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 80f));
+                        break;
+                    case "tpbarnacle":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TeleportToBarnacle(player));
+                        break;
+                    case "hittongue":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitGrabbingTongue(player,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1f));
+                        break;
+                    case "cleargrapple":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.ClearGrapple(player));
+                        break;
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;
