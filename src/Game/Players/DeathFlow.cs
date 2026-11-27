@@ -172,7 +172,14 @@ namespace ClimbTogether.Game.Players
                 _vanillaDieOnSessionEnd = false;
                 var gm = CL_GameManager.gMan;
                 var p = ENT_Player.playerObject;
-                if (gm != null && p != null && p.dead) { CtLog.Info("[Players] session ended while dead: vanilla death flow"); gm.Die(_localDeathType); }
+                // only while the run is still loaded: leaving to the menu tears the gamemode down first, and the
+                // vanilla end-of-run sequence (GetGamemodeName) then throws
+                if (gm != null && p != null && p.dead && CL_GameManager.gamemode != null && !CL_GameManager.runHasEnded)
+                {
+                    CtLog.Info("[Players] session ended while dead: vanilla death flow");
+                    try { gm.Die(_localDeathType); }
+                    catch (Exception e) { CtLog.Warn("[Players] vanilla death flow after the session ended: " + e.Message); }
+                }
             }
             if (_deferredGameOver != null && !Spectator.InKillcam)
             {
