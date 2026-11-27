@@ -25,6 +25,10 @@ namespace ClimbTogether.Game.Players
             Net.On<TeleportedMsg>(RemotePlayers.OnTeleported);
             Net.On<HandEventMsg>(RemotePlayers.OnHandEvent);
             Net.On<HeldVisualMsg>(HeldItems.OnHeldVisual);
+            Net.On<HandSkinMsg>(HandLook.OnSkin);
+            Net.On<HandAnimMsg>(HandLook.OnAnim);
+            try { HandConfig.Bind(Plugin.Instance != null ? Plugin.Instance.Config : null); }
+            catch (System.Exception e) { CtLog.Warn("[Players] hand config: " + e.Message); }
             Interact.Items.RemoteItemUse += (peer, hand, kind, prefab) =>
             {
                 if (kind == Interact.ItemUseKind.Use && RemotePlayers.All.TryGetValue(peer, out var user)) user.Avatar?.UseKick(hand);
@@ -45,8 +49,8 @@ namespace ClimbTogether.Game.Players
             Net.On<ProxyKillMsg>(LocalPlayerSync.OnProxyKill);
 
             JoinSync.Register(JoinSyncKey, JoinSyncOrder,
-                w => { RosterEntry.WriteList(w, DeathFlow.BuildRoster()); HeldItems.WriteJoin(w); },
-                r => { DeathFlow.ApplyRoster(RosterEntry.ReadList(r)); HeldItems.ReadJoin(r); });
+                w => { RosterEntry.WriteList(w, DeathFlow.BuildRoster()); HeldItems.WriteJoin(w); HandLook.WriteJoin(w); },
+                r => { DeathFlow.ApplyRoster(RosterEntry.ReadList(r)); HeldItems.ReadJoin(r); HandLook.ReadJoin(r); });
 
             LocalPlayerSync.UpdateRegistry(); // the local entry exists in single player too
         }
@@ -106,6 +110,7 @@ namespace ClimbTogether.Game.Players
                 return;
             }
             LocalPlayerSync.TickSend();
+            RemoteHands.LateTick();
             Spectator.LateUpdate();
         }
 

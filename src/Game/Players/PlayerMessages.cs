@@ -24,6 +24,9 @@ namespace ClimbTogether.Game.Players
         public const ushort ProxyBuff = MsgIds.PlayersBase + 14;
         public const ushort ProxyKill = MsgIds.PlayersBase + 15;
         public const ushort HeldVisual = MsgIds.PlayersBase + 32;
+        // Sprite hands (HandLook): +33..+40 reserved, +35..+40 still free.
+        public const ushort HandSkin = MsgIds.PlayersBase + 33;
+        public const ushort HandAnim = MsgIds.PlayersBase + 34;
     }
 
     /// <summary>Owner → others, unreliable, ~30 Hz on change + 2 s keyframe. Stamp = ctx.SentTime (host session time).</summary>
