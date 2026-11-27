@@ -72,6 +72,40 @@ namespace ClimbTogether.Game.Players
         public static bool IsHostDead(byte peer) => _dead.ContainsKey(peer);
         public static bool IsHostAssigned(byte peer) => _dead.TryGetValue(peer, out var d) && d.Assigned;
 
+        // ================= group transits (World/GroupTransit: the whole team moved into another branch) =================
+
+        /// <summary>Host: while this returns true no respawn breakroom is assigned (a group transit is in progress).</summary>
+        internal static Func<bool> HoldAssignments;
+
+        /// <summary>
+        /// Host: the team moved into the branch that <paramref name="inNewBranch"/> recognises. Dead players who died
+        /// outside it now count as having died at <paramref name="baseLevel"/> (its first level), so their respawn is
+        /// the next breakroom of the new branch; assignments outside it are dropped. Returns the affected peers.
+        /// </summary>
+        internal static List<byte> RebaseDead(Func<ushort, bool> inNewBranch, ushort baseLevel)
+        {
+            var changed = new List<byte>();
+            foreach (var kv in _dead)
+            {
+                var d = kv.Value;
+                bool moved = false;
+                if (!inNewBranch(d.Level)) { d.Level = baseLevel; d.Local = Vector3.zero; moved = true; }
+                if (d.Assigned && !inNewBranch(d.AssignedLevel)) { d.Assigned = false; moved = true; }
+                if (moved) changed.Add(kv.Key);
+            }
+            if (changed.Count > 0) BroadcastRoster();
+            return changed;
+        }
+
+        /// <summary>Local: drop a pending respawn whose breakroom is not accepted (the team left that branch).</summary>
+        internal static bool CancelPending(Func<ushort, bool> keep)
+        {
+            if (!_hasPending || (keep != null && keep(_pending.Level))) return false;
+            CtLog.Info($"[Players] pending respawn in level {_pending.Level} cancelled: the team moved to another branch");
+            _hasPending = false;
+            return true;
+        }
+
         public static void ResetRun()
         {
             _dead.Clear(); _allDeadSince = -1f; _gameOverSent = false;
@@ -296,6 +330,7 @@ namespace ClimbTogether.Game.Players
             _allDeadSince = -1f;
 
             // Respawn assignment.
+            if (HoldAssignments != null && HoldAssignments()) return;
             foreach (var kv in _dead)
             {
                 var d = kv.Value;

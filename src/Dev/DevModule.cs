@@ -444,7 +444,7 @@ namespace ClimbTogether.Dev
                         var wl = WorldLoader.instance;
                         if (wl == null) return;
                         foreach (var b in ClimbTogether.Game.World.DevWorldAccess.Branches(wl))
-                            CtLog.Info($"[Dev] branch {b.id}: {b.levelTracker?.Count ?? 0} levels{(b == wl.currentBranch ? " (current)" : "")} parent={(b.parentLevel != null ? b.parentLevel.GetLevel()?.name : "-")}");
+                            CtLog.Info($"[Dev] branch {b.id}: {b.levelTracker?.Count ?? 0} levels{(b == wl.currentBranch ? " (current)" : "")} parent={(b.parentLevel != null && b.parentLevel.GetLevel() != null ? b.parentLevel.GetLevel().name : "-")}");
                         break;
                     }
                     case "tptrap":
@@ -766,6 +766,30 @@ namespace ClimbTogether.Dev
                     case "diverscan": // diverscan [levelFilter]: branch generators / teleporters / diver wiring -> ct-logs/diverscan.txt
                         CtLog.Info("[Dev] diverscan: " + DiverScan.Run(parts.Length > 1 ? parts[1] : ""));
                         break;
+                    case "diver":       // group transit state (diver, local / host stages, branches)
+                        CtLog.Info("[Dev] diver: " + Game.World.GroupTransit.Describe());
+                        break;
+                    case "diversummon": // what the lever's timer does: HadalDiver_Root.SetActive(true) on this machine
+                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevSummon());
+                        break;
+                    case "diverboard":  // jump into the pull zone (the vanilla trigger fires by physics)
+                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevBoard(player));
+                        break;
+                    case "diverdomain": // run the EnterDomain chain as the local player's own trigger
+                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevDomain(player));
+                        break;
+                    case "diverexit":   // climb to the head's teleport trigger ("Trigger - Exit" + head target radius)
+                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevExit(player));
+                        break;
+                    case "massstop":    // host: death mass inactive and 200 m down (session-wide write), for level-tester runs
+                    {
+                        var f = DEN_DeathFloor.instance;
+                        if (f == null) { CtLog.Warn("[Dev] no death mass"); break; }
+                        f.SetActive(false);
+                        f.SetHeight(f.transform.position.y - 200f);
+                        CtLog.Info($"[Dev] mass stopped at y {f.transform.position.y:F1} active={f.IsActive()}");
+                        break;
+                    }
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;

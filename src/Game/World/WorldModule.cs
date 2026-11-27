@@ -48,9 +48,9 @@ namespace ClimbTogether.Game.World
                 RunLifecycle.ClientUpdate();
                 RunLifecycle.RetryDeferredRunStart();
                 LevelChain.ClientDriveChunks();
-                BranchSync.Update();
                 FlushHashes();
             }
+            BranchSync.Update(); // client: stashed announcements; host: generations deferred while the world is hidden
             Recenter(wl);
         }
 
