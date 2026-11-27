@@ -18,6 +18,42 @@ namespace ClimbTogether.Game.Interact
     {
         private static readonly Dictionary<Type, FieldInfo[]> _fields = new Dictionary<Type, FieldInfo[]>();
 
+        /// <summary>
+        /// Dev (<c>compscan Type</c>): every level prefab and every chamber prefab (M_Chamber reached through a level's
+        /// UT_ChamberLoader) containing a component of that type name, with the path and the chamber loader.
+        /// </summary>
+        public static string Components(string typeName)
+        {
+            var db = CL_AssetManager.GetFullCombinedAssetDatabase();
+            if (db?.levelAssets == null) return "no asset database";
+            var sb = new StringBuilder();
+            var seenChambers = new HashSet<M_Chamber>();
+            void ScanRoot(string label, Transform root)
+            {
+                foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
+                    if (mb != null && mb.GetType().Name == typeName)
+                        sb.Append($"\n  {label}: {Path(mb.transform, root)}");
+            }
+            foreach (var la in db.levelAssets)
+            {
+                M_Level lvl = null;
+                try { lvl = la?.GetLevel(); } catch { }
+                if (lvl == null) continue;
+                ScanRoot("level " + lvl.name, lvl.transform);
+                foreach (var cl in lvl.GetComponentsInChildren<UT_ChamberLoader>(true))
+                {
+                    if (cl?.chambers == null) continue;
+                    foreach (var ch in cl.chambers)
+                    {
+                        if (ch == null) continue;
+                        if (seenChambers.Add(ch)) ScanRoot($"chamber {ch.name}", ch.transform);
+                        sb.Append($"\n  (loader in level {lvl.name}: {Path(cl.transform, lvl.transform)} -> chamber {ch.name})");
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
         public static string Run(string filter)
         {
             var db = CL_AssetManager.GetFullCombinedAssetDatabase();

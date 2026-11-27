@@ -67,7 +67,11 @@ namespace ClimbTogether.Game.Interact
 
         private static ConfigEntry<bool> _enabled, _reserve;
         private static ConfigEntry<StartRoomMode> _startRooms;
-        private static ConfigEntry<string> _itemsCfg, _companionsCfg, _startLevelsCfg;
+        private static ConfigEntry<string> _itemsCfg, _companionsCfg, _startLevelsCfg, _tablesCfg, _tableSkipCfg;
+        public const string DefaultTables = "SPT_Artifacts_Greater";
+        public const string DefaultTableSkip = "RetirementFund";
+        private static readonly HashSet<string> _tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly List<string> _tableSkip = new List<string>();
         private static readonly HashSet<string> _startLevels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _items = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _companions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -82,6 +86,8 @@ namespace ClimbTogether.Game.Interact
             public bool Kit;
             /// <summary>UT_SpawnEntityByID cluster: the originals are the items the spawner created (host runtime spawns).</summary>
             public Transform Spawner;
+            /// <summary>UT_SPT_Spawner cluster (spawn table, e.g. the random greater artifact): originals captured at spawn.</summary>
+            public UT_SPT_Spawner Spt;
             public readonly List<Item_Object> Originals = new List<Item_Object>();
             public readonly List<NetId> OriginalIds = new List<NetId>();
             public float ActiveFor;              // seconds the parent has been active on the host
@@ -123,7 +129,18 @@ namespace ClimbTogether.Game.Interact
                 _startLevelsCfg = cfg.Bind("Items", "PerPlayerStartLevels", DefaultStartLevels,
                     "Host: extra level names (comma separated) treated as start rooms wherever they appear (every item in them is copied per player).");
             }
+            if (cfg != null)
+            {
+                _tablesCfg = cfg.Bind("Items", "PerPlayerSpawnTables", DefaultTables,
+                    "Host: UT_SPT_Spawner spawn tables (comma separated) whose item every player gets their own of, e.g. the random greater artifact after the Rotten Duct (Campaign_Interlude_Duct_To_Abyss_01). Each extra player's copy is rolled from the same table.");
+                _tableSkipCfg = cfg.Bind("Items", "PerPlayerSpawnerSkip", DefaultTableSkip,
+                    "Host: spawner object name fragments excluded from PerPlayerSpawnTables (the Nest Egg perk's free artifact is a perk reward).");
+            }
             Parse(_startLevelsCfg != null ? _startLevelsCfg.Value : DefaultStartLevels, _startLevels);
+            Parse(_tablesCfg != null ? _tablesCfg.Value : DefaultTables, _tables);
+            var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Parse(_tableSkipCfg != null ? _tableSkipCfg.Value : DefaultTableSkip, skip);
+            _tableSkip.Clear(); _tableSkip.AddRange(skip);
             Parse(_itemsCfg != null ? _itemsCfg.Value : DefaultItems, _items);
             Parse(_companionsCfg != null ? _companionsCfg.Value : DefaultCompanions, _companions);
         }
@@ -171,6 +188,17 @@ namespace ClimbTogether.Game.Interact
                     var at = sp.customParent != null ? sp.customParent : sp.transform;
                     var cl = new Cluster { Level = level, Parent = at, Spawner = at, Prefab = sp.idToSpawn, Kit = start };
                     byKey[(sp.GetInstanceID(), "spawner")] = cl;
+                    _clusters.Add(cl);
+                }
+                // spawn-table spawners of a per-player table (random greater artifact): originals captured when they spawn
+                foreach (var spt in root.GetComponentsInChildren<UT_SPT_Spawner>(true))
+                {
+                    if (spt == null || spt.spawnTable == null || !_tables.Contains(spt.spawnTable.name)) continue;
+                    bool skip = false;
+                    foreach (var f in _tableSkip) if (PathHas(spt.transform, root, f)) { skip = true; break; }
+                    if (skip) continue;
+                    var cl = new Cluster { Level = level, Parent = spt.transform, Spt = spt, Prefab = spt.spawnTable.name, Kit = false };
+                    byKey[(spt.GetInstanceID(), "spt")] = cl;
                     _clusters.Add(cl);
                 }
                 if (byKey.Count > 0)
@@ -238,6 +266,7 @@ namespace ClimbTogether.Game.Interact
             if (!c.Parent.gameObject.activeInHierarchy) { if (!c.Settled) c.ActiveFor = 0f; return; }
             c.ActiveFor += dt;
             if (c.Spawner != null) RefreshSpawned(c);
+            RefreshIds(c);
             if (!c.Settled) return;
             CaptureCopyIds(c);
 
@@ -266,7 +295,8 @@ namespace ClimbTogether.Game.Interact
             {
                 var src = sources[c.Created % sources.Count];
                 // the prefab the original actually is (a spawner's item may have been replaced, e.g. handgun -> crossbow)
-                string prefab = src.itemData != null && !string.IsNullOrEmpty(src.itemData.prefabName) ? src.itemData.prefabName : c.Prefab;
+                string prefab = (c.Spt != null ? RollTablePrefab(c, c.Created) : null)
+                    ?? (src.itemData != null && !string.IsNullOrEmpty(src.itemData.prefabName) ? src.itemData.prefabName : c.Prefab);
                 var asset = CL_AssetManager.GetItemObjectPrefab(prefab);
                 if (asset == null) { CtLog.Warn("[PerPlayer] no item prefab " + prefab); c.Created = wanted; break; }
                 var pos = FindSpot(src, c.Created / sources.Count + 1, placed, out bool stacked);
@@ -281,6 +311,74 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Debug($"[PerPlayer] copy of {prefab} at {go.transform.position} next to {src.transform.position} (parent {(go.transform.parent != null ? go.transform.parent.name : "-")})");
             }
             CtLog.Info($"[PerPlayer] level {c.Level}: {(c.Spawner != null ? c.Spawner.name + " -> " : "")}{c.Prefab}{(c.Kit ? " (start kit)" : "")} x{c.Present} + {c.Copies.Count} copies for {players} players ({sb.ToString().Trim()})");
+        }
+
+        private static bool PathHas(Transform t, Transform root, string fragment)
+        {
+            for (var c = t; c != null && c != root; c = c.parent)
+                if (c.name.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        // ---- UT_SPT_Spawner capture (host): which items did this spawn create? ----
+        private static Cluster _sptCapture;
+        private static readonly HashSet<int> _sptBefore = new HashSet<int>();
+
+        internal static void BeforeSptSpawn(UT_SPT_Spawner s)
+        {
+            _sptCapture = null;
+            if (!Net.IsHost || s == null) return;
+            foreach (var c in _clusters) if (c.Spt == s) { _sptCapture = c; break; }
+            if (_sptCapture == null) return;
+            _sptBefore.Clear();
+            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (io != null) _sptBefore.Add(io.GetInstanceID());
+        }
+
+        internal static void AfterSptSpawn(UT_SPT_Spawner s)
+        {
+            var c = _sptCapture; _sptCapture = null;
+            if (c == null || c.Spt != s) return;
+            var at = (s.spawnLocation != null ? s.spawnLocation : s.transform).position;
+            float r = s.randomOffset + 2f;
+            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (io == null || _sptBefore.Contains(io.GetInstanceID()) || _copyIds.Contains(io.gameObject.GetInstanceID())) continue;
+                if ((io.transform.position - at).sqrMagnitude > r * r || c.Originals.Contains(io)) continue;
+                c.Originals.Add(io);
+                c.OriginalIds.Add(NetId.None);
+                CtLog.Info($"[PerPlayer] {s.name} ({c.Prefab}) spawned {io.itemData?.prefabName}: per player");
+            }
+            _sptBefore.Clear();
+        }
+
+        /// <summary>Prefab of a spawn-table cluster's next copy: rolled from the table (own stream), else the original's.</summary>
+        private static string RollTablePrefab(Cluster c, int copyIndex)
+        {
+            var table = c.Spt != null ? c.Spt.spawnTable : null;
+            if (table == null) return null;
+            var rng = CL_GameManager.GetSeededRandom(c.Spt.transform);
+            rng.inc ^= 0x9E3779B97F4A7C15UL * (ulong)(copyIndex + 1);
+            rng.inc |= 1UL;
+            for (int tries = 0; tries < 8; tries++)
+            {
+                var entry = table.GetRandomSpawnObject(ref rng);
+                var go = entry?.GetRandomPrefab(ref rng);
+                var io = go != null ? go.GetComponent<Item_Object>() : null;
+                if (io != null && io.itemData != null && !string.IsNullOrEmpty(io.itemData.prefabName)) return io.itemData.prefabName;
+            }
+            return null;
+        }
+
+        /// <summary>Fill in the ids of originals that registered since (spawners' items announce a frame later).</summary>
+        private static void RefreshIds(Cluster c)
+        {
+            for (int i = 0; i < c.Originals.Count; i++)
+            {
+                if (!c.OriginalIds[i].IsNone || c.Originals[i] == null) continue;
+                var ni = c.Originals[i].GetComponent<NetItem>();
+                if (ni != null && ni.IsRegistered) c.OriginalIds[i] = ni.Id;
+            }
         }
 
         /// <summary>Spawner cluster: adopt the items the spawner has created so far as originals (ids once registered).</summary>
@@ -511,5 +609,13 @@ namespace ClimbTogether.Game.Interact
             foreach (var kv in counts) sb.Append($"{kv.Key} placed={kv.Value.stat} copies={kv.Value.dyn}; ");
             return sb.Append("| ").Append(detail).ToString();
         }
+    }
+
+    /// <summary>UT_SPT_Spawner.Spawn(string): note which items a per-player spawn-table spawner created (host).</summary>
+    [HarmonyLib.HarmonyPatch(typeof(UT_SPT_Spawner), nameof(UT_SPT_Spawner.Spawn), new[] { typeof(string) })]
+    internal static class Patch_UT_SPT_Spawner_Spawn_PerPlayer
+    {
+        private static void Prefix(UT_SPT_Spawner __instance) { try { PerPlayerItems.BeforeSptSpawn(__instance); } catch (Exception e) { CtLog.Error("[PerPlayer] spt", e); } }
+        private static void Postfix(UT_SPT_Spawner __instance) { try { PerPlayerItems.AfterSptSpawn(__instance); } catch (Exception e) { CtLog.Error("[PerPlayer] spt", e); } }
     }
 }

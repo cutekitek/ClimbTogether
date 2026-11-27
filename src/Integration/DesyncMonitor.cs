@@ -48,7 +48,7 @@ namespace ClimbTogether.Integration
         {
             var p = new DesyncProbe();
             ushort max = 0;
-            foreach (var id in LevelSpace.Levels.Keys) if (id > max) max = id;
+            foreach (var id in LevelSpace.Levels.Keys) if (id > max && !Game.Interact.Chambers.IsChamberLevel(id)) max = id;   // chambers are not chain levels
             p.ChainHead = max;
             uint alive = 0;
             foreach (var pl in PlayerRegistry.All) if (pl.Alive && pl.Peer < 32) alive |= 1u << pl.Peer;
