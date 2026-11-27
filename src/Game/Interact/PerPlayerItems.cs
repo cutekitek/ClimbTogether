@@ -62,8 +62,13 @@ namespace ClimbTogether.Game.Interact
         public const string DefaultItems = "Item_Flashlight,Item_Flaregun,Item_Handgun,Item_EntityScanner,Item_Cryogun";
         public const string DefaultCompanions = "Item_10mm_Ammo,Item_Flaregun_Ammo";
 
+        public enum StartRoomMode { Off, EndlessOnly, AllModes }
+        public const string DefaultStartLevels = "";
+
         private static ConfigEntry<bool> _enabled, _reserve;
-        private static ConfigEntry<string> _itemsCfg, _companionsCfg;
+        private static ConfigEntry<StartRoomMode> _startRooms;
+        private static ConfigEntry<string> _itemsCfg, _companionsCfg, _startLevelsCfg;
+        private static readonly HashSet<string> _startLevels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _items = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _companions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -73,6 +78,10 @@ namespace ClimbTogether.Game.Interact
             public Transform Parent;
             public string Prefab;
             public Cluster Main;                 // companions: the per-player item they belong to
+            /// <summary>Start-room kit: every player gets as many as there are originals (not "one each" in total).</summary>
+            public bool Kit;
+            /// <summary>UT_SpawnEntityByID cluster: the originals are the items the spawner created (host runtime spawns).</summary>
+            public Transform Spawner;
             public readonly List<Item_Object> Originals = new List<Item_Object>();
             public readonly List<NetId> OriginalIds = new List<NetId>();
             public float ActiveFor;              // seconds the parent has been active on the host
@@ -82,7 +91,7 @@ namespace ClimbTogether.Game.Interact
             public readonly List<NetId> CopyIds = new List<NetId>();
             public bool Settled => ActiveFor >= SettleSeconds;
             /// <summary>Items of this cluster each player is entitled to (1, or the companion count of one kit).</summary>
-            public int Share => Main == null ? 1 : Mathf.Max(1, Main.Present > 0 ? Present / Main.Present : Present);
+            public int Share => Kit ? Mathf.Max(1, Present) : Main == null ? 1 : Mathf.Max(1, Main.Present > 0 ? Present / Main.Present : Present);
         }
 
         private const float SettleSeconds = 1.5f;
@@ -91,6 +100,7 @@ namespace ClimbTogether.Game.Interact
         private const float AheadMargin = 25f;
 
         private static readonly List<Cluster> _clusters = new List<Cluster>();
+        private static readonly HashSet<int> _copyIds = new HashSet<int>();
         internal static List<Cluster> Clusters => _clusters;
         private static float _nextTick, _lastTick;
         public static int CopiesSpawned;
@@ -108,7 +118,12 @@ namespace ClimbTogether.Game.Interact
                     "Host: item prefab names (comma separated) that every player gets their own copy of when they are placed in a level.");
                 _companionsCfg = cfg.Bind("Items", "PerPlayerCompanions", DefaultCompanions,
                     "Host: item prefab names copied along with each extra per-player item when they lie next to it (e.g. its ammo).");
+                _startRooms = cfg.Bind("Items", "PerPlayerStartRooms", StartRoomMode.EndlessOnly,
+                    "Host: the room a run starts in hands out a starting kit (items placed in it and items its UT_SpawnEntityByID spawners create: pitons, food, a gun in Endless Core). Every player gets the whole kit. EndlessOnly = Endless gamemodes.");
+                _startLevelsCfg = cfg.Bind("Items", "PerPlayerStartLevels", DefaultStartLevels,
+                    "Host: extra level names (comma separated) treated as start rooms wherever they appear (every item in them is copied per player).");
             }
+            Parse(_startLevelsCfg != null ? _startLevelsCfg.Value : DefaultStartLevels, _startLevels);
             Parse(_itemsCfg != null ? _itemsCfg.Value : DefaultItems, _items);
             Parse(_companionsCfg != null ? _companionsCfg.Value : DefaultCompanions, _companions);
         }
@@ -124,7 +139,7 @@ namespace ClimbTogether.Game.Interact
         public static bool ReserveEnabled => Enabled && (_reserve == null || _reserve.Value);
         public static bool IsPerPlayer(string prefab) => prefab != null && _items.Contains(prefab);
 
-        public static void Reset() { _clusters.Clear(); _lastTick = 0f; }
+        public static void Reset() { _clusters.Clear(); _copyIds.Clear(); _lastTick = 0f; }
 
         internal static void Prune() { _clusters.RemoveAll(c => c.Parent == null); _lastTick = 0f; }
 
@@ -135,25 +150,41 @@ namespace ClimbTogether.Game.Interact
 
         internal static void OnLevelIndexed(ushort level, Transform root)
         {
-            if (root == null || _items.Count == 0) return;
+            if (root == null) return;
             try
             {
                 _clusters.RemoveAll(c => c.Level == level);
+                bool start = IsStartRoom(root);
                 var byKey = new Dictionary<(int, string), Cluster>();
                 var all = root.GetComponentsInChildren<Item_Object>(true);
-                foreach (var io in all) TryAdd(io, level, byKey, companion: false);
-                foreach (var io in all) TryAdd(io, level, byKey, companion: true);
+                foreach (var io in all) TryAdd(io, level, byKey, companion: false, kit: start);
+                if (!start) foreach (var io in all) TryAdd(io, level, byKey, companion: true, kit: false);
+                // items created at runtime by UT_SpawnEntityByID: the whole start kit, or a listed prefab anywhere
+                foreach (var sp in root.GetComponentsInChildren<UT_SpawnEntityByID>(true))
+                {
+                    if (sp == null || string.IsNullOrEmpty(sp.idToSpawn)) continue;
+                    GameObject asset = null;
+                    try { asset = CL_AssetManager.GetAssetGameObject(sp.idToSpawn, sp.customDatabase); } catch { }
+                    var aio = asset != null ? asset.GetComponent<Item_Object>() : null;
+                    if (aio == null || asset.GetComponent<AIGameEntity>() != null) continue;
+                    if (!start && !_items.Contains(aio.itemData != null ? aio.itemData.prefabName : sp.idToSpawn)) continue;
+                    var at = sp.customParent != null ? sp.customParent : sp.transform;
+                    var cl = new Cluster { Level = level, Parent = at, Spawner = at, Prefab = sp.idToSpawn, Kit = start };
+                    byKey[(sp.GetInstanceID(), "spawner")] = cl;
+                    _clusters.Add(cl);
+                }
                 if (byKey.Count > 0)
-                    CtLog.Info($"[PerPlayer] level {level} ({root.name}): {Describe(byKey.Values)}");
+                    CtLog.Info($"[PerPlayer] level {level} ({root.name}){(start ? " start room" : "")}: {Describe(byKey.Values)}");
             }
             catch (Exception e) { CtLog.Error("[PerPlayer] level indexed", e); }
         }
 
-        private static void TryAdd(Item_Object io, ushort level, Dictionary<(int, string), Cluster> byKey, bool companion)
+        private static void TryAdd(Item_Object io, ushort level, Dictionary<(int, string), Cluster> byKey, bool companion, bool kit)
         {
             var prefab = io != null && io.itemData != null ? io.itemData.prefabName : null;
             if (string.IsNullOrEmpty(prefab) || io.transform.parent == null) return;
-            if (companion ? !_companions.Contains(prefab) : !_items.Contains(prefab)) return;
+            if (!kit && (companion ? !_companions.Contains(prefab) : !_items.Contains(prefab))) return;
+            if (io.GetComponentInParent<UT_SpawnEntityByID>(true) != null) return;   // a spawner's product: its own cluster
             if (io.GetComponent<AIGameEntity>() != null) return;
             var parent = io.transform.parent;
             Cluster main = null;
@@ -166,7 +197,7 @@ namespace ClimbTogether.Game.Interact
             var key = (parent.GetInstanceID(), prefab);
             if (!byKey.TryGetValue(key, out var cl))
             {
-                cl = new Cluster { Level = level, Parent = parent, Prefab = prefab, Main = main };
+                cl = new Cluster { Level = level, Parent = parent, Prefab = prefab, Main = main, Kit = kit };
                 byKey[key] = cl;
                 _clusters.Add(cl);
             }
@@ -206,6 +237,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (!c.Parent.gameObject.activeInHierarchy) { if (!c.Settled) c.ActiveFor = 0f; return; }
             c.ActiveFor += dt;
+            if (c.Spawner != null) RefreshSpawned(c);
             if (!c.Settled) return;
             CaptureCopyIds(c);
 
@@ -214,8 +246,8 @@ namespace ClimbTogether.Game.Interact
             if (present > c.Present) c.Present = present;   // an original enabled later by a level event counts too
             if (c.Present == 0) return;
 
-            int wanted = c.Main == null
-                ? Mathf.Max(0, players - c.Present)
+            int wanted = c.Kit ? c.Present * (players - 1)
+                : c.Main == null ? Mathf.Max(0, players - c.Present)
                 : (c.Main.Present > 0 ? Mathf.CeilToInt((float)c.Main.Created * c.Present / c.Main.Present) : 0);
             if (c.Created >= wanted) return;
             if (!IsAhead(c)) return;
@@ -225,8 +257,6 @@ namespace ClimbTogether.Game.Interact
             if (sources.Count == 0) foreach (var o in c.Originals) if (o != null) sources.Add(o);
             if (sources.Count == 0) return;
 
-            var asset = CL_AssetManager.GetItemObjectPrefab(c.Prefab);
-            if (asset == null) { CtLog.Warn("[PerPlayer] no item prefab " + c.Prefab); c.Created = wanted; return; }
             var placed = new List<Vector3>();
             foreach (var o in sources) placed.Add(o.transform.position);
             foreach (var g in c.Copies) if (g != null) placed.Add(g.transform.position);
@@ -235,17 +265,60 @@ namespace ClimbTogether.Game.Interact
             while (c.Created < wanted)
             {
                 var src = sources[c.Created % sources.Count];
+                // the prefab the original actually is (a spawner's item may have been replaced, e.g. handgun -> crossbow)
+                string prefab = src.itemData != null && !string.IsNullOrEmpty(src.itemData.prefabName) ? src.itemData.prefabName : c.Prefab;
+                var asset = CL_AssetManager.GetItemObjectPrefab(prefab);
+                if (asset == null) { CtLog.Warn("[PerPlayer] no item prefab " + prefab); c.Created = wanted; break; }
                 var pos = FindSpot(src, c.Created / sources.Count + 1, placed, out bool stacked);
                 var go = SpawnCopy(asset, src, pos, c.Level, stacked);
                 c.Created++;
                 if (go == null) continue;
                 c.Copies.Add(go);
+                _copyIds.Add(go.GetInstanceID());
                 placed.Add(go.transform.position);
                 CopiesSpawned++;
                 sb.Append(stacked ? "stacked " : "beside ");
-                CtLog.Debug($"[PerPlayer] copy of {c.Prefab} at {go.transform.position} next to {src.transform.position} (parent {(go.transform.parent != null ? go.transform.parent.name : "-")})");
+                CtLog.Debug($"[PerPlayer] copy of {prefab} at {go.transform.position} next to {src.transform.position} (parent {(go.transform.parent != null ? go.transform.parent.name : "-")})");
             }
-            CtLog.Info($"[PerPlayer] level {c.Level}: {c.Prefab} x{c.Present} + {c.Copies.Count} copies for {players} players ({sb.ToString().Trim()})");
+            CtLog.Info($"[PerPlayer] level {c.Level}: {(c.Spawner != null ? c.Spawner.name + " -> " : "")}{c.Prefab}{(c.Kit ? " (start kit)" : "")} x{c.Present} + {c.Copies.Count} copies for {players} players ({sb.ToString().Trim()})");
+        }
+
+        /// <summary>Spawner cluster: adopt the items the spawner has created so far as originals (ids once registered).</summary>
+        private static void RefreshSpawned(Cluster c)
+        {
+            foreach (var io in c.Spawner.GetComponentsInChildren<Item_Object>(true))
+            {
+                if (io == null || _copyIds.Contains(io.gameObject.GetInstanceID())) continue;   // our own copies are never originals
+                int i = c.Originals.IndexOf(io);
+                var ni = io.GetComponent<NetItem>();
+                var id = ni != null && ni.IsRegistered ? ni.Id : NetId.None;
+                if (i < 0) { c.Originals.Add(io); c.OriginalIds.Add(id); }
+                else if (c.OriginalIds[i].IsNone && !id.IsNone) c.OriginalIds[i] = id;
+            }
+        }
+
+        /// <summary>
+        /// The room the run starts in: the first level of the root branch (Endless gamemodes by default), or a level
+        /// named in <c>PerPlayerStartLevels</c>.
+        /// </summary>
+        private static bool IsStartRoom(Transform root)
+        {
+            var ml = root.GetComponent<M_Level>();
+            if (ml == null) return false;
+            string name = root.name.EndsWith("(Clone)") ? root.name.Substring(0, root.name.Length - 7) : root.name;
+            if (_startLevels.Contains(name) || (!string.IsNullOrEmpty(ml.levelName) && _startLevels.Contains(ml.levelName))) return true;
+            var mode = _startRooms != null ? _startRooms.Value : StartRoomMode.EndlessOnly;
+            if (mode == StartRoomMode.Off) return false;
+            var gm = CL_GameManager.gamemode;
+            if (mode == StartRoomMode.EndlessOnly && (gm == null || !gm.isEndless)) return false;
+            try
+            {
+                foreach (var b in World.DevWorldAccess.Branches(WorldLoader.instance))
+                    if (b != null && b.parentLevel == null && b.levelTracker != null && b.levelTracker.Count > 0)
+                        return b.levelTracker[0].GetLevel() == ml;
+            }
+            catch (Exception e) { CtLog.Warn("[PerPlayer] start room check: " + e.Message); }
+            return false;
         }
 
         internal static void CaptureCopyIds(Cluster c)
@@ -399,7 +472,7 @@ namespace ClimbTogether.Game.Interact
         private static string Describe(IEnumerable<Cluster> cs)
         {
             var sb = new StringBuilder();
-            foreach (var c in cs) sb.Append(c.Prefab).Append('x').Append(c.Originals.Count).Append(c.Main != null ? "(companion of " + c.Main.Prefab + ")" : "").Append(' ');
+            foreach (var c in cs) sb.Append(c.Spawner != null ? "spawner " + c.Spawner.name + " -> " : "").Append(c.Prefab).Append('x').Append(c.Originals.Count).Append(c.Main != null ? "(companion of " + c.Main.Prefab + ")" : "").Append(' ');
             return sb.ToString().Trim();
         }
 
@@ -418,7 +491,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 var p = io != null && io.itemData != null ? io.itemData.prefabName : null;
-                if (p == null || !(_items.Contains(p) || _companions.Contains(p))) continue;
+                if (p == null) continue;
                 if ((io.transform.position - around).sqrMagnitude > radius * radius || io.itemData.inventory != null) continue;
                 var ni = io.GetComponent<NetItem>();
                 if (detail.Length < 1500)

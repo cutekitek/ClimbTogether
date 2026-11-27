@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using ClimbTogether.Networking;
 using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
@@ -217,6 +218,28 @@ namespace ClimbTogether.Game.Interact
                 object x; try { x = f.GetValue(v); } catch { continue; }
                 Collect(x, root, found, depth + 1);
             }
+        }
+
+        /// <summary>Dev: where do the active world items around a point hang in the scene (path, components per node)?</summary>
+        public static string Origins(Vector3 around, string fragment, float radius)
+        {
+            var sb = new StringBuilder();
+            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (io == null || io.itemData == null || io.itemData.inventory != null) continue;
+                if (fragment.Length > 0 && io.itemData.prefabName.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if ((io.transform.position - around).sqrMagnitude > radius * radius) continue;
+                var no = io.GetComponent<NetObject>();
+                sb.Append($"\n  {io.itemData.prefabName} {(no != null && no.IsRegistered ? no.Id.ToString() : "unreg")} scene={io.gameObject.scene.name}: ");
+                int depth = 0;
+                for (var t = io.transform.parent; t != null && depth < 8; t = t.parent, depth++)
+                {
+                    var comps = new List<string>();
+                    foreach (var c in t.GetComponents<Component>()) if (c != null && !(c is Transform)) comps.Add(c.GetType().Name);
+                    sb.Append(t.name).Append(comps.Count > 0 ? "[" + string.Join(",", comps) + "]" : "").Append(" <- ");
+                }
+            }
+            return sb.ToString();
         }
 
         internal static string Path(Transform t, Transform root)
