@@ -55,6 +55,11 @@ namespace ClimbTogether.Game.Interact
         public static void OnPeerLeft(byte peer) { }
 
         internal static bool IsTakenOnHost(NetId id) => _taken.ContainsKey(id);
+        /// <summary>Host: who took a world item (picked up or removed it).</summary>
+        internal static bool TryGetTaker(NetId id, out byte peer) => _taken.TryGetValue(id, out peer);
+
+        /// <summary>Host: extra pickup rule (item id, requesting peer) → allowed. Set by PerPlayerItems (reserved copies).</summary>
+        internal static Func<NetId, byte, bool> PickupFilter;
 
         /// <summary>
         /// &gt; 0 while the local inventory moves an item between its own hands (Inventory.SwapHands). Vanilla does that by
@@ -116,6 +121,7 @@ namespace ClimbTogether.Game.Interact
             else if (!ni.gameObject.activeInHierarchy) deny = DenyReason.Taken;
             else if (!ni.ItemObject.canPickup) deny = DenyReason.NotAllowed;
             else if (!InteractScope.InRange(ctx.Sender, ni.transform.position, 12f)) deny = DenyReason.NotAllowed;
+            else if (PickupFilter != null && !PickupFilter(m.Id, ctx.Sender)) deny = DenyReason.NotAllowed;
             if (deny.HasValue)
             {
                 Net.Send(new ItemPickupDenied { Id = m.Id, Reason = deny.Value }, Target.ToPeer(ctx.Sender));

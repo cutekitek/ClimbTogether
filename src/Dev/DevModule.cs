@@ -562,6 +562,61 @@ namespace ClimbTogether.Dev
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;
+                    // ---- per-player guaranteed items (Game/Interact/PerPlayerItems*.cs) ----
+                    case "itemscan":
+                        CtLog.Info("[Dev] itemscan: " + Game.Interact.PerPlayerItemsScan.Run(parts.Length > 1 ? parts[1] : null));
+                        break;
+                    case "ppitems":
+                        CtLog.Info("[Dev] ppitems: " + Game.Interact.PerPlayerItems.Report(player.transform.position,
+                            parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 40f));
+                        break;
+                    case "tpppitem":
+                    {
+                        // "tpppitem [prefab fragment]": stand next to the nearest active per-player item (original or copy) and look at it
+                        Item_Object best = null; float bd = float.MaxValue;
+                        foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (io == null || io.itemData == null || io.itemData.inventory != null || !Game.Interact.PerPlayerItems.IsPerPlayer(io.itemData.prefabName)) continue;
+                            if (parts.Length > 1 && io.itemData.prefabName.IndexOf(parts[1], StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            float d = (io.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = io; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no per-player item in active levels"); return; }
+                        // stand ~1.6 m away on the side with a clear line of sight and look down at the item (screenshots)
+                        var target = best.transform.position;
+                        var stand = target + Vector3.up * 0.8f;
+                        for (int k = 0; k < 8; k++)
+                        {
+                            var d = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward;
+                            var cand = target + d * 1.6f + Vector3.up * 0.9f;
+                            if (!Physics.Linecast(target + Vector3.up * 0.3f, cand, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                                && Physics.Raycast(cand, Vector3.down, 2.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) { stand = cand; break; }
+                        }
+                        player.Teleport(stand);
+                        var look = target - (stand + Vector3.up * 0.6f);
+                        float yaw = Quaternion.LookRotation(new Vector3(look.x, 0f, look.z).sqrMagnitude > 0.01f ? new Vector3(look.x, 0f, look.z) : player.transform.forward).eulerAngles.y;
+                        float pitch = Mathf.Atan2(-look.y, new Vector2(look.x, look.z).magnitude) * Mathf.Rad2Deg;
+                        player.SetPlayerRotation(new Vector3(pitch, yaw, 0f));
+                        CtLog.Info($"[Dev] teleported to {best.itemData.prefabName} at {best.transform.position} ({Mathf.Sqrt(bd):F1} m away, level {LevelSpace.LevelOf(best.transform)})");
+                        break;
+                    }
+                    case "pickupall":
+                    {
+                        // pick up every per-player item within 8 m into the bag (tests that copies are real world items)
+                        int n = 0;
+                        foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (io == null || io.itemData == null || io.itemData.inventory != null || !io.CanPickup()) continue;
+                            if (!Game.Interact.PerPlayerItems.IsPerPlayer(io.itemData.prefabName)) continue;
+                            if ((io.transform.position - player.transform.position).sqrMagnitude > 64f) continue;
+                            var ni = io.GetComponent<NetObject>();
+                            CtLog.Info($"[Dev] pickupall: {io.itemData.prefabName} id={(ni != null ? ni.Id.ToString() : "-")}");
+                            Inventory.instance.AddItemToHand(io.itemData, player.hands[n % 2]);
+                            if (io.itemData.inventory != null) { io.gameObject.SetActive(false); n++; }   // like ENT_Player.Interact
+                        }
+                        CtLog.Info($"[Dev] pickupall: {n} item(s) | {Game.Interact.Items.Describe()}");
+                        break;
+                    }
                     case "spawnitem":
                     {
                         // "spawnitem Prefab|fragment": drop a fresh item 1 m in front of the player (replicated by the item
@@ -627,8 +682,17 @@ namespace ClimbTogether.Dev
             if (Net.Active && !Net.IsHost) { _autoplayDone = true; return; } // clients follow the host
             if (Net.Active && Net.PlayerCount < _waitPeers) return;
             if (!Net.Active && _waitPeers > 1) return; // waiting for -ct-host to come up
-            var gm = FindGamemode(_autoplay);
+            // "-ct-autoplay levels:LevelA,LevelB": the vanilla level tester (console "loadlevels") with that playlist,
+            // e.g. a campaign interlude that is otherwise hours of climbing away (per-player items testing)
+            bool levels = _autoplay.StartsWith("levels:", StringComparison.OrdinalIgnoreCase);
+            var gm = FindGamemode(levels ? "GM_Level_Tester" : _autoplay);
             if (gm == null) return; // databases not ready yet
+            if (levels && AccessTools.Field(typeof(CL_GameManager), "gamemodeArgs")?.GetValue(null) is System.Collections.Generic.List<string> gmArgs)
+            {
+                gmArgs.Clear();
+                gmArgs.AddRange(_autoplay.Substring(7).Split(',').Select(s => s.Trim()).Where(s => s.Length > 0));
+                CtLog.Info("[Dev] autoplay: level tester playlist " + string.Join(",", gmArgs));
+            }
             _autoplayDone = true;
             CtLog.Info($"[Dev] autoplay: starting gamemode '{gm.gamemodeName}' ({gm.name}) scene {gm.gamemodeScene}");
             CL_GameManager.gamemode = gm;
