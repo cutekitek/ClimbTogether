@@ -146,6 +146,8 @@ namespace ClimbTogether.Game.Interact
                 if (!c.OriginalIds.Contains(id) && !c.CopyIds.Contains(id)) continue;
                 if (!c.Settled || c.Present == 0) return true;
                 Evaluate(c);
+                _takenBy.TryGetValue(peer, out int mineDbg);
+                CtLog.Debug($"[PerPlayer] pickup check {c.Prefab} {id} by peer {peer}: share {c.Share} mine {mineDbg} inWorld {_inWorld.Count}");
                 if (!IsReservedForOthers(c, peer)) return true;
                 Denials++;
                 CtLog.Info($"[PerPlayer] pickup of {c.Prefab} {id} by peer {peer} refused: left for the other players");
@@ -158,9 +160,12 @@ namespace ClimbTogether.Game.Interact
 
         internal static bool LocalBlocked(Item_Object io)
         {
-            if (_blockedLocal.Count == 0 || io == null) return false;
+            if (io == null) return false;
+            if (!Net.IsHost && _blockedLocal.Count == 0) return false;
             var ni = io.GetComponent<NetItem>();
-            if (ni == null || !ni.IsRegistered || !_blockedLocal.Contains(ni.Id)) return false;
+            if (ni == null || !ni.IsRegistered) return false;
+            // the host decides with its live ledger (its own pickups count at once); clients use the host's last list
+            if (Net.IsHost ? HostAllows(ni.Id, Net.LocalPeer) : !_blockedLocal.Contains(ni.Id)) return false;
             LocalRefusals++;
             if (Time.unscaledTime - _lastToast > 3f)
             {

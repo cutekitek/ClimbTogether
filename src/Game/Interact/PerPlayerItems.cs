@@ -311,13 +311,20 @@ namespace ClimbTogether.Game.Interact
             if (mode == StartRoomMode.Off) return false;
             var gm = CL_GameManager.gamemode;
             if (mode == StartRoomMode.EndlessOnly && (gm == null || !gm.isEndless)) return false;
+            var why = new StringBuilder();
             try
             {
                 foreach (var b in World.DevWorldAccess.Branches(WorldLoader.instance))
-                    if (b != null && b.parentLevel == null && b.levelTracker != null && b.levelTracker.Count > 0)
-                        return b.levelTracker[0].GetLevel() == ml;
+                {
+                    if (b == null) continue;
+                    var first = b.levelTracker != null && b.levelTracker.Count > 0 ? b.levelTracker[0].GetLevel() : null;
+                    why.Append($"branch {b.id} parent={(b.parentLevel != null ? "yes" : "no")} first={(first != null ? first.name : "-")}; ");
+                    // the run's first level is indexed before the root branch's tracker lists it (empty tracker)
+                    if (b.parentLevel == null) { CtLog.Debug($"[PerPlayer] start room check {root.name}: {why}"); return first == null || first == ml; }
+                }
             }
             catch (Exception e) { CtLog.Warn("[PerPlayer] start room check: " + e.Message); }
+            CtLog.Debug($"[PerPlayer] start room check {root.name}: gm={gm?.name} endless={gm?.isEndless} {why}");
             return false;
         }
 
@@ -484,7 +491,7 @@ namespace ClimbTogether.Game.Interact
             {
                 sb.Append($"clusters={_clusters.Count} copies={CopiesSpawned} players={Net.PlayerCount} denials={PerPlayerReserve.Denials}: ");
                 foreach (var c in _clusters)
-                    sb.Append($"L{c.Level}:{c.Prefab} orig={c.Originals.Count} present={c.Present} copies={c.Created}{(c.Settled ? "" : " (unsettled)")}; ");
+                    sb.Append($"L{c.Level}:{c.Prefab} orig={c.Originals.Count}[{string.Join(",", c.OriginalIds)}] present={c.Present} copies={c.Created}[{string.Join(",", c.CopyIds)}]{(c.Settled ? "" : " (unsettled)")}; ");
             }
             var counts = new SortedDictionary<string, (int stat, int dyn, int taken)>();
             var detail = new StringBuilder();
