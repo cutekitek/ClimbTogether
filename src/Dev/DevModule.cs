@@ -510,6 +510,55 @@ namespace ClimbTogether.Dev
                     case "cleargrapple":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.ClearGrapple(player));
                         break;
+                    case "tpobj":
+                    {
+                        // teleport next to the nearest active component whose type name equals the argument
+                        // (e.g. UT_Door, UT_TriggerZone, ENV_RoachTrader, ENV_Barterer, ENV_Recycler, OS_Computer_Interface)
+                        string want = parts.Length > 1 ? parts[1] : "UT_Door";
+                        MonoBehaviour best = null; float bd = float.MaxValue;
+                        foreach (var c in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (c == null || c.GetType().Name != want) continue;
+                            float d = (c.transform.position - player.transform.position).sqrMagnitude;
+                            if (d < bd) { bd = d; best = c; }
+                        }
+                        if (best == null) { CtLog.Warn("[Dev] no active " + want); return; }
+                        var dest = best.transform.position + best.transform.forward * 2f + Vector3.up * 1f;
+                        player.Teleport(dest);
+                        StaticIds.TryGet(best.transform, out var sid);
+                        CtLog.Info($"[Dev] teleported near {want} '{best.name}' {sid} at {best.transform.position} (level {LevelSpace.LevelOf(best.transform)})");
+                        break;
+                    }
+                    case "doors":
+                    {
+                        // door states within R m (default 40) + gate counters
+                        float r = parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 40f;
+                        var sb = new StringBuilder();
+                        foreach (var d in UnityEngine.Object.FindObjectsByType<UT_Door>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (d == null || (d.transform.position - player.transform.position).sqrMagnitude > r * r) continue;
+                            StaticIds.TryGet(d.transform, out var id);
+                            sb.Append($"{d.name}{id}:{(d.IsOpen() ? "open" : "closed")}{(d.locked ? "+locked" : "")}; ");
+                        }
+                        CtLog.Info($"[Dev] doors within {r} m: {sb} | {Game.Interact.Doors.Describe()}");
+                        break;
+                    }
+                    case "bazaar":
+                    {
+                        // sale items ("unpurchased") within 40 m and their replication ids
+                        var sb = new StringBuilder();
+                        int n = 0;
+                        foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                        {
+                            if (io == null || io.itemData == null || !io.itemData.HasTag("unpurchased")) continue;
+                            if ((io.transform.position - player.transform.position).sqrMagnitude > 40f * 40f) continue;
+                            var ni = io.GetComponent<Game.Interact.NetItem>();
+                            sb.Append($"{io.itemData.prefabName}${io.itemData.worth}@{(ni != null && ni.IsRegistered ? ni.Id.ToString() : "unsynced")}; ");
+                            n++;
+                        }
+                        CtLog.Info($"[Dev] bazaar: {n} items for sale nearby: {sb} | {Game.Interact.Bazaar.Describe()}");
+                        break;
+                    }
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;

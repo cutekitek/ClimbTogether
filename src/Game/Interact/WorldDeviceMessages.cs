@@ -15,6 +15,7 @@ namespace ClimbTogether.Game.Interact
         TrapDead = 4,      // value: 1 dead
         Fissure = 5,       // value: ENV_WarpFissure.FissureState (1 peeked, 2 open)
         PrinterCrafts = 6, // value: ENV_ItemPrinter.curCrafts
+        Door = 7,          // value: bit0 open, bit1 locked (UT_Door)
     }
 
     public struct WorldStateEntry

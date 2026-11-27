@@ -14,6 +14,7 @@ namespace ClimbTogether.Game.Interact
     /// <item>Client press: runs locally as a mirror (local-player effects + visuals only), host validates (existence,
     /// distance, CanInteract), re-runs it authoritatively under Suppress and relays it to the other clients.</item>
     /// </list>
+    /// Clickables that drive a player's own computer session are never replicated (<see cref="Computers"/>).
     /// </summary>
     public static class Clickables
     {
@@ -61,6 +62,7 @@ namespace ClimbTogether.Game.Interact
         {
             var st = default(PressState);
             if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(b, out var id)) return st;
+            if (Computers.IsLocalOnly(b)) { Computers.LocalPresses++; return st; }   // per-player computer: local only
             st.Active = true; st.Id = id; st.PressesBefore = Presses(b);
             if (Net.IsClient)
             {
@@ -94,6 +96,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (ctx.IsLocal) return;
             var b = InteractScope.Resolve<CL_Button>(m.Id);
+            if (b != null && Computers.IsLocalOnly(b)) return;
             if (Net.IsHost)
             {
                 if (b == null || !b.CanInteract() || !InteractScope.InRange(ctx.Sender, b.transform.position, 10f)) { Denied++; return; }
@@ -128,7 +131,7 @@ namespace ClimbTogether.Game.Interact
 
         internal static bool BeforeHoldStart(CL_HoldButton hb)
         {
-            if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(hb, out var id)) return false;
+            if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(hb, out var id) || Computers.IsLocalOnly(hb)) return false;
             if (Net.IsHost) _holders[id] = Net.LocalPeer;   // the host's own grab already happened locally
             if (hb is CL_HoldLever lv) _localLevers[id] = lv;
             Net.Send(new HoldChange { Id = id, Start = true, Value = hb.curValue }, Net.IsHost ? Target.Others : Target.Host);
@@ -137,7 +140,7 @@ namespace ClimbTogether.Game.Interact
 
         internal static bool BeforeHoldStop(CL_HoldButton hb)
         {
-            if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(hb, out var id)) return false;
+            if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(hb, out var id) || Computers.IsLocalOnly(hb)) return false;
             if (Net.IsHost) _holders.Remove(id);
             _localLevers.Remove(id);
             Net.Send(new HoldChange { Id = id, Start = false, Value = hb.curValue }, Net.IsHost ? Target.Others : Target.Host);
@@ -148,7 +151,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (ctx.IsLocal) return;
             var hb = InteractScope.Resolve<CL_HoldButton>(m.Id);
-            if (hb == null) return;
+            if (hb == null || Computers.IsLocalOnly(hb)) return;
             if (Net.IsHost)
             {
                 if (m.Start)

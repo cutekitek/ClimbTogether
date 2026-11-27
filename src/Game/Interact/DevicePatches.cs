@@ -9,8 +9,18 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(ENV_VendingMachine), nameof(ENV_VendingMachine.Buy), new[] { typeof(int), typeof(bool), typeof(bool) })]
     internal static class Patch_ENV_VendingMachine_Buy
     {
-        private static bool Prefix(ENV_VendingMachine __instance, int i, bool force) => Devices.BeforeBuy(__instance, i, force);
-        private static void Postfix(ENV_VendingMachine __instance) { if (Net.IsHost) Devices.Broadcast(__instance, DeviceKind.Vending); }
+        private static bool Prefix(ENV_VendingMachine __instance, int i, bool force, out int __state)
+        {
+            __state = Machines.PredictVend(__instance, i, force);   // host: sound to replay on clients
+            return Devices.BeforeBuy(__instance, i, force);
+        }
+
+        private static void Postfix(ENV_VendingMachine __instance, int __state)
+        {
+            if (!Net.IsHost) return;
+            Devices.Broadcast(__instance, DeviceKind.Vending);
+            Machines.AfterVend(__instance, __state);
+        }
     }
 
     [HarmonyPatch(typeof(ENV_VendingMachine), nameof(ENV_VendingMachine.Damage))]
@@ -43,7 +53,7 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(ENV_Recycler), "Update")]
     internal static class Patch_ENV_Recycler_Update
     {
-        private static bool Prefix() => !Net.IsClient;
+        private static bool Prefix() => !Net.IsClient;   // host recycles; its effect events are replayed (Machines)
     }
 
     [HarmonyPatch(typeof(ENV_ItemPrinter), nameof(ENV_ItemPrinter.CreateItem))]
@@ -64,6 +74,12 @@ namespace ClimbTogether.Game.Interact
     internal static class Patch_ENV_RoachTrader_Spawn
     {
         private static bool Prefix() => !Net.IsClient;   // host generates trader stock (perk-dependent) and replicates it
+
+        private static void Postfix(ENV_RoachTrader.RoachTradeGroup __instance)
+        {
+            if (!Net.IsHost) return;
+            try { Bazaar.AfterSpawn(__instance); } catch (Exception e) { CtLog.Error("[Bazaar] stock", e); }
+        }
     }
 
     [HarmonyPatch(typeof(ENV_ArtifactDevice), "Start")]
