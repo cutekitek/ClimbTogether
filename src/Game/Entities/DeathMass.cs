@@ -16,7 +16,10 @@ namespace ClimbTogether.Game.Entities
     /// The mass (DEN_DeathFloor) is simulated by the host only. Its rubber-band speed-up and the "&gt;300 m away" boost
     /// use the distance to the LOWEST living player; mass buffs (massResist / massSpeedMult / massSlow) are the
     /// strongest value among living players; limitMassDistance and the "masshuntplayer" clamp are relative to the
-    /// lowest living player; the start / ease-in travel distance is the furthest any player climbed.
+    /// lowest living player; the start / ease-in travel distance is the furthest any player climbed; the level /
+    /// subregion massSpeedMult is the chased player's level (not the host's current level); goo speed zones and world
+    /// scripts (see <see cref="MassGate"/>) only count for the chased player.
+    /// "Lowest living player" = <see cref="ChaseTarget"/> (positions this machine can trust, 1.5 m hysteresis).
     /// Clients render the replicated height and run only presentation + their own kill check.
     /// </summary>
     public static class MassControl
@@ -54,7 +57,74 @@ namespace ClimbTogether.Game.Entities
         public static void ClearHostEffect(string key) { lock (_effects) _effects.Remove(key ?? "anon"); }
 
         /// <summary>The player the mass currently chases (lowest living player), null if nobody is alive.</summary>
-        public static NetPlayer ChasedPlayer => PlayerRegistry.LowestAlive();
+        public static NetPlayer ChasedPlayer => ChaseTarget();
+
+        /// <summary>
+        /// Lowest living player whose position this machine can trust: remote players whose level is not loaded here
+        /// (other branch, unloaded/forgotten level) only keep a stale interpolated position, so they are skipped unless
+        /// nobody else qualifies. Null when nobody is alive.
+        /// </summary>
+        public static NetPlayer ChaseTarget()
+        {
+            int frame = Time.frameCount;
+            if (frame == _chaseFrame) return _chase;
+            _chaseFrame = frame;
+            NetPlayer best = null;
+            var all = PlayerRegistry.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var p = all[i];
+                if (!Trusted(p)) continue;
+                if (best == null || p.Position.y < best.Position.y) best = p;
+            }
+            // 1.5 m hysteresis so two players climbing side by side do not flip the target every frame
+            var cur = _chase;
+            if (best != null && cur != null && cur != best && Trusted(cur) && PlayerRegistry.Get(cur.Peer) == cur &&
+                best.Position.y > cur.Position.y - 1.5f)
+                best = cur;
+            _chase = best ?? PlayerRegistry.LowestAlive();
+            return _chase;
+        }
+
+        private static NetPlayer _chase;
+        private static int _chaseFrame = -1;
+
+        private static bool Trusted(NetPlayer p) =>
+            p != null && p.Alive &&
+            (p.IsLocal || (p.TargetObject != null && (p.Level == LevelSpace.NoLevel || LevelSpace.TryGetLevel(p.Level, out _))));
+
+        /// <summary>M_Level the chased player is in (null if unknown).</summary>
+        internal static M_Level LevelOf(NetPlayer p)
+        {
+            if (p == null) return null;
+            ushort id = p.Level;
+            if (id == LevelSpace.NoLevel || !LevelSpace.TryGetLevel(id, out _)) id = LevelSpace.Locate(p.Position);
+            return id != LevelSpace.NoLevel && LevelSpace.TryGetLevel(id, out var t) && t != null ? t.GetComponent<M_Level>() : null;
+        }
+
+        /// <summary>
+        /// Transpiled over <c>LevelInfo.GetLevel()</c> in DEN_DeathFloor.Update (the level / subregion massSpeedMult):
+        /// on the host the chased player's level instead of the host's own current level (a dead host parked in a
+        /// breakroom, or a host in a secret-area branch, used to freeze the mass for everybody).
+        /// </summary>
+        public static M_Level LevelForMass(WorldLoader.LevelInfo li)
+        {
+            var vanilla = li?.GetLevel();
+            if (!Net.IsHost) return vanilla;
+            var p = ChaseTarget();
+            if (p == null || p.IsLocal) return vanilla;
+            var lvl = LevelOf(p);
+            return lvl != null ? lvl : vanilla;
+        }
+
+        /// <summary>Transpiled over the local kill in DEN_DeathFloor.Update: never "kill" a dead / spectating local body.</summary>
+        public static void MassKill(GameEntity player, string type, Damageable.DamageInfo info)
+        {
+            if (player == null) return;
+            if (Net.Active && (ClimbTogether.Game.Players.Spectator.Active || (PlayerRegistry.Local != null && !PlayerRegistry.Local.Alive))) return;
+            if (Net.Active) CtLog.Info($"[Entities] mass killed the local player (mass y {Height:0.0}, player y {player.transform.position.y:0.0})");
+            player.Kill(type, info);
+        }
 
         /// <summary>Mass height in world coordinates on THIS machine (replicated on clients). -100000 when inactive.</summary>
         public static float Height => DEN_DeathFloor.GetHeight();
@@ -67,6 +137,10 @@ namespace ClimbTogether.Game.Entities
                 lock (_effects) foreach (var e in _effects.Values) if (e.Until > now) m *= e.Mult;
                 foreach (var kv in _reports)
                     if (now - kv.Value.Time < ReportTtl && IsAlive(kv.Key)) m *= Mathf.Clamp(kv.Value.Msg.FrameMult, 0f, 10f);
+                // goo speed zones are location effects: only the chased player's count (host's own: gated in MassGate)
+                var chased = ChaseTarget();
+                if (chased != null && !chased.IsLocal && _reports.TryGetValue(chased.Peer, out var cr) && now - cr.Time < ReportTtl)
+                    m *= Mathf.Clamp(cr.Msg.ZoneMult, 0f, 10f);
                 return m;
             }
         }
@@ -96,21 +170,30 @@ namespace ClimbTogether.Game.Entities
             r.Msg = m; r.Time = Time.time;
         }
 
-        internal static void ForgetPeer(byte peer) => _reports.Remove(peer);
+        internal static void ForgetPeer(byte peer) { _reports.Remove(peer); MassGate.ForgetPeer(peer); }
 
-        internal static void Clear() { lock (_effects) _effects.Clear(); _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; }
+        internal static void Clear()
+        {
+            lock (_effects) _effects.Clear();
+            _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; _clientZoneAcc = 1f; _clientZoneLast = 1f;
+            _chasedPeer = NetConst.InvalidPeer; _stuckSince = -1f; _chase = null; _chaseFrame = -1;
+            MassGate.Clear();
+        }
 
         // ------------------------------------------------------------ client reporting
 
-        private static float _clientFrameAcc = 1f, _clientFrameLast = 1f, _nextReport;
+        private static float _clientFrameAcc = 1f, _clientFrameLast = 1f, _clientZoneAcc = 1f, _clientZoneLast = 1f, _nextReport;
 
         internal static void CaptureClientFrameMult(float s) { _clientFrameAcc *= s; }
+        internal static void CaptureClientZoneMult(float s) { _clientZoneAcc *= s; }
 
         /// <summary>Client LateUpdate: close the frame, report at ~4 Hz.</summary>
         internal static void ClientLateUpdate()
         {
             _clientFrameLast = _clientFrameAcc;
             _clientFrameAcc = 1f;
+            _clientZoneLast = _clientZoneAcc;
+            _clientZoneAcc = 1f;
             if (Time.unscaledTime < _nextReport) return;
             _nextReport = Time.unscaledTime + 0.25f;
             var lp = ENT_Player.GetPlayer();
@@ -125,16 +208,70 @@ namespace ClimbTogether.Game.Entities
                 MassSlow = b != null ? b.GetBuff("massSlow") : 0f,
                 LimitMassDistance = b != null ? b.GetBuff("limitMassDistance") : 0f,
                 FrameMult = _clientFrameLast,
+                ZoneMult = _clientZoneLast,
             }, Target.Host, Delivery.Unreliable);
         }
 
-        /// <summary>Host Update: per-frame effects + remote frame multipliers.</summary>
+        private static byte _chasedPeer = NetConst.InvalidPeer;
+        private static float _stuckSince = -1f, _stuckY, _nextStuckLog, _nextInactiveLog;
+
+        /// <summary>Host Update: per-frame effects + remote frame multipliers, chase target changes, stuck watchdog.</summary>
         internal static void HostUpdate()
         {
             var f = DEN_DeathFloor.instance;
             if (f == null) return;
+            MassGate.CaptureBaseline(f);
             float m = CombinedEffectMult;
             if (!Mathf.Approximately(m, 1f)) f.SetUpdateSpeedMultiplier(m);
+
+            var chased = ChaseTarget();
+            byte peer = chased != null ? chased.Peer : NetConst.InvalidPeer;
+            if (peer != _chasedPeer)
+            {
+                _chasedPeer = peer;
+                var lvl = LevelOf(chased);
+                CtLog.Info($"[Entities] mass now chases {(chased != null ? chased.ToString() : "nobody (no living player)")}" +
+                           (chased != null ? $" at y {chased.Position.y:0.0} in {(lvl != null ? lvl.name : "unknown level")}" : "") +
+                           $"; mass y {f.transform.position.y:0.0} active {MassNet.Active(f)}");
+                MassGate.OnChasedChanged(chased);
+                _stuckSince = -1f;
+            }
+            Watchdog(f, chased, m);
+        }
+
+        /// <summary>Logs (throttled) when the mass should be climbing toward the chased player but does not move.</summary>
+        private static void Watchdog(DEN_DeathFloor f, NetPlayer chased, float effectMult)
+        {
+            float now = Time.time;
+            if (!f.gameObject.activeInHierarchy)
+            {
+                if (now >= _nextInactiveLog)
+                {
+                    _nextInactiveLog = now + 20f;
+                    CtLog.Warn($"[Entities] mass object is inactive in the hierarchy (self {f.gameObject.activeSelf}): it neither moves nor kills");
+                }
+                return;
+            }
+            float y = f.transform.position.y;
+            bool shouldMove = chased != null && MassNet.HasStarted(f) && chased.Position.y > y + 2f;
+            if (!shouldMove || Mathf.Abs(y - _stuckY) > 0.05f) { _stuckY = y; _stuckSince = now; return; }
+            if (_stuckSince < 0f) { _stuckSince = now; return; }
+            if (now - _stuckSince < 5f || now < _nextStuckLog) return;
+            _nextStuckLog = now + 20f;
+            float lvlMult = 1f;
+            try
+            {
+                var lvl = LevelForMass(WorldLoader.instance != null ? WorldLoader.instance.GetCurrentLevel() : null);
+                if (lvl != null) lvlMult = lvl.massSpeedMult * (lvl.subRegion != null ? lvl.subRegion.massSpeedMult : 1f);
+            }
+            catch { }
+            // a world script / zone of the chased player pausing it is legitimate (Info); anything else is a bug (Warn)
+            bool explained = !MassNet.Active(f) || MassNet.SpeedMult(f) <= 0.01f || effectMult <= 0.01f || lvlMult <= 0.01f || MassGate.Recentering(f);
+            string msg = $"[Entities] mass stuck for {now - _stuckSince:0}s at y {y:0.0} while chasing {chased} (y {chased.Position.y:0.0}): " +
+                         $"active {MassNet.Active(f)} canKill {MassNet.CanKill(f)} speed {f.GetCurrentSpeed():0.###} speedMult {MassNet.SpeedMult(f):0.##} " +
+                         $"frameMult {f.GetCurrentSpeedMult():0.##} effects x{effectMult:0.##} levelMult {lvlMult:0.##} recentering {MassGate.Recentering(f)} " +
+                         $"| {MassGate.Describe()}";
+            if (explained) CtLog.Info(msg); else CtLog.Warn(msg);
         }
 
         // ------------------------------------------------------------ transpiled helpers (host only)
@@ -147,7 +284,7 @@ namespace ClimbTogether.Game.Entities
         {
             float vanilla = PlayerDistance(floor);
             if (!Net.IsHost || floor == null) return vanilla;
-            var p = PlayerRegistry.LowestAlive();
+            var p = ChaseTarget();
             return p == null ? vanilla : Mathf.Abs(floor.transform.position.y - p.Position.y);
         }
 
@@ -157,7 +294,7 @@ namespace ClimbTogether.Game.Entities
             var lp = floor != null ? PlayerF(floor) : null;
             Vector3 vanilla = lp != null ? lp.transform.position : (floor != null ? floor.transform.position : Vector3.zero);
             if (!Net.IsHost) return vanilla;
-            var p = PlayerRegistry.LowestAlive();
+            var p = ChaseTarget();
             return p == null ? vanilla : p.Position;
         }
 
@@ -165,7 +302,7 @@ namespace ClimbTogether.Game.Entities
         public static float BuffFor(float vanilla, string key)
         {
             if (!Net.IsHost) return vanilla;
-            var lowest = PlayerRegistry.LowestAlive();
+            var lowest = ChaseTarget();
             var local = PlayerRegistry.Local;
             float now = Time.time;
             if (key == "limitMassDistance")
@@ -261,7 +398,7 @@ namespace ClimbTogether.Game.Entities
             w.WriteHalf(SpeedMult(f));
             w.WriteHalf(f.maxSpeed);
             w.WriteBool(Active(f)); w.WriteBool(CanKill(f)); w.WriteBool(HasStarted(f)); w.WriteBool(Rubberband(f));
-            w.WriteBool(f.visualRoot == null || f.visualRoot.activeSelf);
+            // the visual root is NOT replicated: only UT_GooVisualOverride (per-machine, per-level presentation) toggles it
         }
 
         public override void ReadState(BitReader r, double time)
@@ -272,10 +409,11 @@ namespace ClimbTogether.Game.Entities
             float speed = r.ReadHalf();
             float smult = r.ReadHalf();
             float maxSpeed = r.ReadHalf();
-            bool active = r.ReadBool(), canKill = r.ReadBool(), started = r.ReadBool(), rubber = r.ReadBool(), visual = r.ReadBool();
+            bool active = r.ReadBool(), canKill = r.ReadBool(), started = r.ReadBool(), rubber = r.ReadBool();
             if (r.Overflow || HasAuthority) return;
             _buf.Push(time, new MSnap { Y = y, V = v });
             RepY = y; RepV = v;
+            _repActive = active; _repCanKill = canKill;
             var f = Floor;
             if (f == null) return;
             if (!HasState) { HasState = true; ApplyHeight(); }
@@ -287,8 +425,9 @@ namespace ClimbTogether.Game.Entities
                 try { f.clipHandler?.PlaySound("goo:roar"); CL_CameraControl.Shake(f.roarShake); } catch { }
             }
             else HasStarted(f) = started;
-            if (f.visualRoot != null && f.visualRoot.activeSelf != visual) { using (Net.Suppress()) f.SetVisualActive(visual); }
         }
+
+        private bool _repActive = true, _repCanKill = true;
 
         /// <summary>Client: put the floor at the replicated height (x/z follow the local player, as vanilla).</summary>
         internal void ApplyHeight()
@@ -303,6 +442,9 @@ namespace ClimbTogether.Game.Entities
             p.y = world;
             Floor.transform.position = p;
             if (Floor.setCorruptionHeight && FXManager.fxMan != null) FXManager.fxMan.corruptionHeight = world;
+            // states only arrive when the host's bytes change (a parked mass sends nothing): keep the replicated flags
+            // asserted so nothing local (scripts, console) can silently switch off this machine's kill check
+            if (!MassGate.Recentering(Floor)) { Active(Floor) = _repActive; CanKill(Floor) = _repCanKill; }
         }
 
         /// <summary>Snapshot for JoinSync.</summary>
@@ -368,161 +510,6 @@ namespace ClimbTogether.Game.Entities
                 p.x = lp.transform.position.x; p.z = lp.transform.position.z;
                 __instance.transform.position = p;
             }
-        }
-
-        // ---- clients capture per-frame multipliers (perks, goo zones) for the host ----
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetUpdateSpeedMultiplier))]
-        [HarmonyPrefix]
-        private static void FrameMultPrefix(DEN_DeathFloor __instance, float __0)
-        {
-            if (Net.IsClient && __instance.gameObject.activeInHierarchy) MassControl.CaptureClientFrameMult(__0);
-        }
-
-        // ---- clients forward world-script setter calls to the host ----
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetSpeed), new[] { typeof(float) })]
-        [HarmonyPrefix] private static void SetSpeedP(float __0) => Fwd(MassCmd.SetSpeed, __0);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetSpeedMultiplier))]
-        [HarmonyPrefix] private static void SetSpeedMultP(float __0) => Fwd(MassCmd.SetSpeedMult, __0);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetActive))]
-        [HarmonyPrefix] private static void SetActiveP(bool __0) => Fwd(MassCmd.SetActive, __0 ? 1f : 0f);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetRubberbandActive))]
-        [HarmonyPrefix] private static void SetRubberP(bool __0) => Fwd(MassCmd.SetRubberband, __0 ? 1f : 0f);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetVisualActive))]
-        [HarmonyPrefix] private static void SetVisualP(bool __0) => Fwd(MassCmd.SetVisual, __0 ? 1f : 0f);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetSpeedIncreaseMultiplier))]
-        [HarmonyPrefix] private static void SetIncP(float __0) => Fwd(MassCmd.SetIncrease, __0);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.AdjustSpeed))]
-        [HarmonyPrefix] private static void AdjustP(float __0) => Fwd(MassCmd.AdjustSpeed, __0);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.RaiseOverTime))]
-        [HarmonyPrefix] private static void RaiseP(float __0) => Fwd(MassCmd.Raise, __0);
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetHeight), new[] { typeof(float) })]
-        [HarmonyPrefix] private static void SetHeightP(float __0) => Fwd(MassCmd.SetHeight, OffsetFree(__0));
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.MoveToHeightOfTransform))]
-        [HarmonyPrefix] private static void MoveToP(Transform __0) { if (__0 != null) Fwd(MassCmd.MoveToHeight, OffsetFree(__0.position.y)); }
-        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetHeightRelativeToTransform))]
-        [HarmonyPrefix] private static void SetRelP(float __0, Transform __1) { if (__1 != null) Fwd(MassCmd.SetHeight, OffsetFree(__1.position.y + __0)); }
-
-        private static float OffsetFree(float worldY) => worldY - LevelSpace.WorldOffset().y;
-
-        private static void Fwd(MassCmd cmd, float v)
-        {
-            if (!Net.IsClient || Net.Suppressed) return;
-            Net.Send(new MassCommandMsg { Cmd = (byte)cmd, Value = v }, Target.Host, Delivery.Reliable);
-        }
-    }
-
-    internal enum MassCmd : byte { SetSpeed, SetSpeedMult, SetActive, SetRubberband, SetVisual, SetIncrease, AdjustSpeed, Raise, SetHeight, MoveToHeight }
-
-    internal static class MassCommands
-    {
-        private static readonly MethodInfo MoveSeq = AccessTools.Method(typeof(DEN_DeathFloor), "MoveToHeightSequence");
-        public static int Applied;
-
-        internal static void OnCommand(MassCommandMsg m, MessageContext ctx)
-        {
-            if (!Net.IsHost || ctx.IsLocal) return;
-            var f = DEN_DeathFloor.instance;
-            if (f == null || float.IsNaN(m.Value) || float.IsInfinity(m.Value)) return;
-            float v = m.Value;
-            using (Net.Suppress())
-            {
-                switch ((MassCmd)m.Cmd)
-                {
-                    case MassCmd.SetSpeed: f.SetSpeed(Mathf.Clamp(v, 0f, 1000f)); break;
-                    case MassCmd.SetSpeedMult: f.SetSpeedMultiplier(Mathf.Clamp(v, 0f, 100f)); break;
-                    case MassCmd.SetActive: f.SetActive(v > 0.5f); break;
-                    case MassCmd.SetRubberband: f.SetRubberbandActive(v > 0.5f); break;
-                    case MassCmd.SetVisual: f.SetVisualActive(v > 0.5f); break;
-                    case MassCmd.SetIncrease: f.SetSpeedIncreaseMultiplier(Mathf.Clamp(v, 0f, 100f)); break;
-                    case MassCmd.AdjustSpeed: f.AdjustSpeed(Mathf.Clamp(v, -100f, 100f)); break;
-                    case MassCmd.Raise: f.RaiseOverTime(Mathf.Clamp(v, -1000f, 1000f)); break;
-                    case MassCmd.SetHeight: f.SetHeight(v + LevelSpace.WorldOffset().y); break;
-                    case MassCmd.MoveToHeight:
-                        if (MoveSeq?.Invoke(f, new object[] { v + LevelSpace.WorldOffset().y }) is IEnumerator it) f.StartCoroutine(it);
-                        break;
-                    default: return;
-                }
-            }
-            Applied++;
-        }
-    }
-
-    /// <summary>
-    /// Rewrites DEN_DeathFloor.Update for the host (each helper returns the vanilla value off-host):
-    /// the 2 speed reads of playerDistance → <see cref="MassControl.SpeedDistance"/>; the 4 player-position reads of the
-    /// masshuntplayer / limitMassDistance clamps → <see cref="MassControl.RefPosition"/>; mass buff reads →
-    /// <see cref="MassControl.BuffFor"/>; GetPlayerTravelDistance → <see cref="MassControl.TravelDistance"/>.
-    /// The non-finite reset, playerDistance itself (sounds/shake), the x/z follow and the local kill check keep the
-    /// local player. Each group is applied only if its anchor count matches.
-    /// </summary>
-    internal static class MassTranspiler
-    {
-        internal static readonly string[] BuffKeys = { "massResist", "massSpeedMult", "massSlow", "limitMassDistance" };
-        internal static readonly MethodInfo GetBuffM = AccessTools.Method(typeof(GameEntity.EntityBuff), "GetBuff", new[] { typeof(string) });
-        private static readonly MethodInfo BuffForM = AccessTools.Method(typeof(MassControl), nameof(MassControl.BuffFor));
-        public static string Summary = "not applied";
-
-        public static List<CodeInstruction> Rewrite(List<CodeInstruction> list)
-        {
-            var pdF = AccessTools.Field(typeof(DEN_DeathFloor), "playerDistance");
-            var playerF = AccessTools.Field(typeof(DEN_DeathFloor), "player");
-            var getTransform = AccessTools.PropertyGetter(typeof(Component), nameof(Component.transform));
-            var getPosition = AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.position));
-            var travelM = AccessTools.Method(typeof(CL_GameManager), nameof(CL_GameManager.GetPlayerTravelDistance));
-
-            // 1) rubber band + far boost
-            var speedSites = new List<int>();
-            for (int i = 0; i < list.Count - 1; i++)
-                if (list[i].opcode == OpCodes.Ldfld && Equals(list[i].operand, pdF) && list[i + 1].opcode == OpCodes.Ldc_R4 &&
-                    list[i + 1].operand is float c && (Mathf.Approximately(c, 0.07f) || Mathf.Approximately(c, 300f)))
-                    speedSites.Add(i);
-            bool speedOk = speedSites.Count == 2;
-            if (speedOk)
-                foreach (int i in speedSites) { list[i].opcode = OpCodes.Call; list[i].operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.SpeedDistance)); }
-
-            // 2) clamps after "masshuntplayer"
-            int anchor = list.FindIndex(x => x.opcode == OpCodes.Ldstr && (x.operand as string) == "masshuntplayer");
-            var clampSites = new List<int>();
-            if (anchor >= 0)
-                for (int i = anchor; i < list.Count - 2; i++)
-                    if (list[i].opcode == OpCodes.Ldfld && Equals(list[i].operand, playerF) && Equals(list[i + 1].operand, getTransform) && Equals(list[i + 2].operand, getPosition))
-                        clampSites.Add(i);
-            bool clampOk = clampSites.Count == 4;
-            if (clampOk)
-                foreach (int i in clampSites)
-                {
-                    list[i].opcode = OpCodes.Call; list[i].operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.RefPosition));
-                    list[i + 1].opcode = OpCodes.Nop; list[i + 1].operand = null;
-                    list[i + 2].opcode = OpCodes.Nop; list[i + 2].operand = null;
-                }
-
-            // 3) buffs
-            int buffs = InsertBuffHelpers(list);
-
-            // 4) travel distance
-            int travel = 0;
-            foreach (var ci in list)
-                if (ci.opcode == OpCodes.Call && Equals(ci.operand, travelM)) { ci.operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.TravelDistance)); travel++; }
-
-            Summary = $"speed {(speedOk ? "ok" : "MISSING(" + speedSites.Count + ")")}, clamps {(clampOk ? "ok" : "MISSING(" + clampSites.Count + ")")}, buffs {buffs}/4, travel {travel}/2";
-            if (!speedOk || !clampOk || buffs != 4 || travel != 2) CtLog.Warn("[Entities] DeathFloor lowest-player rewrite partial: " + Summary);
-            else CtLog.Debug("[Entities] DeathFloor rewrite: " + Summary);
-            return list;
-        }
-
-        /// <summary>After each <c>ldstr key; callvirt GetBuff</c> insert <c>ldstr key; call BuffFor</c>.</summary>
-        internal static int InsertBuffHelpers(List<CodeInstruction> list)
-        {
-            int n = 0;
-            for (int i = 1; i < list.Count; i++)
-            {
-                if ((list[i].opcode != OpCodes.Callvirt && list[i].opcode != OpCodes.Call) || !Equals(list[i].operand, GetBuffM)) continue;
-                if (list[i - 1].opcode != OpCodes.Ldstr || !(list[i - 1].operand is string key) || Array.IndexOf(BuffKeys, key) < 0) continue;
-                list.Insert(i + 1, new CodeInstruction(OpCodes.Ldstr, key));
-                list.Insert(i + 2, new CodeInstruction(OpCodes.Call, BuffForM));
-                i += 2; n++;
-            }
-            return n;
         }
     }
 }

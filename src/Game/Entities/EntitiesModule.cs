@@ -30,10 +30,12 @@ namespace ClimbTogether.Game.Entities
             Net.On<ProjectileMsg>(ProjectileSync.OnMessage);
             Net.On<MassReportMsg>(MassControl.OnReport);
             Net.On<MassEffectMsg>(MassControl.OnEffectMsg);
-            Net.On<MassCommandMsg>(MassCommands.OnCommand);
+            Net.On<MassCommandMsg>(MassGate.OnCommand);
             Net.On<TickAttachMsg>(OnTickAttach);
             Net.On<GripHitMsg>(GripForward.OnMessage);
             Net.On<EggSackMsg>(EggSacks.OnMessage);
+            Net.On<TongueHitMsg>(BarnacleSync.OnTongueHitMsg);
+            Net.On<TongueReleaseMsg>(BarnacleSync.OnReleaseMsg);
 
             NetSpawner.RegisterKind(SpawnKinds.Entity, EntitySpawns.Factory);
             SpawnRouting.Register(50, EntitySpawns.Route);
@@ -49,6 +51,7 @@ namespace ClimbTogether.Game.Entities
             HookEntityStart();
             MassNet.Ensure();
             if (Net.IsHost) MassControl.HostUpdate();
+            BarnacleSync.Tick();
             SpawnCapture.Flush();
             if (Time.unscaledTime > _nextGc)
             {
@@ -353,6 +356,7 @@ namespace ClimbTogether.Game.Entities
             sb.Append(" | explosions owned ").Append(Explosions.OwnedCount).Append(" echo ").Append(Explosions.EchoCount)
               .Append(" ambient ").Append(Explosions.AmbientCount);
             sb.Append(" | eggsack fwd ").Append(EggSacks.HitsForwarded).Append(" applied ").Append(EggSacks.HitsApplied);
+            sb.Append(" | ").Append(BarnacleSync.Describe());
             sb.Append(" | retargets ").Append(Targeting.Retargets);
             int redirected = 0, kept = 0;
             lock (AIPlayerRewriter.Stats) foreach (var s in AIPlayerRewriter.Stats) { redirected += s.Redirected; kept += s.Kept; }
@@ -369,6 +373,7 @@ namespace ClimbTogether.Game.Entities
                   .Append(" chases ").Append(chased != null ? chased.ToString() : "-")
                   .Append(" effects x").Append(MassControl.CombinedEffectMult.ToString("0.00"))
                   .Append(" reports ").Append(MassControl.ReportCount)
+                  .Append(' ').Append(MassGate.Describe())
                   .Append(" rewrite: ").Append(MassTranspiler.Summary);
             }
             return sb.ToString();
