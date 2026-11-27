@@ -555,6 +555,10 @@ namespace ClimbTogether.Dev
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1f,
                             parts.Length > 2 && parts[2] == "grab"));
                         break;
+                    case "lookvent":
+                    case "lookaway":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.LookAtVent(player, parts[0] == "lookaway"));
+                        break;
                     // ---- end play-test 3
                     case "tpobj":
                     {

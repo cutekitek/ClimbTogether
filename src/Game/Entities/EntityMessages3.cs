@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    // Wire ids: MsgIds.EntitiesBase + 34..36 (play-test 3: steered projectiles, carried turrets). +37..+45 reserved.
+    // Wire ids: MsgIds.EntitiesBase + 34..38 (steered projectiles, carried turrets, vent victim). +39..+41 reserved.
 
     /// <summary>
     /// Shooter → others (~20 Hz, unreliable): pose of a steered projectile (boomerang scissors, return rebar, homing).
@@ -36,6 +36,28 @@ namespace ClimbTogether.Game.Entities
         public uint Seq;
         public void Write(BitWriter w) { w.WriteVarUInt(Seq); }
         public void Read(BitReader r) { Seq = r.ReadVarUInt(); }
+    }
+
+    /// <summary>
+    /// Held victim → host (~10 Hz while the host-simulated vent arm holds this player): is the victim hanging on? The
+    /// host's arm loses hand stamina while the victim hangs (vanilla PullTarget) and only checks "stuck" otherwise.
+    /// </summary>
+    [NetMessage(MsgIds.EntitiesBase + 37, RateLimit = 30)]
+    public struct VentVictimMsg : INetMessage
+    {
+        public NetId Id;
+        public bool Hanging;
+        public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteBool(Hanging); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); Hanging = r.ReadBool(); }
+    }
+
+    /// <summary>Held victim → host: vanilla released me on my machine (ClearGrapple → ReleaseGrapple); let go.</summary>
+    [NetMessage(MsgIds.EntitiesBase + 38, RateLimit = 10)]
+    public struct VentReleaseMsg : INetMessage
+    {
+        public NetId Id;
+        public void Write(BitWriter w) { w.WriteNetId(Id); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); }
     }
 
     /// <summary>

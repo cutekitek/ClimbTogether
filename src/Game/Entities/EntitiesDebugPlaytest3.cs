@@ -252,6 +252,29 @@ namespace ClimbTogether.Game.Entities
             return $"teleported {dist} m from vent thing {best.name} (lvl {LevelSpace.LevelOf(best.transform)}, fwd {best.transform.forward}) at {best.transform.position} -> {dest} floor={floor}";
         }
 
+        private static readonly AccessTools.FieldRef<ENT_Player, float> CamYF = AccessTools.FieldRefAccess<ENT_Player, float>("camY");
+
+        /// <summary>Turn the local view toward the nearest (active) vent arm's hand, or 180° away from it.</summary>
+        public static string LookAtVent(ENT_Player player, bool away)
+        {
+            DEN_VentThing best = null; float bd = float.MaxValue;
+            foreach (var v in UnityEngine.Object.FindObjectsByType<DEN_VentThing>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (v == null || v.dead || v.hand == null) continue;
+                float d = (v.hand.position - player.transform.position).sqrMagnitude;
+                if (d < bd) { bd = d; best = v; }
+            }
+            if (best == null) return "no vent thing";
+            var cam = player.camTransform != null ? player.camTransform.position : player.transform.position + Vector3.up * 1.6f;
+            var dir = best.hand.position - cam;
+            if (away) dir = -dir;
+            float yaw = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z)).eulerAngles.y;
+            float pitch = -Mathf.Atan2(dir.y, new Vector2(dir.x, dir.z).magnitude) * Mathf.Rad2Deg;
+            player.SetPlayerRotation(new Vector3(0f, yaw, 0f));
+            CamYF(player) = away ? 0f : pitch;
+            return $"{(away ? "looking away from" : "looking at")} {best.name}'s hand ({Mathf.Sqrt(bd):0.0} m) yaw {yaw:0} pitch {pitch:0}";
+        }
+
         /// <summary>Hit the nearest vent thing's hand like a hammer blow from the local player.</summary>
         public static string HitVent(ENT_Player player, float amount, bool onlyGrabbing = false)
         {
