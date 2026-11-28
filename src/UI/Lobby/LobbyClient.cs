@@ -32,7 +32,7 @@ namespace ClimbTogether.UI.Lobby
         private static bool _sentReady, _sentInScreen, _forceSend;
         private static uint _sentEpoch, _sentRev;
         private static float _nextTick, _readySentAt = -1f, _nextOpenTry;
-        private static bool _uiDirty;
+        private static bool _uiDirty, _settingsDirty;
         private static int _openFailures;
         private static LobbyState _overrideFor;
 
@@ -58,14 +58,21 @@ namespace ClimbTogether.UI.Lobby
             bool newEpoch = prev == null || prev.Epoch != s.Epoch || prev.ModeAsset != s.ModeAsset;
             bool newRev = !newEpoch && prev.SettingsRev != s.SettingsRev;
             if (newEpoch) { _locked = null; _dismissed = false; }
-            if (Ready && (newEpoch || newRev || (s.Screen != LobbyScreen.Setup && s.Screen != LobbyScreen.Starting)))
+            if (Ready && (newEpoch || newRev))
             {
                 Unready();
                 if (newRev) Toasts.Show("The host changed the settings: press READY again");
             }
+            else if (Ready && s.Screen != LobbyScreen.Setup && s.Screen != LobbyScreen.Starting)
+            {
+                // After Starting the host is loading the run: keep the readied loadout for this client's run start.
+                if (prev != null && prev.Screen == LobbyScreen.Starting) Ready = false; else Unready();
+            }
+            if (s.Screen == LobbyScreen.Starting && (prev == null || prev.Screen != LobbyScreen.Starting)) LockCurrentSelection();
             if (prev == null || prev.Screen != s.Screen || prev.ModeAsset != s.ModeAsset)
                 CtLog.Info($"[Lobby] host screen {s.Screen} {s.ModeAsset} (epoch {s.Epoch}) settings [{string.Join(",", s.Settings)}] host-only [{string.Join(",", s.HostOnly)}]");
             if (prev == null || newEpoch || prev.WorldSignature() != s.WorldSignature()) _uiDirty = true;
+            if (prev == null || newEpoch || string.Join(",", prev.Settings) != string.Join(",", s.Settings)) _settingsDirty = true;
             if (newEpoch || newRev) _forceSend = true;
             UpdateOverride();
 
@@ -164,13 +171,15 @@ namespace ClimbTogether.UI.Lobby
             var panel = GmScreen.CurrentPanel();
             var screen = UI_GamemodeScreen.instance;
             if (panel == null || screen == null) return;
+            bool settings = _settingsDirty;
+            _settingsDirty = false;
             Drive(() =>
             {
-                panel.FillSettings();
+                if (settings) panel.FillSettings(); // rebuild the rows only when the host's settings changed
                 screen.RefreshCurrentGamemode();
-                SettingsManager.RefreshSettings();
+                SettingsManager.RefreshSettings(); // raises _OnRefreshAllSettings: an enabled picker reloads (patched)
                 var picker = GmScreen.Picker(panel);
-                if (picker != null) picker.ReloadTrinkets();
+                if (picker != null) PickerRules.ApplyHostOnly(picker);
             }, "applying the host's settings to the setup screen");
         }
 
@@ -213,6 +222,7 @@ namespace ClimbTogether.UI.Lobby
                 _lockedMode = Remote.ModeAsset;
                 Ready = true;
                 CtLog.Info($"[Lobby] READY with [{string.Join(",", names)}] (+ host [{string.Join(",", Remote.HostOnly)}])");
+                SaveChoices();
             }
             _nextTick = 0f;
         }
@@ -221,7 +231,12 @@ namespace ClimbTogether.UI.Lobby
         internal static void OnUserLeft(string how)
         {
             if (Programmatic || Remote == null || Remote.Screen == LobbyScreen.None) return;
-            if (!_dismissed || _dismissedEpoch != Remote.Epoch) CtLog.Info($"[Lobby] left the host's setup screen ({how})");
+            if (!_dismissed || _dismissedEpoch != Remote.Epoch)
+            {
+                CtLog.Info($"[Lobby] left the host's setup screen ({how})");
+                if (Remote.Screen == LobbyScreen.Setup)
+                    Toasts.Show($"You left the lobby. To rejoin: {Remote.ModeName}, then New Game");
+            }
             _dismissed = true;
             _dismissedEpoch = Remote.Epoch;
             Unready();
@@ -254,6 +269,27 @@ namespace ClimbTogether.UI.Lobby
             _nextTick = 0f;
         }
 
+        /// <summary>Persists this player's own picks like vanilla PLAY (host settings are never written: override only).</summary>
+        private static void SaveChoices()
+        {
+            if (StatManager.instance == null) return;
+            ProgressionGuards.MenuChoicesSave = true;
+            try { StatManager.instance.SaveStats(); }
+            catch (Exception e) { CtLog.Warn("[Lobby] saving the loadout: " + e.Message); }
+            finally { ProgressionGuards.MenuChoicesSave = false; }
+        }
+
+        /// <summary>The run starts: a player who did not press READY plays with what the setup screen shows.</summary>
+        private static void LockCurrentSelection()
+        {
+            if (Ready || !OnHostSetup()) return;
+            var picker = GmScreen.Picker();
+            if (picker == null) return;
+            _locked = picker.selectedTrinkets.Where(t => t != null && !LoadoutRules.IsHostOnly(t)).Select(t => t.name).Distinct().ToList();
+            _lockedMode = Remote.ModeAsset;
+            CtLog.Info($"[Lobby] the host started without our READY: using the selection on screen [{string.Join(",", _locked)}]");
+        }
+
         /// <summary>Not ready any more: the readied loadout no longer applies (the saved one does).</summary>
         private static void Unready()
         {
@@ -269,12 +305,14 @@ namespace ClimbTogether.UI.Lobby
         /// </summary>
         internal static List<string> EffectiveLoadout(List<string> saved, M_Gamemode mode)
         {
-            string asset = mode != null ? mode.name : "";
+            // the main menu is a gamemode too (GM_MainMenu, scene Main-Menu)
+            if (mode == null || mode.name == "GM_MainMenu" || mode.gamemodeScene == GmScreen.MenuScene) return saved;
+            string asset = mode.name;
             var basis = _locked != null && _lockedMode == asset ? _locked : (saved ?? new List<string>());
             var r = basis.Where(n => !Loadouts.IsHostOnly(n)).ToList();
             if (Remote != null && Remote.ModeAsset == asset)
                 foreach (var h in Remote.HostOnly) if (!r.Contains(h)) r.Add(h);
-            CtLog.Info($"[Lobby] run start loadout ({(basis == _locked ? "readied" : "saved")}): [{string.Join(",", r)}]");
+            CtLog.Info($"[Lobby] run start loadout ({(basis == _locked ? "from the lobby" : "saved")}): [{string.Join(",", r)}]");
             return r;
         }
 
@@ -282,6 +320,7 @@ namespace ClimbTogether.UI.Lobby
         {
             Ready = false; // the readied loadout (_locked) is kept for this run's StartFreshGamemode
             _uiDirty = true;
+            _settingsDirty = true;
             _forceSend = true;
             if (scene != GmScreen.MenuScene) ConfigOverride.MenuOverride = null;
         }

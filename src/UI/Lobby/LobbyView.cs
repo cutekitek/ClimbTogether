@@ -22,6 +22,8 @@ namespace ClimbTogether.UI.Lobby
     internal static class LobbyView
     {
         private const string LabelName = "ClimbTogether.LobbyStatus";
+        private const string TagName = "ClimbTogether.HostTag";
+        private static readonly List<GameObject> _tags = new List<GameObject>();
         private static TextMeshProUGUI _label;
         private static TMP_Text _playText, _settingsTitle;
         private static string _playOrig, _settingsOrig;
@@ -49,6 +51,7 @@ namespace ClimbTogether.UI.Lobby
             if (!show) { Restore(); return; }
 
             EnsureLabel(picker.playButton.transform.parent as RectTransform, picker.playButton);
+            TagHostOnly(picker);
             if (_label != null) _label.text = StatusText(st);
 
             var pt = picker.playButton.GetComponentInChildren<TMP_Text>(true);
@@ -76,6 +79,37 @@ namespace ClimbTogether.UI.Lobby
                     g.interactable = false;
                     _lockers.Add(g);
                 }
+            }
+        }
+
+        /// <summary>A small "HOST" tag on every host-only binding icon (the host's choice applies to every player).</summary>
+        private static void TagHostOnly(UI_TrinketPicker picker)
+        {
+            foreach (var icon in picker.trinketIcons)
+            {
+                if (icon == null || icon.trinket == null || !LoadoutRules.IsHostOnly(icon.trinket)) continue;
+                var t = icon.transform.Find(TagName);
+                if (t == null)
+                {
+                    var go = new GameObject(TagName, typeof(RectTransform));
+                    go.transform.SetParent(icon.transform, false);
+                    var rt = (RectTransform)go.transform;
+                    rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(1f, 0f);
+                    rt.pivot = new Vector2(0.5f, 0f);
+                    rt.anchoredPosition = new Vector2(0f, -2f);
+                    rt.sizeDelta = new Vector2(0f, 16f);
+                    var tmp = go.AddComponent<TextMeshProUGUI>();
+                    if (_label != null) { tmp.font = _label.font; tmp.fontSharedMaterial = _label.fontSharedMaterial; }
+                    tmp.text = "HOST";
+                    tmp.fontSize = 13;
+                    tmp.alignment = TextAlignmentOptions.Bottom;
+                    tmp.color = new Color(1f, 0.62f, 0f, 1f);
+                    tmp.raycastTarget = false;
+                    tmp.textWrappingMode = TextWrappingModes.NoWrap;
+                    t = go.transform;
+                }
+                if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+                if (!_tags.Contains(t.gameObject)) _tags.Add(t.gameObject);
             }
         }
 
@@ -206,6 +240,8 @@ namespace ClimbTogether.UI.Lobby
         internal static void Restore()
         {
             if (_label != null && _label.gameObject.activeSelf) _label.gameObject.SetActive(false);
+            foreach (var g in _tags) if (g != null && g.activeSelf) g.SetActive(false);
+            _tags.Clear();
             if (_playText != null && _playOrig != null) _playText.text = _playOrig;
             _playText = null; _playOrig = null;
             RestoreTitle();

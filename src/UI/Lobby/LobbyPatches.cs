@@ -15,8 +15,12 @@ namespace ClimbTogether.UI.Lobby
         {
             if (!Net.Active) return true;
             if (Net.IsClient) { LobbyClient.ToggleReady(); return false; }
-            return LobbyHost.AllowPlay();
+            if (!LobbyHost.AllowPlay()) return false;
+            Game.World.ProgressionGuards.MenuChoicesSave = true; // the vanilla SaveStats right after (settings, loadout)
+            return true;
         }
+
+        private static void Finalizer() => Game.World.ProgressionGuards.MenuChoicesSave = false;
     }
 
     /// <summary>Clients never load a gamemode scene from the menu (the host starts runs; "Continue" too).</summary>
