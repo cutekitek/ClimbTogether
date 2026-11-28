@@ -11,12 +11,11 @@ namespace ClimbTogether.Game.Players
     /// <item>Local death (ENT_Player.Kill ran; CL_GameManager.Die is suppressed in a session) → DiedMsg to everyone →
     ///   local player spectates a living teammate. Inventory policy: KEEP — Kill already stashed the hand items into the
     ///   bag (vanilla StashItemsInHand(force)); nothing is dropped or cleared, Revive() rescans the inventory.</item>
-    /// <item>Host tracks the dead set. For each dead peer it picks the respawn spot: the lowest-id loaded level with
-    ///   <c>M_Level.safeArea == true</c> (the game's own breakroom flag; it also drives WorldLoader.safeAreaCount)
-    ///   whose host-assigned LevelSpace id is greater than the death level's id (level ids grow with generation order,
-    ///   i.e. upward along the climb), whose spawn point is above the death mass. Spot = M_Level.spawnPosition if set,
-    ///   else the level entrance + 1 m, else level origin + 5 m (M_Level.GetSpawnPosition's fallback). If no such
-    ///   breakroom is loaded on the host yet, the host keeps checking (the peer keeps spectating).</item>
+    /// <item>Host tracks the dead set. For each dead peer <see cref="RespawnRule"/> picks the breakroom: the next
+    ///   <c>M_Level.safeArea</c> level above the death point (<see cref="Breakrooms.TryFindAbove"/>; level ids grow with
+    ///   generation order, i.e. upward along the climb, and the spot must be above the death point and the mass). By
+    ///   default the peer keeps spectating until a living teammate has reached that breakroom (at least 5 s after the
+    ///   death); the instant option assigns it as soon as it is loaded on the host.</item>
     /// <item>RespawnAssign (host → peer): the peer waits until that level is loaded locally, then Revive()s, teleports there
     ///   and sends RespawnedMsg. After 25 s unresolved it falls back to the spectated teammate's position.</item>
     /// <item>When every connected peer is in the host's dead set → GameOverMsg to all → every peer runs the vanilla
@@ -39,6 +38,7 @@ namespace ClimbTogether.Game.Players
             public Vector3 Local;
             public bool Assigned;
             public ushort AssignedLevel;
+            public float Since = Time.unscaledTime;
         }
 
         // host state
@@ -132,7 +132,7 @@ namespace ClimbTogether.Game.Players
 
         public static void ResetRun()
         {
-            _dead.Clear(); _allDeadSince = -1f; _gameOverSent = false;
+            _dead.Clear(); _allDeadSince = -1f; _gameOverSent = false; RespawnRule.Clear();
             _hasPending = false; _gameOverRan = false; _localDeathType = ""; _deferredGameOver = null; _forcedSpot = null;
         }
 
@@ -263,7 +263,7 @@ namespace ClimbTogether.Game.Players
                 _vanillaDieOnSessionEnd = true; // resolved next frame once Net.Active is false
             }
             _hasPending = false; _deferredGameOver = null;
-            _dead.Clear(); _gameOverSent = false; _allDeadSince = -1f;
+            _dead.Clear(); _gameOverSent = false; _allDeadSince = -1f; RespawnRule.Clear();
         }
 
         // ================= every peer: replicated state =================
@@ -285,6 +285,7 @@ namespace ClimbTogether.Game.Players
             if (e != null) e.Alive = true;
             if (!Net.IsHost) return;
             _dead.Remove(ctx.Sender);
+            RespawnRule.Forget(ctx.Sender);
             _allDeadSince = -1f;
             BroadcastRoster();
         }
@@ -341,6 +342,7 @@ namespace ClimbTogether.Game.Players
         {
             if (!Net.IsHost) return;
             _dead.Remove(peer);
+            RespawnRule.Forget(peer);
             _nextHostCheck = 0f;
             BroadcastRoster();
         }
@@ -378,13 +380,9 @@ namespace ClimbTogether.Game.Players
             {
                 var d = kv.Value;
                 if (d.Assigned) continue;
-                // Rule: respawn at the next breakroom above the death point. Default: as soon as it exists; optional
-                // stricter mode: once a living teammate has reached it (then in the room that teammate is in).
-                ushort lvl; Vector3 local; float yaw;
-                bool found = CtConfig.EffectiveRespawn == RespawnMode.WhenTeammateReachesBreakroom
-                    ? Breakrooms.TryReachedByTeam(d.Level, d.Local, kv.Key, out lvl, out local, out yaw)
-                    : Breakrooms.TryFindAbove(d.Level, d.Local, out lvl, out local, out yaw);
-                if (!found) continue;
+                // Rule (RespawnRule): the next breakroom above the death point, once a living teammate has reached it
+                // (default) or as soon as it exists (instant option).
+                if (!RespawnRule.TryAssign(kv.Key, d.Level, d.Local, d.Since, out ushort lvl, out Vector3 local, out float yaw)) continue;
                 d.Assigned = true; d.AssignedLevel = lvl;
                 var msg = new RespawnAssignMsg { Level = lvl, LocalPos = local, Yaw = yaw };
                 if (kv.Key == Net.LocalPeer) ApplyAssignment(msg);

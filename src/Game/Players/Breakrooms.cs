@@ -22,6 +22,12 @@ namespace ClimbTogether.Game.Players
         /// <summary>Minimum clearance above the death mass for a respawn spot.</summary>
         public const float MassClearance = 3f;
 
+        /// <summary>
+        /// The next breakroom above a death point among the levels loaded here: the lowest-id <c>M_Level.safeArea</c>
+        /// level after the death level (or the death level itself when its spot is clearly above the death point, e.g. a
+        /// death in the shaft under a rest room), whose spot is above the death point (when the death point can be
+        /// placed: levels of a side branch get later ids although they can be beside or below) and above the mass.
+        /// </summary>
         public static bool TryFindAbove(ushort deathLevel, Vector3 deathLocal, out ushort level, out Vector3 localPos, out float yaw)
         {
             level = LevelSpace.NoLevel; localPos = Vector3.zero; yaw = 0f;
@@ -39,9 +45,10 @@ namespace ClimbTogether.Game.Players
                 Vector3 spawn = SpawnPoint(lvl, out var spawnT);
                 if (deathLevel != LevelSpace.NoLevel)
                 {
-                    if (kv.Key <= deathLevel) continue;
+                    if (kv.Key < deathLevel) continue;
+                    if (kv.Key == deathLevel && !(haveDeathY && spawn.y > deathWorld.y + SameLevelRise)) continue;
                 }
-                else if (haveDeathY && spawn.y <= deathWorld.y + 1f) continue;
+                if (haveDeathY && spawn.y <= deathWorld.y + 1f) continue;
                 if (spawn.y < massY + MassClearance) continue;
                 if (kv.Key < bestId) { bestId = kv.Key; bestPos = spawn; bestSpawn = spawnT; }
             }
@@ -52,35 +59,8 @@ namespace ClimbTogether.Game.Players
             return true;
         }
 
-        /// <summary>
-        /// Co-op respawn rule: a dead player comes back when a LIVING teammate reaches a breakroom above the death
-        /// point; the respawn happens in that breakroom (so the team is together). Returns false until that happens.
-        /// </summary>
-        public static bool TryReachedByTeam(ushort deathLevel, Vector3 deathLocal, byte deadPeer, out ushort level, out Vector3 localPos, out float yaw)
-        {
-            level = LevelSpace.NoLevel; localPos = Vector3.zero; yaw = 0f;
-            float massY = SafeMassHeight();
-            bool haveDeathY = LevelSpace.TryToWorld(deathLevel, deathLocal, out var deathWorld);
-            int best = int.MaxValue;
-            foreach (var p in PlayerRegistry.All)
-            {
-                if (!p.Alive || p.Peer == deadPeer || p.Level == LevelSpace.NoLevel) continue;
-                if (deathLevel != LevelSpace.NoLevel ? p.Level <= deathLevel : (haveDeathY && p.Position.y <= deathWorld.y + 1f)) continue;
-                if (!LevelSpace.TryGetLevel(p.Level, out var root)) continue;
-                var lvl = root.GetComponent<M_Level>();
-                if (lvl == null || !lvl.safeArea || !root.gameObject.activeInHierarchy) continue; // wait until it's streamed in
-                if (p.Level < best) best = p.Level; // several teammates in different breakrooms: the lowest one
-            }
-            if (best == int.MaxValue) return false;
-            LevelSpace.TryGetLevel((ushort)best, out var r);
-            var m = r.GetComponent<M_Level>();
-            var spawn = SpawnPoint(m, out var spawnT);
-            if (spawn.y < massY + MassClearance) return false;
-            level = (ushort)best;
-            localPos = LevelSpace.ToLocal(level, spawn);
-            yaw = spawnT != null ? spawnT.eulerAngles.y : 0f;
-            return true;
-        }
+        /// <summary>A death in a breakroom level counts as "below" its room only this far under the spot.</summary>
+        public const float SameLevelRise = 6f;
 
         /// <summary>Layers the player's CharacterController actually collides with (raycasting ~0 found non-solid geometry).</summary>
         private static int PlayerMask()

@@ -30,6 +30,7 @@ namespace ClimbTogether.Game.Entities
             Net.On<ProjectileMsg>(ProjectileSync.OnMessage);
             Net.On<MassReportMsg>(MassControl.OnReport);
             Net.On<MassEffectMsg>(MassControl.OnEffectMsg);
+            Net.On<MassChaseMsg>(MassAbyss.OnChaseMsg);   // Abyss nearest-player chase: host announces the target
             Net.On<MassCommandMsg>(MassGate.OnCommand);
             MassLevels.Init();
             Net.On<TickAttachMsg>(OnTickAttach);
