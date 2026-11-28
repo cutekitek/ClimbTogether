@@ -1008,6 +1008,27 @@ namespace ClimbTogether.Dev
                     case "eventtargets": // eventtargets TypeA,TypeB: aggregated UnityEvent targets of those components in all levels
                         CtLog.Info("[Dev] eventtargets: " + InteractAudit.EventTargets(parts.Length > 1 ? parts[1] : "UT_ItemInteractor"));
                         break;
+                    case "insertuse": // insertuse [pathFrag]: use the held item on the nearest UT_ItemInteractor / UT_InsertableItem
+                        CtLog.Info("[Dev] insertuse: " + InteractAuditDev.InsertUse(player, action.Length > 10 ? action.Substring(10) : ""));
+                        break;
+                    case "recharge":  // recharge the held item at the nearest UT_ItemRecharger
+                        CtLog.Info("[Dev] recharge: " + InteractAuditDev.RechargeHeld(player));
+                        break;
+                    case "objpos":    // objpos NameFrag: level-local positions (moving geometry comparisons between peers)
+                        CtLog.Info("[Dev] objpos: " + InteractAuditDev.ObjPos(action.Length > 7 ? action.Substring(7) : ""));
+                        break;
+                    case "objstate":  // objstate PathFrag: active / insert / door / lever state of matching objects
+                        CtLog.Info("[Dev] objstate: " + InteractAuditDev.ObjState(action.Length > 9 ? action.Substring(9) : ""));
+                        break;
+                    case "objenable": // objenable PathFrag: activate the first inactive object matching (seed-gated props)
+                        CtLog.Info("[Dev] objenable: " + InteractAuditDev.ObjEnable(action.Length > 10 ? action.Substring(10) : ""));
+                        break;
+                    case "syncstats": // counters of the audit fixes (world FX replay, item inserts, mover phase)
+                        CtLog.Info($"[Dev] syncstats: {Game.Interact.WorldFxSpawns.Describe()} | {Game.Interact.ItemInserts.Describe()} | {Game.Interact.MoverPhase.Describe()}");
+                        break;
+                    case "moverkick": // moverkick NameFrag: desync this machine's looping path movers (phase sync check)
+                        CtLog.Info("[Dev] moverkick:" + InteractAuditDev.MoverKick(parts.Length > 1 ? parts[1] : "Crusher"));
+                        break;
                     case "firezone":  // firezone Zone Name [peer]: that player's body (local or proxy) enters the nearest matching UT_TriggerZone
                         CtLog.Info("[Dev] firezone: " + WorldFxDev.FireZone(player, parts));
                         break;

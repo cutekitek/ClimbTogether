@@ -106,7 +106,7 @@ namespace ClimbTogether.Dev
             var sb = new StringBuilder($"eventtargets {typeList}: {instances} instances\n");
             foreach (var kv in agg.OrderByDescending(k => k.Value.n))
                 sb.Append($"{kv.Value.n,5}  {kv.Key}   e.g. {string.Join(",", kv.Value.levels.OrderBy(x => x).Take(3))}\n");
-            string file = LevelProbe.OutFile("eventtargets.txt");
+            string file = LevelProbe.OutFile("eventtargets-" + typeList.Split(',')[0] + ".txt");
             System.IO.File.WriteAllText(file, sb.ToString());
             return $"{instances} instances, {agg.Count} distinct calls -> {file}";
         }

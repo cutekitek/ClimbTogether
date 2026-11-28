@@ -216,6 +216,9 @@ namespace ClimbTogether.Game.Interact
 
         // ======================= start buttons =======================
 
+        /// <summary>A lift's mover (synced by this class; MoverPhase leaves it alone).</summary>
+        internal static bool IsLiftMover(UT_PathMover m) => m != null && _byMover.ContainsKey(m.GetInstanceID());
+
         public static bool IsLiftButton(CL_Button b) => b != null && _byButton.ContainsKey(b.GetInstanceID());
 
         /// <summary>CL_Button.Interact prefix (after Hatches, before Clickables). True = run vanilla.</summary>
@@ -384,7 +387,7 @@ namespace ClimbTogether.Game.Interact
             Snaps++;
         }
 
-        private static void Snap(UT_PathMover m, int index, bool forward, bool active, float lerp, float wait)
+        internal static void Snap(UT_PathMover m, int index, bool forward, bool active, float lerp, float wait)
         {
             var pts = m.pathPoints;
             int from = forward ? index - 1 : index + 1;
