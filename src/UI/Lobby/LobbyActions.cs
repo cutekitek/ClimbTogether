@@ -64,6 +64,59 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
+    /// <summary>
+    /// Dev "uiclick": a real pointer click through the EventSystem (raycast at the control's screen position, then
+    /// pointer down / up / click on whatever the raycast hits), so CanvasGroups, raycast blockers and interactable
+    /// states are honoured exactly as for a mouse click. Targets: "play" (PLAY / READY), "back", "trinket NAME".
+    /// </summary>
+    internal static class UiClicks
+    {
+        internal static string Click(string target)
+        {
+            var picker = LobbyActions.Picker();
+            if (picker == null) return "no trinket picker";
+            RectTransform rt = null;
+            target = (target ?? "").Trim();
+            if (target.Equals("play", StringComparison.OrdinalIgnoreCase)) rt = picker.playButton != null ? picker.playButton.transform as RectTransform : null;
+            else if (target.Equals("back", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var b in GmScreen.CurrentPanel().newGameSettingsPanel.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+                    if (b.gameObject.activeInHierarchy && b.GetComponentInChildren<TMPro.TMP_Text>(true) is TMPro.TMP_Text tx && tx.text.Trim().Equals("BACK", StringComparison.OrdinalIgnoreCase)) { rt = b.transform as RectTransform; break; }
+            }
+            else if (target.StartsWith("trinket ", StringComparison.OrdinalIgnoreCase))
+            {
+                string name = target.Substring(8).Trim();
+                foreach (var icon in picker.GetComponentsInChildren<UI_TrinketPicker_Icon>(true))
+                    if (icon.trinket != null && icon.gameObject.activeInHierarchy && (icon.trinket.name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 || (icon.trinket.title ?? "").IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0))
+                    { rt = icon.transform as RectTransform; break; }
+            }
+            if (rt == null) return "target not found: " + target;
+
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (es == null) return "no EventSystem";
+            var canvas = rt.GetComponentInParent<Canvas>();
+            var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            Vector2 pos = RectTransformUtility.WorldToScreenPoint(cam, rt.TransformPoint(rt.rect.center));
+            var data = new UnityEngine.EventSystems.PointerEventData(es) { position = pos, button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+            var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+            es.RaycastAll(data, hits);
+            string blocked = GmScreen.BlockingGroups(rt);
+            if (hits.Count == 0) return $"{target}: raycast at {pos} hit nothing; blocking groups:{blocked}";
+            var hit = hits[0];
+            data.pointerCurrentRaycast = hit; data.pointerPressRaycast = hit;
+            var go = hit.gameObject;
+            var down = UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(go, data, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+            var clickTarget = UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IPointerClickHandler>(go);
+            data.pointerPress = down ?? clickTarget; data.rawPointerPress = go;
+            UnityEngine.EventSystems.ExecuteEvents.Execute(data.pointerPress, data, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+            bool clicked = clickTarget != null && UnityEngine.EventSystems.ExecuteEvents.Execute(clickTarget, data, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+            bool onTarget = clickTarget != null && (clickTarget.transform == rt || clickTarget.transform.IsChildOf(rt) || rt.IsChildOf(clickTarget.transform));
+            var sel = clickTarget != null ? clickTarget.GetComponent<UnityEngine.UI.Selectable>() : null;
+            string selState = sel != null ? $" interactable={sel.interactable} isInteractable={sel.IsInteractable()}" : "";
+            return $"{target}: hit '{go.name}' click handler '{(clickTarget != null ? clickTarget.name : "none")}' onTarget={onTarget} clicked={clicked}{selState}; blocking groups:{(blocked.Length == 0 ? " none" : blocked)}; selected=[{string.Join(",", picker.selectedTrinkets.ConvertAll(x => x.name))}]";
+        }
+    }
+
     public static class LobbyDebug
     {
         public static string Describe() => GamemodeLobby.Describe();

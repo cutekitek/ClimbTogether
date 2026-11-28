@@ -67,6 +67,7 @@ namespace ClimbTogether.UI.Lobby
             var gm = FindGamemode(name);
             var screen = UI_GamemodeScreen.instance;
             if (gm == null || screen == null) { CtLog.Warn($"[Lobby] dev: cannot open '{name}' (mode {(gm != null)}, screen {(screen != null)})"); return; }
+            GmScreen.EnsureMenuPageOpen(); // like clicking the main menu's Play first (else nothing on the page is clickable)
             screen.Initialize(gm);
             var panel = GmScreen.CurrentPanel();
             if (panel != null && gm.useGamemodeSettings) panel.StartNewGame();

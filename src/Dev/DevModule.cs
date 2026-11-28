@@ -519,6 +519,7 @@ namespace ClimbTogether.Dev
                     case "gmtrinket": UI.Lobby.LobbyActions.ToggleTrinket(parts.Length > 1 ? parts[1] : ""); break;
                     case "gmready": UI.Lobby.LobbyActions.PressPlay(); break;
                     case "gmplay": UI.Lobby.LobbyActions.PressPlay(); break;
+                    case "uiclick": CtLog.Info("[Dev] uiclick " + UI.Lobby.UiClicks.Click(action.Length > 8 ? action.Substring(8) : "play")); break; // real EventSystem click: play | back | trinket NAME
                     case "gmstatus": CtLog.Info("[Dev] lobby: " + UI.Lobby.LobbyDebug.Describe()); break;
                     case "gmdump": UI.Lobby.LobbyDev.Dump(); break;
                     case "trinketscan": UI.Lobby.LobbyDev.TrinketScan(); break;

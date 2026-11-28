@@ -15,8 +15,10 @@ namespace ClimbTogether.UI
     ///   Capture lingers for two frames after release so the closing key (Escape/Enter) is not seen by the game.</item>
     /// <item><b>Cursor</b> (<see cref="WantCursor"/>): the menu shows and unlocks the cursor through the game's own
     ///   <c>CL_GameManager.showCursor</c> property and restores the previous state afterwards.</item>
-    /// <item><b>uGUI clicks</b>: while the cursor is ours, the scene's EventSystem is disabled so clicks on the IMGUI window
-    ///   don't also press the game's menu buttons underneath; it is re-enabled on release.</item>
+    /// <item><b>uGUI clicks</b>: while the cursor is ours, the scene EventSystem's input modules are disabled so clicks on
+    ///   the IMGUI window don't also press the game's menu buttons underneath; they are re-enabled on release. The
+    ///   EventSystem itself stays enabled: the game's menu scripts read <c>EventSystem.current</c> every frame and throw
+    ///   when it is null.</item>
     /// </list>
     /// No state is touched while nothing is open, so the game is unaffected when the UI is closed.
     /// </summary>
@@ -32,7 +34,8 @@ namespace ClimbTogether.UI
         private static CursorLockMode _savedLock;
         private static bool _savedVisible;
         private static bool _savedPaused;
-        private static EventSystem _disabledEventSystem;
+        private static readonly List<BaseInputModule> _disabledModules = new List<BaseInputModule>();
+        private static EventSystem _blockedEventSystem;
 
         /// <summary>Grip buttons whose Pressed state is frozen during capture.</summary>
         internal static readonly Dictionary<string, bool> FrozenPressed = new Dictionary<string, bool>();
@@ -74,13 +77,14 @@ namespace ClimbTogether.UI
             if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
             if (!Cursor.visible) Cursor.visible = true;
             try { if (!CL_GameManager.showCursor) CL_GameManager.showCursor = true; } catch { }
-            // A scene change may bring a new EventSystem; keep uGUI disabled while our window is up.
+            // A scene change may bring a new EventSystem; keep uGUI input off while our window is up.
             var es = EventSystem.current;
-            if (es != null && es.enabled && es != _disabledEventSystem)
+            if (es != null && es != _blockedEventSystem)
             {
                 RestoreEventSystem();
-                _disabledEventSystem = es;
-                es.enabled = false;
+                _blockedEventSystem = es;
+                foreach (var m in es.GetComponents<BaseInputModule>())
+                    if (m != null && m.enabled) { m.enabled = false; _disabledModules.Add(m); }
             }
         }
 
@@ -113,8 +117,9 @@ namespace ClimbTogether.UI
 
         private static void RestoreEventSystem()
         {
-            if (_disabledEventSystem != null) _disabledEventSystem.enabled = true;
-            _disabledEventSystem = null;
+            foreach (var m in _disabledModules) if (m != null) m.enabled = true;
+            _disabledModules.Clear();
+            _blockedEventSystem = null;
         }
 
         public static bool IsGamePaused()

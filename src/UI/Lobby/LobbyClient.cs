@@ -143,6 +143,7 @@ namespace ClimbTogether.UI.Lobby
 
         private static void EnsureSetup(M_Gamemode mode, float now)
         {
+            if (GmScreen.EnsureMenuPageOpen()) CtLog.Info("[Lobby] opened the main menu's gamemode page (the setup screen is only clickable there)");
             if (!GmScreen.IsOpen() || GmScreen.CurrentMode() != mode)
             {
                 if (now < _nextOpenTry) return;

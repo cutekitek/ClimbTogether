@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.6
+
+Connects with 0.3.5 (same protocol), but everyone should update.
+
+- Gamemode lobby: clients can pick trinkets and bindings and press READY again. The setup screen opened on a client from the main menu's root page was drawn but not clickable (the game's Play page stayed inactive); the client now opens the Play page first, like clicking Play.
+- No more NullReferenceException flood (UI_PressButtonOnInput / UI_FirstSelect / UI_HideIfTargetUnselected) while the F7 multiplayer window is open: it now pauses the menu's mouse input instead of switching off the whole UI event system.
+
 ## 0.3.5
 
 Both players need this version: it does not connect with 0.3.4.

@@ -45,6 +45,41 @@ namespace ClimbTogether.UI.Lobby
             return g == null || g.interactable;
         }
 
+        /// <summary>
+        /// The gamemode screen lives inside a main-menu page (UI_MenuScreen, the "Play" page) whose CanvasGroup is only
+        /// interactable after its UI_MenuButton opened it. A client mirroring the host from another page (e.g. the main
+        /// menu root) would show the setup screen without any clickable control, so open that page the vanilla way
+        /// first. Returns true when it had to open it.
+        /// </summary>
+        internal static bool EnsureMenuPageOpen()
+        {
+            var s = UI_GamemodeScreen.instance;
+            if (s == null) return false;
+            var page = s.GetComponentInParent<UI_MenuScreen>(true);
+            if (page == null) return false;
+            var g = page.GetComponent<CanvasGroup>();
+            if (g == null || g.interactable) return false;
+            var menu = page.GetComponentInParent<UI_Menu>(true);
+            UI_MenuButton button = null;
+            if (menu != null) foreach (var b in menu.menuButtons) if (b != null && b.screen == page) { button = b; break; }
+            if (button != null) button.OpenScreen(); else page.Open();
+            return true;
+        }
+
+        /// <summary>Ancestors whose CanvasGroup blocks input to <paramref name="t"/> (diagnostics; empty when clickable).</summary>
+        internal static string BlockingGroups(Transform t)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (var p = t; p != null; p = p.parent)
+            {
+                var g = p.GetComponent<CanvasGroup>();
+                if (g == null) continue;
+                if (!g.interactable || !g.blocksRaycasts) sb.Append($" {p.name}(interactable={g.interactable} raycasts={g.blocksRaycasts})");
+                if (g.ignoreParentGroups) break;
+            }
+            return sb.ToString();
+        }
+
         internal static bool SetupPageShown(UI_GamemodeScreen_Panel panel) =>
             panel != null && panel.newGameSettingsPanel != null && panel.newGameSettingsPanel.activeSelf;
 
