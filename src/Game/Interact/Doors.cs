@@ -36,10 +36,6 @@ namespace ClimbTogether.Game.Interact
         /// <summary>A living player this far above a gated zone counts as having passed it.</summary>
         public const float PassedAboveMeters = 20f;
 
-        private static readonly HashSet<string> CloseMethods = new HashSet<string> { "Close", "Deactivate", "Toggle", "ToggleActivated", "SetOpenAmount", "AddOpenAmount" };
-        private static readonly HashSet<string> ControllerCloseMethods = new HashSet<string>
-            { "Deactivate", "DeactivateGroups", "DeactivateAllGroups", "SoloActivateGroups", "ToggleGroup", "ToggleAllGroups", "ToggleActivated", "SetGroupState", "SetGroupStates" };
-
         internal static readonly AccessTools.FieldRef<UT_TriggerZone, bool> ZoneHasRun = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRun");
         internal static readonly AccessTools.FieldRef<UT_TriggerZone, bool> ZoneHasRunExit = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRunExit");
         internal static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> RadiusHasRun = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("hasRun");
@@ -47,6 +43,7 @@ namespace ClimbTogether.Game.Interact
         private sealed class Zone
         {
             public NetId Id;
+            public ushort Level;
             public UT_TriggerZone Trigger;
             public UT_PlayerTriggerRadius Radius;
             public Collider Col;
@@ -55,7 +52,10 @@ namespace ClimbTogether.Game.Interact
             public bool ExitArmed;                      // someone left since the last exit fire
             public readonly HashSet<byte> Entered = new HashSet<byte>();
             public readonly HashSet<byte> Inside = new HashSet<byte>();
+            /// <summary>Radius: players within range at the last host check (enter fires on the outside → inside edge).</summary>
+            public readonly HashSet<byte> WasInside = new HashSet<byte>();
 
+            public Bounds Bounds => Col != null ? Col.bounds : new Bounds(Center, Vector3.one * 2f * (Radius != null ? Radius.playerVicinity : 0f));
             public bool RunOnce => Trigger != null ? Trigger.runOnce : Radius != null && Radius.runOnce;
             public Vector3 Center => Col != null ? Col.bounds.center : (Trigger != null ? Trigger.transform.position : Radius != null ? Radius.transform.position : Vector3.zero);
             public float Top => Col != null ? Col.bounds.max.y : Center.y + (Radius != null ? Radius.playerVicinity : 0f);
@@ -71,6 +71,8 @@ namespace ClimbTogether.Game.Interact
         [ThreadStatic] private static int _init;
 
         public static int GatedZones => _byId.Count;
+        /// <summary>Dev: is this trigger zone / radius host-gated?</summary>
+        internal static bool IsGated(Component c) => c != null && _byInstance.ContainsKey(c.GetInstanceID());
         public static int Reports, Fired, Replayed, OpenRequests, OpensGranted, ClosesBlocked, CyclingIgnored;
         /// <summary>Host: non-trigger open requests per door (window start, count, ignored until).</summary>
         private static readonly Dictionary<NetId, (float since, int count, float muteUntil)> _requestRate = new Dictionary<NetId, (float, int, float)>();
@@ -108,13 +110,15 @@ namespace ClimbTogether.Game.Interact
                 if (tz == null || !TargetsPlayers(tz.entityTags) || !StaticIds.TryGet(tz.transform, out var id) || !id.IsStatic) continue;
                 bool enter = SafeCloses(tz.onEnter), exit = SafeCloses(tz.onExit);
                 if (!enter && !exit) continue;
-                Add(new Zone { Id = id, Trigger = tz, Col = tz.GetComponent<Collider>(), GateEnter = enter, GateExit = exit });
+                Add(new Zone { Id = id, Level = level, Trigger = tz, Col = tz.GetComponent<Collider>(), GateEnter = enter, GateExit = exit });
                 n++;
             }
             foreach (var pr in root.GetComponentsInChildren<UT_PlayerTriggerRadius>(true))
             {
-                if (pr == null || !pr.runOnce || !StaticIds.TryGet(pr.transform, out var id) || !id.IsStatic || !SafeCloses(pr.enterEvent)) continue;
-                Add(new Zone { Id = id, Radius = pr, GateEnter = true });
+                // run-once and repeating radii alike (Transition_Abyss_To_Silo's repeating radius closes a door and
+                // unloads the levels behind); a run-once radius never fires its exit event after the enter
+                if (pr == null || !StaticIds.TryGet(pr.transform, out var id) || !id.IsStatic || !SafeCloses(pr.enterEvent)) continue;
+                Add(new Zone { Id = id, Level = level, Radius = pr, GateEnter = true });
                 n++;
             }
             if (n > 0) CtLog.Debug($"[Doors] level {level}: {n} gated door zones");
@@ -149,123 +153,27 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        // ======================= "does this event close a door?" =======================
+        // ======================= "does this event close a door?" (CloserRules) =======================
 
-        private static bool SafeCloses(UnityEventBase ev)
-        {
-            try { return ClosesDoor(ev, 0); }
-            catch (Exception e) { CtLog.Debug("[Doors] event scan: " + e.Message); return false; }
-        }
+        private static bool SafeCloses(UnityEventBase ev) => CloserRules.Closes(ev, LegacyScan ? CloserRules.Rules.Legacy : CloserRules.Rules.Current);
 
-        private static bool ClosesDoor(UnityEventBase ev, int depth)
+        /// <summary>Dev scanner: how the event <paramref name="field"/> of component <paramref name="c"/> (a level prefab
+        /// object) is gated in a session, or null if it is not.</summary>
+        internal static string GateKindOf(Component c, string field)
         {
-            if (ev == null || depth > 4) return false;
-            int n = ev.GetPersistentEventCount();
-            for (int i = 0; i < n; i++)
+            switch (c)
             {
-                var target = ev.GetPersistentTarget(i);
-                string m = ev.GetPersistentMethodName(i) ?? "";
-                if (target == null) continue;
-                if (target is UT_Door)
-                {
-                    if (CloseMethods.Contains(m)) return true;
-                }
-                else if (target is UT_EventController ec && ec.events != null)
-                {
-                    string name = m == "PlayEvent" ? StringArg(ev, i) : null;
-                    if (m != "PlayEvent" && m != "PlayAllEvents") continue;
-                    foreach (var c in ec.events)
-                    {
-                        if (c == null) continue;
-                        if (name != null && c.name != name && !IsFalseEventOf(ec, name, c.name)) continue;
-                        if (ClosesDoor(c.playEvents, depth + 1)) return true;
-                    }
-                }
-                else if (target is UT_ActivatableController ac)
-                {
-                    if (ControllerCloseMethods.Contains(m) && ControllerHasDoor(ac, depth)) return true;
-                    if (ClosesDoor(ac.activateEvent, depth + 1) || ClosesDoor(ac.deactivateEvent, depth + 1)) return true;
-                }
-                else if (target is UT_Toggle tg && !LegacyScan)
-                {
-                    // toggles driving doors / bulkheads (HabBlue doors: deactivateEvent → SetAnimatorBool("Open:false"),
-                    // many barriers: activateEvent → UT_Door.Close)
-                    bool on = m == "Activate" || (m == "SetState" && BoolArg(ev, i)), off = m == "Deactivate" || (m == "SetState" && !BoolArg(ev, i));
-                    bool flip = m == "Toggle" || m == "ToggleActivated";
-                    if ((on || flip) && ClosesDoor(tg.activateEvent, depth + 1)) return true;
-                    if ((off || flip) && ClosesDoor(tg.deactivateEvent, depth + 1)) return true;
-                }
-                else if (target is UT_Timer tm && !LegacyScan)
-                {
-                    // a zone that starts a door timer (airlocks): the timer's door close counts as the zone's
-                    if (m == "Play")
-                    {
-                        if (ClosesDoor(tm.endEvent, depth + 1)) return true;
-                        if (tm.otherEvents != null) foreach (var oe in tm.otherEvents) if (oe != null && ClosesDoor(oe.timeEvent, depth + 1)) return true;
-                    }
-                }
-                else if (target is UT_SimpleAnimatorController)
-                {
-                    // animator hatches (Silos "SiloDoor" Close Trigger: SetAnimatorBool("close:true")), see Hatches
-                    if (m == "SetAnimatorBool" && Hatches.IsClosingArg(StringArg(ev, i))) return true;
-                }
-                else if (target is Animator)
-                {
-                    // animator-driven doors/shutters: SetTrigger("Close") and similar
-                    string s = StringArg(ev, i);
-                    if (s != null && (s.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("shut", StringComparison.OrdinalIgnoreCase) >= 0)) return true;
-                }
+                case UT_TriggerZone tz when TargetsPlayers(tz.entityTags):
+                    if (field == "onEnter" && SafeCloses(tz.onEnter)) return "zone: fires once every living player entered";
+                    if (field == "onExit" && SafeCloses(tz.onExit)) return "zone exit: fires once no living player is inside";
+                    return null;
+                case UT_PlayerTriggerRadius pr:
+                    if (field == "enterEvent" && SafeCloses(pr.enterEvent))
+                        return pr.runOnce ? "radius: fires once every living player came within range"
+                                          : "repeating radius: fires each time every living player has come within range again";
+                    return null;
             }
-            return false;
-        }
-
-        private static bool IsFalseEventOf(UT_EventController ec, string played, string candidate)
-        {
-            foreach (var c in ec.events)
-                if (c != null && c.name == played && !string.IsNullOrEmpty(c.falseEventName) && c.falseEventName == candidate) return true;
-            return false;
-        }
-
-        /// <summary>Does a group of this controller hold a door, or a toggle / nested controller that closes one?</summary>
-        private static bool ControllerHasDoor(UT_ActivatableController ac, int depth)
-        {
-            if (ac.activatableGroups == null || depth > 4) return false;
-            foreach (var g in ac.activatableGroups)
-            {
-                if (g?.activatables == null) continue;
-                foreach (var go in g.activatables)
-                {
-                    if (go == null) continue;
-                    if (go.GetComponent<UT_Door>() != null) return true;
-                    if (LegacyScan) continue;
-                    var tg = go.GetComponent<UT_Toggle>();
-                    if (tg != null && (ClosesDoor(tg.activateEvent, depth + 1) || ClosesDoor(tg.deactivateEvent, depth + 1))) return true;
-                    var sub = go.GetComponent<UT_ActivatableController>();
-                    if (sub != null && sub != ac && ControllerHasDoor(sub, depth + 1)) return true;
-                }
-            }
-            return false;
-        }
-
-        private static FieldInfo _fBool;
-
-        private static bool BoolArg(UnityEventBase ev, int index)
-        {
-            try
-            {
-                if (_fGroup == null) _fGroup = AccessTools.Field(typeof(UnityEventBase), "m_PersistentCalls");
-                var group = _fGroup?.GetValue(ev);
-                if (group == null) return false;
-                if (_fCalls == null) _fCalls = AccessTools.Field(group.GetType(), "m_Calls");
-                if (!(_fCalls?.GetValue(group) is IList calls) || index >= calls.Count || calls[index] == null) return false;
-                var call = calls[index];
-                if (_fArgs == null) _fArgs = AccessTools.Field(call.GetType(), "m_Arguments");
-                var args = _fArgs?.GetValue(call);
-                if (args == null) return false;
-                if (_fBool == null) _fBool = AccessTools.Field(args.GetType(), "m_BoolArgument");
-                return _fBool?.GetValue(args) is bool b && b;
-            }
-            catch { return false; }
+            return null;
         }
 
         /// <summary>Dev / tests: would a player zone or radius with this event be gated?</summary>
@@ -273,28 +181,6 @@ namespace ClimbTogether.Game.Interact
 
         /// <summary>Dev: evaluate with the rules before the toggle / timer fix (no toggles, timers, nested controllers).</summary>
         [ThreadStatic] internal static bool LegacyScan;
-
-        private static FieldInfo _fGroup, _fCalls, _fArgs, _fString;
-
-        /// <summary>The string argument of persistent call <paramref name="index"/> (UnityEvent internals), or null.</summary>
-        private static string StringArg(UnityEventBase ev, int index)
-        {
-            try
-            {
-                if (_fGroup == null) _fGroup = AccessTools.Field(typeof(UnityEventBase), "m_PersistentCalls");
-                var group = _fGroup?.GetValue(ev);
-                if (group == null) return null;
-                if (_fCalls == null) _fCalls = AccessTools.Field(group.GetType(), "m_Calls");
-                if (!(_fCalls?.GetValue(group) is IList calls) || index >= calls.Count || calls[index] == null) return null;
-                var call = calls[index];
-                if (_fArgs == null) _fArgs = AccessTools.Field(call.GetType(), "m_Arguments");
-                var args = _fArgs?.GetValue(call);
-                if (args == null) return null;
-                if (_fString == null) _fString = AccessTools.Field(args.GetType(), "m_StringArgument");
-                return _fString?.GetValue(args) as string;
-            }
-            catch { return null; }
-        }
 
         // ======================= door state =======================
 
@@ -520,7 +406,15 @@ namespace ClimbTogether.Game.Interact
                 for (int i = 0; i < players.Count; i++)
                 {
                     var p = players[i];
-                    if (p != null && p.Alive && p.TargetObject != null && InsideZone(z, p.Position, 0.5f)) { z.Entered.Add(p.Peer); z.Inside.Add(p.Peer); }
+                    if (p == null) continue;
+                    bool inside = p.Alive && p.TargetObject != null && InsideZone(z, p.Position, 0.5f);
+                    if (z.Radius != null)
+                    {
+                        // a radius fires its enter on the outside → inside edge (repeating radii fire again after leaving)
+                        if (inside && z.WasInside.Add(p.Peer)) z.Entered.Add(p.Peer);
+                        else if (!inside) z.WasInside.Remove(p.Peer);
+                    }
+                    else if (inside) { z.Entered.Add(p.Peer); z.Inside.Add(p.Peer); }
                 }
                 if (z.Entered.Count > 0 && AllLivingPassed(z, players)) FireEnter(z);
             }
@@ -544,13 +438,18 @@ namespace ClimbTogether.Game.Interact
         {
             int living = 0;
             float top = z.Top;
+            Bounds bounds = z.Bounds;
             for (int i = 0; i < players.Count; i++)
             {
                 var p = players[i];
                 if (p == null || !p.Alive) continue;
                 living++;
                 if (z.Entered.Contains(p.Peer)) continue;
-                if (p.TargetObject != null && p.Position.y > top + PassedAboveMeters) continue;   // already well past it
+                if (p.TargetObject == null) return false;
+                // already past it (later level / beyond it in its level); the height rule only where the chain is unknown
+                var v = ZoneProgress.Passed(z.Level, bounds, p);
+                if (v == ZoneProgress.Verdict.Passed) continue;
+                if (v == ZoneProgress.Verdict.Unknown && p.Position.y > top + PassedAboveMeters) continue;
                 return false;
             }
             return living > 0;
@@ -588,8 +487,14 @@ namespace ClimbTogether.Game.Interact
             using (Net.Suppress()) Invoke(z, m.Exit);
         }
 
+        [ThreadStatic] private static int _gatedChain;
+        /// <summary>A gated zone chain runs (every living player has passed it): its level unloads may drop everything
+        /// below the players, as vanilla does (World/ScriptedUnload.cs).</summary>
+        internal static bool InGatedChain => _gatedChain > 0;
+
         private static void Invoke(Zone z, bool exit)
         {
+            _gatedChain++;
             try
             {
                 var target = ENT_Player.playerObject != null ? ENT_Player.playerObject.transform : ((Component)z.Trigger ?? z.Radius).transform;
@@ -600,11 +505,12 @@ namespace ClimbTogether.Game.Interact
                 }
                 else if (z.Radius != null && !exit)
                 {
-                    RadiusHasRun(z.Radius) = true;
+                    if (z.RunOnce) RadiusHasRun(z.Radius) = true;
                     z.Radius.enterEvent?.Invoke();
                 }
             }
             catch (Exception e) { CtLog.Warn($"[Doors] zone {Name(z)} chain: {e.Message}"); }
+            finally { _gatedChain--; }
         }
 
         public static string Describe()

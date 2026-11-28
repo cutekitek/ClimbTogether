@@ -44,61 +44,64 @@ namespace ClimbTogether.Game.Interact
 
     // ======================= gated player trigger zones =======================
 
-    [HarmonyPatch(typeof(UT_TriggerZone), "OnTriggerEnter")]
-    internal static class Patch_UT_TriggerZone_OnTriggerEnter
+    /// <summary>Shared body of the zone enter / exit prefixes. State bit 1: a vanilla player-trigger chain runs (doors it
+    /// opens are requested from the host); bit 2: a <see cref="TriggerActor"/> scope was opened.</summary>
+    internal static class ZonePatchHelper
     {
-        private static bool Prefix(UT_TriggerZone __instance, Collider other, out bool __state)
+        public static bool Prefix(UT_TriggerZone zone, Collider other, bool enter, out int state)
         {
             bool vanilla;
-            try { vanilla = Doors.ZoneTrigger(__instance, other, true); }
-            catch (Exception e) { CtLog.Error("[Doors] zone enter", e); vanilla = true; }
-            __state = vanilla && Net.Active;          // a vanilla player-trigger chain may open doors (DoorRequest)
-            if (__state) Doors.EnterPlayerTrigger();
+            try { vanilla = Doors.ZoneTrigger(zone, other, enter); }
+            catch (Exception e) { CtLog.Error("[Doors] zone " + (enter ? "enter" : "exit"), e); vanilla = true; }
+            state = 0;
+            if (vanilla && Net.Active)
+            {
+                state |= 1;
+                Doors.EnterPlayerTrigger();
+                if (TriggerActor.Push(TriggerActor.PeerOf(other), zone != null ? zone.transform : null)) state |= 2;
+            }
             return vanilla;
         }
 
-        private static Exception Finalizer(bool __state, Exception __exception)
+        public static Exception Finalizer(int state, Exception ex)
         {
-            if (__state) Doors.ExitPlayerTrigger();
-            return __exception;
+            if ((state & 1) != 0) Doors.ExitPlayerTrigger();
+            if ((state & 2) != 0) TriggerActor.Pop();
+            return ex;
         }
+    }
+
+    [HarmonyPatch(typeof(UT_TriggerZone), "OnTriggerEnter")]
+    internal static class Patch_UT_TriggerZone_OnTriggerEnter
+    {
+        private static bool Prefix(UT_TriggerZone __instance, Collider other, out int __state) => ZonePatchHelper.Prefix(__instance, other, true, out __state);
+        private static Exception Finalizer(int __state, Exception __exception) => ZonePatchHelper.Finalizer(__state, __exception);
     }
 
     [HarmonyPatch(typeof(UT_TriggerZone), "OnTriggerExit")]
     internal static class Patch_UT_TriggerZone_OnTriggerExit
     {
-        private static bool Prefix(UT_TriggerZone __instance, Collider other, out bool __state)
-        {
-            bool vanilla;
-            try { vanilla = Doors.ZoneTrigger(__instance, other, false); }
-            catch (Exception e) { CtLog.Error("[Doors] zone exit", e); vanilla = true; }
-            __state = vanilla && Net.Active;          // a vanilla player-trigger chain may open doors (DoorRequest)
-            if (__state) Doors.EnterPlayerTrigger();
-            return vanilla;
-        }
-
-        private static Exception Finalizer(bool __state, Exception __exception)
-        {
-            if (__state) Doors.ExitPlayerTrigger();
-            return __exception;
-        }
+        private static bool Prefix(UT_TriggerZone __instance, Collider other, out int __state) => ZonePatchHelper.Prefix(__instance, other, false, out __state);
+        private static Exception Finalizer(int __state, Exception __exception) => ZonePatchHelper.Finalizer(__state, __exception);
     }
 
+    /// <summary>UT_PlayerTriggerRadius measures the local player only: its chains are the local player's.</summary>
     [HarmonyPatch(typeof(UT_PlayerTriggerRadius), "FixedUpdate")]
     internal static class Patch_UT_PlayerTriggerRadius_FixedUpdate
     {
-        private static bool Prefix(UT_PlayerTriggerRadius __instance, out bool __state)
+        private static bool Prefix(UT_PlayerTriggerRadius __instance, out int __state)
         {
             bool vanilla = Doors.RadiusMayRun(__instance);
-            __state = vanilla && Net.Active;
-            if (__state) Doors.EnterPlayerTrigger();
+            __state = 0;
+            if (vanilla && Net.Active)
+            {
+                __state |= 1;
+                Doors.EnterPlayerTrigger();
+                if (TriggerActor.Push(Net.LocalPeer, __instance.transform, remember: false)) __state |= 2;
+            }
             return vanilla;
         }
 
-        private static Exception Finalizer(bool __state, Exception __exception)
-        {
-            if (__state) Doors.ExitPlayerTrigger();
-            return __exception;
-        }
+        private static Exception Finalizer(int __state, Exception __exception) => ZonePatchHelper.Finalizer(__state, __exception);
     }
 }

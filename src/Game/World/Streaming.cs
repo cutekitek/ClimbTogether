@@ -94,6 +94,7 @@ namespace ClimbTogether.Game.World
             {
                 var p = all[i];
                 if (p == null || p.IsLocal) continue;
+                if (ScriptedUnload.Relaxed && !p.Alive) continue;   // gated script: dead players are ignored, as by the gate
                 var li = LevelInfoOf(p);
                 if (li == null || li.branch != branch) continue;
                 int idx = branch.levelTracker.IndexOf(li);
@@ -252,7 +253,8 @@ namespace ClimbTogether.Game.World
             if (!Net.Active || start != 0) return true;
             int low = Streaming.LowestPlayerIndex(__instance, __instance.currentBranch);
             if (low < 0) return true;
-            int limit = low - Streaming.KeepBelow;
+            // a gated level script (ScriptedUnload) may drop everything below the lowest player, as vanilla does
+            int limit = low - (ScriptedUnload.Relaxed ? 0 : Streaming.KeepBelow);
             if (limit < end)
             {
                 CtLog.Debug($"[World] unload clamped {end} -> {limit} (lowest player at index {low})");
