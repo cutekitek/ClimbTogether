@@ -56,7 +56,7 @@ namespace ClimbTogether.Game.Entities
 
         public static void ClearHostEffect(string key) { lock (_effects) _effects.Remove(key ?? "anon"); }
 
-        /// <summary>The player the mass currently chases (lowest living player), null if nobody is alive.</summary>
+        /// <summary>The player the mass currently chases (lowest living player; nearest in the Abyss), null if nobody is alive.</summary>
         public static NetPlayer ChasedPlayer => ChaseTarget();
 
         /// <summary>
@@ -69,6 +69,9 @@ namespace ClimbTogether.Game.Entities
             int frame = Time.frameCount;
             if (frame == _chaseFrame) return _chase;
             _chaseFrame = frame;
+            // clients: the host's announced target (MassAbyss / MassChaseMsg), so every machine names the same player
+            var announced = MassAbyss.HostTarget();
+            if (announced != null) { _chase = announced; return _chase; }
             NetPlayer best = null;
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
@@ -77,10 +80,13 @@ namespace ClimbTogether.Game.Entities
                 if (!Trusted(p)) continue;
                 if (best == null || p.Position.y < best.Position.y) best = p;
             }
-            // 1.5 m hysteresis so two players climbing side by side do not flip the target every frame
             var cur = _chase;
-            if (best != null && cur != null && cur != best && Trusted(cur) && PlayerRegistry.Get(cur.Peer) == cur &&
-                best.Position.y > cur.Position.y - 1.5f)
+            bool curOk = cur != null && Trusted(cur) && PlayerRegistry.Get(cur.Peer) == cur;
+            // Abyss: the nearest living player (from the mass surface), with its own hysteresis
+            var nearest = Net.IsClient ? null : MassAbyss.Pick(all, Trusted, best, curOk ? cur : null);
+            if (nearest != null) best = nearest;
+            // elsewhere: 1.5 m hysteresis so two players climbing side by side do not flip the target every frame
+            else if (best != null && curOk && cur != best && best.Position.y > cur.Position.y - 1.5f)
                 best = cur;
             _chase = best ?? PlayerRegistry.LowestAlive();
             return _chase;
@@ -179,7 +185,7 @@ namespace ClimbTogether.Game.Entities
             lock (_effects) _effects.Clear();
             _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; _clientZoneAcc = 1f; _clientZoneLast = 1f;
             _chasedPeer = NetConst.InvalidPeer; _stuckSince = -1f; _chase = null; _chaseFrame = -1;
-            MassGate.Clear(); MassLevels.Clear(); MassScopes.Clear();
+            MassGate.Clear(); MassLevels.Clear(); MassScopes.Clear(); MassAbyss.Clear();
         }
 
         // ------------------------------------------------------------ client reporting
@@ -232,13 +238,14 @@ namespace ClimbTogether.Game.Entities
             {
                 _chasedPeer = peer;
                 var lvl = LevelOf(chased);
-                CtLog.Info($"[Entities] mass now chases {(chased != null ? chased.ToString() : "nobody (no living player)")}" +
+                CtLog.Info($"[Entities] mass now chases {(chased != null ? chased.ToString() : "nobody (no living player)")} ({MassAbyss.Describe()})" +
                            (chased != null ? $" at y {chased.Position.y:0.0} in {(lvl != null ? lvl.name : "unknown level")}" : "") +
                            $"; mass y {f.transform.position.y:0.0} active {MassNet.Active(f)}");
                 _stuckSince = -1f;
             }
             // session writes + the chased player's location writes (last write wins), every frame
             MassGate.OnChasedChanged(chased);
+            MassAbyss.HostAnnounce(chased);
             Watchdog(f, chased, m);
         }
 

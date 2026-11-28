@@ -1022,6 +1022,41 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] mass stopped at y {f.transform.position.y:F1} active={f.IsActive()}");
                         break;
                     }
+                    // ---- breakroom respawn rule + Abyss nearest-player mass chase (logic in Dev/AbyssScan.cs,
+                    //      Game/Players/RespawnRule.cs, Game/Entities/MassAbyss.cs) ----
+                    case "abyssscan":   // what chases in the Abyss: mass / DEN_Face prefabs, spawners, face controllers -> ct-logs/abyssscan.txt
+                        CtLog.Info("[Dev] " + AbyssScan.Run());
+                        break;
+                    case "abyss":       // runtime: mass, live faces, local region, chase rule
+                        CtLog.Info("[Dev] abyss: " + AbyssScan.Runtime());
+                        break;
+                    case "massrel":     // host: "massrel DY [off]" mass active (or parked), DY metres relative to the local player (rubber band off, speed ~0)
+                    {
+                        var f = DEN_DeathFloor.instance;
+                        if (f == null) { CtLog.Warn("[Dev] no death mass"); break; }
+                        float dy = parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : -30f;
+                        f.SetHeight(player.transform.position.y + dy);
+                        f.SetActive(!(parts.Length > 2 && parts[2] == "off"));   // "off": parked (no kill), players may be below it
+                        f.SetSpeedMultiplier(0.02f);
+                        f.SetRubberbandActive(false);
+                        CtLog.Info($"[Dev] mass at y {f.transform.position.y:F1} (me {player.transform.position.y:F1}) active={f.IsActive()}");
+                        break;
+                    }
+                    case "massbetween": // host: "massbetween F" park the mass (inactive) at lerp(lowest, highest player y, F)
+                        CtLog.Info("[Dev] " + AbyssScan.MassBetween(parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0.7f));
+                        break;
+                    case "tpfloor":     // "tpfloor NameFragment": the floor under that loaded level's spawn point
+                        CtLog.Info("[Dev] tpfloor: " + AbyssScan.TpFloor(player, parts.Length > 1 ? parts[1] : "Intro"));
+                        break;
+                    case "faces":       // distance of every living player to every active DEN_Face
+                        CtLog.Info("[Dev] faces: " + AbyssScan.FaceDistances());
+                        break;
+                    case "tpspot":      // "tpspot NameFragment": the breakroom respawn spot of that loaded level
+                        CtLog.Info("[Dev] " + Game.Players.RespawnRule.DevTeleport(player, parts.Length > 1 ? parts[1] : "Shaft_Intro"));
+                        break;
+                    case "respawnstate":
+                        CtLog.Info("[Dev] respawn: " + Game.Players.RespawnRule.Describe());
+                        break;
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;
