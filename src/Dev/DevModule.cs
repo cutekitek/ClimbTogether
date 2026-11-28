@@ -992,6 +992,32 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] mass stopped at y {f.transform.position.y:F1} active={f.IsActive()}");
                         break;
                     }
+                    // ---- scripted world effects + interactables audit (Game/Interact/WorldFx*.cs, Dev/LevelProbe.cs, Dev/InteractAudit.cs) ----
+                    case "findtext":  // findtext FRAG: level objects / strings / UnityEvent args containing FRAG -> ct-logs/findtext.txt
+                        CtLog.Info("[Dev] findtext: " + LevelProbe.FindText(action.Length > 9 ? action.Substring(9) : ""));
+                        break;
+                    case "leveldump": // leveldump LEVEL [PATH]: hierarchy + components + event wiring -> ct-logs/leveldump-LEVEL.txt
+                        CtLog.Info("[Dev] leveldump: " + LevelProbe.Dump(parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : ""));
+                        break;
+                    case "assetdump": // assetdump FRAG: fields of ScriptableObjects (regions, subregions...) -> ct-logs/assetdump.txt
+                        CtLog.Info("[Dev] assetdump: " + LevelProbe.AssetDump(parts.Length > 1 ? parts[1] : ""));
+                        break;
+                    case "interactaudit": // every interactive type + where it occurs -> ct-logs/interactaudit.tsv
+                        CtLog.Info("[Dev] interactaudit: " + InteractAudit.Run());
+                        break;
+                    case "eventtargets": // eventtargets TypeA,TypeB: aggregated UnityEvent targets of those components in all levels
+                        CtLog.Info("[Dev] eventtargets: " + InteractAudit.EventTargets(parts.Length > 1 ? parts[1] : "UT_ItemInteractor"));
+                        break;
+                    case "firezone":  // firezone Zone Name [peer]: that player's body (local or proxy) enters the nearest matching UT_TriggerZone
+                        CtLog.Info("[Dev] firezone: " + WorldFxDev.FireZone(player, parts));
+                        break;
+                    case "fxstate":   // fxstate [cloneName]: world FX replay counters, live session events, active vignettes
+                        CtLog.Info("[Dev] fxstate: " + WorldFxDev.FxState(parts.Length > 1 ? parts[1] : ""));
+                        break;
+                    case "prefabdump": // prefabdump Name: hierarchy + wiring of a root prefab -> ct-logs/prefabdump-Name.txt
+                        CtLog.Info("[Dev] prefabdump: " + WorldFxDev.PrefabDump(parts.Length > 1 ? parts[1] : ""));
+                        break;
+                    // ---- end scripted world effects + interactables audit
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;
