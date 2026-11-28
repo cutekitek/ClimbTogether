@@ -1104,6 +1104,39 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] prefabdump: " + WorldFxDev.PrefabDump(parts.Length > 1 ? parts[1] : ""));
                         break;
                     // ---- end scripted world effects + interactables audit
+                    // ---- Endless Abyss: door closers, start, skyboxes (Dev/AbyssDev.cs, Dev/DoorCloserScan.cs) ----
+                    case "tpzone":      // tpzone NameFragment [fwd]: onto the floor of the nearest active trigger zone with that name
+                    {
+                        float fz = 0f;
+                        int last = parts.Length;
+                        if (parts.Length > 2 && float.TryParse(parts[parts.Length - 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fzz)) { fz = fzz; last--; }
+                        CtLog.Info("[Dev] " + AbyssDev.TeleportIntoZone(player, parts.Length > 1 ? string.Join(" ", parts, 1, last - 1) : "Trigger", fz));
+                        break;
+                    }
+                    case "zones":       // zones [R]: active player trigger zones nearby (bounds, run-once, gated)
+                        CtLog.Info("[Dev] zones:" + AbyssDev.Zones(player.transform.position, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f));
+                        break;
+                    case "doorclosers": // every door / hatch / level closer behind the players in all level prefabs -> ct-logs/doorclosers.txt
+                        CtLog.Info("[Dev] doorclosers: " + DoorCloserScan.Run());
+                        break;
+                    case "tpentry":     // tpentry LevelFragment [m]: to that level's entrance, m metres toward its exit
+                        CtLog.Info("[Dev] " + AbyssDev.TeleportToEntrance(player, parts.Length > 1 ? parts[1] : "Breakroom", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 2f));
+                        break;
+                    case "lookname":    // lookname Fragment: turn toward the nearest object with that name (remembered for lookback)
+                        CtLog.Info("[Dev] " + AbyssDev.LookAtNamed(player, parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : "Skybox"));
+                        break;
+                    case "comps":       // comps TypeName: live components of that type (position, root, level)
+                        CtLog.Info("[Dev] comps: " + AbyssDev.Components(parts.Length > 1 ? parts[1] : "DEN_PathSteerer"));
+                        break;
+                    case "lookback":    // turn toward the spot of the last lookname
+                        CtLog.Info("[Dev] " + AbyssDev.LookBack(player));
+                        break;
+                    case "fissures":    // warp fissures: state, open amount, cheat flag
+                        CtLog.Info("[Dev] fissures: " + AbyssDev.Fissures());
+                        break;
+                    case "skyboxes":    // WorldLoader skyboxes (the Endless Abyss nest)
+                        CtLog.Info("[Dev] skyboxes: " + AbyssDev.Skyboxes());
+                        break;
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;
