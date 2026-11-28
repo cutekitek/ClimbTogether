@@ -22,6 +22,9 @@ namespace ClimbTogether.Dev
     /// <item><c>-ct-do "T:action;T:action"</c>: scripted actions, T = seconds after Game-Main loaded.
     ///   Actions: <c>tp N</c> (teleport the local player to level instance N's spawn point), <c>tpbreak</c> (next breakroom above), <c>kill</c> (kill the local
     ///   player), <c>up M</c> (teleport M metres straight up), <c>status</c>.</item>
+    /// <item><c>-ct-menu-do "T:action;T:action"</c>: same actions, T = seconds after the FIRST Main-Menu load (gamemode
+    ///   lobby tests: <c>gmopen [mode]</c>, <c>gmback</c>, <c>gmsetting id on|off</c>, <c>gmtrinket name</c>, <c>gmready</c>,
+    ///   <c>gmplay</c>, <c>gmstatus</c>, <c>gmdump</c>, <c>trinketscan</c>; in a run <c>gmperks</c>).</item>
     /// </list>
     /// </summary>
     public sealed class DevModule : CtModule
@@ -39,6 +42,9 @@ namespace ClimbTogether.Dev
         private float _gameSince = -1f;
         private readonly System.Collections.Generic.List<(float t, string action)> _script = new System.Collections.Generic.List<(float, string)>();
         private int _scriptPos;
+        private readonly System.Collections.Generic.List<(float t, string action)> _menuScript = new System.Collections.Generic.List<(float, string)>();
+        private int _menuScriptPos;
+        private float _firstMenuAt = -1f;
         private static readonly System.Collections.Generic.List<(double at, string action)> _atNetTime = new System.Collections.Generic.List<(double, string)>();
 
         public override void Init()
@@ -64,6 +70,16 @@ namespace ClimbTogether.Dev
                         }
                         _script.Sort((x, y) => x.t.CompareTo(y.t));
                         break;
+                    case "-ct-menu-do":
+                        if (next == null) break;
+                        foreach (var part in next.Split(';'))
+                        {
+                            int c = part.IndexOf(':');
+                            if (c > 0 && float.TryParse(part.Substring(0, c), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float t))
+                                _menuScript.Add((t, part.Substring(c + 1).Trim()));
+                        }
+                        _menuScript.Sort((x, y) => x.t.CompareTo(y.t));
+                        break;
                     case "-ct-quit-after": if (float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float s)) _quitAfter = s; break;
                 }
             }
@@ -74,6 +90,7 @@ namespace ClimbTogether.Dev
         public override void OnSceneLoaded(string sceneName)
         {
             _menuSince = sceneName == "Main-Menu" ? Time.realtimeSinceStartup : -1f;
+            if (sceneName == "Main-Menu" && _firstMenuAt < 0f) _firstMenuAt = Time.realtimeSinceStartup;
             if (sceneName == "Game-Main") { _gameSince = Time.realtimeSinceStartup; _scriptPos = 0; } else _gameSince = -1f;
             if (_selftest) CtLog.Info($"[SelfTest] scene loaded: {sceneName}");
         }
@@ -99,6 +116,8 @@ namespace ClimbTogether.Dev
 
             if (_autoplay != null && !_autoplayDone && _menuSince > 0 && now - _menuSince > 3f) TryAutoplay();
 
+            while (_firstMenuAt > 0 && _menuScriptPos < _menuScript.Count && now - _firstMenuAt >= _menuScript[_menuScriptPos].t)
+                RunAction(_menuScript[_menuScriptPos++].action);
             while (_gameSince > 0 && _scriptPos < _script.Count && now - _gameSince >= _script[_scriptPos].t)
                 RunAction(_script[_scriptPos++].action);
             for (int i = _atNetTime.Count - 1; i >= 0; i--)
@@ -493,6 +512,17 @@ namespace ClimbTogether.Dev
                     case "time":
                         CtLog.Info($"[Dev] time: timeScale={Time.timeScale} paused={CL_GameManager.gMan.isPaused} realtime={Time.realtimeSinceStartup:F1} gameTime={Time.time:F1}");
                         break;
+                    // ---- gamemode lobby (UI/Lobby): setup screen sync, per-player loadouts, ready/play
+                    case "gmopen": UI.Lobby.LobbyDev.OpenSetup(parts.Length > 1 ? parts[1] : ""); break;
+                    case "gmback": UI.Lobby.LobbyActions.Back(); break;
+                    case "gmsetting": UI.Lobby.LobbyActions.SetSetting(parts.Length > 1 ? parts[1] : "hardmode", parts.Length < 3 || parts[2] != "off"); break;
+                    case "gmtrinket": UI.Lobby.LobbyActions.ToggleTrinket(parts.Length > 1 ? parts[1] : ""); break;
+                    case "gmready": UI.Lobby.LobbyActions.PressPlay(); break;
+                    case "gmplay": UI.Lobby.LobbyActions.PressPlay(); break;
+                    case "gmstatus": CtLog.Info("[Dev] lobby: " + UI.Lobby.LobbyDebug.Describe()); break;
+                    case "gmdump": UI.Lobby.LobbyDev.Dump(); break;
+                    case "trinketscan": UI.Lobby.LobbyDev.TrinketScan(); break;
+                    case "gmperks": CtLog.Info("[Dev] perks: " + (player != null && player.perks != null ? string.Join(",", player.perks.Where(p => p != null).Select(p => p.id + "x" + p.stackAmount)) : "no player")); break;
                     case "menu":
                         UI.MultiplayerMenu.Toggle();
                         CtLog.Info("[Dev] multiplayer menu open=" + UI.MultiplayerMenu.IsOpen);
