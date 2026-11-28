@@ -183,7 +183,13 @@ namespace ClimbTogether.Game.World
     /// </summary>
     internal static class ConfigOverride
     {
-        public static SessionConfig Active => Net.IsClient ? RunLifecycle.ClientConfig : null;
+        /// <summary>
+        /// UI lobby (UI/Lobby): the host's settings while a client in the main menu mirrors the host's gamemode screen,
+        /// so the vanilla setup screen shows them (read-only) without touching the client's save. A followed run wins.
+        /// </summary>
+        internal static SessionConfig MenuOverride;
+
+        public static SessionConfig Active => Net.IsClient ? (RunLifecycle.ClientConfig ?? MenuOverride) : null;
 
         public static bool Applies(M_Gamemode gm, out SessionConfig cfg)
         {

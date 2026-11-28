@@ -35,6 +35,13 @@ namespace ClimbTogether.Game.World
         /// </summary>
         internal static bool RunEndSaveAllowed => CL_GameManager.runHasEnded && CL_GameManager.gMan != null;
 
+        /// <summary>
+        /// UI lobby (UI/Lobby): set around the setup screen's own save (host PLAY, client READY) in the main menu. It
+        /// persists the player's menu choices (gamemode settings, trinkets &amp; bindings) exactly as vanilla PLAY does;
+        /// without it they were lost, because every scene load re-reads the profile from disk.
+        /// </summary>
+        internal static bool MenuChoicesSave;
+
         internal static void Blocked(string what)
         {
             if (_blockedLogs++ < 50) CtLog.Info($"[World] {what} skipped (multiplayer session)");
@@ -80,6 +87,12 @@ namespace ClimbTogether.Game.World
                 __state = true;
                 ProgressionGuards.RunEndSaves++;
                 CtLog.Info($"[World] run ended (game over / win): saving this player's profile (StatManager.SaveStats, allowScores={(CL_GameManager.gMan != null && CL_GameManager.gMan.allowScores)}, cheated={CommandConsole.hasCheated})");
+                return true;
+            }
+            if (ProgressionGuards.MenuChoicesSave && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == RunLifecycle.MenuScene)
+            {
+                __state = true;
+                CtLog.Info("[World] saving this player's menu choices (gamemode setup screen)");
                 return true;
             }
             ProgressionGuards.Blocked("StatManager.SaveStats");
