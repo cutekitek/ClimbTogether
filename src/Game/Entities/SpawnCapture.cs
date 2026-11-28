@@ -30,6 +30,7 @@ namespace ClimbTogether.Game.Entities
         public static void Queue(GameObject go)
         {
             if (go != null && Net.IsHost && !_queue.Contains(go)) _queue.Add(go);
+            Game.Interact.WorldFxSpawns.NoteQueued(go);   // spawned inside a host-only spawner (presentation replay)
         }
 
         /// <summary>Called from the module every Update/LateUpdate.</summary>
