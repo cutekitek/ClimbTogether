@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.5
+
+Both players need this version: it does not connect with 0.3.4.
+
+- Gamemode lobby: when the host opens a gamemode's setup screen (trinkets and bindings), every player sees it. Each player picks their own trinkets and bindings; bindings that change the shared world (Hunted, No Perks, No Shops, Pitons And Beans, Roach Mode, Survival Mode) are the host's choice and marked HOST. The host's Hard Mode / Iron Knuckle settings show read-only on clients. Clients press READY; a "READY x/y" count with player names sits next to BACK, and the host's PLAY asks for a second press if not everyone is ready.
+- The host's menu choices (Hard Mode, trinkets, bindings) are no longer lost when starting a run in a session.
+- Respawn: a dead player now spectates until a living teammate reaches the next breakroom above the death point (at least 5 s), instead of respawning there right away. The old behaviour is the config option [Rules] RespawnRule = NextBreakroom.
+- Abyss: the Face and the death mass chase the nearest living player instead of the lowest.
+- Deadman's Handle: the nuke's flash, red tint, shockwave and screen shake play for every player, whoever triggers it. Other scripted effects that only the host spawned also appear for clients now.
+- Endless Abyss: the start no longer drops players into the void; the break-room door waits for the last player; the nest from the previous round disappears.
+- Door gating: every door that closes behind players (142 places, list in docs/analysis/08-door-closers.md) waits for the last living player; a teammate high above no longer counts as having passed.
+- Inserting items (powercells, keycards, rechargers) works for clients and everyone sees the result; crushers and other looping machines move in step for every player.
+
 ## 0.3.4
 
 Both players need this version: it does not connect with 0.3.3.
