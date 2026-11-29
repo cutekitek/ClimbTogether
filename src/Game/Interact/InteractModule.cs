@@ -33,6 +33,9 @@ namespace ClimbTogether.Game.Interact
             Lifts.Init();
             Machines.Init();
             Bazaar.Init();
+            Breakables.Init();
+            GlassHits.Init();
+            ZoneRelay.Init();
             StaticIds.LevelIndexed += OnLevelIndexed;
             StaticIds.LevelForgotten += OnLevelForgotten;
         }
@@ -91,6 +94,7 @@ namespace ClimbTogether.Game.Interact
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
+            Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset();
             // levels can be built and indexed before this callback (the level tester, "-ct-autoplay levels:"): give
             // the scan-based gates (door zones, hatches, seals, lifts) back their levels, or nothing would be gated there
             if (!Net.Active) return;
@@ -123,6 +127,7 @@ namespace ClimbTogether.Game.Interact
             Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Hatches.Reset(); Lifts.Reset();
+            Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset();
             InteractScope.LastLevelForgetFrame = -100;
         }
     }
@@ -151,6 +156,9 @@ namespace ClimbTogether.Game.Interact
             sb.Append(Traps.Describe()).Append("; ");
             sb.Append(Devices2.Describe()).Append("; ");
             sb.Append(Doors.Describe()).Append("; ");
+            sb.Append(Breakables.Describe()).Append("; ");
+            sb.Append(GlassHits.Describe()).Append("; ");
+            sb.Append(ZoneRelay.Describe()).Append("; ");
             sb.Append(Hatches.Describe()).Append("; ");
             sb.Append(Lifts.Describe()).Append("; ");
             sb.Append(Machines.Describe()).Append("; ");

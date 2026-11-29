@@ -89,8 +89,11 @@ namespace ClimbTogether.Dev
                 var lever = t.GetComponent<CL_HoldLever>(); if (lever != null) sb.Append($" leverLocked={lever.locked}");
                 var rc = t.GetComponent<UT_ItemRecharger>(); if (rc != null) sb.Append($" rechargerUses={Uses(rc)}");
                 var ii = t.GetComponent<UT_ItemInteractor>(); if (ii != null) sb.Append(" interactor");
+                var dmg = t.GetComponent<UT_Damage>(); if (dmg != null) sb.Append($" health={dmg.health:0.##} dead={Game.Interact.Breakables.Dead(dmg)}");
+                var tg = t.GetComponent<UT_Toggle>(); if (tg != null) sb.Append($" toggle={tg.active}{(tg.locked ? "(locked)" : "")}");
+                var bt = t.GetComponent<CL_Button>(); if (bt != null) sb.Append($" button={bt.active}");
                 sb.Append(']');
-                if (++n >= 12) break;
+                if (++n >= 40) break;
             }
             return sb.ToString();
         }

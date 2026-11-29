@@ -59,6 +59,9 @@ namespace ClimbTogether.Game.Interact
                 state |= 1;
                 Doors.EnterPlayerTrigger();
                 if (TriggerActor.Push(TriggerActor.PeerOf(other), zone != null ? zone.transform : null)) state |= 2;
+                // a client's own entry into a zone whose chain the host must run too (proxies never fire level triggers)
+                try { ZoneRelay.BeforeVanilla(zone, other, enter); }
+                catch (Exception e) { CtLog.Debug("[ZoneRelay] report: " + e.Message); }
             }
             return vanilla;
         }

@@ -120,7 +120,7 @@ namespace ClimbTogether.Game.Interact
         }
 
         /// <summary>The UnityEvents a relay call can fire.</summary>
-        private static IEnumerable<UnityEventBase> Relayed(UnityEventBase ev, int i, UnityEngine.Object target, string m, Rules r)
+        internal static IEnumerable<UnityEventBase> Relayed(UnityEventBase ev, int i, UnityEngine.Object target, string m, Rules r)
         {
             switch (target)
             {

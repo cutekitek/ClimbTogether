@@ -1104,6 +1104,26 @@ namespace ClimbTogether.Dev
                     case "prefabdump": // prefabdump Name: hierarchy + wiring of a root prefab -> ct-logs/prefabdump-Name.txt
                         CtLog.Info("[Dev] prefabdump: " + WorldFxDev.PrefabDump(parts.Length > 1 ? parts[1] : ""));
                         break;
+                    // ---- Core: breakables + zone relay (Dev/CoreDev.cs) ----
+                    case "hitbreak":      // hitbreak NameFrag [amount]: the local player hits the nearest active UT_Damage whose name matches (like a hammer swing)
+                        CtLog.Info("[Dev] hitbreak: " + CoreDev.HitBreak(player, parts.Length > 1 ? parts[1] : "ElectricalBox", parts.Length > 2 && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ha) ? ha : 1f));
+                        break;
+                    case "zonerelayscan": // zonerelayscan [levelFilter]: player zones relayed / blocked / gated in all level prefabs -> ct-logs/zonerelay.txt
+                        CtLog.Info("[Dev] zonerelayscan: " + Game.Interact.ZoneRelay.Scan(parts.Length > 1 ? parts[1] : ""));
+                        break;
+                    case "boxstate":      // boxstate [NameFrag]: live UT_Damage health / dead, toggle, closed bollards of the controller it drives
+                        CtLog.Info("[Dev] boxstate: " + CoreDev.BoxState(parts.Length > 1 ? parts[1] : "ElectricalBox"));
+                        break;
+                    case "hitglass":      // hitglass [amount]: the local player hits the nearest FX_Glass pane at its centre
+                        CtLog.Info("[Dev] hitglass: " + CoreDev.HitGlass(player, parts.Length > 1 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ga) ? ga : 5f));
+                        break;
+                    case "glassstate":    // shattered regions of the glass panes within 40 m
+                        CtLog.Info("[Dev] glassstate: " + CoreDev.GlassStates(player));
+                        break;
+                    case "walls":         // deathwalls: started, point index, level-local position
+                        CtLog.Info("[Dev] walls: " + CoreDev.Walls());
+                        break;
+                    // ---- end Core
                     // ---- end scripted world effects + interactables audit
                     // ---- Endless Abyss: door closers, start, skyboxes (Dev/AbyssDev.cs, Dev/DoorCloserScan.cs) ----
                     case "tpzone":      // tpzone NameFragment [fwd]: onto the floor of the nearest active trigger zone with that name
