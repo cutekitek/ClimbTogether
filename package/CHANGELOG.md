@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.7
+
+Everyone needs this version: it does not connect with 0.3.6 or 0.3.5.
+
+- Pings: press V to mark a spot for everyone. The ping shows the player's name, their colour and the distance; when it is off screen, an arrow at the screen edge points to it. Pings fade after 8 s. Middle mouse is the game's alternate hand-swap, so the key defaults to V; change it with [UI] PingKey (PingKey = Mouse2 is middle mouse, but it also swaps hands).
+- Death notices: when a player dies, everyone gets a red notice with the cause ("Alex fell to their death", "was killed by a Barnacle", ...). Turn off with [UI] DeathToasts = false.
+- Core: clients can destroy the electrical boxes. The bollards move for everyone (before, the box only exploded for the client). Breakable catwalks, ladders and glass panes now break the same way for every player.
+- Core: contact drones (and other ramming fliers) hurt clients too.
+- Turrets destroyed by a client fall apart the same way for everyone (no more gun blown off while the body stays intact on the other machine).
+- Trigger zones that start enemies, moving walls, spawners or machines also fire when a client walks in, not only the host. Example: the moving walls in Core Interrupt 04 now start while the host is dead or elsewhere. Drones, the wall mass, pseudopods and trackers switch to a living player when the host dies.
+
 ## 0.3.6
 
 Connects with 0.3.5 (same protocol), but everyone should update.
