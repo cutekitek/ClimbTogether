@@ -9,7 +9,8 @@ namespace ClimbTogether.Game.Interact
     /// <summary>
     /// Host-authoritative state of event-driven world devices that have no SaveableObject format: electrifiers
     /// (power), lamps (fade target), radios (playing / track), denizen security lockouts (cleared), bear traps (dead),
-    /// warp fissures (peeked / open), item printers (crafts left) and doors (UT_Door open / locked, see <see cref="Doors"/>).
+    /// warp fissures (peeked / open), item printers (crafts left), doors (UT_Door open / locked, see <see cref="Doors"/>)
+    /// and static breakables (UT_Damage destroyed, see <see cref="Breakables"/>).
     /// <list type="bullet">
     /// <item>Every peer still runs the device's own UnityEvent chain from replicated inputs (buttons, levers), so
     /// changes show without latency; the host's value wins.</item>
@@ -240,6 +241,8 @@ namespace ClimbTogether.Game.Interact
                         return Hatches.Apply(t, value);
                     case WorldStateKind.Door:
                         return Doors.Apply(t.GetComponent<UT_Door>(), value);
+                    case WorldStateKind.Breakable:
+                        return Breakables.Apply(t.GetComponent<UT_Damage>(), value);
                 }
             }
             return false;
