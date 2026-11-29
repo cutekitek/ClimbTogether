@@ -20,9 +20,34 @@ namespace ClimbTogether.Game.Entities
         private Quaternion _aim = Quaternion.identity;
         private bool _hasAim;
 
+        /// <summary>
+        /// Authority: the vanilla knock-over death ran (FixedUpdate: Deactivate, dead, deathEvent). Puppet: it was
+        /// replayed here. Turret deaths are UnityEvent-driven and only ever ran on the authority (Core play test: a
+        /// heavy turret's gun blew off on the host, the client kept an intact turret).
+        /// </summary>
+        internal bool DeathFx;
+        private bool _extraSeen;
+        /// <summary>Independent-health hitboxes (heavy turret gun), fixed prefab order on every peer.</summary>
+        private ENT_Hitbox[] _parts = Array.Empty<ENT_Hitbox>();
+        private readonly bool[] _rdBroken = new bool[8];
+        private readonly float[] _rdHp = new float[8];
+
+        private static readonly AccessTools.FieldRef<ENT_Hitbox, bool> HitboxDestroyed = AccessTools.FieldRefAccess<ENT_Hitbox, bool>("destroyed");
+
         public override float SendRateHz => CarryActive ? 20f : 10f;
 
-        protected override void OnBind() { _turret = Entity as DEN_Turret; }
+        protected override void OnBind()
+        {
+            _turret = Entity as DEN_Turret;
+            try
+            {
+                var list = new List<ENT_Hitbox>();
+                foreach (var hb in EntityKills.Hitboxes(Entity)) if (hb != null && hb.independentHealth) list.Add(hb);
+                if (list.Count > 8) list.RemoveRange(8, list.Count - 8);
+                _parts = list.ToArray();
+            }
+            catch (Exception e) { CtLog.Debug("[Entities] turret parts: " + e.Message); }
+        }
 
         protected override void WriteExtra(BitWriter w)
         {
@@ -33,6 +58,14 @@ namespace ClimbTogether.Game.Entities
             w.WriteBool(KnockedOver(_turret));
             w.WriteRotation(_turret.turretGun.localRotation);
             w.WriteBool(_turret.prop != null && _turret.prop.stuck);
+            w.WriteBool(DeathFx);
+            w.WriteVarUInt((uint)_parts.Length);
+            foreach (var hb in _parts)
+            {
+                bool broken = hb != null && HitboxDestroyed(hb);
+                w.WriteBool(broken);
+                w.WriteHalf(hb != null ? Mathf.Round(hb.health * 10f) / 10f : 0f);
+            }
         }
 
         protected override void ReadExtra(BitReader r, double time)
@@ -42,11 +75,51 @@ namespace ClimbTogether.Game.Entities
             bool knocked = r.ReadBool();
             var aim = r.ReadRotation();
             bool stuck = r.ReadBool();
-            if (_turret == null || HasAuthority) return;
+            bool deathFx = r.ReadBool();
+            int n = (int)Math.Min(r.ReadVarUInt(), 8u);
+            var broken = _rdBroken; var hp = _rdHp;
+            for (int i = 0; i < n; i++) { broken[i] = r.ReadBool(); hp[i] = r.ReadHalf(); }
+            if (r.Overflow || _turret == null || HasAuthority) return;
             if (_turret.prop != null && !CarryActive) _turret.prop.stuck = stuck;
-            _turret.active = active;
             KnockedOver(_turret) = knocked;
             _aim = aim; _hasAim = true;
+            bool fx = _extraSeen; // sounds only for live changes, not for the state found at join / when relevant again
+            _extraSeen = true;
+            try
+            {
+                using (Net.Suppress())
+                {
+                    // activate / deactivate presentation (laser sights, lights) as on the authority
+                    if (active != _turret.active)
+                    {
+                        _turret.active = active;
+                        (active ? _turret.activateEvent : _turret.deactivateEvent)?.Invoke();
+                        if (fx) _turret.clipHandler?.PlaySound(active ? "turret:activate" : "turret:deactivate");
+                    }
+                    for (int i = 0; i < n && i < _parts.Length; i++)
+                    {
+                        var hb = _parts[i];
+                        if (hb == null) continue;
+                        hb.health = hp[i];
+                        if (hb.healthStateEvents != null) foreach (var e in hb.healthStateEvents) e?.CheckEvent(hb);
+                        if (broken[i] && !HitboxDestroyed(hb))
+                        {
+                            HitboxDestroyed(hb) = true;
+                            hb.onDestroyEvent?.Invoke();   // heavy turret: UT_EventController "explode" (gun blown off)
+                            if (fx && !string.IsNullOrEmpty(hb.soundOnDestroy)) _turret.clipHandler?.PlaySound(hb.soundOnDestroy);
+                            CtLog.Debug($"[Entities] {name}: part {hb.name} destroyed on the authority, replayed");
+                        }
+                    }
+                    if (deathFx && !DeathFx)
+                    {
+                        DeathFx = true;
+                        if (fx) _turret.clipHandler?.PlaySound("turret:pushover");
+                        _turret.deathEvent?.Invoke();
+                        CtLog.Debug($"[Entities] {name}: turret death replayed");
+                    }
+                }
+            }
+            catch (Exception e) { CtLog.Debug($"[Entities] turret state fx {name}: {e.Message}"); }
         }
 
         protected override void PuppetUpdate()
@@ -76,6 +149,28 @@ namespace ClimbTogether.Game.Entities
                 PlayTracerM?.Invoke(_turret, new object[] { barrel.position, end, 100f, true });
             }
             catch (Exception e) { CtLog.Debug("[Entities] turret shot fx: " + e.Message); }
+        }
+    }
+
+    /// <summary>
+    /// Authority: notes when DEN_Turret.FixedUpdate runs the vanilla knock-over death (Deactivate, dead, deathEvent) so
+    /// <see cref="TurretNet"/> replays it on puppets. (A kill through DEN_Turret.Kill, e.g. a heavy turret whose gun
+    /// hitbox is destroyed, never fires deathEvent in vanilla either: only the hitbox's onDestroyEvent, replicated by
+    /// the part state.)
+    /// </summary>
+    [HarmonyPatch(typeof(DEN_Turret), nameof(DEN_Turret.FixedUpdate))]
+    internal static class TurretDeathPatch
+    {
+        private static void Prefix(DEN_Turret __instance, out bool __state) => __state = __instance != null && __instance.dead;
+
+        private static void Postfix(DEN_Turret __instance, bool __state)
+        {
+            if (!Net.Active || __state || __instance == null || !__instance.dead) return;
+            if (EntityNet.Of(__instance) is TurretNet net && net.HasAuthority && !net.DeathFx)
+            {
+                net.DeathFx = true;
+                CtLog.Debug($"[Entities] {__instance.name}: knock-over death (deathEvent) on the authority");
+            }
         }
     }
 

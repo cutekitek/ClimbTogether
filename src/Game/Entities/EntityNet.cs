@@ -52,6 +52,7 @@ namespace ClimbTogether.Game.Entities
         private bool _savedKinematic;
         private int _repState = -1;
         private byte _repTarget = NetConst.InvalidPeer;
+        private float _repHealth = float.NaN;
         private bool _hasSnap;
 
         protected struct Snap
@@ -204,7 +205,17 @@ namespace ClimbTogether.Game.Entities
             _buf.Push(time, s);
             if (!_hasSnap && !PoseOverridden) { _hasSnap = true; ApplySnap(s); }
 
+            bool hurt = float.IsNaN(_repHealth) ? health < Entity.maxHealth : health < _repHealth;
+            _repHealth = health;
             Entity.health = health;
+            // health-threshold presentation (sparks / fire at low health...) runs in GameEntity.Damage, i.e. only on the
+            // authority: replay the thresholds the replicated health has crossed
+            var hse = Entity.healthStateEvents;
+            if (hurt && hse != null && hse.Count > 0 && !Entity.dead)
+            {
+                try { using (Net.Suppress()) foreach (var e in hse) e?.CheckEvent(Entity); }
+                catch (Exception e) { CtLog.Debug($"[Entities] puppet health events {name}: {e.Message}"); }
+            }
             if (stateIdx != _repState) { _repState = stateIdx; ApplyState(stateIdx); }
             if (targetPeer != _repTarget) { _repTarget = targetPeer; ApplyTarget(targetPeer); }
             if (dead && !Entity.dead) EntityKills.ApplyRemoteKill(this, "", NetConst.InvalidPeer);

@@ -143,7 +143,9 @@ namespace ClimbTogether.Game.Entities
         {
             var vanilla = wall.GetDistanceToPoint(point);
             if (!Net.IsHost) return vanilla;
-            var best = vanilla;
+            // a dead host's body follows the spectated teammate or waits in a break room: not a player near the wall
+            var me = PlayerRegistry.Local;
+            var best = me == null || me.Alive ? vanilla : (vanilla.Item1, float.NaN);
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
             {
