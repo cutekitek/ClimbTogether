@@ -174,12 +174,13 @@ namespace ClimbTogether.Dev
             bool show = string.IsNullOrEmpty(pathFrag) || Has(path, pathFrag);
             if (show)
             {
-                sb.Append(' ', depth * 2).Append(t.gameObject.activeSelf ? "+ " : "- ").Append(t.name).Append("  [");
+                sb.Append(' ', depth * 2).Append(t.gameObject.activeSelf ? "+ " : "- ").Append(t.name).Append("  {").Append(LayerMask.LayerToName(t.gameObject.layer)).Append("} [");
                 foreach (var c in t.GetComponents<Component>())
                 {
                     if (c == null || c is Transform) continue;
                     sb.Append(c.GetType().Name);
                     if (c is Behaviour b && !b.enabled) sb.Append("(off)");
+                    if (c is Collider col && col.isTrigger) sb.Append("(trigger)");
                     sb.Append(' ');
                 }
                 sb.Append("]\n");
@@ -209,6 +210,12 @@ namespace ClimbTogether.Dev
                             for (int i = 0; i < ev.GetPersistentEventCount(); i++)
                                 sb.Append(' ', depth * 2 + 4).Append($"{c.GetType().Name}.{f.Name}[{i}] -> {Call(ev, i)}\n");
                         }
+                        else if (v is System.Collections.IList slist && slist.Count > 0 && slist[0] is string)
+                        {
+                            var parts = new List<string>();
+                            foreach (var o in slist) if (o is string so) parts.Add(so);
+                            settings.Append(f.Name).Append("=[").Append(string.Join(",", parts)).Append("] ");
+                        }
                         else if (v is System.Collections.IList list && !(v is string))
                         {
                             int n = 0;
@@ -224,6 +231,20 @@ namespace ClimbTogether.Dev
                                     else if (nv is string ns && !string.IsNullOrEmpty(ns) && nf.Name.IndexOf("name", StringComparison.OrdinalIgnoreCase) >= 0)
                                         sb.Append(' ', depth * 2 + 4).Append($"{c.GetType().Name}.{f.Name}[{n}].{nf.Name} = {ns}\n");
                                 }
+                                if (o.GetType().Assembly == typeof(M_Level).Assembly && !(o is UnityEngine.Object))
+                                {
+                                    // serializable game classes (attack definitions, hitbox events...): their scalar settings
+                                    var el = new StringBuilder();
+                                    foreach (var nf in o.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
+                                    {
+                                        object nv; try { nv = nf.GetValue(o); } catch { continue; }
+                                        if (nv is bool || nv is float || nv is int || nv is Enum || (nv is string es && es.Length > 0))
+                                            el.Append(nf.Name).Append('=').Append(nv is float nfl ? nfl.ToString("0.###") : nv.ToString()).Append(' ');
+                                        else if (nv is UnityEngine.Object uo && uo != null)
+                                            el.Append(nf.Name).Append("->").Append(uo.name).Append(' ');
+                                    }
+                                    if (el.Length > 0) sb.Append(' ', depth * 2 + 4).Append($"{c.GetType().Name}.{f.Name}[{n}]: {(el.Length > 1500 ? el.ToString(0, 1500) : el.ToString())}\n");
+                                }
                                 if (++n > 50) break;
                             }
                         }
@@ -232,10 +253,45 @@ namespace ClimbTogether.Dev
                             if (v is string s && s.Length == 0) continue;
                             settings.Append(f.Name).Append('=').Append(v is float fl ? fl.ToString("0.###") : v.ToString()).Append(' ');
                         }
+                        else if (v != null && !(v is UnityEngine.Object) && v.GetType().IsClass && v.GetType().Assembly == typeof(M_Level).Assembly)
+                            DescribePlain(sb, $"{c.GetType().Name}.{f.Name}", v, depth, 0);
                     }
-                if (settings.Length > 0 && settings.Length < 600) sb.Append(' ', depth * 2 + 4).Append($"{c.GetType().Name}: {settings}\n");
+                if (settings.Length > 0 && settings.Length < 2500) sb.Append(' ', depth * 2 + 4).Append($"{c.GetType().Name}: {settings}\n");
             }
             catch (Exception e) { sb.Append(' ', depth * 2 + 4).Append($"ERR {c.GetType().Name}: {e.Message}\n"); }
+        }
+
+        /// <summary>Serialized plain game objects (attack / movement modules, nested settings): scalars, object refs, lists.</summary>
+        private static void DescribePlain(StringBuilder sb, string label, object o, int depth, int level)
+        {
+            if (o == null || level > 2) return;
+            var el = new StringBuilder();
+            var nested = new List<(string, object)>();
+            for (var type = o.GetType(); type != null && type.Assembly == typeof(M_Level).Assembly; type = type.BaseType)
+                foreach (var nf in type.GetFields(Inst | BindingFlags.DeclaredOnly))
+                {
+                    if (nf.IsNotSerialized || (!nf.IsPublic && nf.GetCustomAttribute<SerializeField>() == null)) continue;
+                    object nv; try { nv = nf.GetValue(o); } catch { continue; }
+                    if (nv is bool || nv is float || nv is int || nv is Enum || (nv is string es && es.Length > 0))
+                        el.Append(nf.Name).Append('=').Append(nv is float nfl ? nfl.ToString("0.###") : nv.ToString()).Append(' ');
+                    else if (nv is UnityEngine.Object uo) { if (uo != null) el.Append(nf.Name).Append("->").Append(uo.name).Append(' '); }
+                    else if (nv is UnityEventBase ev)
+                        for (int i = 0; i < ev.GetPersistentEventCount(); i++)
+                            sb.Append(' ', depth * 2 + 4).Append($"{label}.{nf.Name}[{i}] -> {Call(ev, i)}\n");
+                    else if (nv is System.Collections.IList list)
+                    {
+                        int n = 0;
+                        foreach (var item in list)
+                        {
+                            if (item is string s) el.Append(nf.Name).Append('[').Append(n).Append("]=").Append(s).Append(' ');
+                            else if (item != null && item.GetType().IsClass && !(item is UnityEngine.Object)) nested.Add(($"{label}.{nf.Name}[{n}]", item));
+                            if (++n > 20) break;
+                        }
+                    }
+                    else if (nv != null && nv.GetType().IsClass && nv.GetType().Assembly == typeof(M_Level).Assembly) nested.Add(($"{label}.{nf.Name}", nv));
+                }
+            sb.Append(' ', depth * 2 + 4).Append($"{label} ({o.GetType().Name}): {(el.Length > 2500 ? el.ToString(0, 2500) : el.ToString())}\n");
+            foreach (var (l, v) in nested) DescribePlain(sb, l, v, depth, level + 1);
         }
 
         private static FieldInfo _fCalls, _fList, _fArgs, _fString, _fObj, _fFloat, _fInt, _fBool, _fMode;

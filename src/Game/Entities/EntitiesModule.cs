@@ -61,6 +61,8 @@ namespace ClimbTogether.Game.Entities
             MassNet.Ensure();
             if (Net.IsHost) MassControl.HostUpdate();
             BarnacleSync.Tick();
+            ProxyContact.Tick();
+            EncounterZones.Tick();
             SpawnCapture.Flush();
             if (Time.unscaledTime > _nextGc)
             {
@@ -82,6 +84,7 @@ namespace ClimbTogether.Game.Entities
             ProjectileSync.Clear();
             Targeting.Clear();
             Explosions.Clear();
+            EncounterZones.Clear();
         }
 
         public override void OnSessionStarted()

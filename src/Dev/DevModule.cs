@@ -617,6 +617,27 @@ namespace ClimbTogether.Dev
                     case "grabprop":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabEntityProp(player));
                         break;
+                    // Core play-test pass (EntitiesDebugCore.cs)
+                    case "proxyinfo":
+                        CtLog.Info("[Dev] proxyinfo: " + Game.Entities.EntitiesDebug.ProxyInfo());
+                        break;
+                    case "walls":
+                        CtLog.Info("[Dev] walls:" + Game.Entities.EntitiesDebug.Walls());
+                        break;
+                    case "hitpart":    // hitpart ENTITY PART [amount]: local player's hit on an entity hitbox (puppets forward it)
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitPart(player, parts.Length > 1 ? parts[1] : "Turret", parts.Length > 2 ? parts[2] : "Gun",
+                            parts.Length > 3 ? float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) : 3f));
+                        break;
+                    case "lookent":
+                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.LookAtEntity(player, parts.Length > 1 ? parts[1] : "Turret"));
+                        break;
+                    case "turretstate":
+                        CtLog.Info("[Dev] turretstate:" + Game.Entities.EntitiesDebug.TurretState());
+                        break;
+                    case "encounters": // host: player trigger zones that start entity encounters, run for remote players too ("encounters off|on")
+                        if (parts.Length > 1) Game.Entities.EncounterZones.Enabled = parts[1] != "off";
+                        CtLog.Info("[Dev] encounters: " + Game.Entities.EntitiesDebug.Encounters());
+                        break;
                     case "carriables":
                         CtLog.Info("[Dev] carriables:" + Game.Entities.EntitiesDebug.Carriables(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 40f));
