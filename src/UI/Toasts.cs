@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    public enum ToastKind { Info, Success, Error }
+    /// <summary>Alert = red text without the warning log (e.g. "Alex died").</summary>
+    public enum ToastKind { Info, Success, Error, Alert }
 
     /// <summary>Short notifications stacked at the top centre of the screen. Callable from any module.</summary>
     public static class Toasts
@@ -43,7 +44,7 @@ namespace ClimbTogether.UI
                 var oldC = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, a);
                 var oldText = style.normal.textColor;
-                style.normal.textColor = t.Kind == ToastKind.Error ? UiStyle.Bad : t.Kind == ToastKind.Success ? UiStyle.Good : UiStyle.Text;
+                style.normal.textColor = t.Kind == ToastKind.Error || t.Kind == ToastKind.Alert ? UiStyle.Bad : t.Kind == ToastKind.Success ? UiStyle.Good : UiStyle.Text;
                 GUI.Box(r, t.Text, style);
                 style.normal.textColor = oldText;
                 GUI.color = oldC;

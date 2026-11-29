@@ -22,6 +22,8 @@ namespace ClimbTogether.UI
             catch (Exception e) { CtLog.Warn("[UI] config bind failed, using defaults: " + e.Message); }
 
             ChatFeed.Init();
+            Pings.Init();
+            DeathNotices.Init();
             NetOverlay.Visible = CtConfig.ShowNetOverlay != null && CtConfig.ShowNetOverlay.Value;
             MenuInjector.OnClicked = fromPause => MultiplayerMenu.Open();
             SessionControl.StateChanged += OnStateChanged;
@@ -33,6 +35,7 @@ namespace ClimbTogether.UI
         public override void Update()
         {
             HandleHotkeys();
+            try { Pings.Update(); } catch (Exception e) { CtLog.Debug("[UI] pings: " + e.Message); }
             UiInput.Tick();
             try { MenuInjector.Update(); } catch (Exception e) { CtLog.Debug("[UI] injector: " + e.Message); }
             NetOverlay.Update();
@@ -67,6 +70,7 @@ namespace ClimbTogether.UI
             UiStyle.Begin();
             try
             {
+                try { Pings.Draw(); } catch (Exception e) { CtLog.Debug("[UI] ping draw: " + e.Message); }
                 NetOverlay.Draw();
                 ChatFeed.Draw();
                 Toasts.Draw();
@@ -75,7 +79,11 @@ namespace ClimbTogether.UI
             finally { UiStyle.End(); }
         }
 
-        public override void OnSceneLoaded(string sceneName) => MenuInjector.OnSceneLoaded();
+        public override void OnSceneLoaded(string sceneName)
+        {
+            MenuInjector.OnSceneLoaded();
+            Pings.Clear();
+        }
 
         private void OnStateChanged(SessionState s)
         {
@@ -105,6 +113,7 @@ namespace ClimbTogether.UI
         public override void OnSessionEnded(string reason)
         {
             ChatFeed.CloseInput();
+            Pings.Clear();
             string r = UiStyle.Sanitize(reason, 160);
             ChatFeed.System(r.Length > 0 ? "Session ended: " + r : "Session ended");
             if (r.Length > 0) Toasts.Show("Session ended: " + r);
@@ -121,6 +130,7 @@ namespace ClimbTogether.UI
         public override void OnPeerLeft(NetPeerInfo peer)
         {
             if (peer == null || peer.IsLocal) return;
+            Pings.ForgetPeer(peer.Id);
             string n = PeerName(peer);
             ChatFeed.System(n + " left");
             Toasts.Show(n + " left");
