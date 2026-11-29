@@ -61,6 +61,20 @@ When you bump the version, change `package/manifest.json`, `<Version>` in the cs
 | F7 (`General.MenuKey`) | Multiplayer menu (also a MULTIPLAYER button in the main and pause menus) |
 | T (`UI.ChatKey`) | Chat while in a session |
 | F8 (`UI.OverlayKey`) | Network overlay: state, peers, RTT/loss, traffic, module debug text |
+| V (`UI.PingKey`) | Ping: marks the spot you look at for every player in the session (also while spectating) |
+
+**Pings.** Press the ping key to put a marker where your crosshair points (up to `UI.PingRange` = 300 m). Every player
+sees it in the pinger's colour (the same per-player colour as the avatars: host cyan, then orange, green, magenta) with
+the pinger's name and the distance in metres. When the spot is off screen or behind you, a coloured arrow at the screen
+edge points toward it. Pings fade after `UI.PingSeconds` (8 s); each player has at most `UI.PingMaxPerPlayer` (3) at
+once, a new one replaces their oldest. A short, quiet blip plays (`UI.PingVolume`, 0 = silent). Pings are ignored while
+the chat, the F7 window, a game menu, the console or an in-game computer has the input, or while paused. The default key
+is V because the middle mouse button already swaps hands in the vanilla bindings (Hand-Swap alt); set
+`UI.PingKey = Mouse2` to use it anyway (it then also swaps your hands).
+
+**Death notices.** When a player dies, everyone else gets a notification with the cause, e.g. "Alex fell to their death"
+or "Alex was killed by Spitter", plus a chat line ("You ..." for your own death). `UI.DeathToasts = false` keeps only
+the chat line.
 
 Config file: `<profile>\BepInEx\config\climbtogether.coop.cfg`.
 
@@ -77,7 +91,7 @@ Config file: `<profile>\BepInEx\config\climbtogether.coop.cfg`.
 
 ### Plugging into the UI
 - Post a local chat notice: `ChatFeed.System("X died")`. Host broadcast: `ChatFeed.BroadcastSystem(text)`.
-- Toast: `Toasts.Show(text, ToastKind.Info)` / `Toasts.Error(text)`.
+- Toast: `Toasts.Show(text, ToastKind.Info)` / `Toasts.Error(text)` (`ToastKind.Alert`: red, no warning log).
 - Traffic stats in the F8 overlay: `NetOverlay.RegisterSource(INetStatsSource)` (or a `DelegateNetStatsSource`).
 - Debug text in the overlay: `NetOverlay.RegisterDebugSection("World", () => ...)`, or a static `Describe()` on a
   type named `*Debug` (picked up automatically).

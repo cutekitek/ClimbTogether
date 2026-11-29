@@ -1138,6 +1138,59 @@ namespace ClimbTogether.Dev
                     case "skyboxes":    // WorldLoader skyboxes (the Endless Abyss nest)
                         CtLog.Info("[Dev] skyboxes: " + AbyssDev.Skyboxes());
                         break;
+                    // ---- pings + death notices (UI/Pings.cs, UI/DeathNotices.cs) ----
+                    case "ping":        // ping where the camera looks (same path as the ping key, minus the input gates)
+                        CtLog.Info("[Dev] ping: " + UI.Pings.PingFromCamera());
+                        break;
+                    case "pingat":      // pingat X Y Z: ping at a world position (this machine's world space)
+                        CtLog.Info("[Dev] pingat: " + UI.Pings.RequestAt(new Vector3(
+                            float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+                            float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture),
+                            float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture))));
+                        break;
+                    case "pingrel":     // pingrel FWD UP [RIGHT]: ping relative to the local player (metres along its yaw)
+                    {
+                        var f = player.transform.forward; f.y = 0f; f.Normalize();
+                        var rgt = Vector3.Cross(Vector3.up, f);
+                        float pf = float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+                        float pu = parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f;
+                        float pr = parts.Length > 3 ? float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) : 0f;
+                        CtLog.Info("[Dev] pingrel: " + UI.Pings.RequestAt(player.transform.position + f * pf + Vector3.up * pu + rgt * pr));
+                        break;
+                    }
+                    case "pings":       // active pings with their screen placement (on-screen / edge arrow) and distance
+                        CtLog.Info("[Dev] pings: " + UI.Pings.Describe());
+                        break;
+                    case "pitch":       // pitch D: look D degrees down (negative = up), keeping the yaw
+                        player.SetPlayerRotation(new Vector3(float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), player.transform.eulerAngles.y, 0f));
+                        break;
+                    case "adminrespawn": // host: admin-respawn peer N (default 1) next to the default anchor (same as ct_respawn)
+                        CtLog.Info("[Dev] adminrespawn: " + Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KRespawn,
+                            new[] { parts.Length > 1 ? byte.Parse(parts[1]) : (byte)1 }, Game.Players.AdminMoves.DefaultAnchor()));
+                        break;
+                    case "pinggate":    // would the ping key be accepted right now?
+                        CtLog.Info("[Dev] pinggate: " + (UI.Pings.InputAllowed(out var why) ? "allowed" : "blocked: " + why) + " key=" + UI.UiConfig.PingKeyValue);
+                        break;
+                    case "mousebinds":  // Rewired mouse map of player 0: which element is bound to which action (is MMB free?)
+                    case "keybinds":    // same for the keyboard map
+                    {
+                        var sb = new StringBuilder();
+                        var rp = Rewired.ReInput.isReady ? Rewired.ReInput.players.GetPlayer(0) : null;
+                        if (rp == null) { CtLog.Warn("[Dev] binds: Rewired not ready"); break; }
+                        var ct = parts[0] == "keybinds" ? Rewired.ControllerType.Keyboard : Rewired.ControllerType.Mouse;
+                        foreach (var map in rp.controllers.maps.GetAllMaps(ct))
+                        {
+                            if (map == null) continue;
+                            sb.Append(" [map cat ").Append(map.categoryId).Append(" layout ").Append(map.layoutId).Append(map.enabled ? "" : " off").Append(']');
+                            foreach (var aem in map.AllMaps)
+                                sb.Append(' ').Append(aem.elementIdentifierName).Append('=').Append(Rewired.ReInput.mapping.GetAction(aem.actionId)?.name ?? ("#" + aem.actionId)).Append(';');
+                        }
+                        CtLog.Info("[Dev] " + parts[0] + ":" + sb);
+                        break;
+                    }
+                    case "killas":      // killas TYPE: kill the local player with that death type (death notice wording)
+                        player.Kill(parts.Length > 1 ? parts[1] : "", null);
+                        break;
                     default:
                         CtLog.Warn("[Dev] unknown action " + action);
                         break;
