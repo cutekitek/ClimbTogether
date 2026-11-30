@@ -1233,6 +1233,9 @@ namespace ClimbTogether.Dev
                         player.Kill(parts.Length > 1 ? parts[1] : "", null);
                         break;
                     default:
+                        // player grabbing (Dev/PlayerGrabDev.cs)
+                        string grab = player != null ? PlayerGrabDev.Run(parts, player) : null;
+                        if (grab != null) { CtLog.Info("[Dev] " + parts[0] + ": " + grab); break; }
                         if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
                         break;
                 }
