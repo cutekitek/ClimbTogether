@@ -25,7 +25,7 @@ namespace ClimbTogether.Game.Economy
     public static class PerkComputers
     {
         internal static readonly AccessTools.FieldRef<App_PerkPage, OS_Manager> PageOs = AccessTools.FieldRefAccess<App_PerkPage, OS_Manager>("os");
-        internal static readonly AccessTools.FieldRef<App_PerkPage, Random> PageRng = AccessTools.FieldRefAccess<App_PerkPage, Random>("rng");
+        internal static readonly AccessTools.FieldRef<App_PerkPage, PcgRandom> PageRng = AccessTools.FieldRefAccess<App_PerkPage, PcgRandom>("rng");
         private static readonly HashSet<int> _reseeded = new HashSet<int>();
         public static int LocalFlags, Reseeded;
 
@@ -58,7 +58,8 @@ namespace ClimbTogether.Game.Economy
             if (!Net.IsClient || page == null || !_reseeded.Add(page.GetInstanceID())) return;
             var pc = ComputerOf(page);
             int seed = pc != null ? unchecked((int)pc.rng.inc) : Environment.TickCount;
-            PageRng(page) = new Random(unchecked(seed * 31 + 7919 * (Net.LocalPeer + 1)));
+            // App_PerkPage.rng is the game's PcgRandom struct (state 0 = seeded from inc on first Next()).
+            PageRng(page) = new PcgRandom { inc = (uint)unchecked(seed * 31 + 7919 * (Net.LocalPeer + 1)) };
             Reseeded++;
         }
 
