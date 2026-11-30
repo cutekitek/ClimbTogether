@@ -62,6 +62,8 @@ When you bump the version, change `package/manifest.json`, `<Version>` in the cs
 | T (`UI.ChatKey`) | Chat while in a session |
 | F8 (`UI.OverlayKey`) | Network overlay: state, peers, RTT/loss, traffic, module debug text |
 | V (`UI.PingKey`) | Ping: marks the spot you look at for every player in the session (also while spectating) |
+| B (`Voice.PushToTalkKey`) | Push-to-talk, only with `Voice.InputMode = PushToTalk` (default: voice activity) |
+| Esc | Pause menu: in a session it also shows the player list with voice volumes and mutes |
 
 **Pings.** Press the ping key to put a marker where your crosshair points (up to `UI.PingRange` = 300 m). Every player
 sees it in the pinger's colour (the same per-player colour as the avatars: host cyan, then orange, green, magenta) with
@@ -75,6 +77,16 @@ is V because the middle mouse button already swaps hands in the vanilla bindings
 **Death notices.** When a player dies, everyone else gets a notification with the cause, e.g. "Alex fell to their death"
 or "Alex was killed by Spitter", plus a chat line ("You ..." for your own death). `UI.DeathToasts = false` keeps only
 the chat line.
+
+**Proximity voice chat.** Players hear each other within the host's range (`[Voice] HostRange`, 40 m), from the
+speaker's head, quieter with distance. The host switches it for everybody with the *PROXIMITY VOICE CHAT* row in the
+gamemode setup screen (or *Voice chat* in the F7 window, which also sets the range); when it is off nobody's
+microphone is opened. You talk by voice activity (default, `[Voice] ActivationThresholdDb` -42), push-to-talk
+(`InputMode = PushToTalk`, key `PushToTalkKey` = B, unbound in the vanilla controls) or not at all (`Off`, listen
+only). The pause menu shows every player with a speaking dot, a 0–200 % volume slider and a MUTE button (saved per
+player in `PlayerSettings`), and MUTE MIC / input mode buttons for you. Dead players hear everyone; only other dead
+players hear them. In the main menu lobby everyone hears everyone. Steam voice is used when every player has Steam,
+else a built-in ADPCM codec. Design and tests: [docs/STATUS.md](docs/STATUS.md) ("Proximity voice chat").
 
 Config file: `<profile>\BepInEx\config\climbtogether.coop.cfg`.
 

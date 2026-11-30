@@ -11,7 +11,7 @@ namespace ClimbTogether.UI
     internal static class MultiplayerMenu
     {
         private const int WindowId = 0x5C7A11;
-        private static Rect _rect = new Rect(0, 0, 820, 560); // wide enough for the host admin buttons in the player list
+        private static Rect _rect = new Rect(0, 0, 820, 600); // wide enough for the host admin buttons in the player list
         private static bool _placed;
         private static string _address;
         private static string _steamCode = "";
@@ -106,7 +106,7 @@ namespace ClimbTogether.UI
 
             GUILayout.Space(8);
             if (offline) DrawOfflineControls();
-            else DrawSessionControls(state);
+            else { DrawSessionControls(state); Voice.VoiceUi.DrawHostSettings(); }
 
             GUILayout.Space(10);
             DrawPlayers();
