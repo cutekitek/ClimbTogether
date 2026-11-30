@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.8
+
+Everyone needs this version: it does not connect with 0.3.7.
+
+- Grab other players: aim at a teammate's body and grab it like a handhold. You hang from them and get carried along when they climb, swing or ride something, and keep their momentum when you let go. The player holding you feels the weight: their grip drains faster and climbing is slower, and the more players hang in a chain, the heavier it gets. Catching a falling player jerks the one who catches them, and if the top of a chain lets go, everyone falls together. You can't grab yourself or form a loop. Hands let go when the held player dies, respawns or leaves. Host setting: [Players] PlayerGrabbing (on by default; a client can turn it off only for themself).
+- Proximity voice chat: you hear nearby players from their position, and they fade out with distance (40 m by default). Uses Steam voice when every player has it; otherwise a built-in codec. Voice activation by default; push-to-talk on B or off in [Voice]. Dead players hear everyone and talk only to other dead players. In the lobby everyone hears everyone.
+- The host turns voice chat on or off (and sets the range) in the lobby settings ("PROXIMITY VOICE CHAT") or in the F7 window. When it is off, nobody's microphone is opened.
+- Pause menu: a player list with a speaking indicator, a volume slider (0-200%) and a mute button for each player, plus mute-mic and input-mode buttons for yourself. Volumes and mutes are remembered per player.
+- Fixed: perk computers broke for clients (an error every time a computer started).
+
 ## 0.3.7
 
 Everyone needs this version: it does not connect with 0.3.6 or 0.3.5.
