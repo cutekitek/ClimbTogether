@@ -32,8 +32,26 @@ All players need the same version of ClimbTogether and the same game version.
 | F7 | Multiplayer menu |
 | T | Chat (in a session). Enter sends, Esc cancels. |
 | F8 | Network stats overlay |
+| B | Push-to-talk (only with `[Voice] InputMode = PushToTalk`) |
 
 Keys can be changed in `BepInEx/config/climbtogether.coop.cfg`.
+
+## Proximity voice chat
+Talk to the players near you. Voices come from the other players' heads and fade out with distance (40 m by default).
+- **The host decides.** The *PROXIMITY VOICE CHAT* row in the gamemode setup screen (or *Voice chat* in the F7 menu,
+  with the range) turns it on or off for everybody. When it is off, nobody's microphone is used.
+- **Talking:** by default your voice is sent when you speak (voice activity). Set `[Voice] InputMode = PushToTalk` to
+  talk only while you hold **B** (`PushToTalkKey`), or `Off` to only listen. A green *MIC* tag in the lower left shows
+  when you are sending.
+- **Pause menu player list:** every player with their colour and a speaking dot, a volume slider (0–200 %) and a
+  **MUTE** button for each teammate, and **MUTE MIC** / input mode buttons for yourself. Volumes and mutes are saved
+  per player. The list is there even when the host turned voice off (greyed out).
+- **Dead players** hear everyone, wherever they are, but only other dead players hear them.
+- In the main menu lobby everyone in the session hears everyone.
+- The microphone is opened only while you are in a session with voice chat on, and closed when you leave, mute it or
+  set `InputMode = Off`. `[Voice] Enabled = false` turns voice chat off completely on your side.
+- Steam voice is used when every player runs Steam; otherwise a built-in codec (`[Voice] MicrophoneDevice` picks the
+  microphone). Voice uses the game's master volume, plus `[Voice] OutputVolume`.
 
 ## Known limitations
 - This is an early version (0.1.0). Expect desyncs, especially with physics props and rare events.

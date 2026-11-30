@@ -1233,7 +1233,7 @@ namespace ClimbTogether.Dev
                         player.Kill(parts.Length > 1 ? parts[1] : "", null);
                         break;
                     default:
-                        CtLog.Warn("[Dev] unknown action " + action);
+                        if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
                         break;
                 }
             }
