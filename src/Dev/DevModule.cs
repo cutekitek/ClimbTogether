@@ -17,6 +17,8 @@ namespace ClimbTogether.Dev
     ///   In a session only the host autoplays; with <c>-ct-wait-peers N</c> it waits until N players are connected.</item>
     /// <item><c>-ct-selftest</c>: log a one-line status (session, peers, players, levels, objects, module debug) every 5 s.</item>
     /// <item><c>-ct-quit-after S</c>: quit the game after S seconds (realtime).</item>
+    /// <item><c>-ct-fps N</c> / <c>-ct-res WxH</c>: frame cap and windowed resolution for test instances (re-enforced over
+    /// the game's own settings; launch-two.ps1 passes 10 fps and 1280x720 by default).</item>
     /// <item><c>-ct-quiet</c>: no sound and no input capture (cursor free, keyboard/mouse/gamepads disabled); the
     ///   launch script adds it by default.</item>
     /// <item><c>-ct-do "T:action;T:action"</c>: scripted actions, T = seconds after Game-Main loaded.
@@ -60,6 +62,8 @@ namespace ClimbTogether.Dev
                     case "-ct-wait-peers": if (int.TryParse(next, out int n)) _waitPeers = Mathf.Clamp(n, 1, NetConst.MaxPlayers); break;
                     case "-ct-selftest": _selftest = true; break;
                     case "-ct-quiet": QuietTest.Enabled = true; break;
+                    case "-ct-fps": if (int.TryParse(next, out int fps)) QuietTest.Fps = Mathf.Clamp(fps, 5, 240); break;
+                    case "-ct-res": QuietTest.ParseRes(next); break;
                     case "-ct-do":
                         if (next == null) break;
                         foreach (var part in next.Split(';'))

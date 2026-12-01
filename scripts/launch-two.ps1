@@ -9,14 +9,15 @@
 # Saves are isolated by default (-ct-save-dir <profile>\BepInEx\ct-saves): test runs never write the real
 # %USERPROFILE%\AppData\LocalLow\Dark Machine\White Knuckle save; pass -RealSave to use it.
 #
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/launch-two.ps1 [-DelaySeconds 8] [-Port 27777] [-ExtraArgs '-ct-verbose']
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/launch-two.ps1 [-DelaySeconds 8] [-Port 27777] [-Fps 10] [-Width 1280 -Height 720] [-ExtraArgs '-ct-verbose']
 param(
     [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\White Knuckle',
     [string]$ProfileDir = (Join-Path $env:APPDATA 'r2modmanPlus-local\WhiteKnuckle\profiles\game'),
     [int]$Port = 27777,
     [int]$DelaySeconds = 8,
-    [int]$Width = 960,
-    [int]$Height = 540,
+    [int]$Width = 1280,
+    [int]$Height = 720,
+    [int]$Fps = 10,
     [string]$ExtraArgs = '',
     [switch]$HostOnly,
     [switch]$SinglePlayer,
@@ -35,6 +36,9 @@ if (-not (Test-Path (Join-Path $GameDir 'winhttp.dll'))) {
 $plugin = Join-Path $ProfileDir 'BepInEx\plugins\ClimbTogether\ClimbTogether.dll'
 if (-not (Test-Path $plugin)) { Write-Warning "ClimbTogether.dll is not deployed to the profile ($plugin). Run scripts/deploy.ps1." }
 
+# Test instances are capped (default 1280x720 windowed at 10 fps, enforced by the mod over the game's own settings) to
+# keep resource use low; pass -Fps 0 for no cap.
+if ($Fps -gt 0) { $ExtraArgs = "-ct-fps $Fps -ct-res ${Width}x$Height $ExtraArgs" }
 if (-not $Loud) { $ExtraArgs = "-ct-quiet $ExtraArgs" }
 if (-not $RealSave) { $ExtraArgs = "-ct-save-dir `"$(Join-Path $ProfileDir 'BepInEx\ct-saves')`" $ExtraArgs" }
 Add-Type -Namespace CtLaunch -Name Win -MemberDefinition @'
