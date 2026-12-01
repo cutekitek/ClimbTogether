@@ -47,7 +47,23 @@ namespace ClimbTogether.Dev
         {
             switch (parts[0])
             {
-                case "ipick": return Pick(p, Array.IndexOf(parts, "ent") > 0, Array.IndexOf(parts, "far") > 0, Array.IndexOf(parts, "pocket") > 0);
+                case "ipick":
+                    foreach (var a in parts) if (a.StartsWith("match=", StringComparison.Ordinal)) _match = a.Substring(6);
+                    _copy = Array.IndexOf(parts, "copy") > 0; _newest = Array.IndexOf(parts, "newest") > 0;
+                    return Pick(p, Array.IndexOf(parts, "ent") > 0, Array.IndexOf(parts, "far") > 0, Array.IndexOf(parts, "pocket") > 0, Array.IndexOf(parts, "dyn") > 0, Array.IndexOf(parts, "static") > 0);
+                case "idrop":
+                    foreach (var a in parts) if (a.StartsWith("match=", StringComparison.Ordinal)) _match = a.Substring(6);
+                    return Drop(p, Array.IndexOf(parts, "bag") > 0);
+                case "worlditems": return WorldItems(p, F(parts, 1, 25f));
+                case "invlist": return InvList();
+                case "resync":
+                {
+                    // the console command ct_resync (host): the full join sync again to every client
+                    if (!Net.IsHost) return "host only";
+                    int n = 0;
+                    foreach (var pi in Net.Peers) if (!pi.IsLocal && !pi.IsHost) { JoinSync.SendTo(pi.Id); n++; }
+                    return $"resync sent to {n} player(s)";
+                }
                 case "pocket":
                 {
                     var inv = Inventory.instance;
@@ -84,8 +100,81 @@ namespace ClimbTogether.Dev
 
         // ------------------------------------------------------------------ pickup
 
-        private static string Pick(ENT_Player p, bool ent, bool far, bool pocket)
+        /// <summary>The vanilla drop key (hand item) or, with <c>bag</c>, a bag item dropped into the world.</summary>
+        private static string Drop(ENT_Player p, bool bag)
         {
+            var inv = Inventory.instance;
+            if (p == null || inv == null) return "no player";
+            var cam = Camera.main.transform;
+            Vector3 pos = cam.position + cam.forward * 0.8f;
+            if (bag)
+            {
+                Item it = null;
+                string want = _match; _match = null;
+                foreach (var b in inv.bagItems)
+                    if (b != null && (b.prefabName ?? "").IndexOf("Trinket", StringComparison.OrdinalIgnoreCase) < 0 && (b.prefabName ?? "").IndexOf("Hammer", StringComparison.OrdinalIgnoreCase) < 0
+                        && (want == null || (b.prefabName ?? "").IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0)) { it = b; break; }
+                if (it == null) return "no droppable bag item";
+                inv.DropItemIntoWorld(it, pos, true);
+                var d = Items.DropObject(it);
+                var no = d != null ? d.GetComponent<NetObject>() : null;
+                if (d != null) _tracked.Add((d.gameObject, d.transform.position, d.name));
+                return $"dropped bag item {it.prefabName} -> {(no != null && no.IsRegistered ? no.Id.ToString() : "unregistered")} at {pos} | {Items.Describe()}";
+            }
+            int h = FirstHeldHand(inv);
+            if (h < 0) return "hands are empty";
+            var item = inv.itemHands[h].currentItem;
+            bool ok = inv.DropItemFromHand(pos, h);
+            var drop = Items.DropObject(item);
+            var n = drop != null ? drop.GetComponent<NetObject>() : null;
+            if (drop != null) _tracked.Add((drop.gameObject, drop.transform.position, drop.name));
+            return $"dropped hand {h} {item.prefabName} ok={ok} -> {(n != null && n.IsRegistered ? n.Id.ToString() : "unregistered")} level {(drop != null ? LevelSpace.LevelOf(drop.transform) : LevelSpace.NoLevel)} | {Items.Describe()}";
+        }
+
+        /// <summary>Every world item (active or not) within R m: id, active, in-inventory flag, level.</summary>
+        private static string WorldItems(ENT_Player p, float r)
+        {
+            var sb = new StringBuilder();
+            int n = 0, inactive = 0;
+            foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (io == null || !io.gameObject.scene.IsValid() || io.itemData == null) continue;
+                var root = Inventory.instance != null ? Inventory.instance.itemRoot : null;
+                if (root != null && io.transform.IsChildOf(root)) continue;   // a bag visual
+                float d = Vector3.Distance(io.transform.position, p.transform.position);
+                if (d > r) continue;
+                var no = io.GetComponent<NetObject>();
+                bool act = io.gameObject.activeInHierarchy;
+                if (!act) inactive++;
+                n++;
+                sb.Append($"\n  {io.name} {(no == null ? "no-net" : no.IsRegistered ? no.Id.ToString() + " auth=" + no.Authority : "unreg")} active={io.gameObject.activeSelf}/{act} inv={(io.itemData.inventory != null)} hand={(io.itemData.GetHandItem() != null)} level={LevelSpace.LevelOf(io.transform)} d={d:0.0}");
+            }
+            return $"{n} world item(s) within {r:0} m ({inactive} inactive) | {Items.Describe()}{sb}";
+        }
+
+        private static string InvList()
+        {
+            var inv = Inventory.instance;
+            if (inv == null) return "no inventory";
+            var sb = new StringBuilder();
+            for (int i = 0; i < inv.itemHands.Length; i++) sb.Append($" hand{i}={inv.itemHands[i]?.currentItem?.prefabName ?? "-"}");
+            sb.Append($" | bag {inv.bagItems.Count}:");
+            foreach (var b in inv.bagItems)
+            {
+                var d = b != null ? Items.DropObject(b) : null;
+                sb.Append($" {b?.prefabName}({(d == null ? "no object" : d.gameObject.activeSelf ? "on" : "off")})");
+            }
+            return sb.ToString();
+        }
+
+        // ipick filters (parsed by Run): match=Fragment (prefab / name), copy (host: a per-player copy), newest (highest id)
+        private static string _match;
+        private static bool _copy, _newest;
+
+        private static string Pick(ENT_Player p, bool ent, bool far, bool pocket, bool dyn = false, bool stat = false)
+        {
+            string match = _match; bool copy = _copy, newest = _newest;
+            _match = null; _copy = false; _newest = false;
             var inv = Inventory.instance;
             if (p == null || inv == null) return "no player";
             int hand = -1;
@@ -101,9 +190,14 @@ namespace ClimbTogether.Dev
                 if (ent != isEnt) continue;
                 var no = io.GetComponent<NetObject>();
                 if (no == null || !no.IsRegistered) continue;
+                if (dyn && !(no.Id.IsDynamic && no.Id.DynamicOwner != Net.LocalPeer)) continue;   // an item another peer dropped
+                if (stat && !no.Id.IsStatic) continue;   // a level-placed item
+                if (match != null && (io.itemData.prefabName ?? "").IndexOf(match, StringComparison.OrdinalIgnoreCase) < 0 && io.name.IndexOf(match, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (copy && io.name.IndexOf("per-player", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 float d = Vector3.Distance(io.transform.position, p.transform.position);
                 if (far ? d < 13f : d > (ent ? 16f : 11f)) continue;
-                if (d < bd) { bd = d; best = io; }
+                float score = newest ? -(float)no.Id.Value : d;
+                if (score < bd) { bd = score; best = io; }
             }
             if (best == null) return $"no {(ent ? "denizen " : "")}item {(far ? "beyond 13 m" : "within 11 m")}";
             var item = best.itemData;

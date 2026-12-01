@@ -95,6 +95,8 @@ namespace ClimbTogether.Game.Interact
             public int Created;                  // copies spawned so far
             public readonly List<GameObject> Copies = new List<GameObject>();
             public readonly List<NetId> CopyIds = new List<NetId>();
+            /// <summary>Copies (instance ids) whose first id was captured: a later re-drop id is not kit (CaptureCopyIds).</summary>
+            public readonly HashSet<int> CopyCaptured = new HashSet<int>();
             public bool Settled => ActiveFor >= SettleSeconds;
             /// <summary>Items of this cluster each player is entitled to (1, or the companion count of one kit).</summary>
             public int Share => Kit ? Mathf.Max(1, Present) : Main == null ? 1 : Mathf.Max(1, Main.Present > 0 ? Present / Main.Present : Present);
@@ -456,13 +458,24 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
+        /// <summary>
+        /// The id each copy got when it was announced; captured once per copy. A copy that a player took and later dropped
+        /// keeps its GameObject but is re-announced under a NEW id: that is a dropped item now (handed over, thrown away),
+        /// no longer kit. Capturing the new id too counted it as kit lying in the world while its taker kept the credit for
+        /// the old id, so the reservation refused it to a teammate (0.3.10 play test: "items from the host can't be
+        /// picked up"; the client log showed "refused pickup of Item_Flashlight(Clone) NetId(dyn 0:271)").
+        /// </summary>
         internal static void CaptureCopyIds(Cluster c)
         {
             foreach (var g in c.Copies)
             {
                 if (g == null) continue;
+                int iid = g.GetInstanceID();
+                if (Items.FixesOn && c.CopyCaptured.Contains(iid)) continue;
                 var ni = g.GetComponent<NetItem>();
-                if (ni != null && ni.IsRegistered && ni.Id.IsDynamic && !c.CopyIds.Contains(ni.Id)) c.CopyIds.Add(ni.Id);
+                if (ni == null || !ni.IsRegistered || !ni.Id.IsDynamic) continue;
+                c.CopyCaptured.Add(iid);
+                if (!c.CopyIds.Contains(ni.Id)) c.CopyIds.Add(ni.Id);
             }
         }
 

@@ -32,6 +32,19 @@ namespace ClimbTogether.Game.Interact
         /// <summary>Host dev hook (<c>refusenext N</c>): refuse the next N client pickups (as if out of range / reserved).</summary>
         internal static int DevRefuseNext;
 
+        /// <summary>Ledger / resync entries that resolved to an item in the local inventory and were left alone.</summary>
+        public static int ResyncKept;
+
+        /// <summary>The world object of an item that is in the local player's inventory (hand, bag, pouch) right now.</summary>
+        internal static bool IsInLocalInventory(GameObject go)
+        {
+            if (go == null) return false;
+            var io = go.GetComponent<Item_Object>();
+            if (io != null && io.itemData != null && io.itemData.inventory != null) return true;
+            var inv = Inventory.instance;
+            return inv != null && inv.itemRoot != null && go.transform.IsChildOf(inv.itemRoot);
+        }
+
         /// <summary>Client: refused pickups whose world object was put back into the world (dev / log counter).</summary>
         public static int RestoredToWorld;
 

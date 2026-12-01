@@ -134,6 +134,7 @@ namespace ClimbTogether.Game.Interact
             if (!ctx.FromHost) return;
             CtLog.Debug($"[Props] host killed {m.Id}: local copy {(nb == null ? "missing" : nb.Prop == null ? "no prop" : nb.Prop.dead ? "already dead" : "alive -> killing")}");
             if (nb == null) { Ledger.ApplyLater(m.Id, LedgerKind.PropKilled); return; }
+            if (Items.IsInLocalInventory(nb.gameObject)) { Items.ResyncKept++; return; }   // an item prop we carry: not the world copy
             if (nb.Prop == null || nb.Prop.dead) return;
             using (Net.Suppress())
             {

@@ -330,7 +330,7 @@ namespace ClimbTogether.Game.Entities
                 var id = new NetId(r.ReadVarUInt());
                 if (!id.IsStatic) continue;
                 EntityKills.StaticKillLedger.Add(id.Value);
-                if (Replicator.TryGet(id, out var o) && o is EntityNet net) { if (net.Entity != null && !net.Entity.dead) EntityKills.ApplyRemoteKill(net, "", NetConst.InvalidPeer); }
+                if (Replicator.TryGet(id, out var o) && o is EntityNet net) { if (net.Entity != null && !net.Entity.dead && !net.TakenLocally) EntityKills.ApplyRemoteKill(net, "", NetConst.InvalidPeer); }   // never a denizen item in our inventory
                 else EntityKills.PendingLedger.Add(id.Value);
             }
             if (r.ReadBool())
