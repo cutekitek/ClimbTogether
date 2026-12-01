@@ -122,7 +122,8 @@ namespace ClimbTogether.Networking
 
         private static void OnSpawnMsg(ReplSpawn m, MessageContext ctx)
         {
-            if (!Net.Active || m.Id.IsNone || Known(m.Id)) return; // duplicate / replay of something we have
+            if (!Net.Active || m.Id.IsNone) return;
+            if (Known(m.Id)) { CtLog.Debug($"Spawn {m.Id} kind {m.Kind} from {ctx.Sender}: already known here"); return; } // duplicate / replay of something we have
             if (Net.IsHost)
             {
                 if (ctx.Sender == Net.LocalPeer || Net.GetPeer(ctx.Sender) == null) return;
@@ -202,6 +203,7 @@ namespace ClimbTogether.Networking
                 else if (no.Id != m.Id) CtLog.Warn($"Spawn {m.Id}: factory registered its object as {no.Id}");
             }
             _live[m.Id] = new Live { Info = info, Extra = m.Extra ?? Array.Empty<byte>(), Instance = go, Obj = no };
+            CtLog.Debug($"Spawn {m.Id} kind {m.Kind}: {go.name} (level {m.Level}, auth {m.Authority}, active {go.activeInHierarchy})");
         }
 
         private static GameObject RunFactory(SpawnFactory f, SpawnInfo info, byte[] extra)
@@ -226,6 +228,7 @@ namespace ClimbTogether.Networking
                 obj = l.Obj; go = l.Instance; kind = l.Info.Kind; known = true;
             }
             if (obj == null && Replicator.TryGet(id, out var o)) { obj = o; if (go == null) go = o.gameObject; }
+            CtLog.Debug($"Despawn {id}: {(go != null ? go.name : "no object")}{(runDespawner ? "" : " (forget only)")}");
             if (obj != null && obj.IsRegistered) Replicator.Unregister(obj);
             if (!runDespawner || go == null) return;
             var despawn = known ? GetDespawner(kind) : (g => { if (g != null) UnityEngine.Object.Destroy(g); });

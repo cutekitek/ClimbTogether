@@ -100,12 +100,17 @@ namespace ClimbTogether.Game.Interact
                     case LedgerKind.ItemTaken:
                         var no = t.GetComponent<NetObject>();
                         if (no != null && no.IsRegistered) Replicator.Unregister(no);
+                        // the static id still resolves to the object after the local player took it: in a hand it is the
+                        // inactive world object, in the bag / a pouch it IS the bag visual. A resync (ct_resync) or a
+                        // late level index must never hide it (0.3.10: pocketed level items vanished from the bag).
+                        if (Items.FixesOn && Items.IsInLocalInventory(t.gameObject)) { Items.ResyncKept++; CtLog.Info($"[Ledger] {id}: taken item {t.name} is in the local inventory, kept"); break; }
                         t.gameObject.SetActive(false);
                         break;
                     case LedgerKind.HandholdBroken:
                         Handholds.ApplyBrokenSilently(t);
                         break;
                     case LedgerKind.PropKilled:
+                        if (Items.FixesOn && Items.IsInLocalInventory(t.gameObject)) { Items.ResyncKept++; break; }
                         var prop = t.GetComponent<CL_Prop>();
                         if (prop != null) prop.dead = true;
                         t.gameObject.SetActive(false);
