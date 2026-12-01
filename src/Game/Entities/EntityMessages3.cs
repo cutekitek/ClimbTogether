@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    // Wire ids: MsgIds.EntitiesBase + 34..40 (steered projectiles, carried props, vent victim, gantry battery, denizen pickups). +41..+45 reserved.
+    // Wire ids: MsgIds.EntitiesBase + 34..40 (steered projectiles, carried props, vent victim, gantry battery, denizen pickups). +41: MassAbyss; +42..+47: EntityMessages4.
 
     /// <summary>
     /// Shooter → others (~20 Hz, unreliable): pose of a steered projectile (boomerang scissors, return rebar, homing).
