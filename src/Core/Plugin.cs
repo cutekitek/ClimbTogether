@@ -14,7 +14,7 @@ namespace ClimbTogether
     {
         public const string Guid = "climbtogether.coop";
         public const string Name = "ClimbTogether";
-        public const string Version = "0.3.8";
+        public const string Version = "0.3.9";
 
         internal static ManualLogSource Log;
         internal static Plugin Instance;

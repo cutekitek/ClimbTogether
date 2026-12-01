@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.9
+
+Everyone needs this version: it does not connect with 0.3.8.
+
+- Picked-up items no longer vanish for clients. Before, the item sometimes only showed up in the bag view at the spot where it was picked up. If the host refuses a pickup, the item now goes back into the world instead of being destroyed.
+- Thrown rebar (and rebar rope, bone and explosive rebar) bounces off players instead of getting stuck inside their bodies. It embeds wherever it lands next.
+- Explosive beetles launch every player in range, the same for everyone. That holds whether the host or a client kills one, including when a client clicks, hits or shoots it.
+- Beetles a client puts on the Bazaar counter stay on the counter and count for its value, as in single player.
+- Nest: the Mother's anger is shared. If any player angers her (3 hits, or killing or eating a grub near her), she turns hostile for everyone and crushes only that player. The field buttons, doors and the probe end the same way for everyone.
+- Elevators: the lift no longer gets stuck after its first stop. Before, everyone counted as outside, the button stayed locked and "waiting for players" kept repeating. Players who die during the ride are no longer waited for, even if they respawn elsewhere.
+- Restart: the client's character stays visible to the host after a restart, also after several in a row. A client restarting from the end screen no longer ends up in an empty world.
+- Voice settings: the Audio settings tab has a Voice Chat section with mic volume (now 200 % by default), input device, and a live level bar with a draggable voice-activation marker. A Test Mic toggle lets you check your level (and Hear Myself to listen to it) outside a game.
+- Pause menu: the MULTIPLAYER button no longer ends up in the Settings tab row, where it pushed GAMEPLAY under SAVE AND CLOSE.
+
 ## 0.3.8
 
 Everyone needs this version: it does not connect with 0.3.7.
