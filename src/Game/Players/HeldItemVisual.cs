@@ -128,10 +128,27 @@ namespace ClimbTogether.Game.Players
                     var c = comps[i];
                     if (c == null || Keep(c, withModel)) continue;
                     any = true;
+                    if (RequiredByOther(c)) continue; // a later pass, once its dependent is gone (no Unity "depends on it" error)
                     try { Object.DestroyImmediate(c); } catch { }
                 }
                 if (!any) break;
             }
+        }
+
+        /// <summary>True when another component on the same GameObject has a [RequireComponent] for c's type.</summary>
+        private static bool RequiredByOther(Component c)
+        {
+            var t = c.GetType();
+            foreach (var other in c.GetComponents<Component>())
+            {
+                if (other == null || ReferenceEquals(other, c)) continue;
+                foreach (RequireComponent rc in other.GetType().GetCustomAttributes(typeof(RequireComponent), true))
+                {
+                    if ((rc.m_Type0 != null && rc.m_Type0.IsAssignableFrom(t)) || (rc.m_Type1 != null && rc.m_Type1.IsAssignableFrom(t))
+                        || (rc.m_Type2 != null && rc.m_Type2.IsAssignableFrom(t))) return true;
+                }
+            }
+            return false;
         }
 
         private static CL_Lamp BorrowHandLamp(Item_Object asset, Transform root)
