@@ -93,23 +93,66 @@ namespace ClimbTogether.Dev
                 }
                 case "grubkill":
                 {
+                    // grubkill [kill] [oN] [nK]: oN = only grubs whose world item was announced by peer N; nK = the K-th of
+                    // those by id (default: the nearest grub)
                     DEN_SlugGrub best = null; float bd = 60f * 60f;
+                    int origin = -1, nth = -1;
+                    foreach (var a in parts)
+                    {
+                        if (a.Length > 1 && a[0] == 'o' && int.TryParse(a.Substring(1), out var o)) origin = o;
+                        if (a.Length > 1 && a[0] == 'n' && int.TryParse(a.Substring(1), out var k)) nth = k;
+                    }
+                    var cands = new System.Collections.Generic.List<(uint id, DEN_SlugGrub g, float d)>();
                     foreach (var g in UnityEngine.Object.FindObjectsByType<DEN_SlugGrub>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                     {
                         if (g == null || g.dead) continue;
                         float d = (g.transform.position - p.transform.position).sqrMagnitude;
-                        if (d < bd) { bd = d; best = g; }
+                        if (d > bd) continue;
+                        var en = Game.Entities.EntityNet.Of(g);
+                        var wid = en != null && en.IsWired ? en.WireId : NetId.None;
+                        if (origin >= 0 && (!wid.IsDynamic || wid.DynamicOwner != origin)) continue;
+                        cands.Add((wid.Value, g, d));
                     }
+                    if (nth >= 0) { cands.Sort((x, y) => x.id.CompareTo(y.id)); if (nth < cands.Count) { best = cands[nth].g; bd = cands[nth].d; } }
+                    else foreach (var c in cands) if (best == null || c.d < bd) { best = c.g; bd = c.d; }
                     if (best == null) return "no slug grub within 60 m";
                     var info = Damageable.DamageInfo.CreateDamageInfo(10f, "player", new System.Collections.Generic.List<string> { "player" });
                     info.sourceEntity = p;
                     info.position = best.transform.position;
-                    var en = Game.Entities.EntityNet.Of(best);
-                    var ni = best.GetComponent<NetObject>();
-                    string role = en != null ? $"entity {en.Id} {(en.HasAuthority ? "auth" : "puppet")}" : ni != null ? $"{ni.GetType().Name} {ni.Id} auth#{ni.Authority}" : "local";
+                    string role = Role(best);
                     float hp = best.health;
                     bool res = parts.Length > 1 && parts[1] == "kill" ? KillGrub(best, info) : best.Damage(info);
                     return $"hit grub {best.name} [{role}] ({Mathf.Sqrt(bd):0.0} m, {(m != null ? Vector3.Distance(best.transform.position, m.transform.position).ToString("0.0") + " m from her" : "no mother")}): {res} health {hp} -> {best.health} dead={best.dead}";
+                }
+                case "grubs":
+                {
+                    var sb = new StringBuilder();
+                    int n = 0;
+                    foreach (var g in UnityEngine.Object.FindObjectsByType<DEN_SlugGrub>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    {
+                        if (g == null || !g.gameObject.scene.IsValid()) continue;
+                        float d = Vector3.Distance(g.transform.position, p.transform.position);
+                        if (d > F(parts, 1, 80f)) continue;
+                        n++;
+                        sb.Append($"\n  {g.name} {d:0.0} m go={g.gameObject.activeInHierarchy} dead={g.dead} health={g.health} [{Role(g)}]");
+                    }
+                    return $"{n} grubs | hits sent {Game.Entities.EntityKills.RequestsSent} applied {Game.Entities.EntityKills.RequestsApplied} rejected {Game.Entities.EntityKills.RequestsRejected} kills sent {Game.Entities.EntityKills.KillsSent} applied {Game.Entities.EntityKills.KillsApplied} | bindings {Game.Entities.EntityNet.ItemBindings} regDropped {Game.Entities.EntityNet.ItemRegistrationsDropped}{sb}";
+                }
+                case "dropdenizen":
+                {
+                    // dropdenizen [prefabFrag] [dist]: a denizen item (default a slug grub) spawned in hand and dropped dist m ahead (vanilla drop)
+                    Plugin.Instance.StartCoroutine(Drop(p, parts.Length > 1 ? parts[1] : "SlugGrub", F(parts, 2, 1.5f)));
+                    return "dropping";
+                }
+                case "dropheld":
+                {
+                    // drop what the local player holds (hand 0, else 1) 1.5 m ahead, through the vanilla hand drop
+                    int h = p.hands[0].GetHandItem() != null ? 0 : p.hands[1].GetHandItem() != null ? 1 : -1;
+                    if (h < 0) return "hands empty";
+                    var fwd = p.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
+                    string what = p.hands[h].GetHandItem().name;
+                    p.hands[h].DropItem(p.transform.position + fwd * F(parts, 1, 1.5f));
+                    return $"dropped {what} from hand {h}";
                 }
                 case "givemother":
                 {
@@ -125,6 +168,33 @@ namespace ClimbTogether.Dev
                 }
             }
             return null;
+        }
+
+        internal static string Role(GameEntity g)
+        {
+            var en = Game.Entities.EntityNet.Of(g);
+            var ni = g.GetComponent<Game.Interact.NetItem>();
+            string s = en != null ? $"entity {(en.IsRegistered ? en.Id.ToString() : "unreg")} wire {(en.IsWired ? en.WireId.ToString() : "none")} {(en.HasAuthority ? "auth" : "puppet")}#{en.Authority}" : "no entity";
+            if (ni != null) s += $" item {(ni.IsRegistered ? ni.Id.ToString() : "unreg")} auth#{ni.Authority}";
+            return s;
+        }
+
+        private static IEnumerator Drop(ENT_Player p, string frag, float dist)
+        {
+            Item_Object asset = null;
+            try { asset = CL_AssetManager.GetItemObjectPrefab("Denizen_" + frag) ?? CL_AssetManager.GetItemObjectPrefab(frag); } catch { }
+            if (asset == null) { CtLog.Warn("[Dev] dropdenizen: no item prefab " + frag); yield break; }
+            var io = UnityEngine.Object.Instantiate(asset, p.transform.position + Vector3.up, Quaternion.identity, WorldLoader.GetCurrentLevelParentRoot());
+            var item = io.itemData;
+            Inventory.instance.AddItemToHand(item, p.hands[0]);   // same frame: never announced as a world item
+            if (item.GetDropObject() != io) UnityEngine.Object.Destroy(io.gameObject);
+            yield return new WaitForSecondsRealtime(1f);
+            int hand = Inventory.instance.itemHands[0].currentItem == item ? 0 : 1;
+            var fwd = p.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
+            p.hands[hand].DropItem(p.transform.position + fwd * dist);
+            yield return new WaitForSecondsRealtime(0.5f);
+            var drop = item.GetDropObject();
+            CtLog.Info($"[Dev] dropdenizen: dropped {asset.name} at {(drop != null ? drop.transform.position.ToString("F2") : "-")} [{(drop != null && drop.GetComponent<GameEntity>() != null ? Role(drop.GetComponent<GameEntity>()) : "-")}]");
         }
 
         private static bool KillGrub(DEN_SlugGrub g, Damageable.DamageInfo info) { g.Kill("player", info); return true; }

@@ -56,12 +56,13 @@ namespace ClimbTogether.Game.Entities
         internal static void OnKilledMsg(EntityKilledMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
-            if (!Replicator.TryGet(m.Id, out var o) || !(o is EntityNet net))
+            var net = EntityNet.Resolve(m.Id);
+            if (net == null)
             {
                 if (m.Id.IsStatic) PendingLedger.Add(m.Id.Value); // level not loaded here yet
                 return;
             }
-            if (ctx.Sender != net.Authority && !ctx.FromHost) return;
+            if (ctx.Sender != net.WireAuthority && ctx.Sender != net.Authority && !ctx.FromHost) return;
             if (m.Id.IsStatic) StaticKillLedger.Add(m.Id.Value);
             if (net.HasAuthority) return;
             ApplyRemoteKill(net, m.Type, m.Killer);
@@ -70,7 +71,8 @@ namespace ClimbTogether.Game.Entities
         internal static void OnDamageRequest(DamageRequestMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
-            if (!Replicator.TryGet(m.Id, out var o) || !(o is EntityNet net) || !net.HasAuthority || net.Entity == null || net.Entity.dead)
+            var net = EntityNet.Resolve(m.Id);
+            if (net == null || !net.HasAuthority || net.Entity == null || net.Entity.dead)
             { RequestsRejected++; return; }
             var sender = PlayerRegistry.Get(ctx.Sender);
             if (sender == null) { RequestsRejected++; return; }
@@ -114,12 +116,12 @@ namespace ClimbTogether.Game.Entities
         /// <summary>Non-authority: forward the local player's hit. Returns true if it was forwarded.</summary>
         internal static bool Forward(EntityNet net, short hitbox, Damageable.DamageInfo info)
         {
-            if (info == null || net == null || !net.IsRegistered) return false;
+            if (info == null || net == null || !net.IsWired) return false;
             var lp = ENT_Player.GetPlayer();
             bool own = lp != null && info.sourceEntity != null && info.sourceEntity == (GameEntity)lp;
             if (!own && !Explosions.ForwardingOwned) return false; // owned explosions forward sourceless hits too
-            var msg = DamageWire.From(net.Id, hitbox, info);
-            Net.Send(msg, Target.ToPeer(net.Authority), Delivery.Reliable);
+            var msg = DamageWire.From(net.WireId, hitbox, info);
+            Net.Send(msg, Target.ToPeer(net.WireAuthority), Delivery.Reliable);
             RequestsSent++;
             // optimistic cosmetic feedback
             try
@@ -166,11 +168,11 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.Active || __0 == null || __0.amount <= 0f) return;
             var net = EntityNet.Of(__instance);
-            if (net == null || !net.HasAuthority || !net.IsRegistered || __instance.dead) return;
+            if (net == null || !net.HasAuthority || !net.IsWired || __instance.dead) return;
             float now = Time.time;
             if (EntityKills._hurtThrottle.TryGetValue(net, out var next) && now < next) return;
             EntityKills._hurtThrottle[net] = now + 0.25f;
-            Net.Send(new EntityHurtMsg { Id = net.Id }, Target.Others, Delivery.Unreliable);
+            Net.Send(new EntityHurtMsg { Id = net.WireId }, Target.Others, Delivery.Unreliable);
         }
     }
 
@@ -216,11 +218,12 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.Active || __instance == null || !__instance.dead) return;
             var net = EntityNet.Of(__instance);
-            if (net == null || !net.HasAuthority || !net.IsRegistered || net.KillSent) return;
+            if (net == null || !net.HasAuthority || !net.IsWired || net.KillSent) return;
             net.KillSent = true;
             byte killer = __1 != null ? AIPlayer.PeerOf(__1.sourceEntity) : NetConst.InvalidPeer;
-            if (net.Id.IsStatic) EntityKills.StaticKillLedger.Add(net.Id.Value);
-            Net.Send(new EntityKilledMsg { Id = net.Id, Type = __0 ?? "", Killer = killer }, Target.Others, Delivery.Reliable);
+            var id = net.WireId;   // a denizen item (grub, roach...) is addressed by its world item id
+            if (id.IsStatic) EntityKills.StaticKillLedger.Add(id.Value);
+            Net.Send(new EntityKilledMsg { Id = id, Type = __0 ?? "", Killer = killer }, Target.Others, Delivery.Reliable);
             EntityKills.KillsSent++;
         }
     }
