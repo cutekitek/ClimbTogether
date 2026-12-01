@@ -109,12 +109,12 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Per-player voice preferences (volume 0..2, mute), persisted as one config string.</summary>
+    /// <summary>Per-player voice preferences (volume 0..4 = 0-400 %, mute), persisted as one config string.</summary>
     public sealed class VoicePlayerPrefs
     {
         public struct Entry { public float Volume; public bool Muted; }
 
-        public const float MaxVolume = 2f;
+        public const float MaxVolume = 4f;
         private readonly Dictionary<string, Entry> _map = new Dictionary<string, Entry>(StringComparer.Ordinal);
 
         public int Count => _map.Count;
@@ -200,18 +200,21 @@ namespace ClimbTogether.Networking
         public ushort Seq;
         public VoiceCodecId Codec;
         public bool SpurtStart;
+        /// <summary>Gain the receiver applies to the decoded PCM (<see cref="VoiceRxGain"/>, 32 = 1.0): the sender's mic gain for
+        /// Steam frames, 1.0 for ADPCM (amplified before encoding).</summary>
+        public byte RxGain;
         public byte[] Payload;
         public int Length;
 
         public void Write(BitWriter w)
         {
-            w.WriteUShort(Seq); w.WriteByte((byte)Codec); w.WriteBool(SpurtStart);
+            w.WriteUShort(Seq); w.WriteByte((byte)Codec); w.WriteBool(SpurtStart); w.WriteByte(RxGain);
             w.WriteVarUInt((uint)Length); w.AlignToByte(); w.WriteBytes(Payload, 0, Length);
         }
 
         public void Read(BitReader r)
         {
-            Seq = r.ReadUShort(); Codec = (VoiceCodecId)r.ReadByte(); SpurtStart = r.ReadBool();
+            Seq = r.ReadUShort(); Codec = (VoiceCodecId)r.ReadByte(); SpurtStart = r.ReadBool(); RxGain = r.ReadByte();
             uint n = r.ReadVarUInt();
             if (n > VoiceFormat.MaxPayload) { Payload = Array.Empty<byte>(); Length = 0; r.ReadBytes(int.MaxValue / 16); return; }
             r.AlignToByte(); Payload = r.ReadBytes((int)n); Length = Payload.Length;
@@ -226,20 +229,23 @@ namespace ClimbTogether.Networking
         public ushort Seq;
         public VoiceCodecId Codec;
         public bool SpurtStart;
+        /// <summary>Gain the receiver applies to the decoded PCM (<see cref="VoiceRxGain"/>, 32 = 1.0): the sender's mic gain for
+        /// Steam frames, 1.0 for ADPCM (amplified before encoding).</summary>
+        public byte RxGain;
         public VoiceRoute Route;
         public byte[] Payload;
         public int Length;
 
         public void Write(BitWriter w)
         {
-            w.WriteByte(Speaker); w.WriteUShort(Seq); w.WriteByte((byte)Codec); w.WriteBool(SpurtStart); w.WriteBits((uint)Route, 2);
+            w.WriteByte(Speaker); w.WriteUShort(Seq); w.WriteByte((byte)Codec); w.WriteBool(SpurtStart); w.WriteBits((uint)Route, 2); w.WriteByte(RxGain);
             w.WriteVarUInt((uint)Length); w.AlignToByte(); w.WriteBytes(Payload, 0, Length);
         }
 
         public void Read(BitReader r)
         {
             Speaker = r.ReadByte(); Seq = r.ReadUShort(); Codec = (VoiceCodecId)r.ReadByte(); SpurtStart = r.ReadBool();
-            Route = (VoiceRoute)r.ReadBits(2);
+            Route = (VoiceRoute)r.ReadBits(2); RxGain = r.ReadByte();
             uint n = r.ReadVarUInt();
             if (n > VoiceFormat.MaxPayload) { Payload = Array.Empty<byte>(); Length = 0; r.ReadBytes(int.MaxValue / 16); return; }
             r.AlignToByte(); Payload = r.ReadBytes((int)n); Length = Payload.Length;

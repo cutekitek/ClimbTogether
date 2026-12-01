@@ -176,7 +176,7 @@ namespace ClimbTogether.Tests
             var q = VoicePlayerPrefs.Parse(p.Serialize() + ";garbage;x=abc,1");
             Assert.Near(1.5f, q.Get(k1).Volume, 0.001f);
             Assert.True(q.Get(k2).Muted);
-            Assert.Near(2f, q.Get(k2).Volume, 0.001f, "clamped to 200 %");
+            Assert.Near(4f, q.Get(k2).Volume, 0.001f, "clamped to 400 %");
             Assert.Near(1f, q.Get("unknown").Volume, 0.001f);
         }
 

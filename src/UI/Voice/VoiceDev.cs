@@ -20,6 +20,9 @@ namespace ClimbTogether.UI.Voice
     /// (mic test toggle), <c>voiceloop on|off</c> (Hear Myself), <c>voicegain PCT</c>, <c>voicethresholdui dB</c> (through the
     /// page's sliders when it is visible, else the config), <c>voicedevice list|default|NAME</c>, <c>voicemeter</c> (meter
     /// level, fill and measured marker position), <c>voicesetdump</c> (hierarchy), <c>voicebtn LABEL</c> (press any button)</item>
+    /// <item>loudness (<see cref="VoiceMixProbe"/>): <c>voicemixprobe [s] [windows]</c>, <c>voicemixsplit [s] [rounds]</c>,
+    /// <c>voicelevels</c>, <c>voicemixer none|ui|game</c>, <c>voiceagc on|off [targetDb] [maxBoostDb]</c>, <c>voiceboost dB</c>,
+    /// <c>voicerxgain on|off</c> (ADPCM frames carry the mic gain for the receiver, the Steam path)</item>
     /// <item><c>voicereset</c>: restore the defaults the dev actions change</item>
     /// </list>
     /// </summary>
@@ -111,6 +114,30 @@ namespace ClimbTogether.UI.Voice
                 case "voicethresholdui": r = VoiceSettingsPage.SetThreshold(F(p, 1, VoiceMeter.DefaultThresholdDb)); break;
                 case "voicedevice": r = VoiceSettingsPage.Device(p.Length > 1 ? string.Join(" ", p, 1, p.Length - 1) : "list"); break;
                 case "voicemeter": r = VoiceSettingsPage.Describe(); break;
+                // loudness: mix probe, game levels, mixer route, receiver auto gain, receiver-applied gain
+                case "voicemixprobe":
+                    r = VoiceMixProbe.Start(F(p, 1, 2f), (int)F(p, 2, 3f));
+                    break;
+                case "voicemixsplit": r = VoiceMixProbe.StartSplit(F(p, 1, 2f), (int)F(p, 2, 1f)); break; // the game's sound by mixer part
+                case "voicelevels": r = VoiceMixProbe.Levels(); break;
+                case "voicemixer":
+                    VoiceConfig.OutputMixer.Value = p.Length > 1 && p[1] == "ui" ? VoiceOutputMixer.UI : p.Length > 1 && p[1] == "game" ? VoiceOutputMixer.Game : VoiceOutputMixer.None;
+                    r = "output mixer " + VoiceConfig.OutputMixer.Value;
+                    break;
+                case "voiceagc": // voiceagc on|off [targetDb] [maxBoostDb]
+                    VoiceConfig.AutoGain.Value = !(p.Length > 1 && p[1] == "off");
+                    if (p.Length > 2) VoiceConfig.AutoGainTargetDb.Value = F(p, 2, -16f);
+                    if (p.Length > 3) VoiceConfig.AutoGainMaxBoostDb.Value = F(p, 3, 18f);
+                    r = $"auto gain {VoiceConfig.AutoGainValue} target {VoiceConfig.AutoGainTargetValue:0} dB max boost {VoiceConfig.AutoGainMaxBoostValue:0} dB";
+                    break;
+                case "voiceboost":
+                    VoiceConfig.PlaybackBoostDb.Value = F(p, 1, VoicePlayback.DefaultBoostDb);
+                    r = $"playback boost {VoiceConfig.PlaybackBoostValue:0} dB";
+                    break;
+                case "voicerxgain": // voicerxgain on|off: ADPCM frames carry the mic gain for the receiver (the Steam path)
+                    VoiceChat.DevReceiverGain = !(p.Length > 1 && p[1] == "off");
+                    r = "receiver-applied mic gain on ADPCM frames: " + VoiceChat.DevReceiverGain;
+                    break;
                 case "voicebtn": // voicebtn LABEL: press any active uGUI button by its label (main menu / pause menu)
                 {
                     var b = VoiceSettingsPage.FindButtonByLabel(p.Length > 1 ? string.Join(" ", p, 1, p.Length - 1) : "settings");
@@ -142,6 +169,8 @@ namespace ClimbTogether.UI.Voice
                     VoiceConfig.InputMode.Value = VoiceInputMode.VoiceActivity; VoiceConfig.MicMuted.Value = false; VoiceConfig.Enabled.Value = true;
                     VoiceConfig.ThresholdDb.Value = -42f; VoiceConfig.PlayerSettings.Value = "";
                     VoiceConfig.MicGain.Value = VoiceMicGain.Default; VoiceConfig.MicDevice.Value = ""; VoiceConfig.TestLoopback.Value = false;
+                    VoiceConfig.AutoGain.Value = true; VoiceConfig.AutoGainTargetDb.Value = -16f; VoiceConfig.PlaybackBoostDb.Value = VoicePlayback.DefaultBoostDb; VoiceConfig.AutoGainMaxBoostDb.Value = 18f;
+                    VoiceConfig.OutputMixer.Value = VoiceOutputMixer.None; VoiceChat.DevReceiverGain = false;
                     VoiceConfig.HostEnabled.Value = true; VoiceConfig.HostRange.Value = VoiceSessionSettings.DefaultRange;
                     VoiceConfig.ReloadPrefs();
                     r = "voice dev state and config reset";
