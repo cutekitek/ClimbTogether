@@ -49,6 +49,8 @@ namespace ClimbTogether.Game.Interact
             public Collider Col;
             public bool GateEnter, GateExit;
             public bool FiredEnter, FiredExit;          // run-once bookkeeping
+            /// <summary>Chain runs on this machine (host: fired; client: replayed). World state ZoneFires, see InteractReplay.</summary>
+            public int EnterFires, ExitFires;
             public bool ExitArmed;                      // someone left since the last exit fire
             public readonly HashSet<byte> Entered = new HashSet<byte>();
             public readonly HashSet<byte> Inside = new HashSet<byte>();
@@ -462,6 +464,8 @@ namespace ClimbTogether.Game.Interact
             Fired++;
             CtLog.Info($"[Doors] all living players passed zone {Name(z)} ({z.Id}): closing");
             Net.Send(new ZoneFired { Id = z.Id, Exit = false }, Target.Others);
+            z.EnterFires++;
+            RecordFires(z);
             Invoke(z, false);
         }
 
@@ -472,6 +476,8 @@ namespace ClimbTogether.Game.Interact
             Fired++;
             CtLog.Info($"[Doors] no living player left inside zone {Name(z)} ({z.Id}): exit chain");
             Net.Send(new ZoneFired { Id = z.Id, Exit = true }, Target.Others);
+            z.ExitFires++;
+            RecordFires(z);
             Invoke(z, true);
         }
 
@@ -479,12 +485,44 @@ namespace ClimbTogether.Game.Interact
 
         private static void OnFired(ZoneFired m, MessageContext ctx)
         {
-            if (Net.IsHost || !ctx.FromHost || !_byId.TryGetValue(m.Id, out var z)) return;
-            if (m.Exit) { if (z.RunOnce) z.FiredExit = true; }
+            if (Net.IsHost || !ctx.FromHost) return;
+            // level still loading / not settled here: run it in arrival order once it is (InteractReplay)
+            if (InteractReplay.MustDefer(m.Id)) { InteractReplay.Defer(m.Id, "zone chain", () => OnFired(m, ctx)); return; }
+            if (!_byId.TryGetValue(m.Id, out var z)) return;
+            ReplayZone(z, m.Exit);
+        }
+
+        /// <summary>Client: run a host-fired zone chain for our own player.</summary>
+        private static void ReplayZone(Zone z, bool exit)
+        {
+            if (exit) { if (z.RunOnce) z.FiredExit = true; }
             else if (z.RunOnce) z.FiredEnter = true;
             Replayed++;
             // replay for our own player: door closes are allowed (host-originated), world effects stay with the host
-            using (Net.Suppress()) Invoke(z, m.Exit);
+            if (exit) z.ExitFires++; else z.EnterFires++;
+            using (Net.Suppress()) Invoke(z, exit);
+        }
+
+        /// <summary>Host: how often each chain of this zone ran (enter | exit &lt;&lt; 12), for peers that missed a ZoneFired.</summary>
+        private static void RecordFires(Zone z) =>
+            WorldStates.Record((Component)z.Trigger ?? z.Radius, WorldStateKind.ZoneFires, Mathf.Min(z.EnterFires, 0xFFF) | (Mathf.Min(z.ExitFires, 0xFFF) << 12));
+
+        /// <summary>
+        /// Client (InteractReplay): the host ran this zone's chains <paramref name="value"/> times; run the ones this
+        /// machine missed (its level was still loading, or it joined later), exactly like a live ZoneFired.
+        /// </summary>
+        internal static int CatchUpZone(NetId id, int value)
+        {
+            if (Net.IsHost) return 0;
+            if (!_byId.TryGetValue(id, out var z)) { CtLog.Info($"[Doors] zone {id}: host ran its chain {value & 0xFFF}+{(value >> 12) & 0xFFF}x, but it is not a gated zone here"); return 0; }
+            int enter = value & 0xFFF, exit = (value >> 12) & 0xFFF, ran = 0;
+            while (z.EnterFires < enter || z.ExitFires < exit)
+            {
+                ReplayZone(z, z.EnterFires >= enter);
+                if (++ran >= 16) break;
+            }
+            if (ran > 0) CtLog.Info($"[Doors] zone {Name(z)} ({id}): caught up {ran} missed chain run(s) (host enter {enter} exit {exit})");
+            return ran;
         }
 
         [ThreadStatic] private static int _gatedChain;
@@ -511,6 +549,15 @@ namespace ClimbTogether.Game.Interact
             }
             catch (Exception e) { CtLog.Warn($"[Doors] zone {Name(z)} chain: {e.Message}"); }
             finally { _gatedChain--; }
+        }
+
+        /// <summary>Dev (presscounts): gated zones whose chains ran here.</summary>
+        internal static string DevFires()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var z in _byId.Values)
+                if (z.EnterFires > 0 || z.ExitFires > 0) sb.Append($" {Name(z)}={z.EnterFires}/{z.ExitFires}");
+            return sb.Length == 0 ? " no zone chains ran" : sb.ToString();
         }
 
         public static string Describe()

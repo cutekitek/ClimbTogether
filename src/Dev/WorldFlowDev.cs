@@ -54,6 +54,14 @@ namespace ClimbTogether.Dev
                     DevModule.RunAction(string.Join(" ", parts, 2, parts.Length - 2));
                     return "lift stopped at " + idx + ": ran";
                 }
+                case "whenloading": // host: whenloading D <action...>: run the action D s after a peer starts loading the run (RunStart sent, not in game yet)
+                {
+                    if (parts.Length < 3 || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var delay)) return "usage: whenloading D action";
+                    Plugin.Instance.StartCoroutine(WhenLoading(delay, string.Join(" ", parts, 2, parts.Length - 2)));
+                    return "armed";
+                }
+                case "presscounts": // presscounts [nameFrag]: press counts of the replay ledger (InteractReplay) + its counters
+                    return Game.Interact.InteractReplay.DevCounts(parts.Length > 1 ? parts[1] : "") + " | zones:" + Game.Interact.Doors.DevFires() + " | " + Game.Interact.InteractReplay.Describe();
                 case "shotrun": // shotrun name: screenshot ct-logs/<name>_r<run>.png
                 {
                     string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
@@ -80,6 +88,24 @@ namespace ClimbTogether.Dev
                 }
             }
             return null;
+        }
+
+        private static System.Collections.IEnumerator WhenLoading(float delay, string action)
+        {
+            float until = Time.realtimeSinceStartup + 300f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                foreach (var peer in Net.Peers)
+                    if (!peer.IsLocal && !peer.InGame && Game.World.RunLifecycle.Followers.Contains(peer.Id))
+                    {
+                        CtLog.Info($"[Dev] whenloading: peer {peer.Id} is loading the run; running '{action}' in {delay:0.0} s");
+                        yield return new WaitForSecondsRealtime(delay);
+                        DevModule.RunAction(action);
+                        yield break;
+                    }
+                yield return null;
+            }
+            CtLog.Warn("[Dev] whenloading: no peer started loading within 300 s");
         }
 
         private static uint CurrentRun() =>

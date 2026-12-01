@@ -51,6 +51,7 @@ namespace ClimbTogether.Game.Interact
                 Hatches.OnLevelIndexed(level, root);
                 Lifts.OnLevelIndexed(level, root);
                 WorldStates.OnLevelIndexed(level, root);
+                InteractReplay.OnLevelIndexed(level, root);
                 Computers.OnLevelIndexed(level, root);
                 Machines.OnLevelIndexed(level, root);
                 Bazaar.OnLevelIndexed(level, root);
@@ -63,6 +64,7 @@ namespace ClimbTogether.Game.Interact
             InteractScope.LastLevelForgetFrame = Time.frameCount;
             Devices.OnLevelForgotten(level);
             WorldStates.OnLevelForgotten(level);
+            InteractReplay.OnLevelForgotten(level);
             Doors.OnLevelForgotten(level);
             Hatches.OnLevelForgotten(level);
             Lifts.OnLevelForgotten(level);
@@ -76,6 +78,7 @@ namespace ClimbTogether.Game.Interact
             Items.TickAdoption();
             Items.TickPending();
             Clickables.TickLevers();
+            InteractReplay.Tick();
             Devices.TickHost();
             Ropes.Tick();
             WorldStates.TickHost();
@@ -91,7 +94,7 @@ namespace ClimbTogether.Game.Interact
         public override void OnSceneLoaded(string sceneName)
         {
             // a scene reload rebuilds every level: drop all per-run state
-            Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
+            Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
             Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset();
@@ -105,6 +108,7 @@ namespace ClimbTogether.Game.Interact
                 {
                     Doors.OnLevelIndexed(kv.Key, kv.Value);
                     WorldStates.OnLevelIndexed(kv.Key, kv.Value);
+                    InteractReplay.OnLevelIndexed(kv.Key, kv.Value);
                     Hatches.OnLevelIndexed(kv.Key, kv.Value);
                     Lifts.OnLevelIndexed(kv.Key, kv.Value);
                 }
@@ -124,7 +128,7 @@ namespace ClimbTogether.Game.Interact
 
         private static void ResetAll()
         {
-            Items.Reset(); Clickables.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
+            Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Hatches.Reset(); Lifts.Reset();
             Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset();
