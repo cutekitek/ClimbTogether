@@ -19,6 +19,10 @@ namespace ClimbTogether.Game.Interact
         Hatch = 8,         // UT_SimpleAnimatorController door-like bool: (Animator.StringToHash(name) & ~1) | value; seal CL_Button: 1 sealed (Hatches)
         Lift = 9,          // UT_PathMover lift progress: segment index | active<<8 | forward<<9 | (lerp*1000)<<10 (Lifts)
         Breakable = 10,    // static UT_Damage: 1 destroyed (Breakables)
+        ButtonPresses = 11, // static CL_Button: presses the host ran and relayed (InteractReplay replays the missing ones)
+        LeverAngle = 12,   // static CL_HoldLever at rest: angle in whole degrees (InteractReplay)
+        HoldFinished = 13, // static CL_HoldButton: 1 finished (InteractReplay)
+        ZoneFires = 14,    // gated door zone: chain runs, enter | exit << 12 (Doors, caught up by InteractReplay)
     }
 
     public struct WorldStateEntry

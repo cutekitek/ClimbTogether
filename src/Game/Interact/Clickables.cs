@@ -40,6 +40,9 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() { _holders.Clear(); _localLevers.Clear(); }
 
+        /// <summary>Host: somebody holds this hold button / lever right now. Client: the local player holds this lever.</summary>
+        internal static bool IsHeld(NetId id) => _holders.ContainsKey(id) || _localLevers.ContainsKey(id);
+
         public static void OnPeerLeft(byte peer)
         {
             if (!Net.IsHost) return;
@@ -77,11 +80,17 @@ namespace ClimbTogether.Game.Interact
         internal static void AfterButton(CL_Button b, PressState st)
         {
             if (!st.Active) return;
-            if (st.Mirror) { InteractScope.ExitMirror(); Presses_++; return; }
+            if (st.Mirror)
+            {
+                InteractScope.ExitMirror(); Presses_++;
+                if (Presses(b) != st.PressesBefore) InteractReplay.Counted(st.Id, b);   // the host runs and counts it too
+                return;
+            }
             if (Net.IsHost && Presses(b) != st.PressesBefore)
             {
                 Presses_++;
                 Net.Send(Make(st.Id, b), Target.Others);
+                InteractReplay.Counted(st.Id, b);
             }
         }
 
@@ -116,9 +125,22 @@ namespace ClimbTogether.Game.Interact
                 if (Presses(b) == before) { Denied++; return; }
                 Relayed++;
                 Net.Send(Make(m.Id, b), seal ? Target.Others : Target.AllExcept(ctx.Sender));
+                InteractReplay.Counted(m.Id, b);
                 return;
             }
-            if (!ctx.FromHost || b == null) return;
+            if (!ctx.FromHost) return;
+            // the level is not here yet (still loading) or not settled: hold the press and run it in arrival order once it
+            // is (InteractReplay); presses missed entirely (joined later) come back from the host's press count
+            if (InteractReplay.MustDefer(m.Id)) { InteractReplay.Defer(m.Id, "press", () => ApplyRelayedPress(m)); return; }
+            ApplyRelayedPress(m);
+        }
+
+        /// <summary>Client: run a press the host relayed (directly, or held until its level was ready).</summary>
+        private static void ApplyRelayedPress(ButtonPress m)
+        {
+            var b = InteractScope.Resolve<CL_Button>(m.Id);
+            if (b == null || Computers.IsLocalOnly(b)) return;
+            int pressesBefore = Presses(b);
             using (InteractScope.Apply())
             {
                 try
@@ -133,6 +155,7 @@ namespace ClimbTogether.Game.Interact
                 }
                 catch (Exception e) { CtLog.Warn("[Buttons] remote press: " + e.Message); }
             }
+            if (Presses(b) != pressesBefore) InteractReplay.Counted(m.Id, b);
         }
 
         // ---------------- hold buttons / levers ----------------

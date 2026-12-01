@@ -162,6 +162,27 @@ namespace ClimbTogether.Game.Interact
             if (done != null) foreach (var id in done) _pending.Remove(id);
         }
 
+        /// <summary>
+        /// Client: re-apply the host's door / hatch / electrifier values of these levels now and again after
+        /// <paramref name="again"/> s. Used after replayed interactions (InteractReplay): a replayed chain may reopen a
+        /// door that the host closed afterwards; the host's value is the end state.
+        /// </summary>
+        internal static int Reassert(ICollection<ushort> levelKeys, float again)
+        {
+            if (Net.IsHost || levelKeys == null || levelKeys.Count == 0) return 0;
+            int n = 0;
+            foreach (var kv in _known)
+            {
+                var k = kv.Value.kind;
+                if ((k != WorldStateKind.Door && k != WorldStateKind.Hatch && k != WorldStateKind.Electrifier) || !levelKeys.Contains(kv.Key.LevelInstance)) continue;
+                if (!StaticIds.TryResolve(kv.Key, out var t) || t == null) continue;
+                try { if (Apply(t, k, kv.Value.value)) { n++; Reconciled++; } }
+                catch (Exception e) { CtLog.Warn("[WorldStates] reassert: " + e.Message); }
+                if (again > 0f) _reconcile[kv.Key] = Time.time + again;
+            }
+            return n;
+        }
+
         /// <summary>Client: an electrifier changed locally outside a host apply; check it against the host later.</summary>
         internal static void ScheduleReconcile(Component c)
         {
@@ -243,6 +264,11 @@ namespace ClimbTogether.Game.Interact
                         return Doors.Apply(t.GetComponent<UT_Door>(), value);
                     case WorldStateKind.Breakable:
                         return Breakables.Apply(t.GetComponent<UT_Damage>(), value);
+                    case WorldStateKind.ButtonPresses:
+                    case WorldStateKind.LeverAngle:
+                    case WorldStateKind.HoldFinished:
+                    case WorldStateKind.ZoneFires:
+                        return InteractReplay.Queue(t, kind, value);
                 }
             }
             return false;
