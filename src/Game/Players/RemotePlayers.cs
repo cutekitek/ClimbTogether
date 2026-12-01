@@ -81,14 +81,25 @@ namespace ClimbTogether.Game.Players
             if (e != null) { e.TargetObject = null; e.Entity = null; }
         }
 
-        /// <summary>Scene changed: Unity already destroyed the scene objects; forget them and the stale interpolation.</summary>
+        /// <summary>
+        /// Scene changed: Unity already destroyed the scene objects; forget them and the stale interpolation. A new scene
+        /// is a new run (host restart, run start, menu): nobody is dead in it, so the previous run's deaths are dropped
+        /// (DeathFlow.ResetRun clears the host's dead set at the same moment; a join-in-progress roster corrects this
+        /// afterwards). Keeping them hid the avatar of a player who had died before the restart (most restarts follow a
+        /// game over) and made the lift gate, AI and the mass ignore them for the whole new run.
+        /// </summary>
         public static void OnSceneChanged()
         {
             foreach (var rp in All.Values)
             {
                 rp.Avatar = null; rp.Proxy = null; rp.Buffer.Clear(); rp.HasState = false; rp.Resolved = false;
+                rp.LastPoseTime = 0;
                 var e = PlayerRegistry.Get(rp.Peer);
-                if (e != null) { e.TargetObject = null; e.Entity = null; }
+                if (e != null)
+                {
+                    if (!e.Alive) CtLog.Info($"[Players] {rp.Name}: new scene, dead state of the previous run dropped");
+                    e.TargetObject = null; e.Entity = null; e.Alive = true; e.Level = LevelSpace.NoLevel;
+                }
             }
         }
 
