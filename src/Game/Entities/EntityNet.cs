@@ -263,8 +263,77 @@ namespace ClimbTogether.Game.Entities
         /// <summary>Interpolated velocity (world) of the puppet, for families that animate from it.</summary>
         protected Vector3 PuppetVelocity { get; private set; }
 
+        // ---------------------------------------------------------------- denizen items (grubs, roaches, rats...)
+
+        private Interact.NetItem _item;
+        private bool _itemLooked;
+
+        /// <summary>The replicated world item this denizen also is (null if none, unregistered, or in an inventory).</summary>
+        public Interact.NetItem BoundItem
+        {
+            get
+            {
+                if (!_itemLooked || (_item == null && Time.frameCount % 30 == 0)) { _itemLooked = true; _item = GetComponent<Interact.NetItem>(); }
+                var ni = _item;
+                if (ni == null || !ni.IsRegistered) return null;
+                var io = ni.ItemObject;
+                return io != null && io.itemData != null && io.itemData.inventory != null ? null : ni;
+            }
+        }
+
+        /// <summary>Has a network identity every peer shares: its own registration, or the world item it is.</summary>
+        public bool IsWired => BoundItem != null || IsRegistered;
+        /// <summary>Id the peers address it by: the world item's when it is one (a dropped or runtime denizen item).</summary>
+        public NetId WireId => BoundItem?.Id ?? Id;
+        public byte WireAuthority => BoundItem?.Authority ?? Authority;
+
+        /// <summary>The denizen behind an id: an entity, or the entity on a replicated world item.</summary>
+        public static EntityNet Resolve(NetId id)
+        {
+            if (!Replicator.TryGet(id, out var o) || o == null) return null;
+            if (o is EntityNet n) return n;
+            var ge = o.GetComponent<GameEntity>();
+            return ge != null ? Of(ge) : null;
+        }
+
+        public static int ItemBindings, ItemRegistrationsDropped;
+
+        /// <summary>
+        /// A denizen that is a replicated world item (spawned at runtime: its spawn went through the item route; or
+        /// dropped by a player: the drop is announced as an item) is simulated where the ITEM is: its authority follows
+        /// the item's, so the item's authority runs the AI and takes the hits, the others are puppets that follow the
+        /// item pose and forward their hits / kills under the item's id. A stale entity registration (a level-placed
+        /// denizen picked up and dropped back) is dropped here: the item is its identity now.
+        /// </summary>
+        private void SyncItemBinding()
+        {
+            if (!Net.Active) return;
+            var ni = BoundItem;
+            if (ni == null)
+            {
+                // an unregistered denizen item in the local inventory (bag visual, hand) is the local player's own
+                if (!IsRegistered && _item != null && _item.ItemObject != null && _item.ItemObject.itemData != null
+                    && _item.ItemObject.itemData.inventory != null && Authority != Net.LocalPeer) Authority = Net.LocalPeer;
+                return;
+            }
+            if (IsRegistered)
+            {
+                CtLog.Info($"[Entities] {name}: entity registration {Id} dropped, it is world item {ni.Id} now");
+                Replicator.Unregister(this);
+                ItemRegistrationsDropped++;
+            }
+            TakenLocally = false;
+            if (Authority != ni.Authority)
+            {
+                Authority = ni.Authority;
+                ItemBindings++;
+                _buf.Clear(); _hasSnap = false;
+            }
+        }
+
         protected virtual void Update()
         {
+            SyncItemBinding();
             if (Entity == null || TakenLocally) return;
             bool puppet = IsPuppetNow;
             if (puppet != _puppetApplied) ApplyPuppetMode(puppet);
@@ -299,7 +368,7 @@ namespace ClimbTogether.Game.Entities
         private void ApplyPuppetMode(bool puppet)
         {
             _puppetApplied = puppet;
-            if (Body != null)
+            if (Body != null && GetComponent<Interact.NetItem>() == null)   // a world item's rigidbody belongs to its NetItem
             {
                 if (puppet) { _savedKinematic = Body.isKinematic; Body.isKinematic = true; }
                 else Body.isKinematic = _savedKinematic;

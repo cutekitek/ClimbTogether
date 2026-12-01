@@ -63,7 +63,7 @@ namespace ClimbTogether.Game.Entities
             _dying = null;
             if (!Net.Active || prefab == null || roach == null || !IsExplosive(prefab)) return Object.Instantiate(prefab, pos, rot);
             var net = EntityNet.Of(roach);
-            if (net == null || !net.IsRegistered) return Object.Instantiate(prefab, pos, rot);   // local-only roach
+            if (net == null || !net.IsWired) return Object.Instantiate(prefab, pos, rot);   // local-only roach
             if (!net.HasAuthority)
             {
                 // the authority announces its blast; spawning ours too would push this player twice
@@ -74,9 +74,9 @@ namespace ClimbTogether.Game.Entities
             try
             {
                 ushort level = LevelSpace.ToLocal(pos, out var local);
-                Net.Send(new RoachDeathFxMsg { Id = net.Id, Level = level, LocalPos = local, Prefab = prefab.name }, Target.Others, Delivery.Reliable);
+                Net.Send(new RoachDeathFxMsg { Id = net.WireId, Level = level, LocalPos = local, Prefab = prefab.name }, Target.Others, Delivery.Reliable);
                 FxSent++;
-                CtLog.Info($"[Entities] roach {net.name} {net.Id} exploded at {pos.ToString("F2")} (level {level}): announced");
+                CtLog.Info($"[Entities] roach {net.name} {net.WireId} exploded at {pos.ToString("F2")} (level {level}): announced");
             }
             catch (Exception e) { CtLog.Warn("[Entities] roach death fx: " + e.Message); }
             return go;
@@ -85,8 +85,8 @@ namespace ClimbTogether.Game.Entities
         private static void OnDeathFx(RoachDeathFxMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
-            EntityNet net = Replicator.TryGet(m.Id, out var o) ? o as EntityNet : null;
-            if (net != null && ctx.Sender != net.Authority && !ctx.FromHost) return;
+            EntityNet net = EntityNet.Resolve(m.Id);
+            if (net != null && ctx.Sender != net.WireAuthority && !ctx.FromHost) return;
             if (!LevelSpace.TryToWorld(m.Level, m.LocalPos, out var pos)) { FxMissing++; return; }   // level not loaded here
             GameObject prefab = (net?.Entity as DEN_Roach)?.deathEffect;
             if (prefab == null || prefab.name != m.Prefab) prefab = FindFx(m.Prefab);
@@ -113,27 +113,28 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.Active || Net.Suppressed || EntityKills.ApplyingRemote || roach == null || roach.dead) return;
             var net = EntityNet.Of(roach);
-            if (net == null || !net.IsRegistered || net.HasAuthority) return;
+            if (net == null || !net.IsWired || net.HasAuthority) return;
             var lp = ENT_Player.GetPlayer();
             bool own = type == "player" || (info != null && lp != null && info.sourceEntity == (GameEntity)lp);
             if (!own) return;
-            if (_forwarded.TryGetValue(net.Id, out var at) && Time.time - at < 2f) return;
-            _forwarded[net.Id] = Time.time;
-            Net.Send(new RoachKillRequestMsg { Id = net.Id, Type = type ?? "" }, Target.ToPeer(net.Authority), Delivery.Reliable);
+            if (_forwarded.TryGetValue(net.WireId, out var at) && Time.time - at < 2f) return;
+            _forwarded[net.WireId] = Time.time;
+            Net.Send(new RoachKillRequestMsg { Id = net.WireId, Type = type ?? "" }, Target.ToPeer(net.WireAuthority), Delivery.Reliable);
             KillsForwarded++;
-            CtLog.Info($"[Entities] roach {net.name} {net.Id} killed here ({type}): forwarded to #{net.Authority}");
+            CtLog.Info($"[Entities] roach {net.name} {net.WireId} killed here ({type}): forwarded to #{net.WireAuthority}");
         }
 
         private static void OnKillRequest(RoachKillRequestMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
-            if (!Replicator.TryGet(m.Id, out var o) || !(o is EntityNet net) || !net.HasAuthority || !(net.Entity is DEN_Roach roach) || roach.dead)
+            var net = EntityNet.Resolve(m.Id);
+            if (net == null || !net.HasAuthority || !(net.Entity is DEN_Roach roach) || roach.dead)
             { KillsRejected++; return; }
             var sender = PlayerRegistry.Get(ctx.Sender);
             if (sender == null || Vector3.Distance(sender.Position, roach.transform.position) > EntityKills.MaxHitDistance)
             { KillsRejected++; CtLog.Debug($"[Entities] roach kill from #{ctx.Sender} rejected"); return; }
             KillsApplied++;
-            CtLog.Info($"[Entities] roach {net.name} {net.Id} killed by #{ctx.Sender} ({m.Type})");
+            CtLog.Info($"[Entities] roach {net.name} {net.WireId} killed by #{ctx.Sender} ({m.Type})");
             try { roach.Kill(string.IsNullOrEmpty(m.Type) ? "player" : m.Type, null); }
             catch (Exception e) { CtLog.Warn("[Entities] roach kill: " + e.Message); }
         }

@@ -140,7 +140,7 @@ namespace ClimbTogether.Game.Entities
 
         // ---------------------------------------------------------------- presentation events
 
-        private static EntityNet Find(NetId id) => Replicator.TryGet(id, out var o) ? o as EntityNet : null;
+        private static EntityNet Find(NetId id) => EntityNet.Resolve(id);
 
         private static void OnAttack(EntityAttackMsg m, MessageContext ctx)
         {
