@@ -15,6 +15,11 @@ namespace ClimbTogether.UI.Voice
     /// <item><c>voicehost on|off [range]</c>: the host's lobby setting; <c>voicerow</c> / <c>voicerowpress</c>: the lobby row</item>
     /// <item><c>voicestats</c>: settings, capture, every speaker (frames, RMS, gaps, distance gain, AudioSource), host routes</item>
     /// <item><c>voicepanel [show|hide]</c>: pause-menu list visibility and rows</item>
+    /// <item>audio settings page (<see cref="VoiceSettingsPage"/>): <c>voicesettings [audio|video]</c> (open Settings from
+    /// the pause menu in a run, else the main menu, and select the tab), <c>voicetab audio|video</c>, <c>voicetest on|off</c>
+    /// (mic test toggle), <c>voiceloop on|off</c> (Hear Myself), <c>voicegain PCT</c>, <c>voicethresholdui dB</c> (through the
+    /// page's sliders when it is visible, else the config), <c>voicedevice list|default|NAME</c>, <c>voicemeter</c> (meter
+    /// level, fill and measured marker position), <c>voicesetdump</c> (hierarchy), <c>voicebtn LABEL</c> (press any button)</item>
     /// <item><c>voicereset</c>: restore the defaults the dev actions change</item>
     /// </list>
     /// </summary>
@@ -96,6 +101,24 @@ namespace ClimbTogether.UI.Voice
                     r = "pressed '" + b.name + "'";
                     break;
                 }
+                case "voicesetdump": r = VoiceSettingsPage.Dump(); break;
+                // audio settings page: open it, mic test, loopback, gain, threshold, device, meter state
+                case "voicesettings": r = VoiceSettingsPage.Open(p.Length > 1 ? p[1] : "audio"); break;
+                case "voicetab": r = VoiceSettingsPage.SelectTab(p.Length > 1 ? p[1] : "audio"); break;
+                case "voicetest": r = VoiceSettingsPage.SetTest(!(p.Length > 1 && p[1] == "off")); break;
+                case "voiceloop": r = VoiceSettingsPage.SetLoop(!(p.Length > 1 && p[1] == "off")); break;
+                case "voicegain": r = VoiceSettingsPage.SetGain(F(p, 1, VoiceMicGain.Default * 100f) / 100f); break;
+                case "voicethresholdui": r = VoiceSettingsPage.SetThreshold(F(p, 1, VoiceMeter.DefaultThresholdDb)); break;
+                case "voicedevice": r = VoiceSettingsPage.Device(p.Length > 1 ? string.Join(" ", p, 1, p.Length - 1) : "list"); break;
+                case "voicemeter": r = VoiceSettingsPage.Describe(); break;
+                case "voicebtn": // voicebtn LABEL: press any active uGUI button by its label (main menu / pause menu)
+                {
+                    var b = VoiceSettingsPage.FindButtonByLabel(p.Length > 1 ? string.Join(" ", p, 1, p.Length - 1) : "settings");
+                    if (b == null) { r = "no such button"; break; }
+                    b.onClick.Invoke();
+                    r = "pressed '" + VoiceSettingsPage.PathOf(b.transform) + "'";
+                    break;
+                }
                 case "voicerow": r = VoiceLobbyRow.Describe(); break;
                 case "voicerowpress": r = VoiceLobbyRow.Press(); break;
                 case "voicestats": r = VoiceChat.Describe(); break;
@@ -118,6 +141,7 @@ namespace ClimbTogether.UI.Voice
                     VoiceChat.Synthetic = null; VoiceChat.PttOverride = null; VoiceUi.ForceShow = false;
                     VoiceConfig.InputMode.Value = VoiceInputMode.VoiceActivity; VoiceConfig.MicMuted.Value = false; VoiceConfig.Enabled.Value = true;
                     VoiceConfig.ThresholdDb.Value = -42f; VoiceConfig.PlayerSettings.Value = "";
+                    VoiceConfig.MicGain.Value = VoiceMicGain.Default; VoiceConfig.MicDevice.Value = ""; VoiceConfig.TestLoopback.Value = false;
                     VoiceConfig.HostEnabled.Value = true; VoiceConfig.HostRange.Value = VoiceSessionSettings.DefaultRange;
                     VoiceConfig.ReloadPrefs();
                     r = "voice dev state and config reset";

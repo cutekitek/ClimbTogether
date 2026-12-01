@@ -88,6 +88,15 @@ player in `PlayerSettings`), and MUTE MIC / input mode buttons for you. Dead pla
 players hear them. In the main menu lobby everyone hears everyone. Steam voice is used when every player has Steam,
 else a built-in ADPCM codec. Design and tests: [docs/STATUS.md](docs/STATUS.md) ("Proximity voice chat").
 
+**Microphone setup** (the game's own *Settings → VIDEO/AUDIO → Audio* tab, main menu or pause menu, section *Voice
+Chat* under *Other*): *Mic Volume* (0–400 %, default 200 % = +6 dB, `[Voice] MicrophoneGain`), *Input Device*
+(Default or any microphone, `MicrophoneDevice`), and *Voice Activation*: a live level meter whose slider handle (with
+a yellow marker) is the activation threshold; drag it so the bar turns green when you speak but not when you are
+quiet. *Test Mic* opens the microphone for the meter while the tab is open, even outside a session (it closes with the
+tab; in a session with your mic live the meter already shows it). *Hear Myself* plays your voice back as the others
+hear it (`MicTestLoopback`, off by default). A chosen device always uses Unity capture and the ADPCM codec, because
+Steam voice records the system default device only.
+
 Config file: `<profile>\BepInEx\config\climbtogether.coop.cfg`.
 
 ## Layout

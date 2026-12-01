@@ -15,6 +15,8 @@ namespace ClimbTogether.UI.Voice
         public static ConfigEntry<float> ThresholdDb;
         public static ConfigEntry<bool> MicMuted;
         public static ConfigEntry<string> MicDevice;
+        public static ConfigEntry<float> MicGain;
+        public static ConfigEntry<bool> TestLoopback;
         public static ConfigEntry<float> OutputVolume;
         public static ConfigEntry<float> Rolloff;
         public static ConfigEntry<VoiceCodecChoice> Codec;
@@ -35,7 +37,9 @@ namespace ClimbTogether.UI.Voice
             PushToTalkKey = cfg.Bind("Voice", "PushToTalkKey", KeyCode.B, "Push-to-talk key (InputMode = PushToTalk). Default B: unbound in the vanilla controls; V is the ping key, T the chat key.");
             ThresholdDb = cfg.Bind("Voice", "ActivationThresholdDb", -42f, new ConfigDescription("Voice activity threshold in dBFS (lower = more sensitive).", new AcceptableValueRange<float>(-70f, -10f)));
             MicMuted = cfg.Bind("Voice", "MicMuted", false, "Microphone muted (toggle in the pause menu player list). The microphone is closed while muted.");
-            MicDevice = cfg.Bind("Voice", "MicrophoneDevice", "", "Microphone device name for the fallback capture (empty = system default). Steam voice uses the Steam voice settings.");
+            MicDevice = cfg.Bind("Voice", "MicrophoneDevice", "", "Input device (Settings > Audio > Input Device). Empty = the system default device. Steam voice always records the system default device, so a specific device here always uses Unity's microphone capture and the built-in ADPCM codec.");
+            MicGain = cfg.Bind("Voice", "MicrophoneGain", VoiceMicGain.Default, new ConfigDescription("Microphone volume, applied before the voice activity check and the encoder (Settings > Audio > Mic Volume). 2 = +6 dB (the default); loud peaks are soft-clipped. Steam voice packets are sent as Steam encoded them (Steam has its own gain control): there the gain only moves the meter and the activation level.", new AcceptableValueRange<float>(VoiceMicGain.Min, VoiceMicGain.Max)));
+            TestLoopback = cfg.Bind("Voice", "MicTestLoopback", false, "Settings > Audio > Hear Myself: while the audio settings page is open and the microphone is being tested (or is live in a session), play your own voice back as the others hear it (after the activation gate and the codec).");
             OutputVolume = cfg.Bind("Voice", "OutputVolume", 1f, new ConfigDescription("Overall voice volume (on top of the game's master volume and per-player volumes).", new AcceptableValueRange<float>(0f, 2f)));
             Rolloff = cfg.Bind("Voice", "Rolloff", 1.5f, new ConfigDescription("How fast voices fade with distance: gain = (1 - d/range)^Rolloff beyond 2 m (1 = linear).", new AcceptableValueRange<float>(0.5f, 4f)));
             Codec = cfg.Bind("Voice", "Codec", VoiceCodecChoice.Auto, "Auto: Steam voice (Opus) when every player has Steam, else the built-in ADPCM codec. Fallback: always ADPCM.");
@@ -50,6 +54,9 @@ namespace ClimbTogether.UI.Voice
         public static KeyCode PttKeyValue => PushToTalkKey?.Value ?? KeyCode.B;
         public static float ThresholdValue => Mathf.Clamp(ThresholdDb?.Value ?? -42f, -70f, -10f);
         public static bool MicMutedValue => MicMuted?.Value ?? false;
+        public static float MicGainValue => VoiceMicGain.Clamp(MicGain?.Value ?? VoiceMicGain.Default);
+        public static string MicDeviceValue => MicDevice?.Value ?? "";
+        public static bool TestLoopbackValue => TestLoopback?.Value ?? false;
         public static float OutputVolumeValue => Mathf.Clamp(OutputVolume?.Value ?? 1f, 0f, 2f);
         public static float RolloffValue => Mathf.Clamp(Rolloff?.Value ?? 1.5f, 0.5f, 4f);
         public static bool IndicatorsValue => Indicators?.Value ?? true;
