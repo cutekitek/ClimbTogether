@@ -81,6 +81,7 @@ namespace ClimbTogether.Game.World
             Followers.Clear();
             Ready.Clear();
             SetInGame(Net.LocalPeer, false);
+            SessionPause.HostRunStarted();
             int n = 0;
             foreach (var p in Net.Peers) if (!p.IsLocal) { SendRunStart(p.Id); n++; }
             if (n > 0) StartGate.Arm(); else StartGate.Reset();

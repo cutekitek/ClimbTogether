@@ -101,7 +101,7 @@ namespace ClimbTogether.Game.Players
                 {
                     // colliders are off in an inactive level: no raycasts; stand in front of the machine's pivot (its base)
                     t = mt;
-                    return mt.position + mt.forward * 1.6f + Vector3.up * 1.1f;
+                    return SpawnPlacement.StandOn(mt.position + mt.forward * 1.6f);
                 }
                 foreach (var dir in new[] { mt.forward, mt.forward + mt.right * 0.6f, mt.forward - mt.right * 0.6f })
                 {
@@ -110,8 +110,8 @@ namespace ClimbTogether.Game.Players
                     // must be the floor the machine stands on (behind/beside a machine can be outside the room: a hit
                     // 15 m lower killed a respawning player)
                     if (Mathf.Abs(hit.point.y - mt.position.y) > 1.0f) continue;
-                    var stand = hit.point + Vector3.up * 1.1f;
-                    if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, PlayerMask() & ~PlayerLayerBit(), QueryTriggerInteraction.Ignore)) continue;
+                    var stand = SpawnPlacement.StandOn(hit.point);   // capsule bottom 0.4 m above the floor
+                    if (SpawnPlacement.Blocked(stand, PlayerMask() & ~PlayerLayerBit())) continue;
                     t = mt;
                     return stand;
                 }
@@ -129,8 +129,8 @@ namespace ClimbTogether.Game.Players
                     var p = Vector3.Lerp(entrance.position, exit.position, f) + Vector3.up * 1.5f;
                     if (Physics.Raycast(p, Vector3.down, out var hit, 20f, PlayerMask(), QueryTriggerInteraction.Ignore))
                     {
-                        var stand = hit.point + Vector3.up * 1.1f;
-                        if (!Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 0.9f, 0.35f, PlayerMask(), QueryTriggerInteraction.Ignore))
+                        var stand = SpawnPlacement.StandOn(hit.point);
+                        if (!SpawnPlacement.Blocked(stand, PlayerMask() & ~PlayerLayerBit()))
                             return stand;
                     }
                 }
