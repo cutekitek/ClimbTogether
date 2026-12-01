@@ -95,8 +95,11 @@ namespace ClimbTogether.Game.Interact
             {
                 if (TargetsPlayers(tz.entityTags) && StaticIds.TryGet(tz.transform, out var id) && id.IsStatic)
                 {
+                    // a chain that touches the death mass stays per player (MassGate books it), unless it also opens a
+                    // door: door state is the host's, so a client's run alone can never open it (the I4 prison's alt
+                    // entrance "Trigger - Disable I4 Sequence" → finishCounter → L_CargoDoor.Open stayed shut for all)
                     bool mass = MassScopes.ReachesMass(tz, tz.onEnter, tz.onExit);
-                    if (!mass) c = (Relayable(tz.onEnter, out _), Relayable(tz.onExit, out _));
+                    if (!mass || OpensDoor(tz.onEnter) || OpensDoor(tz.onExit)) c = (Relayable(tz.onEnter, out _), Relayable(tz.onExit, out _));
                 }
                 else if (!StaticIds.TryGet(tz.transform, out _)) return c;   // level not indexed yet: classify later
             }
@@ -141,6 +144,25 @@ namespace ClimbTogether.Game.Interact
                 foreach (var sub in CloserRules.Relayed(ev, i, target, m, CloserRules.Rules.Current))
                     Walk(sub, depth + 1, seen, ref host, ref local);
             }
+        }
+
+        /// <summary>Does the chain (through the relays CloserRules follows) call UT_Door.Open on a door?</summary>
+        internal static bool OpensDoor(UnityEventBase ev) => OpensDoor(ev, 0, new HashSet<UnityEventBase>());
+
+        private static bool OpensDoor(UnityEventBase ev, int depth, HashSet<UnityEventBase> seen)
+        {
+            if (ev == null || depth > 6 || !seen.Add(ev)) return false;
+            int n = ev.GetPersistentEventCount();
+            for (int i = 0; i < n; i++)
+            {
+                var target = ev.GetPersistentTarget(i);
+                if (target == null) continue;
+                string m = ev.GetPersistentMethodName(i) ?? "";
+                if (target is UT_Door && m == "Open") return true;
+                foreach (var sub in CloserRules.Relayed(ev, i, target, m, CloserRules.Rules.Current))
+                    if (OpensDoor(sub, depth + 1, seen)) return true;
+            }
+            return false;
         }
 
         private static void WalkGroups(UT_ActivatableController ac, int depth, HashSet<UnityEventBase> seen, ref string host, ref string local)
@@ -271,8 +293,10 @@ namespace ClimbTogether.Game.Interact
                     if (tz == null || !TargetsPlayers(tz.entityTags)) continue;
                     total++;
                     if (Doors.ClosesDoorPublic(tz.onEnter) || Doors.ClosesDoorPublic(tz.onExit)) { gated++; rows.Append($"GATED   {lvl.name} :: {tz.name}\n"); continue; }
-                    if (MassScopes.ReachesMass(tz, tz.onEnter, tz.onExit)) { mass++; rows.Append($"MASS    {lvl.name} :: {tz.name}\n"); continue; }
+                    bool doorOpen = OpensDoor(tz.onEnter) || OpensDoor(tz.onExit);
+                    if (!doorOpen && MassScopes.ReachesMass(tz, tz.onEnter, tz.onExit)) { mass++; rows.Append($"MASS    {lvl.name} :: {tz.name}\n"); continue; }
                     bool e = Relayable(tz.onEnter, out var we), x = Relayable(tz.onExit, out var wx);
+                    if ((e || x) && doorOpen && MassScopes.ReachesMass(tz, tz.onEnter, tz.onExit)) { relayed++; rows.Append($"RELAY   {lvl.name} :: {tz.name}  [mass + door open: {we ?? wx}]\n"); continue; }
                     if (e || x) { relayed++; rows.Append($"RELAY   {lvl.name} :: {tz.name}  [{(e ? "enter: " + we : "")}{(x ? " exit: " + wx : "")}]\n"); }
                     else if ((we ?? wx) != null && (we ?? wx).StartsWith("local")) { blocked++; rows.Append($"BLOCKED {lvl.name} :: {tz.name}  [{we ?? wx}]\n"); }
                 }
