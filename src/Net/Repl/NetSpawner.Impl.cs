@@ -29,6 +29,13 @@ namespace ClimbTogether.Networking
 
         // ---- additive public API (see report) ----
 
+        /// <summary>
+        /// Game hook: true for an object the despawner must not touch (an item in the local player's inventory). The
+        /// object is still unregistered and forgotten; only the destroy / hide is skipped.
+        /// </summary>
+        public static Func<GameObject, bool> KeepOnDespawn;
+        public static int KeptOnDespawn;
+
         /// <summary>Live dynamic spawns known on this machine.</summary>
         public static int LiveCount => _live.Count;
         /// <summary>Spawns waiting for their level to load.</summary>
@@ -231,6 +238,8 @@ namespace ClimbTogether.Networking
             CtLog.Debug($"Despawn {id}: {(go != null ? go.name : "no object")}{(runDespawner ? "" : " (forget only)")}");
             if (obj != null && obj.IsRegistered) Replicator.Unregister(obj);
             if (!runDespawner || go == null) return;
+            // central guard: a despawn (live, resync replay, level forget) never destroys what the local player carries
+            if (KeepOnDespawn != null && KeepOnDespawn(go)) { KeptOnDespawn++; CtLog.Info($"Despawn {id}: {go.name} is the local player's (inventory), kept"); return; }
             var despawn = known ? GetDespawner(kind) : (g => { if (g != null) UnityEngine.Object.Destroy(g); });
             using (Net.Suppress())
             {

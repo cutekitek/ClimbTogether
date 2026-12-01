@@ -56,6 +56,23 @@ namespace ClimbTogether.Dev
                     return Drop(p, Array.IndexOf(parts, "bag") > 0);
                 case "worlditems": return WorldItems(p, F(parts, 1, 25f));
                 case "invlist": return InvList();
+                case "tpmatch":
+                {
+                    // tpmatch Fragment: stand next to the nearest active, synchronised world item whose prefab / name matches
+                    string frag = parts.Length > 1 ? parts[1] : "Beans";
+                    Item_Object best = null; float bd = float.MaxValue;
+                    foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                    {
+                        if (io == null || io.itemData == null || io.itemData.inventory != null || io.GetComponent<NetObject>() == null) continue;
+                        if ((io.itemData.prefabName ?? "").IndexOf(frag, StringComparison.OrdinalIgnoreCase) < 0 && io.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        float d = (io.transform.position - p.transform.position).sqrMagnitude;
+                        if (d < bd) { bd = d; best = io; }
+                    }
+                    if (best == null) return "no world item matching " + frag;
+                    p.Teleport(best.transform.position + Vector3.up * 0.8f);
+                    var bno = best.GetComponent<NetObject>();
+                    return $"teleported to {best.name} {(bno.IsRegistered ? bno.Id.ToString() : "unreg")} ({Mathf.Sqrt(bd):0.0} m away)";
+                }
                 case "resync":
                 {
                     // the console command ct_resync (host): the full join sync again to every client

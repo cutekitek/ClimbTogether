@@ -104,6 +104,8 @@ namespace ClimbTogether.Game.Interact
             Net.On<ItemUseEvent>((m, ctx) => { if (!ctx.IsLocal) try { RemoteItemUse?.Invoke(ctx.Sender, m.Hand, m.Kind, m.Prefab); } catch (Exception e) { CtLog.Error("RemoteItemUse", e); } });
 
             NetSpawner.RegisterKind(SpawnKinds.ItemObject, ItemFactory, ItemDespawn);
+            // every despawn kind (items, entities = denizen items, props): never destroy what the local player carries
+            NetSpawner.KeepOnDespawn = go => FixesOn && IsInLocalInventory(go);
             SpawnRouting.Register(10, go => go != null && go.GetComponent<Item_Object>() != null && AnnounceRuntime(go, NetConst.HostPeer));
         }
 
