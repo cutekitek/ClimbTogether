@@ -72,6 +72,9 @@ namespace ClimbTogether.Game.Economy
 
         internal static void MarkDirty() => _nextPoll = 0f;
 
+        /// <summary>Resend the own perk list (a peer joined and has none of it yet).</summary>
+        internal static void Republish() { _lastSentSig = ""; _nextPoll = 0f; }
+
         public static void Update()
         {
             if (!Net.Active) return;

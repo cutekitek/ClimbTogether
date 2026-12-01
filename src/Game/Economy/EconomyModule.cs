@@ -92,8 +92,9 @@ namespace ClimbTogether.Game.Economy
         }
 
         /// <summary>CL_GameManager.AddRoaches prefix. True = run vanilla.</summary>
-        internal static bool BeforeAddRoaches(int i, bool global)
+        internal static bool BeforeAddRoaches(ref int i, bool global)
         {
+            if (Net.IsHost) RoachIncome.HostScale(ref i, global);   // income x player count, applied once, on the host
             if (!Net.Active || global || Net.IsHost) return true;
             if (InteractScope.ClientWorldEffectsBlocked) return false;    // the host performs this change itself
             if (i == 0) return false;
@@ -131,7 +132,7 @@ namespace ClimbTogether.Game.Economy
         {
             if (!_haveHost) return;
             int v = _hostRun;
-            foreach (var u in _unacked) v += u.delta;
+            foreach (var u in _unacked) v += RoachIncome.DisplayDelta(u.delta);
             v = Mathf.Clamp(v, 0, 999);
             if (CL_GameManager.runRoaches != v) CL_GameManager.runRoaches = v;
         }
@@ -145,7 +146,7 @@ namespace ClimbTogether.Game.Economy
     [CriticalPatch]
     internal static class Patch_CL_GameManager_AddRoaches
     {
-        private static bool Prefix(int i, bool global) => EconomyModule.BeforeAddRoaches(i, global);
+        private static bool Prefix(ref int i, bool global) => EconomyModule.BeforeAddRoaches(ref i, global);
     }
 
     public static class EconomyDebug
