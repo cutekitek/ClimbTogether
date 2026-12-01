@@ -52,7 +52,9 @@ namespace ClimbTogether.UI
             // ---- pause menu (only inspected while it is open)
             GameObject pause = null;
             try { pause = CL_GameManager.gMan != null ? CL_GameManager.gMan.pauseMenu : null; } catch { }
-            if (pause != null && pause.activeInHierarchy && pause.GetInstanceID() != _pauseMenuDone)
+            // Only while the pause menu's main page (with RESUME) is showing: with the Settings page open, the group with
+            // the most buttons is the settings tab row, and the button ended up there (pushing GAMEPLAY under SAVE AND CLOSE).
+            if (pause != null && pause.activeInHierarchy && pause.GetInstanceID() != _pauseMenuDone && ResumeVisible(pause))
             {
                 if (TryInject(pause, true, "pause menu", ++_pauseTries >= MaxTries) || _pauseTries >= MaxTries)
                 { _pauseMenuDone = pause.GetInstanceID(); _pauseTries = 0; }
@@ -71,7 +73,7 @@ namespace ClimbTogether.UI
             try
             {
                 if (root.GetComponentsInChildren<Transform>(true).Any(t => t.name == CloneName)) return true;
-                var template = PickTemplate(root);
+                var template = PickTemplate(root, fromPause);
                 if (template == null)
                 {
                     if (lastTry) CtLog.Warn($"[UI] {what}: no button to clone; use {CtConfig.MenuKey?.Value} to open the multiplayer menu");
@@ -88,11 +90,20 @@ namespace ClimbTogether.UI
             }
         }
 
-        /// <summary>The group (parent) with the most active, interactable buttons wins; its last button is the template.</summary>
-        private static Button PickTemplate(GameObject root)
+        /// <summary>The group (parent) with the most active, interactable buttons wins; its last button is the template.
+        /// In the pause menu only the RESUME button's own group is considered (never the Settings page's tab rows).</summary>
+        private static Button PickTemplate(GameObject root, bool fromPause)
         {
+            Transform only = null;
+            if (fromPause)
+            {
+                var resume = FindResume(root);
+                if (resume == null || resume.transform.parent == null) return null;
+                only = resume.transform.parent;
+            }
             var buttons = root.GetComponentsInChildren<Button>(false)
-                .Where(b => b != null && b.gameObject.activeInHierarchy && b.interactable && b.transform.parent != null && HasLabel(b))
+                .Where(b => b != null && b.gameObject.activeInHierarchy && b.interactable && b.transform.parent != null && HasLabel(b)
+                            && (only == null || b.transform.parent == only))
                 .ToList();
             if (buttons.Count == 0) return null;
             var group = buttons.GroupBy(b => b.transform.parent)
@@ -100,6 +111,27 @@ namespace ClimbTogether.UI
                 .ThenByDescending(g => g.Key.GetComponent<LayoutGroup>() != null ? 1 : 0)
                 .First();
             return group.OrderBy(b => b.transform.GetSiblingIndex()).Last();
+        }
+
+        private static bool ResumeVisible(GameObject root) => FindResume(root) != null;
+
+        /// <summary>The pause menu's RESUME button while its page is usable. The pages are switched with CanvasGroups, not
+        /// SetActive, so <see cref="Selectable.IsInteractable"/> (which honours CanvasGroup.interactable) is what tells
+        /// the main page from the Settings page.</summary>
+        private static Button FindResume(GameObject root)
+        {
+            try
+            {
+                foreach (var b in root.GetComponentsInChildren<Button>(false))
+                {
+                    if (b == null || !b.gameObject.activeInHierarchy || !b.IsInteractable()) continue;
+                    var tmp = b.GetComponentInChildren<TMPro.TMP_Text>(false);
+                    string t = tmp != null ? tmp.text : b.GetComponentInChildren<Text>(false)?.text;
+                    if (t != null && string.Equals(t.Trim(), "Resume", StringComparison.OrdinalIgnoreCase)) return b;
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static bool HasLabel(Button b) =>
