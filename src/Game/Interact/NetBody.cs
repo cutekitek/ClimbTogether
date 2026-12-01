@@ -113,9 +113,16 @@ namespace ClimbTogether.Game.Interact
         /// <summary>Subclasses: ignore incoming state (e.g. item locally picked up, waiting for the host).</summary>
         protected virtual bool IgnoreState() => false;
 
+        /// <summary>
+        /// Subclasses: the object is not a world object here right now (an item in the local inventory): replication must
+        /// not move it, toggle it or touch its rigidbody (see <see cref="NetItem"/>).
+        /// </summary>
+        protected virtual bool Detached => false;
+
         protected virtual void Update()
         {
             if (!Net.Active || !IsRegistered) return;
+            if (Detached) return;
             if (HasAuthority)
             {
                 if (_forced) ReleaseKinematic();
@@ -187,7 +194,7 @@ namespace ClimbTogether.Game.Interact
 
         private void ForceKinematic()
         {
-            if (Rigid == null || _forced) return;
+            if (Rigid == null || _forced || Detached) return;
             _kinBeforeForce = Rigid.isKinematic;
             Rigid.isKinematic = true;
             _forced = true;
@@ -196,7 +203,8 @@ namespace ClimbTogether.Game.Interact
         private void ReleaseKinematic()
         {
             if (Rigid == null || !_forced) return;
-            Rigid.isKinematic = (Prop != null && Prop.stuck) || _kinBeforeForce;
+            // an item in the local inventory stays kinematic (vanilla bag items are; a dynamic one falls out of the bag)
+            Rigid.isKinematic = (Prop != null && Prop.stuck) || _kinBeforeForce || Detached;
             _forced = false;
         }
 
@@ -232,7 +240,36 @@ namespace ClimbTogether.Game.Interact
             if (ItemObject == null) ItemObject = GetComponent<Item_Object>();
         }
 
-        protected override bool IgnoreState() => LocallyTaken;
+        /// <summary>The item is in the local player's inventory (hand, bag or pouch).</summary>
+        public bool InLocalInventory => ItemObject != null && ItemObject.itemData != null && ItemObject.itemData.inventory != null;
+
+        /// <summary>
+        /// A pending pickup or an item in the local inventory is not a world object here. In the bag the world object IS
+        /// the bag visual (Inventory.AddItemToInventoryScreen re-parents Item.dropObject under Inventory.itemRoot, layer
+        /// "Inventory"): following the host's last world pose would pin it to the pickup spot, where only the inventory
+        /// view draws it (play-test: "only visible when I open the inventory and look at the spot I picked it up from").
+        /// </summary>
+        protected override bool Detached => Items.FixesOn && (LocallyTaken || InLocalInventory);
+
+        protected override bool IgnoreState() => LocallyTaken || Detached;
+
+        /// <summary>Stale registrations of items in the local inventory that were dropped.</summary>
+        public static int StaleUnregistered;
+
+        protected override void Update()
+        {
+            // An item that is ours (in the local inventory, no pickup pending) must not stay replicated: the host
+            // already counts it as taken, and a registration that survived (or came back) would keep feeding it world
+            // state. Drop it here (OnNetUnregistered keeps it kinematic).
+            if (Items.FixesOn && Net.Active && IsRegistered && !LocallyTaken && InLocalInventory && !HasAuthority)
+            {
+                StaleUnregistered++;
+                CtLog.Info($"[Items] {name} {Id} is in the local inventory but was still replicated: unregistered");
+                Replicator.Unregister(this);
+                return;
+            }
+            base.Update();
+        }
 
         // 'unpurchased' (shop item not yet bought) is world state changed by the host's barterer.
         protected override void WriteFlags(BitWriter w)

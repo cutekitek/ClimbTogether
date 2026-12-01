@@ -79,6 +79,14 @@ namespace ClimbTogether.Game.Entities
 
         public bool IsPuppetNow => Net.Active && !HasAuthority;
 
+        /// <summary>
+        /// A denizen that is also an item (slug grub, rat, roach...) which the local player picked up while it was a
+        /// puppet here: it is the local player's item now (hand, bag, or dropped back into the world by them). Its puppet
+        /// pose must never be applied again: the snapshot buffer keeps returning the host's last pose (the pickup spot),
+        /// and in the bag the world object is the bag visual, so it was drawn at the pickup spot by the inventory view.
+        /// </summary>
+        public bool TakenLocally;
+
         /// <summary>Aiming parts driven by a DenizenMovementModule_Turret (gantry turret head...), replicated for every family.</summary>
         internal readonly AimSegments Aim = new AimSegments();
 
@@ -200,7 +208,7 @@ namespace ClimbTogether.Game.Entities
             float health = r.ReadHalf();
             ReadExtra(r, time);
             Aim.Read(r);
-            if (r.Overflow || HasAuthority || Entity == null) return;
+            if (r.Overflow || HasAuthority || Entity == null || TakenLocally) return;
 
             _buf.Push(time, s);
             if (!_hasSnap && !PoseOverridden) { _hasSnap = true; ApplySnap(s); }
@@ -257,7 +265,7 @@ namespace ClimbTogether.Game.Entities
 
         protected virtual void Update()
         {
-            if (Entity == null) return;
+            if (Entity == null || TakenLocally) return;
             bool puppet = IsPuppetNow;
             if (puppet != _puppetApplied) ApplyPuppetMode(puppet);
             CarryTick();
