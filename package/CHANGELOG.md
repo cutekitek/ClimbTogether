@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.11
+
+Everyone needs this version: it does not connect with 0.3.10.
+
+- Pause never gets stuck any more. Before, pressing END RUN, RESTART or leaving from the pause menu (as a client or the host) left everyone else frozen. Now the host keeps track of who is really paused, everyone re-sends their state every 2 s, and a paused game heals itself if a message is lost or a player leaves, dies or loads.
+- Respawn button on the break-room computers: open RESPAWN on the desktop to bring back a dead teammate at that break room. It costs 5 roaches from the team pool ([Rules] ComputerRespawn, ComputerRespawnCost). Respawning when a break room loads still works as before.
+- ct_respawn and break-room respawns place you safely on the floor instead of sometimes inside it.
+- Roach income is multiplied by the number of players (deposit slots, Roach Banker, recycler, recycled disks, win banking). Spending is not scaled. [Economy] RoachIncomeScalesWithPlayers / RoachIncomeFactor.
+- In multiplayer, Calming Buddy is removed from the trinket pool and the CHILL OUT ad from Neurotech Advertising (the perk keeps its other ads). Both slow time for everyone. To remove the whole Neurotech perk, add Perk_NeurotechAds to [Economy] SessionBannedPerks.
+- Funniest Timeline, Pheromone Glands and Employee Motivator now work for the whole team. If any player has Funniest Timeline or Pheromone Glands, the roach spawns change for everyone, the same way. The mass speeds up by the strongest living player's Employee Motivator.
+- The Nest prison's exit shutter (L_CargoDoor) opens when a client walks through the alternate entrance's trigger, also when the host is dead or elsewhere.
+- Items: a kit copy (flashlight, handgun, ammo...) that a player dropped can be picked up by anyone again. ct_resync, late joins and level loads never remove items from anyone's hands or bag (cans of beans included).
+- Voice is much louder. The mic volume now also works on Steam voice. Each speaker is levelled automatically ([Voice] AutoGain), voices get a +14 dB playback boost ([Voice] PlaybackBoostDb), and the per-player volume goes up to 400 %.
+
 ## 0.3.10
 
 Everyone needs this version: it does not connect with 0.3.9.
