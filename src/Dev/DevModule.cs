@@ -1241,6 +1241,8 @@ namespace ClimbTogether.Dev
                         if (itemDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + itemDev); break; }
                         string flow = WorldFlowDev.Run(parts, player); // lift gate / restart avatars (Dev/WorldFlowDev.cs)
                         if (flow != null) { CtLog.Info("[Dev] " + parts[0] + ": " + flow); break; }
+                        string creature = player != null ? CreatureDev.Run(parts, player) : null;   // Dev/CreatureDev.cs
+                        if (creature != null) { CtLog.Info("[Dev] " + parts[0] + ": " + creature); break; }
                         if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
                         break;
                 }

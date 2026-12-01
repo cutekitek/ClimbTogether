@@ -45,6 +45,9 @@ namespace ClimbTogether.Game.Entities
             Net.On<VentReleaseMsg>(VentBrain.OnReleaseMsg);
             Net.On<GantryBatteryMsg>(EntityPickups.OnBatteryMsg);
             Net.On<EntityTakenMsg>(EntityPickups.OnTakenMsg);
+            RoachSync.Init();   // explosive roaches, roaches on the bazaar counter (EntitiesBase + 42..43)
+            MotherSync.Init();  // the Nest mother's anger is shared (EntitiesBase + 44)
+            RoachCounter.Init(); // dropped denizen items get their drop layer everywhere (EntitiesBase + 45)
 
             NetSpawner.RegisterKind(SpawnKinds.Entity, EntitySpawns.Factory);
             SpawnRouting.Register(50, EntitySpawns.Route);
@@ -63,6 +66,7 @@ namespace ClimbTogether.Game.Entities
             BarnacleSync.Tick();
             ProxyContact.Tick();
             EncounterZones.Tick();
+            RoachCounter.Tick();
             SpawnCapture.Flush();
             if (Time.unscaledTime > _nextGc)
             {
@@ -84,6 +88,9 @@ namespace ClimbTogether.Game.Entities
             ProjectileSync.Clear();
             Targeting.Clear();
             Explosions.Clear();
+            RoachSync.Clear();
+            MotherSync.Clear();
+            RoachCounter.Clear();
             EncounterZones.Clear();
         }
 
