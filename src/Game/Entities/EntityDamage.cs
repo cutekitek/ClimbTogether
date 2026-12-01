@@ -40,9 +40,60 @@ namespace ClimbTogether.Game.Entities
 
         internal static readonly Dictionary<EntityNet, float> _hurtThrottle = new Dictionary<EntityNet, float>();
 
+        /// <summary>Entities whose GameEntity.Start ran (via CL_GameManager.gameEntityOnStart, EntitiesModule).</summary>
+        private static readonly HashSet<int> _started = new HashSet<int>();
+        private sealed class Deferred { public string Type; public byte Killer; public float Since; public int ActiveTicks; }
+        private static readonly Dictionary<EntityNet, Deferred> _deferred = new Dictionary<EntityNet, Deferred>();
+        public static int KillsDeferred;
+
+        internal static void MarkStarted(GameEntity e) { if (e != null) _started.Add(e.GetInstanceID()); }
+
+        /// <summary>A remote kill for an entity whose Start has not run yet (level just built, a joiner's ledger replay) waits:
+        /// vanilla Kill overrides use fields set in Start (DEN_Barnacle: clipHandler, tongueInterface) and threw halfway
+        /// through, after dead was already set (no tongue kill, no death animation).</summary>
         public static void ApplyRemoteKill(EntityNet net, string type, byte killer)
         {
             if (net == null || net.Entity == null || net.Entity.dead) return;
+            if (!_started.Contains(net.Entity.GetInstanceID()))
+            {
+                if (!_deferred.ContainsKey(net))
+                {
+                    _deferred[net] = new Deferred { Type = type, Killer = killer, Since = Time.unscaledTime };
+                    KillsDeferred++;
+                }
+                return;
+            }
+            KillNow(net, type, killer);
+        }
+
+        /// <summary>Runs deferred kills once the entity started, or has been active for two ticks (Start always runs before
+        /// an enabled object's first Update), or after 30 s.</summary>
+        internal static void TickDeferred()
+        {
+            if (_deferred.Count == 0) return;
+            List<EntityNet> done = null;
+            foreach (var kv in _deferred)
+            {
+                var net = kv.Key; var d = kv.Value;
+                bool gone = net == null || net.Entity == null || net.Entity.dead;
+                bool ready = !gone && (_started.Contains(net.Entity.GetInstanceID())
+                                       || (net.Entity.isActiveAndEnabled && ++d.ActiveTicks >= 2)
+                                       || Time.unscaledTime - d.Since > 30f);
+                if (gone || ready) (done ?? (done = new List<EntityNet>())).Add(net);
+            }
+            if (done == null) return;
+            foreach (var net in done)
+            {
+                var d = _deferred[net];
+                _deferred.Remove(net);
+                if (net == null || net.Entity == null || net.Entity.dead) continue;
+                CtLog.Info($"[Entities] deferred remote kill of {net.name} applied {Time.unscaledTime - d.Since:0.00} s late (started={_started.Contains(net.Entity.GetInstanceID())})");
+                KillNow(net, d.Type, d.Killer);
+            }
+        }
+
+        private static void KillNow(EntityNet net, string type, byte killer)
+        {
             var info = Damageable.DamageInfo.CreateDamageInfo(0f, type ?? "");
             if (killer == Net.LocalPeer && killer != NetConst.InvalidPeer) info.sourceEntity = ENT_Player.GetPlayer();
             else if (killer != NetConst.InvalidPeer) info.sourceEntity = PlayerRegistry.Get(killer)?.Entity;
@@ -136,7 +187,7 @@ namespace ClimbTogether.Game.Entities
 
         internal static void Clear()
         {
-            StaticKillLedger.Clear(); PendingLedger.Clear(); _hurtThrottle.Clear();
+            StaticKillLedger.Clear(); PendingLedger.Clear(); _hurtThrottle.Clear(); _deferred.Clear(); _started.Clear();
         }
     }
 

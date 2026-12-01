@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.10
+
+Everyone needs this version: it does not connect with 0.3.9.
+
+- Clients can hit and kill grubs (and roaches, rats, etc.) that were spawned during play or dropped by a player. Before, only level-placed ones could be hit. Killing such a grub near the Mother angers her at that player, the same for everyone.
+- Button presses are no longer lost for a player who is still loading. Presses made while someone loads (or before they join) run on their machine once their level is ready, so counters and what they drive end up the same for everyone. Example: the Nest prison's field buttons, the Mother's focus and the probe doors.
+- Creatures killed before a loading player's level finished starting now die properly there (e.g. barnacles kept their tongue).
+
 ## 0.3.9
 
 Everyone needs this version: it does not connect with 0.3.8.

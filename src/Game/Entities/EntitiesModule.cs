@@ -67,6 +67,7 @@ namespace ClimbTogether.Game.Entities
             ProxyContact.Tick();
             EncounterZones.Tick();
             RoachCounter.Tick();
+            EntityKills.TickDeferred();
             SpawnCapture.Flush();
             if (Time.unscaledTime > _nextGc)
             {
@@ -134,6 +135,7 @@ namespace ClimbTogether.Game.Entities
 
         private static void OnEntityStart(GameEntity e)
         {
+            EntityKills.MarkStarted(e);
             if (!Net.Active || e == null) return;
             try { EntityNet.AttachFor(e); } catch (Exception ex) { CtLog.Debug("[Entities] attach on start: " + ex.Message); }
         }
