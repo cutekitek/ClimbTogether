@@ -48,10 +48,20 @@ Talk to the players near you. Voices come from the other players' heads and fade
   per player. The list is there even when the host turned voice off (greyed out).
 - **Dead players** hear everyone, wherever they are, but only other dead players hear them.
 - In the main menu lobby everyone in the session hears everyone.
-- The microphone is opened only while you are in a session with voice chat on, and closed when you leave, mute it or
-  set `InputMode = Off`. `[Voice] Enabled = false` turns voice chat off completely on your side.
-- Steam voice is used when every player runs Steam; otherwise a built-in codec (`[Voice] MicrophoneDevice` picks the
-  microphone). Voice uses the game's master volume, plus `[Voice] OutputVolume`.
+- The microphone is opened only while you are in a session with voice chat on (or while you test it on the Audio
+  settings tab), and closed when you leave, mute it or set `InputMode = Off`. `[Voice] Enabled = false` turns voice chat off completely on your side.
+- **Microphone setup:** in the game's own *Settings → VIDEO/AUDIO → Audio* tab (main menu or pause menu), the
+  *Voice Chat* section under *Other* has:
+  - *Mic Volume* (0–400 %, default 200 %, which is +6 dB; very loud peaks are softened instead of distorting);
+  - *Input Device* (Default, or pick a microphone);
+  - *Voice Activation*: a live level meter. The slider handle with the yellow line is the activation threshold: drag
+    it so the bar turns green when you talk but stays grey when you are quiet;
+  - *Test Mic*: opens your microphone for the meter while this tab is open, even outside a session (it closes when
+    you leave the tab). In a session with your mic on, the meter already shows it (*Mic Live*);
+  - *Hear Myself*: hear your own voice as the others hear it (off by default; use headphones).
+- Steam voice is used when every player runs Steam and you use the default device; a chosen device always uses the
+  built-in codec (Steam voice can only record the system default device). Voice uses the game's master volume, plus
+  `[Voice] OutputVolume`.
 
 ## Known limitations
 - This is an early version (0.1.0). Expect desyncs, especially with physics props and rare events.

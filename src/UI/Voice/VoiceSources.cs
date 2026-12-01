@@ -27,14 +27,18 @@ namespace ClimbTogether.UI.Voice
         private float[] _out = new float[4096];
         private readonly VoiceResampler _rs = new VoiceResampler();
 
+        private readonly string _wanted;
+
+        /// <param name="device">Device name (Microphone.devices); null or empty = the system default device.</param>
+        public MicSource(string device) { _wanted = string.IsNullOrEmpty(device) ? null : device; }
+
         public string Name => "microphone '" + (string.IsNullOrEmpty(_device) ? "default" : _device) + "' " + _rate + " Hz";
         public VoiceCodecId Codec => VoiceCodecId.Adpcm16k;
-        public static bool Recording(string dev) { try { return Microphone.IsRecording(dev); } catch { return false; } }
+        public static bool Recording(string dev) { try { return Microphone.IsRecording(string.IsNullOrEmpty(dev) ? null : dev); } catch { return false; } }
 
         public bool Start()
         {
-            _device = VoiceConfig.MicDevice?.Value;
-            if (string.IsNullOrEmpty(_device)) _device = null;
+            _device = _wanted;
             if (Microphone.devices == null || Microphone.devices.Length == 0) { CtLog.Warn("[Voice] no microphone found"); return false; }
             if (_device != null && Array.IndexOf(Microphone.devices, _device) < 0)
             {

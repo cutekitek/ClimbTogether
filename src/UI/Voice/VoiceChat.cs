@@ -46,6 +46,20 @@ namespace ClimbTogether.UI.Voice
         public static string CaptureWhyOff = "";
         public static bool Transmitting => Time.realtimeSinceStartupAsDouble - _lastSent < 0.2;
         public static bool Capturing => _src != null;
+        /// <summary>Capture open for the settings page's mic test only (nothing is sent).</summary>
+        public static bool TestOnly => _src != null && _testOnly;
+        /// <summary>The activation gate (or push-to-talk) passed a frame recently: what the meter shows as "talking".</summary>
+        public static bool GateOpen => _src != null && Time.realtimeSinceStartupAsDouble - _lastGateOpen < 0.15;
+        /// <summary>The device the open source records from ("" = default; also the synthetic/Steam source's config).</summary>
+        public static string CaptureDevice => _srcDevice ?? "";
+        private static string _srcDevice;
+        private static bool _testOnly;
+        private static double _lastGateOpen = -10;
+        private static float _nextTestLog;
+        // loopback ("Hear Myself"): your own frames, after the gate and the codec, played back locally
+        private static VoiceSpeaker _loop;
+        private static ushort _loopSeq;
+        private static readonly float[] _loopDec = new float[8192];
 
         // ---------------------------------------------------------------- playback
         public static readonly Dictionary<byte, VoiceSpeaker> Speakers = new Dictionary<byte, VoiceSpeaker>();
@@ -127,13 +141,16 @@ namespace ClimbTogether.UI.Voice
             VoiceSpeaker.OutputRate = AudioSettings.outputSampleRate;
             if (!Net.Active)
             {
-                if (_src != null) StopCapture("not in a session");
+                UpdateCapture(); // closed outside a session, except for the settings page's mic test
+                UpdateLoopback();
+                if (_testOnly && _src != null && Time.unscaledTime >= _nextTestLog) { _nextTestLog = Time.unscaledTime + 5f; LogTest(); }
                 return;
             }
             if (Net.IsHost) HostTick();
             float now = Time.unscaledTime;
             if (now >= _nextStateCheck) { _nextStateCheck = now + 0.25f; ReportLocalState(); }
             UpdateCapture();
+            UpdateLoopback();
             if (now >= _nextStatsLog) { _nextStatsLog = now + 5f; LogStats(); }
         }
 
@@ -157,39 +174,66 @@ namespace ClimbTogether.UI.Voice
         {
             if (Synthetic != null) return SrcKind.Synthetic;
             if (Dev.QuietTest.Enabled) return SrcKind.None; // automated tests never open a real microphone
-            if (Settings.SteamCodec && VoiceConfig.Codec?.Value != VoiceCodecChoice.Fallback && SteamVoice.Available) return SrcKind.Steam;
+            // Steam voice always records the system default device: a chosen device means Unity capture (+ ADPCM)
+            if (VoiceConfig.MicDeviceValue.Length == 0 && Settings.SteamCodec && VoiceConfig.Codec?.Value != VoiceCodecChoice.Fallback && SteamVoice.Available) return SrcKind.Steam;
             return SrcKind.Mic;
         }
+
+        /// <summary>The settings page's mic test needs PCM for the meter: Unity capture of the chosen (or default) device.</summary>
+        private static SrcKind DesiredTestSource()
+        {
+            if (Synthetic != null) return SrcKind.Synthetic;
+            if (Dev.QuietTest.Enabled) return SrcKind.None;
+            return SrcKind.Mic;
+        }
+
+        private static string DeviceLabel(string d) => string.IsNullOrEmpty(d) ? "default" : "'" + d + "'";
 
         private static void UpdateCapture()
         {
             bool want = WantCapture(out string why);
-            var kind = want ? DesiredSource() : SrcKind.None;
+            // the only exception to "no microphone outside a session with voice on": the audio settings page's mic test
+            bool test = !want && VoiceSettingsPage.TestRequested;
+            var kind = want ? DesiredSource() : test ? DesiredTestSource() : SrcKind.None;
             if (want && kind == SrcKind.None) why = "-ct-quiet (real microphone never opened; use the synthetic source)";
-            CaptureWhyOff = why ?? "";
-            if (kind == SrcKind.None) { if (_src != null) StopCapture(why); return; }
+            if (test && kind == SrcKind.None) why = "mic test: -ct-quiet (real microphone never opened; use the synthetic source)";
+            CaptureWhyOff = kind == SrcKind.None ? why ?? "" : "";
+            if (kind == SrcKind.None) { if (_src != null) StopCapture(_testOnly && !test ? "mic test ended (audio settings page closed or test off)" : why ?? "off"); return; }
+            string dev = VoiceConfig.MicDeviceValue;
             if (_src != null && _srcKind != kind) StopCapture("switching to " + kind);
+            else if (_src != null && dev != (_srcDevice ?? ""))
+            {
+                StopCapture($"input device changed from {DeviceLabel(_srcDevice)} to {DeviceLabel(dev)}" +
+                            (kind == SrcKind.Mic ? "" : $" ({kind} source: no device reopened)"));
+                _retryAt = 0f;
+            }
             if (_src == null)
             {
                 if (Time.unscaledTime < _retryAt) return;
-                StartCapture(kind);
+                StartCapture(kind, dev, !want);
                 if (_src == null) { _retryAt = Time.unscaledTime + 5f; return; }
+            }
+            if (_testOnly == want)
+            {
+                _testOnly = !want;
+                CtLog.Info($"[Voice] capture {CaptureName} now {(want ? "live (session)" : "mic test only (nothing sent)")}");
             }
             try { Pump(); }
             catch (Exception e) { CtLog.Warn("[Voice] capture failed: " + e.Message); StopCapture("error"); _retryAt = Time.unscaledTime + 5f; }
         }
 
-        private static void StartCapture(SrcKind kind)
+        private static void StartCapture(SrcKind kind, string device, bool testOnly)
         {
-            IVoiceSource s = kind == SrcKind.Synthetic ? Synthetic : kind == SrcKind.Steam ? new SteamVoiceSource() : (IVoiceSource)new MicSource();
+            IVoiceSource s = kind == SrcKind.Synthetic ? Synthetic : kind == SrcKind.Steam ? new SteamVoiceSource() : (IVoiceSource)new MicSource(device);
             bool ok;
             try { ok = s.Start(); }
             catch (Exception e) { CtLog.Warn($"[Voice] could not open {s.Name}: {e.Message}"); ok = false; }
             if (!ok) { CtLog.Warn("[Voice] capture not started: " + s.Name); return; }
-            _src = s; _srcKind = kind;
+            _src = s; _srcKind = kind; _srcDevice = device ?? ""; _testOnly = testOnly;
             _pending.Clear(); _gate.Reset(); _enc.Reset(); _pttWas = false;
-            CtLog.Info($"[Voice] capture started: {s.Name} (codec {s.Codec}, mode {VoiceConfig.ModeValue}, threshold {VoiceConfig.ThresholdValue:0} dB)");
-            if (!_toastShown && kind != SrcKind.Synthetic)
+            CtLog.Info($"[Voice] capture started{(testOnly ? " for the mic test (nothing sent)" : "")}: {s.Name} (codec {s.Codec}, device {DeviceLabel(device)}, " +
+                       $"gain {VoiceConfig.MicGainValue:0.00} ({VoiceMicGain.ToDb(VoiceConfig.MicGainValue):+0.0;-0.0} dB), mode {VoiceConfig.ModeValue}, threshold {VoiceConfig.ThresholdValue:0} dB)");
+            if (!_toastShown && kind != SrcKind.Synthetic && !testOnly)
             {
                 _toastShown = true;
                 string how = VoiceConfig.ModeValue == VoiceInputMode.PushToTalk ? "hold " + VoiceConfig.PttKeyValue + " to talk" : "voice activity";
@@ -201,11 +245,12 @@ namespace ClimbTogether.UI.Voice
         {
             if (_src == null) return;
             var s = _src;
-            _src = null; _srcKind = SrcKind.None;
+            string dev = _srcDevice;
+            _src = null; _srcKind = SrcKind.None; _srcDevice = null; _testOnly = false;
             try { s.Stop(); } catch (Exception e) { CtLog.Debug("[Voice] stop: " + e.Message); }
             _pending.Clear(); _gate.Reset();
             LocalLevelDb = -120f;
-            CtLog.Info($"[Voice] capture stopped ({why}): {s.Name} released; unity mic recording={MicSource.Recording(VoiceConfig.MicDevice?.Value is string d && d.Length > 0 ? d : null)} steam recording={SteamVoice.Recording}");
+            CtLog.Info($"[Voice] capture stopped ({why}): {s.Name} released; unity mic recording={MicSource.Recording(dev)} steam recording={SteamVoice.Recording}");
         }
 
         private static bool PttHeld()
@@ -220,46 +265,107 @@ namespace ClimbTogether.UI.Voice
         private static bool Decide(float levelDb, out bool spurt)
         {
             LocalLevelDb = levelDb;
+            bool open;
             if (VoiceConfig.ModeValue == VoiceInputMode.PushToTalk)
             {
                 bool held = PttHeld();
                 spurt = held && !_pttWas;
                 _pttWas = held;
-                return held;
+                open = held;
             }
-            _gate.ThresholdDb = VoiceConfig.ThresholdValue;
-            return _gate.Feed(levelDb, out spurt);
+            else
+            {
+                _gate.ThresholdDb = VoiceConfig.ThresholdValue;
+                open = _gate.Feed(levelDb, out spurt);
+            }
+            if (open) _lastGateOpen = Time.realtimeSinceStartupAsDouble;
+            return open;
         }
+
+        /// <summary>Level of the last frame before the gain (diagnostics: the gain effect in the log).</summary>
+        public static float LocalRawDb = -120f;
 
         private static void Pump()
         {
+            float gain = VoiceConfig.MicGainValue;
             if (_src is SteamVoiceSource steam)
             {
                 double t = Time.realtimeSinceStartupAsDouble;
                 if (t < _nextSteamPoll) return;
                 _nextSteamPoll = t + 0.04;
                 var pkt = steam.ReadPacket();
-                if (pkt == null || pkt.Length == 0) { Decide(-120f, out _); return; }
+                if (pkt == null || pkt.Length == 0) { LocalRawDb = -120f; Decide(-120f, out _); return; }
                 int n = SteamVoice.Decode(pkt, pkt.Length, _dec);
-                float db = VoiceDsp.ToDb(VoiceDsp.Rms(_dec, 0, n));
+                // Steam packets are sent as Steam encoded them (no Opus encoder here): the gain moves the level only
+                float raw = VoiceDsp.Rms(_dec, 0, n);
+                LocalRawDb = VoiceDsp.ToDb(raw);
+                float db = VoiceDsp.ToDb(Math.Min(1f, raw * gain));
                 if (!Decide(db, out bool sp)) return;
                 if (pkt.Length > VoiceFormat.MaxPayload) { CtLog.Debug($"[Voice] Steam packet of {pkt.Length} B dropped (too big)"); return; }
-                SendFrame(VoiceCodecId.Steam, pkt, pkt.Length, sp);
+                if (!_testOnly) SendFrame(VoiceCodecId.Steam, pkt, pkt.Length, sp);
+                if (_loop != null && n > 0) LoopbackPcm(_dec, n, sp);
                 return;
             }
             _src.Poll(_pending);
             int frames = 0;
             while (_pending.Count >= VoiceFormat.FrameSamples)
             {
-                for (int i = 0; i < VoiceFormat.FrameSamples; i++) _frame[i] = VoiceDsp.ToPcm16(_pending[i]);
+                double rawSq = 0;
+                for (int i = 0; i < VoiceFormat.FrameSamples; i++)
+                {
+                    float x = _pending[i];
+                    rawSq += x * x;
+                    _frame[i] = VoiceDsp.ToPcm16(VoiceMicGain.Apply(x, gain)); // gain + soft clip, before the gate and the encoder
+                }
                 _pending.RemoveRange(0, VoiceFormat.FrameSamples);
+                LocalRawDb = VoiceDsp.ToDb((float)Math.Sqrt(rawSq / VoiceFormat.FrameSamples));
                 float db = VoiceDsp.ToDb(VoiceDsp.Rms(_frame, 0, VoiceFormat.FrameSamples));
                 if (++frames > 6) continue; // a long hitch: drop the backlog rather than burst it
                 if (!Decide(db, out bool sp)) continue;
                 int len = _enc.Encode(_frame, 0, VoiceFormat.FrameSamples, _payload);
-                SendFrame(VoiceCodecId.Adpcm16k, _payload, len, sp);
+                if (!_testOnly) SendFrame(VoiceCodecId.Adpcm16k, _payload, len, sp);
+                if (_loop != null)
+                {
+                    int m = ImaAdpcm.Decode(_payload, 0, len, _loopDec); // what the others hear: after the gate and the codec
+                    if (m > 0) LoopbackPcm(_loopDec, m, sp);
+                }
             }
         }
+
+        // ================================================================ loopback (settings page "Hear Myself")
+
+        /// <summary>Loopback plays while the audio settings page is open with Hear Myself on and the capture runs.</summary>
+        private static void UpdateLoopback()
+        {
+            bool want = _src != null && VoiceConfig.TestLoopbackValue && VoiceSettingsPage.PageVisible;
+            if (want == (_loop != null)) return;
+            if (want)
+            {
+                _loop = new VoiceSpeaker(254);
+                _loop.Source.spatialBlend = 0f;
+                _loop.SetGain(1f);
+                _loopSeq = 0;
+                CtLog.Info("[Voice] mic test loopback on (your own voice after the gate and the codec, played locally)");
+            }
+            else
+            {
+                CtLog.Info($"[Voice] mic test loopback off (frames {_loop.Frames}, {_loop.OutputStats()})");
+                _loop.Destroy();
+                _loop = null;
+            }
+        }
+
+        private static void LoopbackPcm(float[] pcm, int n, bool spurt)
+        {
+            _loop.Frames++;
+            _loop.Push(++_loopSeq, pcm, n, spurt);
+        }
+
+        internal static string LoopbackStats() => _loop == null ? "loopback off" : $"loopback frames {_loop.Frames} | {_loop.BufferStats()} | {_loop.OutputStats()}";
+
+        private static void LogTest() =>
+            CtLog.Info($"[Voice] mic test {CaptureName}: level {LocalLevelDb:0.0} dB (raw {LocalRawDb:0.0} dB, gain {VoiceConfig.MicGainValue:0.00}) " +
+                       $"threshold {VoiceConfig.ThresholdValue:0} dB gateOpen={GateOpen} | {LoopbackStats()}");
 
         private static void SendFrame(VoiceCodecId codec, byte[] payload, int len, bool spurt)
         {
@@ -292,7 +398,7 @@ namespace ClimbTogether.UI.Voice
             {
                 Listening = VoiceConfig.EnabledValue,
                 CanSteam = SteamVoice.Available,
-                MicOn = _src != null,
+                MicOn = _src != null && !_testOnly,
                 Mode = VoiceConfig.ModeValue,
                 MutedMask = LocalMutedMask(),
             };
@@ -522,7 +628,8 @@ namespace ClimbTogether.UI.Voice
 
         private static void LogStats()
         {
-            if (_src != null && FramesSent > 0) CtLog.Info($"[Voice] capture {CaptureName}: sent {FramesSent} frames, level {LocalLevelDb:0.0} dB, transmitting={Transmitting}");
+            if (_src != null && _testOnly) LogTest();
+            else if (_src != null && FramesSent > 0) CtLog.Info($"[Voice] capture {CaptureName}: sent {FramesSent} frames, level {LocalLevelDb:0.0} dB (raw {LocalRawDb:0.0} dB, gain {VoiceConfig.MicGainValue:0.00}), transmitting={Transmitting}");
             foreach (var kv in Speakers)
             {
                 _loggedFrames.TryGetValue(kv.Key, out long last);
