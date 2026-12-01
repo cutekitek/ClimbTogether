@@ -270,6 +270,13 @@ namespace ClimbTogether.Game.Players
 
         public static void OnDied(DiedMsg m, MessageContext ctx)
         {
+            // Host: a peer that is still loading the host's (re)started run cannot die in it: this death happened in the
+            // previous run just before the restart reached it. Taking it would hide that player and never respawn them.
+            if (Net.IsHost && !ctx.IsLocal && Net.GetPeer(ctx.Sender) is NetPeerInfo info && !info.InGame)
+            {
+                CtLog.Info($"[Players] #{ctx.Sender} died ({m.Type}) while loading the new run: ignored (previous run)");
+                return;
+            }
             var e = PlayerRegistry.Get(ctx.Sender);
             if (e != null) e.Alive = false;
             if (!ctx.IsLocal) CtLog.Info($"[Players] {e?.Name ?? ("#" + ctx.Sender)} died ({m.Type})");

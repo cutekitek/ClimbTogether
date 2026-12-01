@@ -124,7 +124,7 @@ namespace ClimbTogether.Dev
                 if (Net.Time >= _atNetTime[i].at) { var a = _atNetTime[i].action; _atNetTime.RemoveAt(i); CtLog.Info($"[Dev] (net time {Net.Time:F3})"); RunAction(a); }
         }
 
-        private static void RunAction(string action)
+        internal static void RunAction(string action)
         {
             CtLog.Info("[Dev] action: " + action);
             try
@@ -1239,6 +1239,8 @@ namespace ClimbTogether.Dev
                         // item pickups / thrown objects (Dev/ItemsDev.cs)
                         string itemDev = player != null ? ItemsDev.Run(parts, player) : null;
                         if (itemDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + itemDev); break; }
+                        string flow = WorldFlowDev.Run(parts, player); // lift gate / restart avatars (Dev/WorldFlowDev.cs)
+                        if (flow != null) { CtLog.Info("[Dev] " + parts[0] + ": " + flow); break; }
                         if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
                         break;
                 }

@@ -62,6 +62,8 @@ namespace ClimbTogether.Game.World
         /// <summary>Client: chunks received from the host, not yet generated.</summary>
         public static readonly List<(ChainChunk chunk, float time)> Pending = new List<(ChainChunk, float)>();
         public static bool InitialGenDone;
+        /// <summary>Client: a RunStart arrived and the old world is still loaded; its chunks wait for the new WorldLoader.</summary>
+        public static bool HoldForNewWorld;
         public static int GenRunning;
         /// <summary>Host: RestartGenerationFromLevelList ran; the next published root chunk resets clients.</summary>
         public static bool HostResetPending;
@@ -205,6 +207,7 @@ namespace ClimbTogether.Game.World
             _passThrough.Clear();
             GenRunning = 0;
             InitialGenDone = false;
+            HoldForNewWorld = false;
             HostResetPending = false;
             PendingHashes.Clear();
             Mismatches = 0;
@@ -277,6 +280,7 @@ namespace ClimbTogether.Game.World
         /// <summary>Takes the next pending chunk for a branch. For the initial root build, consecutive root chunks are merged.</summary>
         private static ChainChunk TakeChunkFor(bool isRoot, ushort parentKey, bool mergeRoot)
         {
+            if (HoldForNewWorld) return null;
             for (int i = 0; i < Pending.Count; i++)
             {
                 var c = Pending[i].chunk;
@@ -301,7 +305,7 @@ namespace ClimbTogether.Game.World
         /// <summary>Client: drives continuation chunks (called every frame by the module).</summary>
         public static void ClientDriveChunks()
         {
-            if (!Net.IsClient || !InitialGenDone || GenRunning > 0 || Pending.Count == 0) return;
+            if (!Net.IsClient || !InitialGenDone || HoldForNewWorld || GenRunning > 0 || Pending.Count == 0) return;
             var wl = WorldLoader.instance;
             if (wl == null || !WorldLoader.isLoaded || GameAccess.WorldLoaderLoading(wl)) return;
 

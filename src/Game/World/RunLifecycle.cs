@@ -253,6 +253,11 @@ namespace ClimbTogether.Game.World
             _strayRunSince = -1f;
             _clientReleaseReceived = false;
             LevelChain.Pending.Clear();
+            // The old run's world stays loaded until LoadScene takes effect (next frame, longer from the end screen).
+            // Without this, ClientDriveChunks fed the new run's first chain chunk into that old WorldLoader (seen after
+            // a host restart: "duplicate level id 1", the new world never built, start gate held until the host's 30 s
+            // timeout and the player stood in an empty world the host could not place its avatar in).
+            LevelChain.HoldForNewWorld = true;   // cleared by the new scene's WorldLoader.Awake (LevelChain.ClearAll)
             if (m.Initial != null && m.Initial.Entries.Count > 0) LevelChain.Pending.Add((m.Initial, Time.realtimeSinceStartup));
             foreach (var (run, chunk) in WorldModule.EarlyChunks)
                 if (run == cfg.RunId && chunk.Entries.Count > 0) LevelChain.Pending.Add((chunk, Time.realtimeSinceStartup));

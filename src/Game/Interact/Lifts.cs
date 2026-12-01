@@ -23,7 +23,9 @@ namespace ClimbTogether.Game.Interact
     /// button OUTSIDE an elevator that then crashes empty (players climb on); it stays an ordinary replicated press.</item>
     /// </list>
     /// <para>Now: a lift's start button is accepted by the host only when every living player is inside the cabin (the
-    /// cabin's own button zone trigger, else its collider bounds); otherwise the presser sees who is missing. Clients
+    /// box of the cabin's own button zone trigger, which rides with the cabin, active or not; else its collider bounds);
+    /// otherwise the presser sees who is missing. After the first departure only the riders still alive are waited for
+    /// (dead, respawned elsewhere or late-joining players are not). Clients
     /// never start a path lift themselves (StartMove is host-only; a countdown that ends on the host while somebody is
     /// outside waits for them). The host broadcasts the start and the mover's progress (segment, lerp, wait) and clients
     /// correct their own copy, so every machine carries its riders along the same path at the same time; the progress is
@@ -41,6 +43,13 @@ namespace ClimbTogether.Game.Interact
             public bool Pending;
             public float NextWaitMsg, NextSync;
             public int LastValue = int.MinValue;
+            /// <summary>Zone volume in the zone's own space (non-box zones: captured while the zone was active).</summary>
+            public bool HasZoneBox;
+            public Vector3 ZoneCenter, ZoneHalf;
+            /// <summary>Host: the lift has left its first stop; only <see cref="Riders"/> are waited for from now on.</summary>
+            public bool Departed;
+            /// <summary>Host: living players who were inside at the last start. A rider who dies is dropped for good.</summary>
+            public readonly HashSet<byte> Riders = new HashSet<byte>();
             public string Name => Mover != null ? Mover.name : Anim != null ? Anim.name : "?";
             public Transform Cabin => Mover != null ? (Mover.moveObject != null ? Mover.moveObject : Mover.transform) : Anim != null ? Anim.transform : null;
         }
@@ -95,6 +104,7 @@ namespace ClimbTogether.Game.Interact
                 lift.Buttons.Add(b);
                 _byButton[b.GetInstanceID()] = lift;
                 if (lift.Zone == null) lift.Zone = ZoneFor(b, zones);
+                CaptureZone(lift);
             }
             foreach (var l in _byId.Values)
                 if (l.Id.LevelInstance == NetId.LevelInstanceKey(level))
@@ -171,13 +181,58 @@ namespace ClimbTogether.Game.Interact
 
         // ======================= who is inside =======================
 
-        /// <summary>The cabin volume: the button zone when it is active, else the cabin's solid colliders.</summary>
+        /// <summary>How far outside the cabin zone a player may stand and still count as in (m, every axis).</summary>
+        public const float ZoneMargin = 0.75f;
+
+        /// <summary>
+        /// Remember the zone's box in its own space. A BoxCollider carries it (also while inactive); any other zone
+        /// shape is captured from its world bounds while it is active.
+        /// </summary>
+        private static void CaptureZone(Lift l)
+        {
+            var z = l.Zone;
+            if (z == null) return;
+            if (z is BoxCollider bc) { l.ZoneCenter = bc.center; l.ZoneHalf = bc.size * 0.5f; l.HasZoneBox = true; return; }
+            if (!z.gameObject.activeInHierarchy || !z.enabled) return;
+            var wb = z.bounds;
+            if (wb.size.sqrMagnitude < 1e-4f) return;
+            var t = z.transform; var s = t.lossyScale;
+            l.ZoneCenter = t.InverseTransformPoint(wb.center);
+            l.ZoneHalf = new Vector3(wb.extents.x / Mathf.Max(1e-3f, Mathf.Abs(s.x)), wb.extents.y / Mathf.Max(1e-3f, Mathf.Abs(s.y)), wb.extents.z / Mathf.Max(1e-3f, Mathf.Abs(s.z)));
+            l.HasZoneBox = true;
+        }
+
+        /// <summary>
+        /// Is <paramref name="world"/> inside the cabin? The cabin is the button zone, which rides with the cabin, whether
+        /// or not the zone is currently active: vanilla switches its GameObject off when the lift leaves (Prop_Button_04
+        /// "Button Press Zone Trigger.SetActive(False)") and later stops only re-enable the component (_02/_03 at point
+        /// 3, _01 at point 4), so the zone stays inactive for the next stage. An inactive zone used to fall back to
+        /// the cabin's colliders around <c>moveObject</c>, whose pivot is ~26 m above the cabin floor: everybody counted as
+        /// outside, the second start was refused and the countdown's deferred start waited forever.
+        /// </summary>
+        private static bool InCabin(Lift l, Vector3 world)
+        {
+            if (l.Zone != null && !l.HasZoneBox) CaptureZone(l);
+            if (l.Zone == null || !l.HasZoneBox) return Bounds(l).Contains(world);
+            var t = l.Zone.transform; var s = t.lossyScale;
+            var d = t.InverseTransformPoint(world) - l.ZoneCenter;
+            return Mathf.Abs(d.x) <= l.ZoneHalf.x + ZoneMargin / Mathf.Max(1e-3f, Mathf.Abs(s.x))
+                && Mathf.Abs(d.y) <= l.ZoneHalf.y + ZoneMargin / Mathf.Max(1e-3f, Mathf.Abs(s.y))
+                && Mathf.Abs(d.z) <= l.ZoneHalf.z + ZoneMargin / Mathf.Max(1e-3f, Mathf.Abs(s.z));
+        }
+
+        /// <summary>The cabin volume as a world box (dumps, dev teleports): the zone box with its margin, else the cabin's solid colliders.</summary>
         private static Bounds Bounds(Lift l)
         {
-            if (l.Zone != null && l.Zone.gameObject.activeInHierarchy && l.Zone.enabled)
+            if (l.Zone != null && !l.HasZoneBox) CaptureZone(l);
+            if (l.Zone != null && l.HasZoneBox)
             {
-                var zb = l.Zone.bounds;
-                zb.Expand(new Vector3(1f, 1.5f, 1f));
+                var t = l.Zone.transform;
+                var zb = new Bounds(t.TransformPoint(l.ZoneCenter), Vector3.zero);
+                for (int i = 0; i < 8; i++)
+                    zb.Encapsulate(t.TransformPoint(l.ZoneCenter + new Vector3((i & 1) != 0 ? l.ZoneHalf.x : -l.ZoneHalf.x,
+                        (i & 2) != 0 ? l.ZoneHalf.y : -l.ZoneHalf.y, (i & 4) != 0 ? l.ZoneHalf.z : -l.ZoneHalf.z)));
+                zb.Expand(ZoneMargin * 2f);
                 return zb;
             }
             var cabin = l.Cabin;
@@ -194,17 +249,56 @@ namespace ClimbTogether.Game.Interact
             return b;
         }
 
+        /// <summary>
+        /// Host: who the lift is waiting for. Dead and spectating players never count. Before the first departure every
+        /// living player must be inside. Once the lift has left, only its riders (living players who were inside at the
+        /// last start) are waited for: a rider who dies is dropped for good, so after a respawn (next breakroom, see
+        /// RespawnRule) or a late join nobody waits for a player who could not reach the cabin any more.
+        /// </summary>
         private static List<string> Outside(Lift l)
         {
             var list = new List<string>();
-            var bounds = Bounds(l);
+            PruneRiders(l);
             foreach (var p in PlayerRegistry.All)
             {
                 if (p == null || !p.Alive) continue;
+                if (l.Departed && !l.Riders.Contains(p.Peer)) continue;
                 if (!p.IsLocal && p.TargetObject == null) { list.Add(p.Name); continue; }
-                if (!bounds.Contains(p.Position)) list.Add(p.Name);
+                if (!InCabin(l, p.Position)) list.Add(p.Name);
             }
             return list;
+        }
+
+        /// <summary>
+        /// Host, every tick while a lift is under way (and before every gate check): drop riders who are dead or gone.
+        /// Checked every frame, not only when somebody presses: a death lasts at least the killcam, but an admin respawn
+        /// can bring the player back before the next press, and a rider who died must stay dropped after that.
+        /// </summary>
+        private static void PruneRiders(Lift l)
+        {
+            if (!l.Departed || l.Riders.Count == 0) return;
+            List<byte> gone = null;
+            foreach (var peer in l.Riders)
+            {
+                var p = PlayerRegistry.Get(peer);
+                if (p == null || !p.Alive) (gone ?? (gone = new List<byte>())).Add(peer);
+            }
+            if (gone == null) return;
+            foreach (var peer in gone)
+            {
+                l.Riders.Remove(peer);
+                CtLog.Info($"[Lifts] lift '{l.Name}': #{peer} died or left during the ride; not waited for any more");
+            }
+        }
+
+        /// <summary>Host, at every start: the living players inside ride along.</summary>
+        private static void TakeRiders(Lift l)
+        {
+            l.Riders.Clear();
+            foreach (var p in PlayerRegistry.All)
+                if (p != null && p.Alive && (p.IsLocal || p.TargetObject != null) && InCabin(l, p.Position)) l.Riders.Add(p.Peer);
+            l.Departed = true;
+            CtLog.Info($"[Lifts] lift '{l.Name}' riders: [{string.Join(",", l.Riders)}]");
         }
 
         private static string WaitText(List<string> outside) => "The lift won't move yet: waiting for " + string.Join(", ", outside) + " to get in";
@@ -244,7 +338,7 @@ namespace ClimbTogether.Game.Interact
             }
             PressesAccepted++;
             b.active = true;   // the vanilla zone trigger only enables it for the host's own player
-            CtLog.Info($"[Lifts] every living player is inside lift '{l.Name}': '{b.name}' pressed by the host");
+            CtLog.Info($"[Lifts] {(l.Departed ? "every rider still alive" : "every living player")} is inside lift '{l.Name}': '{b.name}' pressed by the host");
             return true;
         }
 
@@ -263,7 +357,7 @@ namespace ClimbTogether.Game.Interact
             }
             PressesAccepted++;
             b.active = true;
-            CtLog.Info($"[Lifts] every living player is inside lift '{l.Name}': '{b.name}' pressed by #{sender}");
+            CtLog.Info($"[Lifts] {(l.Departed ? "every rider still alive" : "every living player")} is inside lift '{l.Name}': '{b.name}' pressed by #{sender}");
             return true;
         }
 
@@ -300,6 +394,7 @@ namespace ClimbTogether.Game.Interact
             l.Pending = false;
             Starts++;
             CtLog.Info($"[Lifts] lift '{l.Name}' {l.Id} starts (segment {PointIndex(m)})");
+            TakeRiders(l);
             Net.Send(Make(l, LiftMsg.KindStart), Target.Others);
             l.NextSync = Time.time + 0.25f;
         }
@@ -326,6 +421,7 @@ namespace ClimbTogether.Game.Interact
             {
                 var m = l.Mover;
                 if (m == null) continue;
+                PruneRiders(l);
                 if (l.Pending && !m.active)
                 {
                     var outside = Outside(l);
@@ -448,7 +544,7 @@ namespace ClimbTogether.Game.Interact
             if (l == null) return "no active lift";
             var b = Bounds(l);
             var pos = b.center; pos.y = b.min.y + 2f;
-            if (l.Zone != null && l.Zone.gameObject.activeInHierarchy && l.Zone.enabled) pos = l.Zone.bounds.center;
+            if (l.Zone != null && l.HasZoneBox) pos = l.Zone.transform.TransformPoint(l.ZoneCenter);
             if (outside > 0f) pos += Vector3.right * (b.extents.x + outside);
             player.Teleport(pos);
             return $"teleported {(outside > 0f ? outside + " m beside" : "into")} lift '{l.Name}' {l.Id} at {pos} (cabin {b.center} size {b.size})";
@@ -465,6 +561,45 @@ namespace ClimbTogether.Game.Interact
                 return $"pressed '{b.name}' of lift '{l.Name}'";
             }
             return "lift has no active start button";
+        }
+
+        /// <summary>Dev (liftinfo): the full gate state of every lift: zone, volume used, buttons, players in/out.</summary>
+        public static string DevInfo()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var l in _byId.Values)
+            {
+                var c = l.Cabin;
+                sb.Append($"\n  lift '{l.Name}' {l.Id} cabin={(c != null ? c.position.ToString() : "-")}");
+                if (l.Zone != null)
+                    sb.Append($" zone '{l.Zone.name}' ({l.Zone.GetType().Name}, box {(l.HasZoneBox ? l.ZoneCenter + "/" + l.ZoneHalf * 2f : "-")}) path {PathOf(l.Zone.transform)} active={l.Zone.gameObject.activeInHierarchy} enabled={l.Zone.enabled} bounds {l.Zone.bounds.center}/{l.Zone.bounds.size}");
+                else sb.Append(" zone -");
+                var bb = Bounds(l);
+                sb.Append($" gate box {bb.center}/{bb.size}");
+                if (l.Mover != null) sb.Append($" mover active={l.Mover.active} seg={PointIndex(l.Mover)}/{l.Mover.pathPoints?.Count} fwd={Forward(l.Mover)} lerp={Lerp(l.Mover):0.00} wait={Wait(l.Mover):0.0}");
+                sb.Append($" pending={l.Pending} departed={l.Departed} riders=[{string.Join(",", l.Riders)}]");
+                foreach (var b in l.Buttons)
+                    if (b != null) sb.Append($"\n    button '{b.name}' path {PathOf(b.transform)} go={b.gameObject.activeInHierarchy} active={b.active} canInteract={SafeCan(b)} pos {b.transform.position}");
+                foreach (var p in PlayerRegistry.All)
+                    if (p != null) sb.Append($"\n    player {p} pos {p.Position} target={(p.TargetObject != null)} inside={InCabin(l, p.Position)}");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Dev (ifliftat): is the nearest lift's mover stopped with its next target point <paramref name="index"/>?</summary>
+        public static bool DevStoppedAt(Vector3 p, int index)
+        {
+            var l = Nearest(p);
+            return l != null && l.Mover != null && !l.Mover.active && PointIndex(l.Mover) == index;
+        }
+
+        private static bool SafeCan(CL_Button b) { try { return b.CanInteract(); } catch { return false; } }
+
+        private static string PathOf(Transform t)
+        {
+            string s = t.name;
+            for (var p = t.parent; p != null && p.GetComponent<M_Level>() == null; p = p.parent) s = p.name + "/" + s;
+            return s;
         }
 
         public static string Dump(Vector3 p)
@@ -510,7 +645,12 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(UT_PathMover), nameof(UT_PathMover.StartMove))]
     internal static class Patch_UT_PathMover_StartMove
     {
-        private static bool Prefix(UT_PathMover __instance) => Lifts.BeforeStartMove(__instance);
-        private static void Postfix(UT_PathMover __instance) { if (Net.IsHost) Lifts.AfterStartMove(__instance); }
+        private static bool Prefix(UT_PathMover __instance, out bool __state)
+        {
+            __state = __instance != null && __instance.active;   // StartMove on a running mover is a no-op
+            return __state || Lifts.BeforeStartMove(__instance);
+        }
+
+        private static void Postfix(UT_PathMover __instance, bool __state) { if (Net.IsHost && !__state) Lifts.AfterStartMove(__instance); }
     }
 }
