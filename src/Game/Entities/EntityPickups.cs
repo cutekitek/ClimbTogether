@@ -32,6 +32,9 @@ namespace ClimbTogether.Game.Entities
             var net = EntityNet.Of(ge);
             if (net == null || !net.IsRegistered) return false;
             TakenSent++;
+            // a puppet becomes this player's item: stop applying the host's pose (it would pin the bag visual to the
+            // pickup spot) and ignore the host's relayed hide (it would hide our own item)
+            if (Interact.Items.FixesOn && !net.HasAuthority) net.TakenLocally = true;
             CtLog.Info($"[Entities] picked up denizen {net.name} {net.Id} as an item");
             Net.Send(new EntityTakenMsg { Id = net.Id }, Net.IsHost ? Target.Others : Target.Host, Delivery.Reliable);
             return true;
@@ -56,6 +59,12 @@ namespace ClimbTogether.Game.Entities
                 return;
             }
             if (!ctx.FromHost) return;
+            var io = go.GetComponent<Item_Object>();
+            if (Interact.Items.FixesOn && (net.TakenLocally || (io != null && io.itemData != null && io.itemData.inventory != null)))
+            {
+                CtLog.Info($"[Entities] denizen {net.name} {net.Id}: host confirmed our pickup (kept, not hidden)");
+                return;
+            }
             Hide(net, ctx.Sender);
         }
 

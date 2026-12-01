@@ -20,7 +20,54 @@ namespace ClimbTogether.Game.Interact
         /// <summary>Host: item ids that left the world (taken into someone's inventory or destroyed) → owner peer.</summary>
         private static readonly Dictionary<NetId, byte> _taken = new Dictionary<NetId, byte>();
         /// <summary>Client: optimistic pickups awaiting the host.</summary>
-        private static readonly Dictionary<NetId, (Item item, NetItem obj, float time)> _pending = new Dictionary<NetId, (Item, NetItem, float)>();
+        private static readonly Dictionary<NetId, (Item item, NetItem obj, float time, WorldPlacement where)> _pending = new Dictionary<NetId, (Item, NetItem, float, WorldPlacement)>();
+
+        /// <summary>
+        /// Dev switch (<c>itemfix off</c>) for before/after comparisons of the 0.3.9 item fixes: inventory items detached
+        /// from replication, refused pickups restored to the world, denizen items taken locally, thrown things bouncing
+        /// off players. Always on in normal play.
+        /// </summary>
+        internal static bool FixesOn = true;
+
+        /// <summary>Host dev hook (<c>refusenext N</c>): refuse the next N client pickups (as if out of range / reserved).</summary>
+        internal static int DevRefuseNext;
+
+        /// <summary>Client: refused pickups whose world object was put back into the world (dev / log counter).</summary>
+        public static int RestoredToWorld;
+
+        /// <summary>
+        /// Where a world item was before an optimistic pickup: parent, pose, scale and the layer of every object of its
+        /// hierarchy. A refused pickup puts it back exactly like this. Vanilla can move the world object into the bag
+        /// before the host answered (pocket key, drag into the bag): Inventory.AddItemToInventoryScreen re-parents
+        /// Item.dropObject under Inventory.itemRoot, puts its renderers on the "Inventory" layer and scales it, so merely
+        /// re-activating it left an item that the world camera no longer drew and the inventory view drew at the
+        /// pickup spot.
+        /// </summary>
+        internal sealed class WorldPlacement
+        {
+            public Transform Parent;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public Vector3 Scale;
+            public readonly List<(GameObject go, int layer)> Layers = new List<(GameObject, int)>();
+
+            public static WorldPlacement Capture(Transform t)
+            {
+                var w = new WorldPlacement { Parent = t.parent, Position = t.position, Rotation = t.rotation, Scale = t.localScale };
+                foreach (var c in t.GetComponentsInChildren<Transform>(true)) w.Layers.Add((c.gameObject, c.gameObject.layer));
+                return w;
+            }
+
+            public void Restore(Transform t)
+            {
+                t.SetParent(Parent, true);
+                t.SetPositionAndRotation(Position, Rotation);
+                t.localScale = Scale;
+                foreach (var (go, layer) in Layers) if (go != null) go.layer = layer;
+                var rb = t.GetComponent<Rigidbody>();
+                if (rb != null) { rb.position = Position; rb.rotation = Rotation; if (!rb.isKinematic) rb.linearVelocity = Vector3.zero; }
+            }
+        }
         private static readonly List<(GameObject go, int frame, float time, bool suppressedBirth)> _adopt = new List<(GameObject, int, float, bool)>();
         /// <summary>CL_Props instantiated while a remote change / mirrored interaction was being applied (client duplicates).</summary>
         internal static readonly HashSet<int> SuppressedBirths = new HashSet<int>();
@@ -106,8 +153,9 @@ namespace ClimbTogether.Game.Interact
                 return true;
             }
             if (ni.LocallyTaken) return false;
+            var where = WorldPlacement.Capture(drop.transform);
             ni.LocallyTaken = true; ni.TakenAt = Time.time;
-            _pending[id] = (item, ni, Time.time);
+            _pending[id] = (item, ni, Time.time, where);
             Net.Send(new ItemPickupRequest { Id = id }, Target.Host);
             return true;
         }
@@ -123,6 +171,7 @@ namespace ClimbTogether.Game.Interact
             else if (!ni.ItemObject.canPickup) deny = DenyReason.NotAllowed;
             else if (!InteractScope.InRange(ctx.Sender, ni.transform.position, 12f)) deny = DenyReason.NotAllowed;
             else if (PickupFilter != null && !PickupFilter(m.Id, ctx.Sender)) deny = DenyReason.NotAllowed;
+            else if (DevRefuseNext > 0) { DevRefuseNext--; deny = DenyReason.NotAllowed; CtLog.Info($"[Items] dev: refusing #{ctx.Sender}'s pickup of {m.Id}"); }
             if (deny.HasValue)
             {
                 Net.Send(new ItemPickupDenied { Id = m.Id, Reason = deny.Value }, Target.ToPeer(ctx.Sender));
@@ -171,10 +220,26 @@ namespace ClimbTogether.Game.Interact
         {
             if (!ctx.FromHost || !_pending.TryGetValue(m.Id, out var p)) return;
             _pending.Remove(m.Id);
-            UndoPickup(p.item, p.obj, m.Reason != DenyReason.NotAllowed);
+            UndoPickup(p.item, p.obj, m.Reason != DenyReason.NotAllowed, p.where);
         }
 
-        private static void UndoPickup(Item item, NetItem ni, bool destroy)
+        private static readonly System.Reflection.FieldInfo PouchesField = AccessTools.Field(typeof(Inventory), "pouches");
+        private static readonly System.Reflection.MethodInfo CalcEncumbrance = AccessTools.Method(typeof(Inventory), "CalculateEncumberance");
+
+        /// <summary>Takes an item out of the bag and its pouch without destroying its world object (vanilla pouch removal).</summary>
+        private static void RemoveFromBagKeepObject(Inventory inv, Item item)
+        {
+            if (PouchesField?.GetValue(inv) is System.Collections.IEnumerable pouches)
+                foreach (var o in pouches)
+                {
+                    if (!(o is Inventory.Pouch pouch) || pouch.pouchItems == null || !pouch.pouchItems.Contains(item)) continue;
+                    pouch.RemoveItemFromPouch(item);
+                }
+            inv.bagItems.Remove(item);
+            try { CalcEncumbrance?.Invoke(inv, CalcEncumbrance.GetParameters().Length == 0 ? null : new object[] { true }); } catch { }
+        }
+
+        private static void UndoPickup(Item item, NetItem ni, bool destroy, WorldPlacement where)
         {
             var inv = Inventory.instance;
             using (Net.Suppress())
@@ -186,7 +251,12 @@ namespace ClimbTogether.Game.Interact
                         bool inHand = false;
                         foreach (var h in inv.itemHands) if (h != null && h.currentItem == item) inHand = true;
                         if (inHand) inv.ClearItemFromHand(item);
-                        else ClearItemFromInventory?.Invoke(inv, new object[] { item });
+                        // Inventory.ClearItemFromInventory DELETES a bag item (Item.ClearDropObject destroys the world
+                        // object): right when another player owns it, wrong for a refused pickup, whose world object
+                        // must survive (0.3.8: a refused pickup that was already pocketed vanished on the picker's
+                        // machine while the host still had it in the world)
+                        else if (destroy || !FixesOn) ClearItemFromInventory?.Invoke(inv, new object[] { item });
+                        else RemoveFromBagKeepObject(inv, item);
                         inv.bagItems.Remove(item);
                     }
                     if (destroy)
@@ -196,10 +266,15 @@ namespace ClimbTogether.Game.Interact
                     }
                     else if (ni != null)
                     {
-                        if (item != null) item.inventory = null;
+                        if (item != null) { item.inventory = null; item.inBag = false; }
+                        bool movedAway = where != null && ni.transform.parent != where.Parent;
+                        if (FixesOn) where?.Restore(ni.transform);
                         ni.LocallyTaken = false;
                         ni.gameObject.SetActive(true);
+                        RestoredToWorld++;
+                        CtLog.Info($"[Items] refused pickup of {ni.name} {ni.Id}: put back into the world{(movedAway && FixesOn ? " (it was already in the bag: re-parented, layers and scale restored)" : "")}");
                     }
+                    else CtLog.Info("[Items] refused pickup: the world object is gone here");
                 }
                 catch (Exception e) { CtLog.Warn("Undo pickup failed: " + e.Message); }
             }
@@ -387,6 +462,9 @@ namespace ClimbTogether.Game.Interact
                 if (ArtifactAltar.IsLocalOnly(go)) { _adopt.RemoveAt(i); continue; }   // this player's own altar artifacts
                 var nb = go.GetComponent<NetBody>();
                 if (nb != null && (nb.IsRegistered || (nb is NetItem ni && (ni.LocalOrigin || ni.LocallyTaken)))) { _adopt.RemoveAt(i); continue; }
+                // a denizen item already replicated as an entity (level-placed, or spawned through the entity route)
+                var en = Game.Entities.EntityNet.Of(go.GetComponent<GameEntity>());
+                if (en != null && en.IsRegistered) { _adopt.RemoveAt(i); continue; }
                 var io = go.GetComponent<Item_Object>();
                 if (io != null && io.itemData != null && io.itemData.inventory != null) { _adopt.RemoveAt(i); continue; }
                 ushort level = LevelSpace.LevelOf(go.transform);
@@ -438,7 +516,7 @@ namespace ClimbTogether.Game.Interact
         {
             int reg = 0;
             foreach (var o in Replicator.Objects.Values) if (o is NetItem) reg++;
-            return $"items reg={reg} pending={_pending.Count} taken={_taken.Count} adoptQ={_adopt.Count}";
+            return $"items reg={reg} pending={_pending.Count} taken={_taken.Count} adoptQ={_adopt.Count} restored={RestoredToWorld} staleUnreg={NetItem.StaleUnregistered}";
         }
     }
 }
