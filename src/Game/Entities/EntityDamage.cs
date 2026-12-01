@@ -54,6 +54,8 @@ namespace ClimbTogether.Game.Entities
         public static void ApplyRemoteKill(EntityNet net, string type, byte killer)
         {
             if (net == null || net.Entity == null || net.Entity.dead) return;
+            // a denizen item the local player carries (hand / bag) is theirs: a remote / replayed kill never reaches it
+            if (Interact.Items.FixesOn && Interact.Items.IsInLocalInventory(net.Entity.gameObject)) { Interact.Items.ResyncKept++; return; }
             if (!_started.Contains(net.Entity.GetInstanceID()))
             {
                 if (!_deferred.ContainsKey(net))
