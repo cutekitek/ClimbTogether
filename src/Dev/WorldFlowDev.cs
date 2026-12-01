@@ -60,6 +60,31 @@ namespace ClimbTogether.Dev
                     Plugin.Instance.StartCoroutine(WhenLoading(delay, string.Join(" ", parts, 2, parts.Length - 2)));
                     return "armed";
                 }
+                case "pausestate":  // shared pause: mask, menu, timeScale, audio, heal counters
+                    return Game.World.SessionPause.Describe() + $" isPaused={(CL_GameManager.gMan != null && CL_GameManager.gMan.isPaused)} runHasEnded={CL_GameManager.runHasEnded}";
+                case "pausemute":   // host: pausemute S: send no pause state for S s (simulates lost pause / unpause messages)
+                    Game.World.SessionPause.DevMuteUntil = Time.unscaledTime + (parts.Length > 1 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mute) ? mute : 15f);
+                    return "pause state muted until t+" + (Game.World.SessionPause.DevMuteUntil - Time.unscaledTime).ToString("0");
+                case "pausemenu":   // the pause menu's buttons: label, active, onClick wiring
+                    return PauseMenuDump();
+                case "pausebutton": // pausebutton <label fragment>: click that pause-menu button (its real onClick wiring)
+                    return PauseMenuClick(parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : "");
+                case "hidepausemenu": // hide the pause menu GameObject without UnPause (a path the mod does not see)
+                {
+                    var gm = CL_GameManager.gMan;
+                    if (gm == null || gm.pauseMenu == null) return "no pause menu";
+                    gm.pauseMenu.SetActive(false);
+                    return "pause menu hidden";
+                }
+                case "feet":        // the local body: pivot, capsule bottom, floor under it, gap
+                {
+                    if (p == null) return "no player";
+                    float off = Game.Players.SpawnPlacement.FeetOffset(p);
+                    var pos = p.transform.position;
+                    string floor = Physics.Raycast(pos, Vector3.down, out var hit, 50f, Game.Players.SpawnPlacement.WorldMask(p), QueryTriggerInteraction.Ignore)
+                        ? $"floor y {hit.point.y:0.00} ({hit.collider.name}) gap {(pos.y - off - hit.point.y):0.00} m" : "no floor within 50 m";
+                    return $"pivot {pos} feetOffset {off:0.00} (height {p.cCon.height:0.00} center {p.cCon.center} radius {p.cCon.radius:0.00} scale {p.transform.lossyScale.y:0.00}) bottom y {pos.y - off:0.00} {floor} grounded={p.cCon.isGrounded} dead={p.dead} vel={p.GetVelocity()}";
+                }
                 case "presscounts": // presscounts [nameFrag]: press counts of the replay ledger (InteractReplay) + its counters
                     return Game.Interact.InteractReplay.DevCounts(parts.Length > 1 ? parts[1] : "") + " | zones:" + Game.Interact.Doors.DevFires() + " | " + Game.Interact.InteractReplay.Describe();
                 case "shotrun": // shotrun name: screenshot ct-logs/<name>_r<run>.png
@@ -106,6 +131,47 @@ namespace ClimbTogether.Dev
                 yield return null;
             }
             CtLog.Warn("[Dev] whenloading: no peer started loading within 300 s");
+        }
+
+        private static string Label(Component c)
+        {
+            var tmp = c.GetComponentInChildren<TMPro.TMP_Text>(true);
+            if (tmp != null) return tmp.text;
+            var t = c.GetComponentInChildren<UnityEngine.UI.Text>(true);
+            return t != null ? t.text : c.name;
+        }
+
+        private static string PauseMenuDump()
+        {
+            var gm = CL_GameManager.gMan;
+            if (gm == null || gm.pauseMenu == null) return "no pause menu";
+            var sb = new StringBuilder($"pauseMenu '{gm.pauseMenu.name}' active={gm.pauseMenu.activeInHierarchy}");
+            foreach (var b in gm.pauseMenu.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+            {
+                sb.Append($"\n  [{Label(b).Trim()}] '{b.name}' active={b.gameObject.activeInHierarchy}");
+                var ev = b.onClick;
+                for (int i = 0; i < ev.GetPersistentEventCount(); i++)
+                    sb.Append($" -> {(ev.GetPersistentTarget(i) != null ? ev.GetPersistentTarget(i).GetType().Name + "@" + ev.GetPersistentTarget(i).name : "null")}.{ev.GetPersistentMethodName(i)}");
+            }
+            return sb.ToString();
+        }
+
+        private static string PauseMenuClick(string frag)
+        {
+            var gm = CL_GameManager.gMan;
+            if (gm == null || gm.pauseMenu == null) return "no pause menu";
+            foreach (var b in gm.pauseMenu.GetComponentsInChildren<UnityEngine.UI.Button>(false))
+            {
+                string label = Label(b).Trim();
+                if (frag.StartsWith("="))   // "=Exit": the label exactly (the confirmation screens' buttons)
+                {
+                    if (!string.Equals(label, frag.Substring(1), System.StringComparison.OrdinalIgnoreCase)) continue;
+                }
+                else if (frag.Length > 0 && label.IndexOf(frag, System.StringComparison.OrdinalIgnoreCase) < 0 && b.name.IndexOf(frag, System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                b.onClick.Invoke();
+                return $"clicked [{label}] '{b.name}'";
+            }
+            return $"no active pause-menu button matching '{frag}'";
         }
 
         private static uint CurrentRun() =>

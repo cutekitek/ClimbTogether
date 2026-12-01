@@ -36,6 +36,7 @@ namespace ClimbTogether.Game.World
         public override void Update()
         {
             if (!Net.Active) return;
+            SessionPause.Tick();
             var wl = WorldLoader.instance;
             if (Net.IsHost)
             {
@@ -56,7 +57,7 @@ namespace ClimbTogether.Game.World
 
         public override void OnSceneLoaded(string sceneName)
         {
-            WorldPause.MenuOpen = false;
+            SessionPause.OnSceneLoaded();
             BranchSync.Reset();
             if (Net.IsHost) RunLifecycle.HostSceneLoaded(sceneName);
             else if (Net.IsClient) RunLifecycle.ClientSceneLoaded(sceneName);
@@ -76,6 +77,8 @@ namespace ClimbTogether.Game.World
 
         public override void OnSessionEnded(string reason)
         {
+            // a menu left open by the session's pause would stay up over a running single-player world
+            if (WorldPause.MenuOpen && CL_GameManager.gMan != null) { try { CL_GameManager.gMan.UnPause(); } catch { } }
             WorldPause.MenuOpen = false;
             SessionPause.Reset();
             RunLifecycle.SessionEnded();

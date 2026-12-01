@@ -160,8 +160,7 @@ namespace ClimbTogether.Game.Players
             if (LevelSpace.TryGetLevel(lvl, out var root) && root != null && !root.gameObject.activeInHierarchy && Time.unscaledTime - since < 5f) return null;
             var a = anchor.Value;
             var me = ENT_Player.GetPlayer();
-            int mask = Physics.DefaultRaycastLayers;
-            if (me != null) mask &= ~(1 << me.gameObject.layer);
+            int mask = SpawnPlacement.WorldMask(me);
             float massY = float.NegativeInfinity;
             var mass = DEN_DeathFloor.instance;
             if (mass != null && mass.gameObject.activeInHierarchy) massY = mass.transform.position.y;
@@ -172,17 +171,16 @@ namespace ClimbTogether.Game.Players
                     int dirIndex = (m.Slot * 3 + k) % 8;
                     var dir = Quaternion.Euler(0f, dirIndex * 45f, 0f) * Vector3.forward;
                     var c = a + dir * radii[ri];
-                    if (!Physics.Raycast(c + Vector3.up * 1.5f, Vector3.down, out var hit, 4.5f, mask, QueryTriggerInteraction.Ignore)) continue;
-                    var g = hit.point;
-                    if (Mathf.Abs(g.y - a.y) > 2.5f || hit.normal.y < 0.6f) continue;
+                    // floor under the candidate, the body standing 0.4 m above it and not inside geometry (SpawnPlacement)
+                    if (!SpawnPlacement.TryStandNear(c, out var pivot, out var g, 1.5f, 3f, mask, me)) continue;
+                    if (Mathf.Abs(g.y - a.y) > 2.5f) continue;
                     if (g.y < massY + 3f) continue;
-                    if (Physics.CheckCapsule(g + Vector3.up * 0.45f, g + Vector3.up * 1.6f, 0.3f, mask, QueryTriggerInteraction.Ignore)) continue;
                     if (Physics.Linecast(a + Vector3.up * 0.8f, g + Vector3.up * 0.8f, mask, QueryTriggerInteraction.Ignore)) continue;
-                    return g + Vector3.up * 0.1f;
+                    return pivot;
                 }
             // No free floor around (narrow shaft, the anchor hangs on a wall...): the anchor's own floor, else the anchor.
             if (Physics.Raycast(a + Vector3.up * 0.5f, Vector3.down, out var under, 3f, mask, QueryTriggerInteraction.Ignore) && under.point.y >= massY + 3f)
-                return under.point + Vector3.up * 0.1f;
+                return SpawnPlacement.StandOn(under.point, me);
             return a + Vector3.up * 0.3f;
         }
 
