@@ -18,7 +18,8 @@ namespace ClimbTogether.Dev
     /// <item><c>grubkill</c>: the local player kills the nearest slug grub (like a hammer).</item>
     /// <item><c>givemother [prefabFrag]</c>: put an item (default a slug grub, spawned in hand) into her hand.</item>
     /// <item><c>motherready</c>: end of the greeting sequence on this machine (EndFocus, SetCanAnger, SetCanTrade).</item>
-    /// <item><c>fieldbuttons [n]</c>: press the first n (default 3) psychic field buttons (Prop_Button_03*) as the local player.</item>
+    /// <item><c>fieldbuttons [n] [dist] [skip]</c>: press n (default 3) psychic field buttons (Prop_Button_03*) as the local
+    /// player, from dist m (default 1.2), after skipping the first skip buttons.</item>
     /// </list>
     /// </summary>
     internal static class MotherDev
@@ -42,6 +43,10 @@ namespace ClimbTogether.Dev
                 if (c.name.Contains("Field")) sb.Append($" | {c.name} count={c.count}");
             foreach (var d in root.GetComponentsInChildren<UT_Door>(true))
                 if (d.name.StartsWith("L_")) sb.Append($" | {d.name} open={d.IsOpen()}");
+            foreach (var tg in root.GetComponentsInChildren<UT_Toggle>(true))
+                if (tg.name.StartsWith("ENV_HabBlueDoor")) sb.Append($" | {tg.name} toggle={tg.active}");
+            foreach (var z in root.GetComponentsInChildren<UT_TriggerZone>(true))
+                if (z.name == "Infested Labs Generator") sb.Append($" | InfestedGen hasRun={Doors_ZoneHasRun(z)}");
             foreach (var n in new[] { "Psychic Supressor", "Sequence_Greetings", "Hot Zone Generator", "UT_PsychicLookat", "Creature Kill Zone", "Tendrils" })
             {
                 var t = Find(root, n);
@@ -50,6 +55,8 @@ namespace ClimbTogether.Dev
             sb.Append($" | local alive={!p.IsDead()} flags sacrificed={CL_GameManager.HasActiveFlag("session_sacrificed_grub")}");
             return sb.ToString();
         }
+
+        private static bool Doors_ZoneHasRun(UT_TriggerZone z) => Game.Interact.Doors.ZoneHasRun(z);
 
         private static Transform Find(Transform root, string name)
         {
@@ -163,7 +170,7 @@ namespace ClimbTogether.Dev
                 case "fieldbuttons":
                 {
                     if (m == null) return "no mother";
-                    Plugin.Instance.StartCoroutine(Press(p, m, (int)F(parts, 1, 3f)));
+                    Plugin.Instance.StartCoroutine(Press(p, m, (int)F(parts, 1, 3f), F(parts, 2, 1.2f), (int)F(parts, 3, 0f)));
                     return "pressing";
                 }
             }
@@ -200,13 +207,14 @@ namespace ClimbTogether.Dev
         private static bool KillGrub(DEN_SlugGrub g, Damageable.DamageInfo info) { g.Kill("player", info); return true; }
 
         /// <summary>Walk up to each field button (the host checks the presser's range on its proxy), then press it.</summary>
-        private static IEnumerator Press(ENT_Player p, DEN_Mother m, int n)
+        private static IEnumerator Press(ENT_Player p, DEN_Mother m, int n, float dist, int skip)
         {
             int done = 0;
             foreach (var b in m.transform.root.GetComponentsInChildren<CL_Button>(true))
             {
                 if (done >= n || b == null || !b.name.StartsWith("Prop_Button_03")) continue;
-                p.Teleport(b.transform.position + b.transform.forward * 1.2f);
+                if (skip-- > 0) continue;
+                p.Teleport(b.transform.position + b.transform.forward * dist);
                 yield return new WaitForSecondsRealtime(1.5f);
                 b.Interact(Clickable.InteractionInfo.CreateNewInfo(p, p.hands[0], "dev"));
                 StaticIds.TryGet(b.transform, out var id);
