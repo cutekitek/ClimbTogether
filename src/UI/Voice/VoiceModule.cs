@@ -26,6 +26,7 @@ namespace ClimbTogether.UI.Voice
         public override void Update()
         {
             VoiceSettingsPage.Update();
+            VoiceMixProbe.Update();
             VoiceChat.Update();
             VoiceLobbyRow.Update();
         }

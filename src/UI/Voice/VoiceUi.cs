@@ -18,7 +18,7 @@ namespace ClimbTogether.UI.Voice
     /// </summary>
     internal static class VoiceUi
     {
-        private const float PanelWidth = 540f;
+        private const float PanelWidth = 610f;
         private static Texture2D _dot, _ring, _speaker;
         private static GUIStyle _name, _pct, _tag, _btn, _slider, _thumb;
         private static int _pauseId;
@@ -282,7 +282,16 @@ namespace ClimbTogether.UI.Voice
             GUILayout.Label(Mathf.RoundToInt(v * 100f) + "%", _pct, GUILayout.Width(48f), GUILayout.Height(26f));
             bool muted = e.Muted;
             if (GUILayout.Button(muted ? "UNMUTE" : "MUTE", _btn, GUILayout.Width(80f), GUILayout.Height(26f))) muted = !muted;
+            GUILayout.Label(AgcText(p.Id), _pct, GUILayout.Width(62f), GUILayout.Height(26f));
             if (Mathf.Abs(v - e.Volume) > 0.004f || muted != e.Muted) SetPlayer(p, Mathf.Round(v * 20f) / 20f, muted);
+        }
+
+        /// <summary>The receiver auto gain currently levelling this player ("AGC +9 dB"), or "AGC off".</summary>
+        internal static string AgcText(byte peer)
+        {
+            if (!VoiceConfig.AutoGainValue) return "AGC off";
+            if (!VoiceChat.Speakers.TryGetValue(peer, out var sp) || sp.Frames == 0) return "AGC -";
+            return "AGC " + sp.Agc.GainDb.ToString("+0;-0;0");
         }
 
         internal static void SetPlayer(NetPeerInfo p, float volume, bool muted)

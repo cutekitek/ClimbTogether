@@ -296,18 +296,25 @@ namespace ClimbTogether.UI.Voice
                 var pkt = steam.ReadPacket();
                 if (pkt == null || pkt.Length == 0) { LocalRawDb = -120f; Decide(-120f, out _); return; }
                 int n = SteamVoice.Decode(pkt, pkt.Length, _dec);
-                // Steam packets are sent as Steam encoded them (no Opus encoder here): the gain moves the level only
+                // Steam packets can't be re-encoded here (no Opus encoder): the mic gain travels in the frame header
+                // and every receiver applies it to the decoded PCM (VoiceRxGain); here it moves the gate level
                 float raw = VoiceDsp.Rms(_dec, 0, n);
                 LocalRawDb = VoiceDsp.ToDb(raw);
                 float db = VoiceDsp.ToDb(Math.Min(1f, raw * gain));
                 if (!Decide(db, out bool sp)) return;
                 if (pkt.Length > VoiceFormat.MaxPayload) { CtLog.Debug($"[Voice] Steam packet of {pkt.Length} B dropped (too big)"); return; }
-                if (!_testOnly) SendFrame(VoiceCodecId.Steam, pkt, pkt.Length, sp);
-                if (_loop != null && n > 0) LoopbackPcm(_dec, n, sp);
+                byte rxSteam = VoiceRxGain.Encode(gain);
+                if (!_testOnly) SendFrame(VoiceCodecId.Steam, pkt, pkt.Length, sp, rxSteam);
+                if (_loop != null && n > 0) LoopbackPcm(_dec, n, sp, rxSteam);
                 return;
             }
             _src.Poll(_pending);
             int frames = 0;
+            // ADPCM: the sender amplifies before encoding (RxGain 1.0). Dev: DevReceiverGain sends unamplified ADPCM
+            // with the gain in the header, exercising the receiver path Steam frames use.
+            bool rxPath = DevReceiverGain;
+            float sendGain = rxPath ? 1f : gain;
+            byte rx = rxPath ? VoiceRxGain.Encode(gain) : VoiceRxGain.Unity;
             while (_pending.Count >= VoiceFormat.FrameSamples)
             {
                 double rawSq = 0;
@@ -315,22 +322,26 @@ namespace ClimbTogether.UI.Voice
                 {
                     float x = _pending[i];
                     rawSq += x * x;
-                    _frame[i] = VoiceDsp.ToPcm16(VoiceMicGain.Apply(x, gain)); // gain + soft clip, before the gate and the encoder
+                    _frame[i] = VoiceDsp.ToPcm16(VoiceMicGain.Apply(x, sendGain)); // gain + soft clip, before the gate and the encoder
                 }
                 _pending.RemoveRange(0, VoiceFormat.FrameSamples);
-                LocalRawDb = VoiceDsp.ToDb((float)Math.Sqrt(rawSq / VoiceFormat.FrameSamples));
-                float db = VoiceDsp.ToDb(VoiceDsp.Rms(_frame, 0, VoiceFormat.FrameSamples));
+                float rawRms = (float)Math.Sqrt(rawSq / VoiceFormat.FrameSamples);
+                LocalRawDb = VoiceDsp.ToDb(rawRms);
+                float db = rxPath ? VoiceDsp.ToDb(Math.Min(1f, rawRms * gain)) : VoiceDsp.ToDb(VoiceDsp.Rms(_frame, 0, VoiceFormat.FrameSamples));
                 if (++frames > 6) continue; // a long hitch: drop the backlog rather than burst it
                 if (!Decide(db, out bool sp)) continue;
                 int len = _enc.Encode(_frame, 0, VoiceFormat.FrameSamples, _payload);
-                if (!_testOnly) SendFrame(VoiceCodecId.Adpcm16k, _payload, len, sp);
+                if (!_testOnly) SendFrame(VoiceCodecId.Adpcm16k, _payload, len, sp, rx);
                 if (_loop != null)
                 {
                     int m = ImaAdpcm.Decode(_payload, 0, len, _loopDec); // what the others hear: after the gate and the codec
-                    if (m > 0) LoopbackPcm(_loopDec, m, sp);
+                    if (m > 0) LoopbackPcm(_loopDec, m, sp, rx);
                 }
             }
         }
+
+        /// <summary>Dev: ADPCM frames carry the mic gain for the receiver instead of being amplified (the Steam path).</summary>
+        public static bool DevReceiverGain;
 
         // ================================================================ loopback (settings page "Hear Myself")
 
@@ -343,7 +354,7 @@ namespace ClimbTogether.UI.Voice
             {
                 _loop = new VoiceSpeaker(254);
                 _loop.Source.spatialBlend = 0f;
-                _loop.SetGain(1f);
+                _loop.SetGain(VoicePlayback.Gain(1f, 1f, VoiceConfig.OutputVolumeValue, VoiceConfig.PlaybackBoostValue));
                 _loopSeq = 0;
                 CtLog.Info("[Voice] mic test loopback on (your own voice after the gate and the codec, played locally)");
             }
@@ -355,9 +366,11 @@ namespace ClimbTogether.UI.Voice
             }
         }
 
-        private static void LoopbackPcm(float[] pcm, int n, bool spurt)
+        private static void LoopbackPcm(float[] pcm, int n, bool spurt, byte rxGain)
         {
             _loop.Frames++;
+            _loop.SetGain(VoicePlayback.Gain(1f, 1f, VoiceConfig.OutputVolumeValue, VoiceConfig.PlaybackBoostValue));
+            Level(_loop, pcm, n, rxGain); // the receivers' processing: header gain, auto gain, limiter
             _loop.Push(++_loopSeq, pcm, n, spurt);
         }
 
@@ -367,7 +380,7 @@ namespace ClimbTogether.UI.Voice
             CtLog.Info($"[Voice] mic test {CaptureName}: level {LocalLevelDb:0.0} dB (raw {LocalRawDb:0.0} dB, gain {VoiceConfig.MicGainValue:0.00}) " +
                        $"threshold {VoiceConfig.ThresholdValue:0} dB gateOpen={GateOpen} | {LoopbackStats()}");
 
-        private static void SendFrame(VoiceCodecId codec, byte[] payload, int len, bool spurt)
+        private static void SendFrame(VoiceCodecId codec, byte[] payload, int len, bool spurt, byte rxGain)
         {
             _seq++;
             _lastSent = Time.realtimeSinceStartupAsDouble;
@@ -375,9 +388,9 @@ namespace ClimbTogether.UI.Voice
             if (Net.IsHost)
             {
                 _lastUp[Net.LocalPeer] = _lastSent;
-                HostRoute(Net.LocalPeer, _seq, codec, spurt, payload, len);
+                HostRoute(Net.LocalPeer, _seq, codec, spurt, rxGain, payload, len);
             }
-            else Net.Send(new VoiceUpMsg { Seq = _seq, Codec = codec, SpurtStart = spurt, Payload = payload, Length = len }, Target.Host, Delivery.Unreliable);
+            else Net.Send(new VoiceUpMsg { Seq = _seq, Codec = codec, SpurtStart = spurt, RxGain = rxGain, Payload = payload, Length = len }, Target.Host, Delivery.Unreliable);
         }
 
         // ================================================================ local state → host
@@ -466,7 +479,7 @@ namespace ClimbTogether.UI.Voice
             if (Net.GetPeer(ctx.Sender) == null || !Settings.Enabled) return;
             if (m.Length <= 0 || m.Length > VoiceFormat.MaxPayload || (m.Codec != VoiceCodecId.Adpcm16k && m.Codec != VoiceCodecId.Steam)) return;
             _lastUp[ctx.Sender] = Time.realtimeSinceStartupAsDouble;
-            HostRoute(ctx.Sender, m.Seq, m.Codec, m.SpurtStart, m.Payload, m.Length);
+            HostRoute(ctx.Sender, m.Seq, m.Codec, m.SpurtStart, m.RxGain, m.Payload, m.Length);
         }
 
         private static VoicePeerState PeerState(NetPeerInfo p)
@@ -485,7 +498,7 @@ namespace ClimbTogether.UI.Voice
             return st;
         }
 
-        private static void HostRoute(byte speaker, ushort seq, VoiceCodecId codec, bool spurt, byte[] payload, int len)
+        private static void HostRoute(byte speaker, ushort seq, VoiceCodecId codec, bool spurt, byte rxGain, byte[] payload, int len)
         {
             var sp = Net.GetPeer(speaker);
             if (sp == null || !Settings.Enabled) return;
@@ -503,7 +516,7 @@ namespace ClimbTogether.UI.Voice
                 int key = (speaker << 16) | (p.Id << 8) | (int)route;
                 _routeStats.TryGetValue(key, out long c); _routeStats[key] = c + 1;
                 if (route == VoiceRoute.Skip) continue;
-                var m = new VoiceFrameMsg { Speaker = speaker, Seq = seq, Codec = codec, SpurtStart = spurt, Route = route, Payload = payload, Length = len };
+                var m = new VoiceFrameMsg { Speaker = speaker, Seq = seq, Codec = codec, SpurtStart = spurt, RxGain = rxGain, Route = route, Payload = payload, Length = len };
                 if (p.IsLocal) Receive(in m);
                 else Net.Send(m, Target.ToPeer(p.Id), Delivery.Unreliable);
             }
@@ -554,12 +567,31 @@ namespace ClimbTogether.UI.Voice
             if (n <= 0) { sp.Undecodable++; return; }
             double now = Time.realtimeSinceStartupAsDouble;
             sp.Frames++;
-            sp.LastRms = VoiceDsp.Rms(_dec, 0, n);
-            sp.LastDb = VoiceDsp.ToDb(sp.LastRms);
             sp.LastFrameTime = now;
+            Level(sp, _dec, n, m.RxGain);
             if (sp.LastDb > -50f) sp.LastAudibleTime = now;
             sp.Route = m.Route;
             sp.Push(m.Seq, _dec, n, m.SpurtStart);
+        }
+
+        /// <summary>
+        /// Receiver processing of one decoded frame: the sender's header gain (Steam frames: the mic gain), then the
+        /// per-speaker auto gain (levelling to [Voice] AutoGainTargetDb) and the limiter. Stats: received level
+        /// (<c>LastDb</c>, after the header gain) and levelled output (<c>Agc.LastOutDb</c>).
+        /// </summary>
+        private static void Level(VoiceSpeaker sp, float[] pcm, int n, byte rxGain)
+        {
+            float g = VoiceRxGain.Decode(rxGain);
+            sp.RxGain = g;
+            sp.RawDb = VoiceDsp.ToDb(VoiceDsp.Rms(pcm, 0, n));
+            VoiceRxGain.Apply(pcm, 0, n, g);
+            sp.LastRms = VoiceDsp.Rms(pcm, 0, n);
+            sp.LastDb = VoiceDsp.ToDb(sp.LastRms);
+            var agc = sp.Agc;
+            agc.Enabled = VoiceConfig.AutoGainValue;
+            agc.TargetDb = VoiceConfig.AutoGainTargetValue;
+            agc.MaxBoostDb = VoiceConfig.AutoGainMaxBoostValue;
+            agc.Process(pcm, 0, n, n / (float)VoiceFormat.SampleRate);
         }
 
         /// <summary>Per frame after the avatars moved: place each speaker at its player's head and set its gain.</summary>
@@ -593,7 +625,8 @@ namespace ClimbTogether.UI.Voice
                     if (sp.Source.spatialBlend != 0f) sp.Source.spatialBlend = 0f;
                 }
                 sp.DistanceGain = dist;
-                sp.SetGain(dist * sp.UserGain * VoiceConfig.OutputVolumeValue);
+                sp.SetGain(VoicePlayback.Gain(dist, sp.UserGain, VoiceConfig.OutputVolumeValue, VoiceConfig.PlaybackBoostValue));
+                sp.UpdateMixer();
                 if (!sp.Source.isPlaying) sp.Source.Play();
             }
             if (gone != null) foreach (var id in gone) { Speakers[id].Destroy(); Speakers.Remove(id); }
@@ -643,9 +676,11 @@ namespace ClimbTogether.UI.Voice
         internal static string SpeakerLine(byte peer, VoiceSpeaker sp)
         {
             string name = Net.GetPeer(peer)?.Name ?? ("#" + peer);
-            return $"{name}#{peer}: frames {sp.Frames} undecodable {sp.Undecodable} rms {sp.LastDb:0.0} dB | {sp.BufferStats()} | route {sp.Route} at {sp.Where}" +
+            return $"{name}#{peer}: frames {sp.Frames} undecodable {sp.Undecodable} decoded {sp.RawDb:0.0} dB x rxGain {sp.RxGain:0.00} = rms {sp.LastDb:0.0} dB" +
+                   $" | agc {(sp.Agc.Enabled ? "on" : "off")} gain {sp.Agc.GainDb:+0.0;-0.0} dB applied {sp.Agc.AppliedDb:+0.0;-0.0} dB out {sp.Agc.LastOutDb:0.0} dB limited {sp.Agc.Limited} gated {sp.Agc.Gated}" +
+                   $" | {sp.BufferStats()} | route {sp.Route} at {sp.Where}" +
                    $" dist {(sp.Distance < 0 ? "-" : sp.Distance.ToString("0.0") + " m")} distGain {sp.DistanceGain:0.00} user {sp.UserGain:0.00} gain {sp.TargetGain:0.00}" +
-                   $" | source playing={sp.Source.isPlaying} spatial={sp.Source.spatialBlend:0} pausedListener={AudioListener.pause} listenerVol={AudioListener.volume:0.00} {sp.OutputStats()}";
+                   $" | source playing={sp.Source.isPlaying} spatial={sp.Source.spatialBlend:0} pausedListener={AudioListener.pause} listenerVol={AudioListener.volume:0.00} mixer {(sp.Source.outputAudioMixerGroup != null ? sp.Source.outputAudioMixerGroup.name : "none")} {sp.OutputStats()}";
         }
 
         internal static string RouteStats()

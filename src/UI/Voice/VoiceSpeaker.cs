@@ -33,12 +33,15 @@ namespace ClimbTogether.UI.Voice
 
         // statistics
         public long Frames, Undecodable;
-        public float LastRms, LastDb = -120f;
+        public float LastRms, LastDb = -120f, RawDb = -120f, RxGain = 1f;
+        /// <summary>Receiver auto gain + limiter for this speaker (main thread, before the jitter buffer).</summary>
+        public readonly VoiceAgc Agc = new VoiceAgc();
         public double LastFrameTime = -10, LastAudibleTime = -10;
         public VoiceRoute Route = VoiceRoute.Spatial;
         public float Distance = -1f, DistanceGain, UserGain = 1f;
         public string Where = "";
         private long _consumed; private double _outSq; private long _outN; // audio thread (approximate reads)
+        private double _actSq; private long _actN; private float _outPeak;
 
         private static AudioClip _dc;
 
@@ -63,15 +66,33 @@ namespace ClimbTogether.UI.Voice
             Source.bypassReverbZones = true;
             Source.reverbZoneMix = 0f;
             Source.spread = 0f;
-            try
-            {
-                var am = AudioManager.instance;
-                if (am != null && am.UIMixer != null) Source.outputAudioMixerGroup = am.UIMixer;
-            }
-            catch { }
+            UpdateMixer();
             var f = Go.AddComponent<VoiceFilter>();
             f.Owner = this;
             Source.Play();
+        }
+
+        private VoiceOutputMixer _mixer = (VoiceOutputMixer)(-1);
+
+        /// <summary>The configured mixer group (null = straight to the listener).</summary>
+        public static UnityEngine.Audio.AudioMixerGroup MixerGroup(VoiceOutputMixer m)
+        {
+            try
+            {
+                var am = AudioManager.instance;
+                if (am == null) return null;
+                return m == VoiceOutputMixer.UI ? am.UIMixer : m == VoiceOutputMixer.Game ? am.gameMixer : null;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Applies [Voice] OutputMixer (called on creation and every LateUpdate; cheap when unchanged).</summary>
+        public void UpdateMixer()
+        {
+            var m = VoiceConfig.OutputMixerValue;
+            if (m == _mixer && (m == VoiceOutputMixer.None || Source.outputAudioMixerGroup != null)) return;
+            _mixer = m;
+            Source.outputAudioMixerGroup = MixerGroup(m);
         }
 
         private static AudioClip DcClip()
@@ -101,10 +122,11 @@ namespace ClimbTogether.UI.Voice
 
         public string OutputStats()
         {
-            long n = _outN; double sq = _outSq;
+            long n = _outN, an = _actN; double sq = _outSq, asq = _actSq; float peak = _outPeak;
             float rms = n > 0 ? (float)Math.Sqrt(sq / n) : 0f;
-            _outN = 0; _outSq = 0;
-            return $"consumed {_consumed} out {VoiceDsp.ToDb(rms):0.0} dB";
+            float act = an > 0 ? (float)Math.Sqrt(asq / an) : 0f;
+            _outN = 0; _outSq = 0; _actN = 0; _actSq = 0; _outPeak = 0f;
+            return $"consumed {_consumed} out {VoiceDsp.ToDb(rms):0.0} dB (while sounding {VoiceDsp.ToDb(act):0.0} dB, peak {VoiceDsp.ToDb(peak):0.0} dBFS)";
         }
 
         private int PullLocked(float[] buf, int n) => _jb.Read(buf, n);
@@ -121,8 +143,11 @@ namespace ClimbTogether.UI.Voice
             for (int f = 0; f < frames; f++)
             {
                 float g = g0 + (g1 - g0) * (f + 1) / frames;
-                float v = VoiceDsp.SoftClip(_mono[f] * g);
+                float v = VoicePlayback.Shape(_mono[f] * g); // may exceed full scale: see VoicePlayback
                 sq += v * v;
+                float a = Math.Abs(v);
+                if (a > _outPeak) _outPeak = a;
+                if (a > 0.0005f) { _actSq += v * v; _actN++; }
                 int b = f * channels;
                 for (int c = 0; c < channels; c++) data[b + c] *= v;
             }

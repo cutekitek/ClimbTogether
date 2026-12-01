@@ -43,7 +43,7 @@ Talk to the players near you. Voices come from the other players' heads and fade
 - **Talking:** by default your voice is sent when you speak (voice activity). Set `[Voice] InputMode = PushToTalk` to
   talk only while you hold **B** (`PushToTalkKey`), or `Off` to only listen. A green *MIC* tag in the lower left shows
   when you are sending.
-- **Pause menu player list:** every player with their colour and a speaking dot, a volume slider (0–200 %) and a
+- **Pause menu player list:** every player with their colour and a speaking dot, a volume slider (0–400 %) and a
   **MUTE** button for each teammate, and **MUTE MIC** / input mode buttons for yourself. Volumes and mutes are saved
   per player. The list is there even when the host turned voice off (greyed out).
 - **Dead players** hear everyone, wherever they are, but only other dead players hear them.
@@ -62,6 +62,12 @@ Talk to the players near you. Voices come from the other players' heads and fade
 - Steam voice is used when every player runs Steam and you use the default device; a chosen device always uses the
   built-in codec (Steam voice can only record the system default device). Voice uses the game's master volume, plus
   `[Voice] OutputVolume`.
+- **Loudness:** every player's voice is levelled automatically on your side (quiet microphones are boosted, loud ones
+  turned down, silence is never boosted). The pause-menu list shows the current boost (*AGC +9*). Voices are then
+  raised to sit with the game's own sound. If they are too loud or too quiet for you:
+  - lower or raise `[Voice] PlaybackBoostDb` (default 14);
+  - change one player's volume in the pause menu;
+  - set `[Voice] AutoGain = false` to turn the levelling off.
 
 ## Known limitations
 - This is an early version (0.1.0). Expect desyncs, especially with physics props and rare events.

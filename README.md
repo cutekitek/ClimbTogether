@@ -83,7 +83,7 @@ speaker's head, quieter with distance. The host switches it for everybody with t
 gamemode setup screen (or *Voice chat* in the F7 window, which also sets the range); when it is off nobody's
 microphone is opened. You talk by voice activity (default, `[Voice] ActivationThresholdDb` -42), push-to-talk
 (`InputMode = PushToTalk`, key `PushToTalkKey` = B, unbound in the vanilla controls) or not at all (`Off`, listen
-only). The pause menu shows every player with a speaking dot, a 0–200 % volume slider and a MUTE button (saved per
+only). The pause menu shows every player with a speaking dot, a 0–400 % volume slider and a MUTE button (saved per
 player in `PlayerSettings`), and MUTE MIC / input mode buttons for you. Dead players hear everyone; only other dead
 players hear them. In the main menu lobby everyone hears everyone. Steam voice is used when every player has Steam,
 else a built-in ADPCM codec. Design and tests: [docs/STATUS.md](docs/STATUS.md) ("Proximity voice chat").
@@ -96,6 +96,14 @@ quiet. *Test Mic* opens the microphone for the meter while the tab is open, even
 tab; in a session with your mic live the meter already shows it). *Hear Myself* plays your voice back as the others
 hear it (`MicTestLoopback`, off by default). A chosen device always uses Unity capture and the ADPCM codec, because
 Steam voice records the system default device only.
+
+**Loudness.** The mic volume reaches the others on both codecs: ADPCM frames are amplified before encoding, and
+Steam frames carry the gain in their header for the receivers to apply. Every receiver levels each player's voice to
+`[Voice] AutoGainTargetDb` (-16 dBFS) with an auto gain (`AutoGain`, on; at most +18 dB, silence never boosted,
+limiter). The pause-menu list shows its current gain (`AGC +9`). Voices then get `PlaybackBoostDb` (+14 dB) and
+may go above full scale in the mix, soft-limited at +8 dBFS, because the game's own sound is mixed that hot. They play
+through no mixer group (`OutputMixer = None`). Per-player volume goes to 400 %. Measurements: docs/STATUS.md
+("Loudness").
 
 Config file: `<profile>\BepInEx\config\climbtogether.coop.cfg`.
 
