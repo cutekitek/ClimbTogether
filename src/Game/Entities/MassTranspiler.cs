@@ -13,7 +13,8 @@ namespace ClimbTogether.Game.Entities
     /// masshuntplayer / limitMassDistance clamps → <see cref="MassControl.RefPosition"/>; mass buff reads →
     /// <see cref="MassControl.BuffFor"/>; GetPlayerTravelDistance → <see cref="MassControl.TravelDistance"/>; the 3
     /// LevelInfo.GetLevel() calls (level / subregion massSpeedMult) → <see cref="MassControl.LevelForMass"/>; the local
-    /// kill → <see cref="MassControl.MassKill"/> (skipped for a dead / spectating body, every machine).
+    /// kill → <see cref="MassControl.MassKill"/> (skipped for a dead / spectating body, every machine); the 2 Endless-tier
+    /// reads of GetPlayerBestTravelDistance → <see cref="MassRun.BestTravelDistance"/> (the team's best this run).
     /// The non-finite reset, playerDistance itself (sounds/shake) and the x/z follow keep the local player.
     /// Each group is applied only if its anchor count matches.
     /// </summary>
@@ -82,6 +83,9 @@ namespace ClimbTogether.Game.Entities
             foreach (var ci in list)
                 if (ci.opcode == OpCodes.Ldfld && Equals(ci.operand, lvlMultF)) { ci.opcode = OpCodes.Call; ci.operand = AccessTools.Method(typeof(MassLevels), nameof(MassLevels.For)); lvlMult++; }
 
+            // 5c) Endless speed tiers (best travel distance > 5000 / 10000 m): the team's best, not the host's (MassRun)
+            int best = MassRun.RewriteBestReads(list);
+
             // 6) the local kill: skipped for a dead / spectating local body
             var killSites = new List<int>();
             for (int i = 0; i < list.Count; i++)
@@ -98,8 +102,8 @@ namespace ClimbTogether.Game.Entities
             }
 
             Summary = $"speed {(speedOk ? "ok" : "MISSING(" + speedSites.Count + ")")}, clamps {(clampOk ? "ok" : "MISSING(" + clampSites.Count + ")")}, buffs {buffs}/4, travel {travel}/2, " +
-                      $"level {(levelOk ? "ok" : "MISSING(" + levelSites.Count + ")")}, levelMult {lvlMult}/1, kill {(killOk ? "ok" : "MISSING(" + killSites.Count + ")")}";
-            if (!speedOk || !clampOk || buffs != 4 || travel != 2 || !levelOk || lvlMult != 1 || !killOk) CtLog.Warn("[Entities] DeathFloor lowest-player rewrite partial: " + Summary);
+                      $"level {(levelOk ? "ok" : "MISSING(" + levelSites.Count + ")")}, levelMult {lvlMult}/1, best {best}/2, kill {(killOk ? "ok" : "MISSING(" + killSites.Count + ")")}";
+            if (!speedOk || !clampOk || buffs != 4 || travel != 2 || !levelOk || lvlMult != 1 || best != 2 || !killOk) CtLog.Warn("[Entities] DeathFloor lowest-player rewrite partial: " + Summary);
             else CtLog.Debug("[Entities] DeathFloor rewrite: " + Summary);
             return list;
         }

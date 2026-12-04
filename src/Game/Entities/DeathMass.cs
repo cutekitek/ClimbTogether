@@ -88,7 +88,9 @@ namespace ClimbTogether.Game.Entities
             // elsewhere: 1.5 m hysteresis so two players climbing side by side do not flip the target every frame
             else if (best != null && curOk && cur != best && best.Position.y > cur.Position.y - 1.5f)
                 best = cur;
-            _chase = best ?? PlayerRegistry.LowestAlive();
+            // nobody trusted: the lowest living player still in the world; players in a chamber (another area) are
+            // absent, and with everybody away the mass has no target and holds (MassRun.HoldIfAllAway)
+            _chase = best ?? MassRun.LowestPresent();
             return _chase;
         }
 
@@ -96,7 +98,7 @@ namespace ClimbTogether.Game.Entities
         private static int _chaseFrame = -1;
 
         private static bool Trusted(NetPlayer p) =>
-            p != null && p.Alive &&
+            p != null && p.Alive && !MassRun.Away(p) &&
             (p.IsLocal || (p.TargetObject != null && (p.Level == LevelSpace.NoLevel || LevelSpace.TryGetLevel(p.Level, out _))));
 
         /// <summary>M_Level the chased player is in (null if unknown).</summary>
@@ -174,6 +176,9 @@ namespace ClimbTogether.Game.Entities
         internal static void OnReport(MassReportMsg m, MessageContext ctx)
         {
             if (!Net.IsHost || ctx.IsLocal) return;
+            // a client still in the previous run (or loading the new one) reports that run's travel distance, which
+            // would start the new run's mass at once (MassRun: the state is reset per run)
+            if (Net.GetPeer(ctx.Sender) is NetPeerInfo info && !info.InGame) return;
             if (!_reports.TryGetValue(ctx.Sender, out var r)) _reports[ctx.Sender] = r = new Report();
             r.Msg = m; r.Time = Time.time;
         }
@@ -229,6 +234,7 @@ namespace ClimbTogether.Game.Entities
             var f = DEN_DeathFloor.instance;
             if (f == null) return;
             MassGate.CaptureBaseline(f);
+            MassRun.HostTick();   // forget the location state of players who just died
             float m = CombinedEffectMult;
             if (!Mathf.Approximately(m, 1f)) f.SetUpdateSpeedMultiplier(m);
 
@@ -246,6 +252,7 @@ namespace ClimbTogether.Game.Entities
             // session writes + the chased player's location writes (last write wins), every frame
             MassGate.OnChasedChanged(chased);
             MassAbyss.HostAnnounce(chased);
+            MassRun.HoldIfAllAway(f, chased);
             Watchdog(f, chased, m);
         }
 

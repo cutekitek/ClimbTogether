@@ -93,6 +93,7 @@ namespace ClimbTogether.Game.Entities
             MotherSync.Clear();
             RoachCounter.Clear();
             EncounterZones.Clear();
+            MassRun.OnSceneLoaded(sceneName);   // a new run starts with a clean mass state (MassRun.cs)
         }
 
         public override void OnSessionStarted()

@@ -157,7 +157,7 @@ namespace ClimbTogether.Game.Entities
         }
 
         private static bool Usable(NetPlayer p) =>
-            p != null && p.Alive && p.TargetObject != null &&
+            p != null && p.Alive && p.TargetObject != null && !MassRun.Away(p) &&
             (p.IsLocal || p.Level == LevelSpace.NoLevel || LevelSpace.TryGetLevel(p.Level, out _));
 
         private static void Tick(DEN_Face face)
