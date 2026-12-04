@@ -1250,6 +1250,7 @@ namespace ClimbTogether.Dev
                         string eco = EconomyDev.Run(parts, player); if (eco != null) { CtLog.Info("[Dev] " + parts[0] + ": " + eco); break; } // Dev/EconomyDev.cs
                         string hitKeys = ImpactDev.Run(parts, player) ?? UI.KeyBindsDev.Run(parts); if (hitKeys != null) { CtLog.Info("[Dev] " + parts[0] + ": " + hitKeys); break; } // Dev/ImpactDev.cs, UI/KeyBindsDev.cs
                         string split = SplitDev.Run(parts, player); if (split != null) { CtLog.Info("[Dev] " + parts[0] + ": " + split); break; } // Dev/SplitDev.cs
+                        string massDev = MassDev.Run(parts, player); if (massDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + massDev); break; } // Dev/MassDev.cs
                         if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
                         break;
                 }
