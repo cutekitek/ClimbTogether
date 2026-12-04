@@ -179,7 +179,7 @@ namespace ClimbTogether.Game.Players
                     entry.Position = world;
                 }
 
-                bool show = inGame && rp.Resolved && !dead;
+                bool show = inGame && rp.Resolved && !dead && Interact.Areas.SameAsLocal(s.Level);   // not in another area (chamber)
                 if (rp.Avatar != null)
                 {
                     rp.Avatar.SetVisible(show);
@@ -247,7 +247,7 @@ namespace ClimbTogether.Game.Players
             foreach (var rp in All.Values)
             {
                 var e = PlayerRegistry.Get(rp.Peer);
-                if (e != null && e.Alive && rp.HasState && !rp.PoseDead) into.Add(rp);
+                if (e != null && e.Alive && rp.HasState && !rp.PoseDead && Interact.Areas.SameAsLocal(rp.Current.Level)) into.Add(rp);
             }
             into.Sort((a, b) => a.Peer.CompareTo(b.Peer));
         }
