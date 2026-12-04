@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.12
+
+Everyone needs this version: it does not connect with 0.3.11.
+
+- Rejoining after a crash works. The host remembers every player for the whole run (place, health, items in the same slots, perks, buffs) and gives it back when they rejoin: no fresh start kit, no trip to the start pad. A rejoining player can't die before they are placed, and gets the current world (doors opened while they were gone, the mass height). A relaunched client replaces its old connection instead of joining as a second player. New players joining a running game start next to a teammate. [Rejoin] RestorePlayers, NewcomersJoinTeam.
+- Co-op saves. The host's SAVE & EXIT saves the multiplayer run (Sessions/ClimbTogether/coop-<mode>.ctsave), and Continue (co-op) brings everyone back with their own items and perks. Your single-player continue save is never touched. A client's SAVE & EXIT just leaves; the host keeps their record.
+- Disk lives (the break-room computer's save app) work for the team: when everyone is dead and the team has a disk life, everyone is revived at that break room, like in single player. With no disk life it is game over and the co-op save is removed, as vanilla does.
+- New KEY BINDINGS tab in the multiplayer window (F7): every key of the mod can be rebound (mouse buttons too), unbound or reset, with warnings when a key is also used by another mod key or a game control. Spectator next/previous and skip-killcam keys are now bindable.
+- Buttons hit by a thrown rebar or spear, a bullet, a flare, a melee weapon or the grappling hook are now pressed for everyone when a client hits them (e.g. the Interlude prison buttons).
+- Endless: the mass chases again. A restart used to keep the previous run's mass state (often the break room's slow goo), so the mass barely moved. The Endless speed tiers use the team's best distance.
+- Endless: the Rho artifact portal takes only the player who uses it and stays usable for the others. Teammates inside a chamber are hidden instead of floating above the break room (chat and the F8 overlay say who is where), doors wait for them, and the mass ignores players in a chamber (it holds if everyone is in one).
+
 ## 0.3.11
 
 Everyone needs this version: it does not connect with 0.3.10.
