@@ -11,7 +11,7 @@ namespace ClimbTogether.UI
     internal static class MultiplayerMenu
     {
         private const int WindowId = 0x5C7A11;
-        private static Rect _rect = new Rect(0, 0, 820, 600); // wide enough for the host admin buttons in the player list
+        private static Rect _rect = new Rect(0, 0, 820, 640); // wide enough for the host admin buttons in the player list
         private static bool _placed;
         private static string _address;
         private static string _steamCode = "";
@@ -22,6 +22,37 @@ namespace ClimbTogether.UI
         private static bool _focusPending;
 
         public static bool IsOpen { get; private set; }
+
+        // ---- tabs: SESSION (built in) first, then registered ones in registration order (KEY BINDINGS, UiModule.Init)
+        private sealed class Tab { public string Id, Title; public Action Draw; }
+        private static readonly System.Collections.Generic.List<Tab> _tabs = new System.Collections.Generic.List<Tab>
+        {
+            new Tab { Id = "session", Title = "SESSION" },
+        };
+        private static int _tab;
+
+        /// <summary>Adds a tab to the window (once per id). <paramref name="draw"/> is called inside the window's layout.</summary>
+        public static void RegisterTab(string id, string title, Action draw)
+        {
+            foreach (var t in _tabs) if (t.Id == id) return;
+            _tabs.Add(new Tab { Id = id, Title = title, Draw = draw });
+        }
+
+        /// <summary>Id of the selected tab.</summary>
+        public static string CurrentTab => _tabs[Mathf.Clamp(_tab, 0, _tabs.Count - 1)].Id;
+
+        /// <summary>Selects a tab by id (false if there is none). A pending key capture is cancelled.</summary>
+        public static bool SelectTab(string id)
+        {
+            for (int i = 0; i < _tabs.Count; i++)
+                if (string.Equals(_tabs[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (i != _tab) KeyBinds.CancelCapture("tab changed");
+                    _tab = i;
+                    return true;
+                }
+            return false;
+        }
 
         public static void Open()
         {
@@ -36,6 +67,7 @@ namespace ClimbTogether.UI
         public static void Close()
         {
             if (!IsOpen) return;
+            KeyBinds.CancelCapture("the menu closed");
             IsOpen = false;
             GUIUtility.keyboardControl = 0;
             UiInput.SetMenuOpen(false);
@@ -79,10 +111,39 @@ namespace ClimbTogether.UI
             GUILayout.BeginHorizontal();
             GUILayout.Label("CLIMBTOGETHER // MULTIPLAYER", UiStyle.Title);
             GUILayout.FlexibleSpace();
+            GUI.enabled = !KeyBinds.Capturing;
             if (GUILayout.Button("X", UiStyle.Button, GUILayout.Width(34))) Close();
             GUILayout.EndHorizontal();
             GUILayout.Space(4);
 
+            // ---- tab row (selected tab in brackets, like the other selectors of this window)
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                bool sel = i == _tab;
+                if (GUILayout.Button(sel ? "[" + _tabs[i].Title + "]" : _tabs[i].Title, UiStyle.Button, GUILayout.Width(190)) && !sel)
+                    SelectTab(_tabs[i].Id);
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUI.enabled = true;
+            GUILayout.Space(6);
+
+            var tab = _tabs[Mathf.Clamp(_tab, 0, _tabs.Count - 1)];
+            if (tab.Draw != null)
+            {
+                try { tab.Draw(); }
+                catch (Exception e) { CtLog.Debug("[UI] tab " + tab.Id + ": " + e.Message); }
+            }
+            else DrawSessionTab(state, offline);
+
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"{KeyBinds.Name(CtConfig.MenuKey != null ? CtConfig.MenuKey.Value : KeyCode.F7)} menu  |  {KeyBinds.Name(UiConfig.ChatKeyValue)} chat  |  {KeyBinds.Name(UiConfig.OverlayKeyValue)} net stats  |  Esc close", UiStyle.Small);
+            GUI.DragWindow(new Rect(0, 0, 10000, 36));
+        }
+
+        private static void DrawSessionTab(SessionState state, bool offline)
+        {
             // ---- status line
             GUILayout.BeginHorizontal();
             UiStyle.ColorLabel("STATE  " + StateText(state), StateColor(state), UiStyle.Header);
@@ -110,10 +171,6 @@ namespace ClimbTogether.UI
 
             GUILayout.Space(10);
             DrawPlayers();
-
-            GUILayout.FlexibleSpace();
-            GUILayout.Label($"{CtConfig.MenuKey?.Value} menu  |  {UiConfig.ChatKeyValue} chat  |  {UiConfig.OverlayKeyValue} net stats  |  Esc close", UiStyle.Small);
-            GUI.DragWindow(new Rect(0, 0, 10000, 36));
         }
 
         private static void DrawOfflineControls()

@@ -63,7 +63,15 @@ When you bump the version, change `package/manifest.json`, `<Version>` in the cs
 | F8 (`UI.OverlayKey`) | Network overlay: state, peers, RTT/loss, traffic, module debug text |
 | V (`UI.PingKey`) | Ping: marks the spot you look at for every player in the session (also while spectating) |
 | B (`Voice.PushToTalkKey`) | Push-to-talk, only with `Voice.InputMode = PushToTalk` (default: voice activity) |
+| Left mouse / E / ] (`Spectator.NextPlayerKey*`) | While dead: spectate the next teammate (also skips the killcam) |
+| Right mouse / Q / [ (`Spectator.PreviousPlayerKey*`) | While dead: spectate the previous teammate (also skips the killcam) |
+| Space (`Spectator.SkipKillcamKey`) | Skip the killcam |
 | Esc | Pause menu: in a session it also shows the player list with voice volumes and mutes |
+
+Every key above except Esc can be rebound in the multiplayer window's **KEY BINDINGS** tab (main menu or pause menu):
+click a key, press the new key or mouse button (Esc cancels), `x` unbinds, *Default* resets a row, *RESET ALL* every
+row. Changes are saved to the config file at once and apply immediately; the row warns when another mod key or one of
+the game's own bindings uses the same key. Design: docs/STATUS.md ("Key bindings tab").
 
 **Pings.** Press the ping key to put a marker where your crosshair points (up to `UI.PingRange` = 300 m). Every player
 sees it in the pinger's colour (the same per-player colour as the avatars: host cyan, then orange, green, magenta) with

@@ -95,7 +95,7 @@ namespace ClimbTogether.Dev
 
         /// <summary>Level prefabs from every CL_AssetManager database (all list fields holding levels / level asset
         /// holders), plus any other loaded M_Level / M_Chamber prefab.</summary>
-        private static Dictionary<string, GameObject> CollectLevels(out string info)
+        internal static Dictionary<string, GameObject> CollectLevels(out string info)
         {
             var result = new Dictionary<string, GameObject>();
             int fromDb = 0, holders = 0;
