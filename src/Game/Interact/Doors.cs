@@ -409,7 +409,8 @@ namespace ClimbTogether.Game.Interact
                 {
                     var p = players[i];
                     if (p == null) continue;
-                    bool inside = p.Alive && p.TargetObject != null && InsideZone(z, p.Position, 0.5f);
+                    // a player in a chamber (another area) is nowhere near the zone, whatever their coordinates say
+                    bool inside = p.Alive && p.TargetObject != null && !Areas.IsAway(p) && InsideZone(z, p.Position, 0.5f);
                     if (z.Radius != null)
                     {
                         // a radius fires its enter on the outside → inside edge (repeating radii fire again after leaving)
@@ -447,7 +448,7 @@ namespace ClimbTogether.Game.Interact
                 if (p == null || !p.Alive) continue;
                 living++;
                 if (z.Entered.Contains(p.Peer)) continue;
-                if (p.TargetObject == null) return false;
+                if (p.TargetObject == null || Areas.IsAway(p)) return false;   // in a chamber: still in front of the zone (PrivateChambers)
                 // already past it (later level / beyond it in its level); the height rule only where the chain is unknown
                 var v = ZoneProgress.Passed(z.Level, bounds, p);
                 if (v == ZoneProgress.Verdict.Passed) continue;

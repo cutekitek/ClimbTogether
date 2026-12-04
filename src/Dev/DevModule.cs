@@ -1248,6 +1248,7 @@ namespace ClimbTogether.Dev
                         string creature = player != null ? CreatureDev.Run(parts, player) : null;   // Dev/CreatureDev.cs
                         if (creature != null) { CtLog.Info("[Dev] " + parts[0] + ": " + creature); break; }
                         string eco = EconomyDev.Run(parts, player); if (eco != null) { CtLog.Info("[Dev] " + parts[0] + ": " + eco); break; } // Dev/EconomyDev.cs
+                        string split = SplitDev.Run(parts, player); if (split != null) { CtLog.Info("[Dev] " + parts[0] + ": " + split); break; } // Dev/SplitDev.cs
                         if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
                         break;
                 }

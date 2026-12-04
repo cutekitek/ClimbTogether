@@ -224,18 +224,23 @@ namespace ClimbTogether.Game.Interact
                     if (r.Chamber == null || !r.Chamber.gameObject.activeInHierarchy) continue;
                     if (r.Local.Contains(r.Chamber.transform.InverseTransformPoint(p))) return r.Level;
                 }
+                ushort pc = PrivateChambers.Locate(p);      // per-player chambers (Rho artifact rooms)
+                if (pc != LevelSpace.NoLevel) return pc;
                 return _innerLocate != null ? _innerLocate(p) : LevelSpace.NoLevel;
             };
             LevelSpace.Locate = _myLocate;
         }
 
+        /// <summary>Install the Locate wrapper (also used by PrivateChambers).</summary>
+        internal static void EnsureLocate() => WrapLocate();
+
         internal static void Tick()
         {
+            if (_myLocate != null && LevelSpace.Locate != _myLocate) WrapLocate();   // World re-set its delegate
             if (_byLevel.Count == 0) return;
             List<Rec> gone = null;
             foreach (var r in _byLevel.Values) if (r.Chamber == null) (gone ?? (gone = new List<Rec>())).Add(r);
             if (gone != null) foreach (var r in gone) { CtLog.Info($"[Chambers] chamber level {r.Level} destroyed"); Forget(r); }
-            if (_myLocate != null && LevelSpace.Locate != _myLocate) WrapLocate();   // World re-set its delegate
         }
 
         public static string Describe()

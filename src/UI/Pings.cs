@@ -270,6 +270,7 @@ namespace ClimbTogether.UI
             {
                 var e = items[i];
                 if (!LevelSpace.TryToWorld(e.Payload.Level, e.Payload.Local, out var world)) continue; // level not loaded here
+                if (!Game.Interact.Areas.SameAsLocal(e.Payload.Level)) continue;                       // pinged in another area (chamber)
                 float alpha = PingScreen.Alpha(now, e.Born, e.Expires);
                 if (alpha <= 0f) continue;
                 var vp = cam.WorldToViewportPoint(world);

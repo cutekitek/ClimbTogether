@@ -34,6 +34,7 @@ namespace ClimbTogether.Game.Interact
             int key = c.GetInstanceID();
             if (_localOnly.TryGetValue(key, out bool v)) return v;
             v = c.GetComponentInParent<OS_Computer_Interface>() != null;
+            if (!v) v = PrivateChambers.IsEntryControl(c);   // Rho monolith portal: only the presser goes in (PrivateChambers)
             if (!v && c is CL_Button b)
             {
                 v = TargetsComputer(b.activeEvent);
