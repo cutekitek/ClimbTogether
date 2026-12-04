@@ -61,7 +61,9 @@ namespace ClimbTogether.Game.Interact
 
         internal struct PressState { public bool Active; public bool Mirror; public NetId Id; public int PressesBefore; }
 
-        internal static PressState BeforeButton(CL_Button b)
+        /// <param name="impact">Non-zero for a press by a hit (projectile / hammer / grapple, <see cref="ImpactPresses"/>):
+        /// a client asks with <see cref="ImpactPressMsg"/> (hit ranges) instead of <see cref="ButtonPress"/>.</param>
+        internal static PressState BeforeButton(CL_Button b, byte impact = 0)
         {
             var st = default(PressState);
             if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(b, out var id)) return st;
@@ -70,7 +72,8 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsClient)
             {
                 // ask the host first (the request is ordered before anything the mirrored chain might send)
-                Net.Send(new ButtonPress { Id = id }, Target.Host);
+                if (impact != 0) Net.Send(new ImpactPressMsg { Id = id, Kind = impact }, Target.Host);
+                else Net.Send(new ButtonPress { Id = id }, Target.Host);
                 InteractScope.EnterMirror();
                 st.Mirror = true;
             }
@@ -106,33 +109,39 @@ namespace ClimbTogether.Game.Interact
             if (ctx.IsLocal) return;
             var b = InteractScope.Resolve<CL_Button>(m.Id);
             if (b != null && Computers.IsLocalOnly(b)) return;
-            if (Net.IsHost)
-            {
-                // lift start buttons are only "interactable" for the player standing in the cabin on each machine
-                // (vanilla zone trigger): the host checks the cabin itself instead (Lifts)
-                bool lift = b != null && Lifts.IsLiftButton(b);
-                if (b == null || !(b.CanInteract() || (lift && !Cooldown(b))) || !InteractScope.InRange(ctx.Sender, b.transform.position, 10f)) { Denied++; return; }
-                // seal buttons (Hatches): only once every living player is past the hatch; the presser did not mirror it
-                bool seal = Hatches.IsSeal(b);
-                if (seal && !Hatches.HostMayPress(b, ctx.Sender)) { Denied++; return; }
-                if (lift && !Lifts.HostMayPress(b, ctx.Sender)) { Denied++; return; }
-                seal |= lift;   // not mirrored by the presser either: relay to everybody
-                int before = Presses(b);
-                using (InteractScope.Apply())
-                {
-                    try { b.Interact(); } catch (Exception e) { CtLog.Warn("[Buttons] host press: " + e.Message); }
-                }
-                if (Presses(b) == before) { Denied++; return; }
-                Relayed++;
-                Net.Send(Make(m.Id, b), seal ? Target.Others : Target.AllExcept(ctx.Sender));
-                InteractReplay.Counted(m.Id, b);
-                return;
-            }
+            if (Net.IsHost) { HostPress(m.Id, b, ctx.Sender, 10f); return; }
             if (!ctx.FromHost) return;
             // the level is not here yet (still loading) or not settled: hold the press and run it in arrival order once it
             // is (InteractReplay); presses missed entirely (joined later) come back from the host's press count
             if (InteractReplay.MustDefer(m.Id)) { InteractReplay.Defer(m.Id, "press", () => ApplyRelayedPress(m)); return; }
             ApplyRelayedPress(m);
+        }
+
+        /// <summary>
+        /// Host: run a client's press (a click within <paramref name="range"/> m, or a hit, see <see cref="ImpactPresses"/>)
+        /// and relay it. True when it ran.
+        /// </summary>
+        internal static bool HostPress(NetId id, CL_Button b, byte sender, float range)
+        {
+            // lift start buttons are only "interactable" for the player standing in the cabin on each machine
+            // (vanilla zone trigger): the host checks the cabin itself instead (Lifts)
+            bool lift = b != null && Lifts.IsLiftButton(b);
+            if (b == null || !(b.CanInteract() || (lift && !Cooldown(b))) || !InteractScope.InRange(sender, b.transform.position, range)) { Denied++; return false; }
+            // seal buttons (Hatches): only once every living player is past the hatch; the presser did not mirror it
+            bool seal = Hatches.IsSeal(b);
+            if (seal && !Hatches.HostMayPress(b, sender)) { Denied++; return false; }
+            if (lift && !Lifts.HostMayPress(b, sender)) { Denied++; return false; }
+            seal |= lift;   // not mirrored by the presser either: relay to everybody
+            int before = Presses(b);
+            using (InteractScope.Apply())
+            {
+                try { b.Interact(); } catch (Exception e) { CtLog.Warn("[Buttons] host press: " + e.Message); }
+            }
+            if (Presses(b) == before) { Denied++; return false; }
+            Relayed++;
+            Net.Send(Make(id, b), seal ? Target.Others : Target.AllExcept(sender));
+            InteractReplay.Counted(id, b);
+            return true;
         }
 
         /// <summary>Client: run a press the host relayed (directly, or held until its level was ready).</summary>

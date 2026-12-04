@@ -33,8 +33,12 @@ All players need the same version of ClimbTogether and the same game version.
 | T | Chat (in a session). Enter sends, Esc cancels. |
 | F8 | Network stats overlay |
 | B | Push-to-talk (only with `[Voice] InputMode = PushToTalk`) |
+| V | Ping (marks the spot you look at for everyone) |
+| Left mouse / E / ], right mouse / Q / [ | While dead: spectate the next / previous teammate |
+| Space | Skip the killcam |
 
-Keys can be changed in `BepInEx/config/climbtogether.coop.cfg`.
+Change any of these in the multiplayer menu's **KEY BINDINGS** tab: click a key, then press the new key or mouse
+button (Esc cancels). They are saved to `BepInEx/config/climbtogether.coop.cfg` and apply at once.
 
 ## Proximity voice chat
 Talk to the players near you. Voices come from the other players' heads and fade out with distance (40 m by default).

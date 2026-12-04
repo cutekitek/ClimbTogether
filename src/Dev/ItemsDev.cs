@@ -313,7 +313,7 @@ namespace ClimbTogether.Dev
 
         // ------------------------------------------------------------------ thrown objects
 
-        private static IEnumerable<Item_Object> ItemPrefabs()
+        internal static IEnumerable<Item_Object> ItemPrefabs()
         {
             var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
             if (dbs == null) yield break;
@@ -337,7 +337,7 @@ namespace ClimbTogether.Dev
         }
 
         /// <summary>Projectiles an item's hand item creates: (kind, projectile prefab, hand item prefab).</summary>
-        private static IEnumerable<(string kind, Projectile pr, HandItem hi)> ProjectilesOf(Item_Object io)
+        internal static IEnumerable<(string kind, Projectile pr, HandItem hi)> ProjectilesOf(Item_Object io)
         {
             var ha = io.itemData != null ? io.itemData.handItemAsset : null;
             if (ha is HandItem_Shoot s)

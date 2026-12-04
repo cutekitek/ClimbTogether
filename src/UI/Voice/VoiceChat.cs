@@ -258,7 +258,7 @@ namespace ClimbTogether.UI.Voice
             if (PttOverride.HasValue) return PttOverride.Value;
             var key = VoiceConfig.PttKeyValue;
             if (key == KeyCode.None || ChatFeed.IsTyping || UiInput.GameTextInputActive()) return false;
-            return Input.GetKey(key);
+            return KeyBinds.Held(key);   // quiet while a key binding is captured
         }
 
         /// <summary>Gate decision for one captured frame.</summary>

@@ -73,10 +73,10 @@ namespace ClimbTogether.UI
         {
             var key = UiConfig.PingKeyValue;
             if (key == KeyCode.None || !Net.Active) return;
-            if (!Input.GetKeyDown(key)) return;
+            if (!KeyBinds.Down(key)) return;   // quiet while a key binding is captured
             if (!InputAllowed(out string why)) { CtLog.Debug("[UI] ping key ignored: " + why); return; }
             string r = PingFromCamera();
-            CtLog.Debug("[UI] ping: " + r);
+            CtLog.Info($"[Keys] ping key {KeyBinds.Name(key)}: {r}");
         }
 
         /// <summary>No pings while the mod's window / chat or a game menu, console or computer has the input, or paused.</summary>

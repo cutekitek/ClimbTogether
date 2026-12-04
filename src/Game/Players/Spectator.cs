@@ -15,7 +15,7 @@ namespace ClimbTogether.Game.Players
     ///   death point get generated/loaded locally.
     /// - The main camera is placed behind the spectated teammate every LateUpdate (CL_CameraControl.LateUpdate, which
     ///   writes shake into the camera transform, is skipped while spectating; see PlayerPatches).
-    /// Keys: left mouse / E / ']' = next teammate, right mouse / Q / '[' = previous. Mouse X orbits.
+    /// Keys (<see cref="SpectateKeys"/>, defaults): left mouse / E / ']' = next teammate, right mouse / Q / '[' = previous. Mouse X orbits.
     /// </summary>
     internal static class Spectator
     {
@@ -107,12 +107,12 @@ namespace ClimbTogether.Game.Players
             if (p == null || p != _player) { Reset(); return; }
             if (!p.IsMoveLocked() || !p.IsLocked()) p.Lock();
 
-            bool next = Input.GetKeyDown(KeyCode.Mouse0) || Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.RightBracket);
-            bool prev = Input.GetKeyDown(KeyCode.Mouse1) || Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.LeftBracket);
+            bool next = SpectateKeys.NextDown();   // bindable: [Spectator] keys, F7 KEY BINDINGS tab
+            bool prev = SpectateKeys.PrevDown();
             if (Killcam.Active)
             {
                 // Any of these just ends the killcam (no target cycling on the same press).
-                if (next || prev || Input.GetKeyDown(KeyCode.Space)) Killcam.Finish();
+                if (next || prev || SpectateKeys.SkipDown()) Killcam.Finish();
             }
             else if (next) PickTarget(+1);
             else if (prev) PickTarget(-1);

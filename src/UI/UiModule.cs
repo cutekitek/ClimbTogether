@@ -26,6 +26,8 @@ namespace ClimbTogether.UI
             DeathNotices.Init();
             NetOverlay.Visible = CtConfig.ShowNetOverlay != null && CtConfig.ShowNetOverlay.Value;
             MenuInjector.OnClicked = fromPause => MultiplayerMenu.Open();
+            MultiplayerMenu.RegisterTab("keys", "KEY BINDINGS", KeyBindsTab.Draw);
+            Game.Players.SpectateKeys.Ensure();   // [Spectator] key entries exist in the config file from the start
             SessionControl.StateChanged += OnStateChanged;
 
             if (!PatchVerifier.MultiplayerSafe)
@@ -34,6 +36,7 @@ namespace ClimbTogether.UI
 
         public override void Update()
         {
+            try { KeyBinds.Update(); } catch (Exception e) { CtLog.Debug("[UI] key capture: " + e.Message); }
             HandleHotkeys();
             try { Pings.Update(); } catch (Exception e) { CtLog.Debug("[UI] pings: " + e.Message); }
             UiInput.Tick();
@@ -51,19 +54,22 @@ namespace ClimbTogether.UI
         private static void HandleHotkeys()
         {
             if (ChatFeed.IsTyping) return; // the chat field owns the keyboard (Enter/Esc handled there)
+            if (KeyBinds.BlocksHotkeys) return; // a key binding is being captured (KEY BINDINGS tab)
             bool gameText = UiInput.GameTextInputActive();
 
             var menuKey = CtConfig.MenuKey != null ? CtConfig.MenuKey.Value : KeyCode.F7;
-            if (!gameText && menuKey != KeyCode.None && Input.GetKeyDown(menuKey)) MultiplayerMenu.Toggle();
+            if (!gameText && menuKey != KeyCode.None && KeyBinds.Down(menuKey)) { MultiplayerMenu.Toggle(); LogKey("menu", menuKey, MultiplayerMenu.IsOpen ? "opened" : "closed"); }
             else if (MultiplayerMenu.IsOpen && Input.GetKeyDown(KeyCode.Escape)) MultiplayerMenu.Close();
 
             var overlayKey = UiConfig.OverlayKeyValue;
-            if (!gameText && overlayKey != KeyCode.None && Input.GetKeyDown(overlayKey)) NetOverlay.Visible = !NetOverlay.Visible;
+            if (!gameText && overlayKey != KeyCode.None && KeyBinds.Down(overlayKey)) { NetOverlay.Visible = !NetOverlay.Visible; LogKey("overlay", overlayKey, NetOverlay.Visible ? "shown" : "hidden"); }
 
             var chatKey = UiConfig.ChatKeyValue;
-            if (!gameText && !MultiplayerMenu.IsOpen && Net.Active && chatKey != KeyCode.None && Input.GetKeyDown(chatKey))
-                ChatFeed.OpenInput();
+            if (!gameText && !MultiplayerMenu.IsOpen && Net.Active && chatKey != KeyCode.None && KeyBinds.Down(chatKey))
+            { ChatFeed.OpenInput(); LogKey("chat", chatKey, "input opened"); }
         }
+
+        private static void LogKey(string action, KeyCode key, string what) => CtLog.Info($"[Keys] {action} key {KeyBinds.Name(key)}: {what}");
 
         public override void OnGUI()
         {
