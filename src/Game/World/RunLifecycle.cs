@@ -402,9 +402,12 @@ namespace ClimbTogether.Game.World
         {
             _capturing = SessionConfig.CaptureBeforeInit(gm);
             if (!Net.Active) return;
-            // Sessions are always fresh runs: never resume a single-player session save.
-            CL_SaveManager.loadSessionSaveOnLoad = false;
-            CL_SaveManager.isSavedRun = false;
+            // Sessions never resume a single-player session save; the host may continue a co-op save (CoopSaves).
+            if (!(Net.IsHost && CoopSaves.ContinueLoading))
+            {
+                CL_SaveManager.loadSessionSaveOnLoad = false;
+                CL_SaveManager.isSavedRun = false;
+            }
             if (Net.IsClient && ClientFollowing && ClientConfig != null)
             {
                 var gmAsset = CL_AssetManager.GetGamemodeAsset(ClientConfig.GamemodeAsset);
