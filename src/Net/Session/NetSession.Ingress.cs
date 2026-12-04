@@ -232,6 +232,18 @@ namespace ClimbTogether.Networking.Session
             if (m.Schema != schema) { RejectHandshake(r, $"Mod build mismatch (message schema {m.Schema:X8} vs host {schema:X8}). Use the exact same ClimbTogether build."); return; }
             if (_state != SessionState.Hosting) { RejectHandshake(r, "The host is not accepting players right now."); return; }
 
+            // The same player reconnecting (crash, lost connection) before its old connection timed out: the old one is
+            // stale. Same Steam id; without Steam the same name, if the old connection has been silent for 2 s.
+            string wanted = SanitizeName(m.Name);
+            foreach (var other in new List<Remote>(_remotes.Values))
+            {
+                if (other == r || other.Info == null) continue;
+                bool same = m.SteamId != 0
+                    ? other.Info.SteamId == m.SteamId
+                    : other.Info.SteamId == 0 && other.Info.Name == wanted && _opt.Clock() - other.LastRecv > 2.0;
+                if (same) DropRemote(other, "reconnected", disconnectTransport: true);
+            }
+
             byte id = NetConst.InvalidPeer;
             for (byte candidate = 1; candidate < _opt.MaxPlayers; candidate++)
                 if (FindRemote(candidate) == null) { id = candidate; break; }

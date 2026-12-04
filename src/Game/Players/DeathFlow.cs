@@ -98,6 +98,32 @@ namespace ClimbTogether.Game.Players
 
         // ================= group transits (World/GroupTransit: the whole team moved into another branch) =================
 
+        /// <summary>Host, everybody dead: true when a disk life revives the team instead of the game over (TeamRevive).</summary>
+        internal static Func<bool> TryTeamRevive;
+
+        /// <summary>
+        /// Host: respawn every dead player at <paramref name="level"/> (0: the next breakroom above each one's death,
+        /// else that death level) now (team revive from a disk life).
+        /// </summary>
+        private static float _teamReviveUntil;
+
+        internal static void AssignAllDead(ushort level, Vector3 local, float yaw)
+        {
+            _teamReviveUntil = Time.unscaledTime + 45f;
+            foreach (var kv in new List<KeyValuePair<byte, DeadInfo>>(_dead))
+            {
+                var d = kv.Value;
+                ushort lvl = level; Vector3 loc = local; float y = yaw;
+                if (lvl == 0 && !Breakrooms.TryFindAbove(d.Level, d.Local, out lvl, out loc, out y)) { lvl = d.Level; loc = d.Local; y = 0f; }
+                d.Assigned = true; d.AssignedLevel = lvl;
+                var msg = new RespawnAssignMsg { Level = lvl, LocalPos = loc, Yaw = y };
+                if (kv.Key == Net.LocalPeer) ApplyAssignment(msg);
+                else Net.Send(in msg, Target.ToPeer(kv.Key), Delivery.Reliable);
+                CtLog.Info($"[Players] peer {kv.Key}: team revive, respawn in level {lvl}");
+            }
+            BroadcastRoster();
+        }
+
         /// <summary>Host: while this returns true no respawn breakroom is assigned (a group transit is in progress).</summary>
         internal static Func<bool> HoldAssignments;
 
@@ -133,7 +159,7 @@ namespace ClimbTogether.Game.Players
         public static void ResetRun()
         {
             _dead.Clear(); _allDeadSince = -1f; _gameOverSent = false; RespawnRule.Clear();
-            _hasPending = false; _gameOverRan = false; _localDeathType = ""; _deferredGameOver = null; _forcedSpot = null;
+            _hasPending = false; _gameOverRan = false; _localDeathType = ""; _deferredGameOver = null; _forcedSpot = null; _teamReviveUntil = 0f;
         }
 
         // ================= local player =================
@@ -294,6 +320,7 @@ namespace ClimbTogether.Game.Players
             _dead.Remove(ctx.Sender);
             RespawnRule.Forget(ctx.Sender);
             _allDeadSince = -1f;
+            _teamReviveUntil = 0f;
             BroadcastRoster();
         }
 
@@ -369,9 +396,12 @@ namespace ClimbTogether.Game.Players
             foreach (var p in peers) if (!_dead.ContainsKey(p.Id)) { allDead = false; break; }
             if (allDead)
             {
+                if (now < _teamReviveUntil) return; // a team revive is on its way: nobody has respawned yet
                 if (_allDeadSince < 0f) _allDeadSince = now;
                 else if (now - _allDeadSince >= GameOverConfirmSeconds)
                 {
+                    // a vanilla disk save ("life") revives the team instead (Players/TeamRevive.cs)
+                    if (TryTeamRevive != null && TryTeamRevive()) { _allDeadSince = -1f; return; }
                     _gameOverSent = true;
                     string type = "";
                     foreach (var d in _dead.Values) type = d.Type; // last one wins (any is fine for the death text)

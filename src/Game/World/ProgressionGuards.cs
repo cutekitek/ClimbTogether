@@ -16,7 +16,10 @@ namespace ClimbTogether.Game.World
     /// session-end profile restore keeps that saved state,</item>
     /// <item>no session saves / disk checkpoints on disk, no session-save loading or deletion, no in-place world
     /// regeneration from a save (CL_SaveManager.SaveSession/SaveSessionToFile/SaveLastSessionToFile/LoadSession/LoadSave/
-    /// DeleteSessionSave). Disk revives therefore cannot regenerate a client's world; co-op death is WS-D's flow.</item>
+    /// DeleteSessionSave). Disk revives therefore cannot regenerate a client's world; co-op death is WS-D's flow.
+    /// Exceptions: the host's co-op save (CoopSaves.Writing: SaveSession without a file, kept in the co-op save) and a
+    /// co-op continue (CoopSaves.ContinueLoading: LoadSession/LoadSave on the co-op session data). A vanilla delete
+    /// moves the co-op save of that mode aside instead (CoopSaves.OnVanillaDelete).</item>
     /// <item>the in-memory profile (StatManager.saveData: flags incl. hasvisited-, banks, stats) is snapshotted when the
     /// session starts and restored when it ends, so nothing that happened in the session (remote flags, hasvisited-
     /// from OnEnter, shared roaches) can reach the save file afterwards.</item>
@@ -127,7 +130,7 @@ namespace ClimbTogether.Game.World
     {
         private static bool Prefix(ref CL_SaveManager.SessionSave __result)
         {
-            if (!Net.Active) return true;
+            if (!Net.Active || CoopSaves.Writing) return true; // co-op save: saveToFile:false, kept in memory (CoopSaves)
             ProgressionGuards.Blocked("CL_SaveManager.SaveSession");
             __result = null;
             return false;
@@ -151,14 +154,20 @@ namespace ClimbTogether.Game.World
     [HarmonyPatch(typeof(CL_SaveManager), "DeleteSessionSave")]
     internal static class Patch_CL_SaveManager_DeleteSessionSave
     {
-        private static bool Prefix() { if (!Net.Active) return true; ProgressionGuards.Blocked("DeleteSessionSave"); return false; }
+        private static bool Prefix(string gamemodeName, bool hardmode)
+        {
+            if (!Net.Active) return true;
+            ProgressionGuards.Blocked("DeleteSessionSave");
+            CoopSaves.OnVanillaDelete(gamemodeName, hardmode); // the co-op save of that mode ends the same way
+            return false;
+        }
     }
 
     [CriticalPatch]
     [HarmonyPatch(typeof(CL_SaveManager), nameof(CL_SaveManager.LoadSession))]
     internal static class Patch_CL_SaveManager_LoadSession
     {
-        private static bool Prefix() { if (!Net.Active) return true; ProgressionGuards.Blocked("LoadSession"); return false; }
+        private static bool Prefix() { if (!Net.Active || CoopSaves.ContinueLoading) return true; ProgressionGuards.Blocked("LoadSession"); return false; }
     }
 
     /// <summary>Loading a save state rebuilds the world in place (disk revive, ResetWorld): never in a session.</summary>
@@ -166,6 +175,6 @@ namespace ClimbTogether.Game.World
     [HarmonyPatch(typeof(CL_SaveManager), nameof(CL_SaveManager.LoadSave))]
     internal static class Patch_CL_SaveManager_LoadSave
     {
-        private static bool Prefix() { if (!Net.Active) return true; ProgressionGuards.Blocked("CL_SaveManager.LoadSave (world regeneration)"); return false; }
+        private static bool Prefix() { if (!Net.Active || CoopSaves.ContinueLoading) return true; ProgressionGuards.Blocked("CL_SaveManager.LoadSave (world regeneration)"); return false; }
     }
 }
