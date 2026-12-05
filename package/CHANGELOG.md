@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.13
+
+Everyone needs this version: it does not connect with 0.3.12.
+
+- Respawning is now done only from a computer: every terminal has a RESPAWN button (desktop icon, and "Respawn" next to Exit in the title bar, so apps covering the desktop can't hide it). One press brings back all dead teammates next to the player who pressed it, placed like ct_respawn, at 5 roaches each from the team pool (as many as the team can pay for). Reaching a break room no longer respawns anyone. ct_respawn, the F7 menu and team disk lives still work. [Rules] RespawnMethod (ComputerButtonOnly, or the old WhenTeammateReachesBreakroom / NextBreakroom).
+- Door-closing switches (buttons, levers, wheels, also hit by thrown objects) run once for everyone and close the door on every machine. A switch that would close a door is refused while a teammate is still in the doorway or would be left behind on the other side ("Wait — X is still in the doorway"). Opening is never blocked; dead and spectating players don't block.
+- Nest waiting room: hitting the elevator cable drops it for everyone.
+- Abyss waiting room: the tram runs for everyone and leaves only when every living player is inside ("waiting for X to get in"). Late joiners catch up.
+- The Shaft→Pier service elevator falls only once every living player has got past it, and the Nest end-escape elevator (Akiravator) leaves only with everyone aboard, for everybody at once.
+- Grabbing a teammate: you can grab another player only while they hold out a free hand (grab button held with an empty hand). You can still grab them anywhere on their body. If they let go of the button, you drop after a moment. A reaching hand shows as an open hand.
+- The trinket pouch before the Nest is per player, like the flashlight: one each, and nobody can take a teammate's. Before, the first player took the only one.
+
 ## 0.3.12
 
 Everyone needs this version: it does not connect with 0.3.11.
