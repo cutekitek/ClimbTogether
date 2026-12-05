@@ -43,6 +43,9 @@ namespace ClimbTogether.Game.Interact
         /// <summary>Host: somebody holds this hold button / lever right now. Client: the local player holds this lever.</summary>
         internal static bool IsHeld(NetId id) => _holders.ContainsKey(id) || _localLevers.ContainsKey(id);
 
+        /// <summary>Host: who holds this hold button / lever (DoorSwitches).</summary>
+        internal static bool HolderOf(NetId id, out byte peer) => _holders.TryGetValue(id, out peer);
+
         public static void OnPeerLeft(byte peer)
         {
             if (!Net.IsHost) return;
@@ -131,7 +134,9 @@ namespace ClimbTogether.Game.Interact
             bool seal = Hatches.IsSeal(b);
             if (seal && !Hatches.HostMayPress(b, sender)) { Denied++; return false; }
             if (lift && !Lifts.HostMayPress(b, sender)) { Denied++; return false; }
-            seal |= lift;   // not mirrored by the presser either: relay to everybody
+            bool doorSwitch = DoorSwitches.IsGated(b);   // closes a door: everybody out of the doorway (DoorSwitches)
+            if (doorSwitch && !DoorSwitches.HostMayPress(b, sender)) { Denied++; return false; }
+            seal |= lift || doorSwitch;   // not mirrored by the presser either: relay to everybody
             int before = Presses(b);
             using (InteractScope.Apply())
             {

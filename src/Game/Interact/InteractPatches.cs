@@ -182,6 +182,7 @@ namespace ClimbTogether.Game.Interact
             __state = default;
             if (!Hatches.BeforePress(__instance)) return false;   // seal button: host-gated (see Hatches)
             if (!Lifts.BeforePress(__instance)) return false;     // lift start button: everybody inside (see Lifts)
+            if (!DoorSwitches.BeforePress(__instance)) return false;   // door-closing switch: doorway clear (see DoorSwitches)
             __state = Clickables.BeforeButton(__instance);
             return true;
         }
