@@ -17,7 +17,7 @@ namespace ClimbTogether.Dev
     /// <item><c>grabdrop</c> (hands on players let go), <c>letgo</c> (every hand), <c>jump</c> (a jump now).</item>
     /// <item><c>movefor X Y Z S</c>: move the local player by (X,Y,Z) m/s for S s (a stand-in for climbing / a lift).</item>
     /// <item><c>climbfor S [camY]</c>: hold the climb input for S s, looking up (camY, default -45).</item>
-    /// <item><c>tpwall [maxDist]</c>: hang with both hands from the nearest free level handhold (no floor below).</item>
+    /// <item><c>tpwall [maxDist] [0|1|both]</c>: hang with both hands (or one) from the nearest free level handhold (no floor below).</item>
     /// <item><c>grabtoggle on|off</c>: the PlayerGrabbing config (live; the host's value is the session's).</item>
     /// <item><c>grablog S [interval]</c>: log position, velocity, grip and load every interval (0.25 s) for S s.</item>
     /// </list>
@@ -53,7 +53,7 @@ namespace ClimbTogether.Dev
                     PlayerGrabPatches.DevMove = new Vector3(F(parts, 1, 0f), F(parts, 2, 2f), F(parts, 3, 0f));
                     PlayerGrabPatches.DevMoveUntil = Time.time + F(parts, 4, 2f);
                     return $"moving {PlayerGrabPatches.DevMove} m/s until t+{F(parts, 4, 2f):0.0}";
-                case "tpwall": return TpWall(p, F(parts, 1, 150f));
+                case "tpwall": return TpWall(p, F(parts, 1, 150f), Which(parts, 2));
                 case "grabtoggle":
                     if (GrabConfig.Enabled != null) GrabConfig.Enabled.Value = !(parts.Length > 1 && parts[1] == "off");
                     return "PlayerGrabbing = " + GrabConfig.Local;
@@ -65,7 +65,7 @@ namespace ClimbTogether.Dev
                     Plugin.Instance.StartCoroutine(Log(F(parts, 1, 5f), F(parts, 2, 0.25f)));
                     return "logging";
             }
-            return null;
+            return ReachDev.Run(parts, p);
         }
 
         private static int Which(string[] parts, int i) => parts.Length > i && parts[i] == "0" ? 0 : parts.Length > i && parts[i] == "1" ? 1 : -1;
@@ -165,7 +165,7 @@ namespace ClimbTogether.Dev
         /// Hang with both hands on the nearest vertical climbable surface (any level handhold collider, ropes and grab
         /// bodies excluded) within <paramref name="maxDist"/> m that has room for a player in front of it.
         /// </summary>
-        private static string TpWall(ENT_Player p, float maxDist)
+        private static string TpWall(ENT_Player p, float maxDist, int which = -1)
         {
             var origin = p.transform.position;
             var cands = new System.Collections.Generic.List<(float d, Collider c, CL_Handhold h)>();
@@ -204,7 +204,7 @@ namespace ClimbTogether.Dev
                     for (int i = 0; i < 2; i++)
                     {
                         var h = p.hands[i];
-                        if (h.GetHandItem() != null) continue;
+                        if (h.GetHandItem() != null || (which >= 0 && which != i)) continue;
                         Vector3 pt = col.ClosestPoint(top + side * (i == 0 ? -0.15f : 0.15f));
                         var info = Clickable.InteractionInfo.CreateNewInfo(p, h, "dev");
                         info.interactionPoint = pt;
