@@ -111,7 +111,7 @@ namespace ClimbTogether.Dev
                 case "respawnapp": return RespawnComputer.DevOpenApp();
                 case "respawnpress": return RespawnComputer.DevOpenApp(parts.Length > 1 ? parts[1] : "a");
             }
-            return null;
+            return RespawnDev.Run(parts, p);   // respawn button pass: Dev/RespawnDev.cs
         }
 
         private static Perk FindPerk(string frag)

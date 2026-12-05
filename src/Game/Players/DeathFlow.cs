@@ -11,7 +11,10 @@ namespace ClimbTogether.Game.Players
     /// <item>Local death (ENT_Player.Kill ran; CL_GameManager.Die is suppressed in a session) → DiedMsg to everyone →
     ///   local player spectates a living teammate. Inventory policy: KEEP — Kill already stashed the hand items into the
     ///   bag (vanilla StashItemsInHand(force)); nothing is dropped or cleared, Revive() rescans the inventory.</item>
-    /// <item>Host tracks the dead set. For each dead peer <see cref="RespawnRule"/> picks the breakroom: the next
+    /// <item>Host tracks the dead set. Default (<c>[Rules] RespawnMethod = ComputerButtonOnly</c>): nothing is assigned
+    ///   automatically; a teammate's computer RESPAWN button (<see cref="RespawnComputer"/>), the host's ct_respawn
+    ///   (<see cref="AdminMoves"/>) or a team disk life (TeamRevive) brings the player back. With the two older methods,
+    ///   for each dead peer <see cref="RespawnRule"/> picks the breakroom: the next
     ///   <c>M_Level.safeArea</c> level above the death point (<see cref="Breakrooms.TryFindAbove"/>; level ids grow with
     ///   generation order, i.e. upward along the climb, and the spot must be above the death point and the mass). By
     ///   default the peer keeps spectating until a living teammate has reached that breakroom (at least 5 s after the
@@ -71,6 +74,8 @@ namespace ClimbTogether.Game.Players
         public static int HostDeadCount => _dead.Count;
         public static bool IsHostDead(byte peer) => _dead.ContainsKey(peer);
         public static bool IsHostAssigned(byte peer) => _dead.TryGetValue(peer, out var d) && d.Assigned;
+        /// <summary>Host: seconds since this peer's death (0 when alive).</summary>
+        public static float HostDeadSeconds(byte peer) => _dead.TryGetValue(peer, out var d) ? Time.unscaledTime - d.Since : 0f;
 
         // ================= admin respawn (AdminMoves: ct_respawn / menu button) =================
 
@@ -411,7 +416,9 @@ namespace ClimbTogether.Game.Players
             }
             _allDeadSince = -1f;
 
-            // Respawn assignment.
+            // Automatic respawn assignment: off with the default method (ComputerButtonOnly): dead players come back only
+            // from a computer's RESPAWN button (RespawnComputer), the host's ct_respawn (AdminMoves) or a team disk life.
+            if (!RespawnButtonMath.AutomaticBreakroomRespawn(CtConfig.EffectiveRespawnMethod)) return;
             if (HoldAssignments != null && HoldAssignments()) return;
             foreach (var kv in _dead)
             {
