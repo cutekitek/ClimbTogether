@@ -279,6 +279,7 @@ namespace ClimbTogether.Game.Interact
         /// <summary>UT_SimpleAnimatorController.SetAnimatorBool prefix. True = run vanilla.</summary>
         internal static bool BeforeSetBool(UT_SimpleAnimatorController c, string s)
         {
+            if (Net.IsHost && IsClosingArg(s) && DoorSwitches.HoldClose(c, s)) return false;   // timer close vs. doorway (DoorSwitches)
             if (!Net.IsClient || Net.Suppressed || c == null) return true;
             if (!IsClosingArg(s) || !Synced(c, out _)) return true;
             // clients never close a synced hatch themselves (host values and host-fired zones do)

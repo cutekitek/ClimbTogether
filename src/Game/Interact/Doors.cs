@@ -223,6 +223,8 @@ namespace ClimbTogether.Game.Interact
         /// would desync geometry); host values and host-fired zones do. True = run vanilla.</summary>
         internal static bool BeforeClose(UT_Door d)
         {
+            // a close a door switch's timer fires while a teammate is in the doorway waits for them (DoorSwitches)
+            if (Net.IsHost && !Initializing && DoorSwitches.HoldClose(d, null)) return false;
             if (!Net.IsClient || Initializing || Net.Suppressed || d == null || !Synced(d, out _)) return true;
             if (d.IsOpen()) ClosesBlocked++;
             return false;

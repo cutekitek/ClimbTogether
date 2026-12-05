@@ -96,7 +96,7 @@ namespace ClimbTogether.Game.Interact
                     Note($"{how} press of '{b.name}' ({id}) by a projectile that is not ours: left to the host");
                     return false;
                 }
-                if (Hatches.IsSeal(b) || Lifts.IsLiftButton(b))
+                if (Hatches.IsSeal(b) || Lifts.IsLiftButton(b) || DoorSwitches.IsGated(b))
                 {
                     // never mirrored: the host decides (hatch / lift gates) and relays to everybody
                     ClientForwarded++;
@@ -112,6 +112,7 @@ namespace ClimbTogether.Game.Interact
             // host: same gates as a click by the host
             if (!Hatches.BeforePress(b)) return false;
             if (!Lifts.BeforePress(b)) return false;
+            if (!DoorSwitches.BeforePress(b)) return false;
             st.Click = Clickables.BeforeButton(b);
             HostPresses++;
             Note($"{how} press of '{b.name}' ({id}) by the host: relayed");
