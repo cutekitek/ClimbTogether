@@ -34,8 +34,18 @@ namespace ClimbTogether.Networking
             return list;
         }
 
-        public static string WaitText(string what, IList<string> missing) =>
-            $"The {what} won't move yet: waiting for {string.Join(", ", missing)} to get in";
+        public static string WaitText(string what, IList<string> missing) => WaitText(what, missing, "move", "get in");
+
+        /// <summary>"The {what} won't {verb} yet: waiting for A, B to {goal}".</summary>
+        public static string WaitText(string what, IList<string> missing, string verb, string goal) =>
+            $"The {what} won't {verb} yet: waiting for {string.Join(", ", missing)} to {goal}";
+
+        /// <summary>
+        /// "Past" rule of a ride that leaves once everybody went through (the Shaft→Pier service elevator falls after the
+        /// players left it): is <paramref name="along"/> (the player's distance from the ride along the ride → zone
+        /// direction) at or beyond the zone's near face (<paramref name="nearFace"/>, same axis), with a margin?
+        /// </summary>
+        public static bool IsPast(float along, float nearFace, float margin) => !float.IsNaN(along) && along >= nearFace - margin;
 
         /// <summary>Ride seconds the host has played now: its last report plus the time since, frozen once it finished.</summary>
         public static float HostElapsedNow(float reported, float secondsSinceReport, bool hostFinished)

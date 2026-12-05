@@ -14,6 +14,8 @@ namespace ClimbTogether.Dev
     /// <item><c>tpride [m] [along]</c>: into the nearest ride's volume (m &gt; 0: m metres beside it; along: metres along x).</item>
     /// <item><c>ridestart</c>: start the nearest ride as the local player (press its button, else hit its damage trigger).</item>
     /// <item><c>ridelog S [dt]</c>: every dt s (default 1) for S s: the rides line and the local player's position.</item>
+    /// <item><c>tpzoneride [up]</c>: into the start zone of the nearest zone-started ride (ZoneRides).</item>
+    /// <item><c>bounds NameFrag</c>: position, collider / renderer bounds and layer of matching active objects.</item>
     /// </list>
     /// </summary>
     internal static class RideDev
@@ -53,6 +55,23 @@ namespace ClimbTogether.Dev
                 case "tpride":
                     if (p == null) return "no player";
                     return Game.Interact.Rides.DevGo(p, parts.Length > 1 ? float.Parse(parts[1], Ci) : 0f, parts.Length > 2 ? float.Parse(parts[2], Ci) : 0f);
+                case "bounds":
+                {
+                    // bounds NameFrag: world position, collider and renderer bounds of the active objects whose name matches
+                    if (parts.Length < 2) return "usage: bounds NameFrag";
+                    var sb = new System.Text.StringBuilder();
+                    int n = 0;
+                    foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                    {
+                        if (t == null || t.name.IndexOf(parts[1], System.StringComparison.OrdinalIgnoreCase) < 0 || ++n > 20) continue;
+                        var c = t.GetComponent<Collider>(); var rr = t.GetComponent<Renderer>();
+                        sb.Append($"\n  {t.name} pos {t.position} rot {t.eulerAngles} collider {(c != null ? c.bounds.ToString() : "-")} renderer {(rr != null ? rr.bounds.ToString() : "-")} layer {LayerMask.LayerToName(t.gameObject.layer)}");
+                    }
+                    return n + " objects" + sb;
+                }
+                case "tpzoneride":
+                    if (p == null) return "no player";
+                    return Game.Interact.ZoneRides.DevGo(p, parts.Length > 1 ? float.Parse(parts[1], Ci) : 0f);
                 case "ridestart":
                     if (p == null) return "no player";
                     return Game.Interact.Rides.DevStart(p);

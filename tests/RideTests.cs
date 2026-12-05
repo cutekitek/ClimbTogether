@@ -16,6 +16,17 @@ namespace ClimbTogether.Tests
                 "dead / spectating players are never waited for");
             Assert.True(RideMath.Missing(null).Count == 0);
             Assert.True(RideMath.WaitText("tram", new[] { "A", "B" }) == "The tram won't move yet: waiting for A, B to get in");
+            Assert.True(RideMath.WaitText("service elevator", new[] { "A" }, "fall", "get past it") == "The service elevator won't fall yet: waiting for A to get past it");
+        }
+
+        [Test]
+        public static void PastRuleCountsPlayersAtOrBeyondTheZone()
+        {
+            Assert.True(RideMath.IsPast(13f, 8.5f, 0.75f), "in the zone");
+            Assert.True(RideMath.IsPast(40f, 8.5f, 0.75f), "far ahead (next level)");
+            Assert.True(RideMath.IsPast(8f, 8.5f, 0.75f), "on the near face, inside the margin");
+            Assert.True(!RideMath.IsPast(0f, 8.5f, 0.75f), "still in or under the elevator");
+            Assert.True(!RideMath.IsPast(float.NaN, 8.5f, 0.75f));
         }
 
         [Test]
