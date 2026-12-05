@@ -313,12 +313,14 @@ namespace ClimbTogether.Game.Interact
         /// <summary>A lift's mover (synced by this class; MoverPhase leaves it alone).</summary>
         internal static bool IsLiftMover(UT_PathMover m) => m != null && _byMover.ContainsKey(m.GetInstanceID());
 
-        public static bool IsLiftButton(CL_Button b) => b != null && _byButton.ContainsKey(b.GetInstanceID());
+        /// <summary>Also the start buttons of animator rides (Rides: same gate, routed through the lift hooks).</summary>
+        public static bool IsLiftButton(CL_Button b) => b != null && (_byButton.ContainsKey(b.GetInstanceID()) || Rides.IsRideButton(b));
 
         /// <summary>CL_Button.Interact prefix (after Hatches, before Clickables). True = run vanilla.</summary>
         internal static bool BeforePress(CL_Button b)
         {
-            if (!Net.Active || b == null || !_byButton.TryGetValue(b.GetInstanceID(), out var l)) return true;
+            if (!Net.Active || b == null) return true;
+            if (!_byButton.TryGetValue(b.GetInstanceID(), out var l)) return Rides.BeforePress(b);   // animator ride (Rides)
             if (Net.Suppressed) { b.active = true; return true; }   // host-accepted press replayed here
             if (Net.IsClient)
             {
@@ -345,7 +347,8 @@ namespace ClimbTogether.Game.Interact
         /// <summary>Host, Clickables.OnPress for a client's press of a lift button. False = refused (client told why).</summary>
         internal static bool HostMayPress(CL_Button b, byte sender)
         {
-            if (b == null || !_byButton.TryGetValue(b.GetInstanceID(), out var l)) return true;
+            if (b == null) return true;
+            if (!_byButton.TryGetValue(b.GetInstanceID(), out var l)) return Rides.HostMayPress(b, sender);   // animator ride (Rides)
             var outside = Outside(l);
             if (outside.Count > 0)
             {

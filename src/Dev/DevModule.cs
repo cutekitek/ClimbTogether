@@ -1252,6 +1252,7 @@ namespace ClimbTogether.Dev
                         string split = SplitDev.Run(parts, player); if (split != null) { CtLog.Info("[Dev] " + parts[0] + ": " + split); break; } // Dev/SplitDev.cs
                         string massDev = MassDev.Run(parts, player); if (massDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + massDev); break; } // Dev/MassDev.cs
                         string rejoin = RejoinDev.Run(parts, player); if (rejoin != null) { CtLog.Info("[Dev] " + parts[0] + ": " + rejoin); break; } // Dev/RejoinDev.cs
+                        string ride = RideDev.Run(parts, player); if (ride != null) { CtLog.Info("[Dev] " + parts[0] + ": " + ride); break; } // Dev/RideDev.cs
                         if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
                         break;
                 }
