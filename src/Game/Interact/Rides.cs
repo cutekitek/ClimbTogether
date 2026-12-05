@@ -93,7 +93,7 @@ namespace ClimbTogether.Game.Interact
             Net.On<RideQueryMsg>(OnQuery);
         }
 
-        public static void Reset() { _byId.Clear(); _byTimer.Clear(); _byButton.Clear(); _pending.Clear(); }
+        public static void Reset() { ZoneRides.Reset(); _byId.Clear(); _byTimer.Clear(); _byButton.Clear(); _pending.Clear(); }
 
         // ============================== detection ==============================
 
@@ -181,6 +181,7 @@ namespace ClimbTogether.Game.Interact
         public static void OnLevelIndexed(ushort level, Transform root)
         {
             if (!Net.Active || root == null) return;
+            try { ZoneRides.OnLevelIndexed(level, root); } catch (Exception e) { CtLog.Warn("[Rides] zone rides: " + e.Message); }
             Dictionary<Animator, (string label, List<UT_Timer> timers, List<CL_Button> buttons, List<string> other)> found;
             try { found = Find(root); } catch (Exception e) { CtLog.Warn("[Rides] scan: " + e.Message); return; }
             foreach (var kv in found)
@@ -198,7 +199,7 @@ namespace ClimbTogether.Game.Interact
             {
                 ApplyPending();
                 // a ride may have left before this level existed here (join, rejoin, late level): ask the host
-                bool any = false;
+                bool any = ZoneRides.AnyIn(level);
                 foreach (var r in _byId.Values) if (r.Id.LevelInstance == NetId.LevelInstanceKey(level)) { any = true; break; }
                 if (any) { Queries++; Net.Send(new RideQueryMsg { Level = level }, Target.Host); }
             }
@@ -206,6 +207,7 @@ namespace ClimbTogether.Game.Interact
 
         public static void OnLevelForgotten(ushort level)
         {
+            ZoneRides.OnLevelForgotten(level);
             ushort key = NetId.LevelInstanceKey(level);
             var rm = new List<NetId>();
             foreach (var id in _byId.Keys) if (id.LevelInstance == key) rm.Add(id);
@@ -437,6 +439,7 @@ namespace ClimbTogether.Game.Interact
         private static void OnGo(RideGoMsg m, MessageContext ctx)
         {
             if (Net.IsHost || !ctx.FromHost) return;
+            if (ZoneRides.TryApplyGo(m.Ride)) return;   // a zone-started ride (ZoneRides)
             if (!_byId.TryGetValue(m.Ride, out var r)) { Keep(m.Ride, m.Timer, default, false); return; }
             ApplyGo(r, m.Timer);
         }
@@ -485,6 +488,7 @@ namespace ClimbTogether.Game.Interact
             List<NetId> done = null;
             foreach (var kv in _pending)
             {
+                if (!kv.Value.hasSync && ZoneRides.TryApplyGo(kv.Key)) { (done ?? (done = new List<NetId>())).Add(kv.Key); continue; }
                 if (!_byId.TryGetValue(kv.Key, out var r)) continue;
                 if (kv.Value.hasSync) ApplySync(r, kv.Value.sync); else ApplyGo(r, kv.Value.timer);
                 (done ?? (done = new List<NetId>())).Add(kv.Key);
@@ -496,6 +500,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.IsHost || ctx.IsLocal) return;
             ushort key = NetId.LevelInstanceKey(m.Level);
+            ZoneRides.OnQuery(m.Level, ctx.Sender);
             foreach (var r in _byId.Values)
                 if (r.Started && r.Id.LevelInstance == key)
                 {
@@ -579,6 +584,7 @@ namespace ClimbTogether.Game.Interact
             var sb = new StringBuilder($"rides={_byId.Count} accepted={Accepted} refused={Refused} requests={Requests} blocked={Blocked} gos={Gos}/{GosApplied} syncs={Syncs} queries={Queries} pending={_pending.Count}");
             foreach (var r in _byId.Values)
                 sb.Append($"; {r.Label} {r.Name} started={r.Started} trig={r.Triggered} fin={r.Finished} t={r.AnimElapsed:0.0} host={(r.HostKnown ? r.HostElapsed.ToString("0.0") : "-")} x{r.Speed:0.0}");
+            if (ZoneRides.AnyRides) sb.Append(" | ").Append(ZoneRides.Describe());
             return sb.ToString();
         }
 
@@ -657,6 +663,7 @@ namespace ClimbTogether.Game.Interact
                 foreach (var bt in r.Buttons) if (bt != null) sb.Append($"\n    button '{bt.name}' active {bt.active} canInteract {SafeCan(bt)} pos {bt.transform.position}");
                 foreach (var p in PlayerRegistry.All) if (p != null) sb.Append($"\n    player {p} pos {p.Position} inside={Inside(r, p.Position)}");
             }
+            if (ZoneRides.AnyRides) sb.Append('\n').Append(ZoneRides.DevInfo());
             return sb.ToString();
         }
 
@@ -692,6 +699,13 @@ namespace ClimbTogether.Game.Interact
                     foreach (var b in kv.Value.buttons) sb.Append($"  start button {PathOf(b.transform, lvl.transform)} active={b.active} maxPresses={b.maxPresses}\n");
                     foreach (var o in kv.Value.other) sb.Append("  " + o + "\n");
                 }
+                // zone-started rides (ZoneRides)
+                foreach (var tz in lvl.GetComponentsInChildren<UT_TriggerZone>(true))
+                    if (ZoneRides.Classify(tz, out var zr, out var zd, out var za))
+                    {
+                        n++;
+                        sb.Append($"ZONE RIDE {lvl.name} :: zone {PathOf(tz.transform, lvl.transform)} rule {zr} -> {(zd != null ? "door " + PathOf(zd.transform, lvl.transform) : "animator " + PathOf(za.transform, lvl.transform))}\n");
+                    }
                 // audit: vehicle-like animators that chains drive but that carry nobody (no soft-parent zone, no cab)
                 var named = new HashSet<string>();
                 foreach (var c in lvl.GetComponentsInChildren<MonoBehaviour>(true))
@@ -766,7 +780,11 @@ namespace ClimbTogether.Game.Interact
             StaticIds.LevelForgotten += Rides.OnLevelForgotten;
         }
 
-        public override void Update() { try { Rides.Tick(); } catch (Exception e) { CtLog.Warn("[Rides] tick: " + e.Message); } }
+        public override void Update()
+        {
+            try { Rides.Tick(); } catch (Exception e) { CtLog.Warn("[Rides] tick: " + e.Message); }
+            try { ZoneRides.Tick(); } catch (Exception e) { CtLog.Warn("[Rides] zone tick: " + e.Message); }
+        }
 
         public override void OnSceneLoaded(string sceneName)
         {
