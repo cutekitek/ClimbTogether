@@ -335,6 +335,7 @@ namespace ClimbTogether.Game.Players
             for (int i = 0; i < 2; i++)
             {
                 var hp = i == 0 ? s.H0 : s.H1;
+                if (PlayerReach.ShowOpen(rp.Peer, i, in hp, rp.Held[i].Prefab)) hp.Pose = 1;   // reaching: open hand (grabbable)
                 Hands[i].Update(_handSmoothed[i], _shoulder[i], HeadPosition, in hp, rp.Held[i].Prefab, rp.Anim[i], rp.Skin, s.Tint, flash, sprites);
             }
         }

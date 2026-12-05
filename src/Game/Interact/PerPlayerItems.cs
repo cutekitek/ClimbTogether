@@ -13,7 +13,8 @@ namespace ClimbTogether.Game.Interact
     /// Vanilla places story/guaranteed tools as plain <see cref="Item_Object"/>s inside level prefabs (no spawner):
     /// e.g. <c>Campaign_Interlude_Chute_To_Habitation</c> (flashlight + flare gun + 3 flares, before the Service Shaft),
     /// <c>Campaign_Interlude_Duct_To_Abyss_01</c> (flashlight + flare gun), <c>Campaign_Interlude_Abyss_To_Nest_01_SafeArea</c>
-    /// and <c>Campaign_Interlude_Diver_To_Nest_SafeArea_01</c> (handgun + 2×10mm ammo, before the Nest), the endless
+    /// and <c>Campaign_Interlude_Diver_To_Nest_SafeArea_01</c> (handgun + 2×10mm ammo and the trinket pouch
+    /// <c>Item_Trinket_Pouch</c>, which is used at once on pickup: one extra bag pouch each, before the Nest), the endless
     /// start levels. Random loot comes from <c>UT_SPT_Spawner</c> tables and <c>UT_SpawnChance</c>-gated placements of
     /// consumables, and stays shared. See docs/STATUS.md and the dev action <c>itemscan</c>.
     ///
@@ -59,7 +60,9 @@ namespace ClimbTogether.Game.Interact
 
     public static class PerPlayerItems
     {
-        public const string DefaultItems = "Item_Flashlight,Item_Flaregun,Item_Handgun,Item_EntityScanner,Item_Cryogun";
+        public const string DefaultItems = "Item_Flashlight,Item_Flaregun,Item_Handgun,Item_EntityScanner,Item_Cryogun,Item_Trinket_Pouch";
+        /// <summary>Defaults of earlier versions: a config still holding one of them gets the current default (new items).</summary>
+        private static readonly string[] OldDefaultItems = { "Item_Flashlight,Item_Flaregun,Item_Handgun,Item_EntityScanner,Item_Cryogun" };
         public const string DefaultCompanions = "Item_10mm_Ammo,Item_Flaregun_Ammo";
 
         public enum StartRoomMode { Off, EndlessOnly, AllModes }
@@ -123,7 +126,13 @@ namespace ClimbTogether.Game.Interact
                 _reserve = cfg.Bind("Items", "PerPlayerItems_Reserve", true,
                     "Host: a player who already took their per-player item cannot take the copies left for the other players.");
                 _itemsCfg = cfg.Bind("Items", "PerPlayerItems", DefaultItems,
-                    "Host: item prefab names (comma separated) that every player gets their own copy of when they are placed in a level.");
+                    "Host: item prefab names (comma separated) that every player gets their own copy of when they are placed in a level " +
+                    "(Item_Trinket_Pouch: the extra bag pouch in the waiting rooms before the Nest).");
+                if (Array.IndexOf(OldDefaultItems, (_itemsCfg.Value ?? "").Replace(" ", "")) >= 0)
+                {
+                    CtLog.Info($"[PerPlayer] PerPlayerItems was an earlier default, updated to {DefaultItems}");
+                    _itemsCfg.Value = DefaultItems;
+                }
                 _companionsCfg = cfg.Bind("Items", "PerPlayerCompanions", DefaultCompanions,
                     "Host: item prefab names copied along with each extra per-player item when they lie next to it (e.g. its ammo).");
                 _startRooms = cfg.Bind("Items", "PerPlayerStartRooms", StartRoomMode.EndlessOnly,

@@ -61,7 +61,11 @@ namespace ClimbTogether.Game.Players
         public int Teleports;
     }
 
-    /// <summary>The body's handhold rules: who may grab it (no loops, alive, enabled) and grab / release notifications.</summary>
+    /// <summary>
+    /// The body's handhold rules: who may grab it (no loops, alive, enabled, and the player has a free hand reaching out:
+    /// <see cref="PlayerReach"/>) and grab / release notifications. The whole body is the handhold: the grabber does not
+    /// have to aim at the reaching hand.
+    /// </summary>
     [Serializable]
     internal sealed class PlayerHoldRule : HandholdModule
     {
@@ -158,6 +162,7 @@ namespace ClimbTogether.Game.Players
             Net.On<GrabTableMsg>(OnTable);
             Net.On<GrabDropMsg>(OnDrop);
             Net.On<GrabImpulseMsg>(OnImpulse);
+            PlayerReach.Init();
         }
 
         // ================= per frame =================
@@ -174,6 +179,7 @@ namespace ClimbTogether.Game.Players
             }
             UpdateBodies(p);
             UpdateLocal(p);
+            PlayerReach.Update(p);
             FlushImpulses(false);
             SendReport();
             if (Net.IsHost && _hostDirty) BroadcastTable();
@@ -399,6 +405,7 @@ namespace ClimbTogether.Game.Players
             // the table without the sender's old entry, for the loop check
             _scratch.Clear();
             foreach (var kv in _host) if (kv.Key != sender) _scratch.Add(kv.Value);
+            _host.TryGetValue(sender, out var before);
             for (int i = 0; i < 2; i++)
             {
                 var h = l.Hand(i);
@@ -408,6 +415,8 @@ namespace ClimbTogether.Game.Players
                 if (!_hostEnabled) why = GrabDropReason.Disabled;
                 else if (h.Peer == sender) why = GrabDropReason.Self;
                 else if (target == null || !target.Alive) why = GrabDropReason.TargetGone;
+                // reach rule: a new hold needs a supporter with a free reaching hand (or one that just stopped reaching)
+                else if (!before.Hand(i).Equals(h) && !PlayerReach.HostAcceptsNewLink(h.Peer)) why = GrabDropReason.NotReaching;
                 else
                 {
                     var trial = l; if (i == 0) trial.H1 = GrabHand.None; else trial.H0 = GrabHand.None;
@@ -436,11 +445,20 @@ namespace ClimbTogether.Game.Players
             {
                 Rejected++;
                 CtLog.Info($"[Grab] host: refused {NameOf(sender)} holding a player (hands {rejectMask}, {reason})");
-                var drop = new GrabDropMsg { HandMask = rejectMask, Reason = (byte)reason };
-                if (sender == Net.LocalPeer) ApplyDrop(drop);
-                else Net.Send(drop, Target.ToPeer(sender), Delivery.Reliable);
+                HostSendDrop(sender, rejectMask, reason);
             }
         }
+
+        /// <summary>Host: make <paramref name="grabber"/>'s hands in <paramref name="mask"/> let go of the players they hold.</summary>
+        internal static void HostSendDrop(byte grabber, byte mask, GrabDropReason reason)
+        {
+            var drop = new GrabDropMsg { HandMask = mask, Reason = (byte)reason };
+            if (grabber == Net.LocalPeer) ApplyDrop(drop);
+            else Net.Send(drop, Target.ToPeer(grabber), Delivery.Reliable);
+        }
+
+        /// <summary>Host: the validated entries (every player's hands).</summary>
+        internal static IEnumerable<GrabLinks> HostEntries => _host.Values;
 
         private static int LinkKey(byte grabber, byte supporter) => grabber * 32 + supporter;
 
@@ -522,6 +540,8 @@ namespace ClimbTogether.Game.Players
             var e = PlayerRegistry.Get(peer);
             if (e == null || !e.Alive) { why = "target dead"; return false; }
             if (ChainMath.WouldCycle(TableWithLocal(), Net.LocalPeer, peer)) { why = "loop"; return false; }
+            // reach rule: only a player with a free hand that is reaching out (empty, grab input held) can be grabbed
+            if (!PlayerReach.Table.Reaching(peer)) { why = "no free reaching hand"; return false; }
             return true;
         }
 
@@ -598,17 +618,20 @@ namespace ClimbTogether.Game.Players
             _layerFor = null;
             ClearImpulses();
             _localDirty = true;
+            PlayerReach.Resend();
         }
 
         public static void OnPeerJoined(NetPeerInfo peer)
         {
             if (Net.IsHost) _hostDirty = true;
+            PlayerReach.Resend();
         }
 
         public static void OnPeerLeft(NetPeerInfo peer)
         {
             if (peer == null) return;
             if (Bodies.TryGetValue(peer.Id, out var b)) { if (b != null) UnityEngine.Object.Destroy(b.gameObject); Bodies.Remove(peer.Id); }
+            PlayerReach.OnPeerLeft(peer.Id);
             if (!Net.IsHost) return;
             _host.Remove(peer.Id);
             // nobody holds a player who left (their hands drop with the destroyed body and re-report anyway)
@@ -630,6 +653,7 @@ namespace ClimbTogether.Game.Players
             _table.Clear(); _host.Clear(); _hostLinkEnded.Clear();
             _hostDirty = false; _hostEnabled = true;
             _hasSent = false; _local = default; _lastSent = default; _load = 1f;
+            PlayerReach.Reset();
             ClearImpulses();
         }
 
@@ -660,6 +684,7 @@ namespace ClimbTogether.Game.Players
             sb.Append(Enabled ? "on" : "off").Append(" me=").Append(_local.ToString()).Append(" load=").Append(_load.ToString("0.00"));
             sb.Append(" table=[").Append(DescribeTable(_table)).Append(']');
             sb.Append($" grabs={GrabsLocal} refused={Rejected} drops={Drops} imp sent/applied/fwd/refused={ImpulsesSent}/{ImpulsesApplied}/{ImpulsesForwarded}/{ImpulsesRefused} maxjerk={MaxApplied:0.000}");
+            sb.Append(' ').Append(PlayerReach.Describe());
             return sb.ToString();
         }
     }

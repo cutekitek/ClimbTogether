@@ -4,13 +4,14 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>Wire ids of player grabbing (MsgIds.PlayersBase + 40..47; +44..+47 still free).</summary>
+    /// <summary>Wire ids of player grabbing (MsgIds.PlayersBase + 40..43 and + 46; +44/+45 are the rejoin records).</summary>
     internal static class GrabMsgIds
     {
         public const ushort Report = MsgIds.PlayersBase + 40;
         public const ushort Table = MsgIds.PlayersBase + 41;
         public const ushort Drop = MsgIds.PlayersBase + 42;
         public const ushort Impulse = MsgIds.PlayersBase + 43;
+        public const ushort Reach = MsgIds.PlayersBase + 46;
     }
 
     internal static class GrabWire
@@ -88,7 +89,20 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { HandMask = (byte)r.ReadBits(2); Reason = (byte)r.ReadBits(3); }
     }
 
-    public enum GrabDropReason : byte { Loop = 1, TargetGone = 2, Disabled = 3, Self = 4 }
+    public enum GrabDropReason : byte { Loop = 1, TargetGone = 2, Disabled = 3, Self = 4, NotReaching = 5 }
+
+    /// <summary>
+    /// Player → everyone (relayed by the host, original sender kept), reliable, on change and every few seconds: which
+    /// of the sender's hands are free and reaching (empty, grab input held). Only such a player can be grabbed, and
+    /// holders let go when no reaching hand is left (see <see cref="GrabReach"/>).
+    /// </summary>
+    [NetMessage(GrabMsgIds.Reach, RateLimit = 40)]
+    public struct GrabReachMsg : INetMessage
+    {
+        public byte Mask; // bit 0 = hand 0, bit 1 = hand 1
+        public void Write(BitWriter w) => w.WriteBits(Mask, 2);
+        public void Read(BitReader r) => Mask = (byte)r.ReadBits(2);
+    }
 
     /// <summary>
     /// Grabber → host → supporter, reliable, ~20 Hz while linked: the reaction of the grabber's holds on the supporter
