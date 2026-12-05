@@ -162,9 +162,7 @@ namespace ClimbTogether.Game.Players
             else if (Spectator.Active && !DeathFlow.GameOverRan)
             {
                 string who = Spectator.TargetName != null ? "Spectating " + Spectator.TargetName : "No living teammate to watch";
-                string respawn = DeathFlow.HasPendingRespawn
-                    ? "Respawning at the next breakroom as soon as it is loaded..."
-                    : "Waiting for the next breakroom above you to be generated...";
+                string respawn = RespawnRulesModule.WaitingLine();
                 string text = $"YOU DIED  ({DeathFlow.DeadSeconds:0}s)\n{who}   [LMB / RMB or Q / E to switch]\n{respawn}";
                 GUI.Box(new Rect(Screen.width * 0.5f - 280f * ui, 24f * ui, 560f * ui, 80f * ui), text, _hud);
             }

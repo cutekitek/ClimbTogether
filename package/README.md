@@ -5,9 +5,12 @@ creatures, the same items and the same death mass.
 
 ## Rules
 - **Up to 4 players**, including the host.
-- **Dying is not the end.** A dead player watches the others and respawns at the **next breakroom** above the spot
-  where they died. The host can make it stricter in the config (`[Rules] RespawnMode = WhenTeammateReachesBreakroom`):
-  then you only come back once a living teammate has reached that breakroom.
+- **Dying is not the end.** A dead player watches the others until a living teammate brings them back: every
+  computer has a **RESPAWN** icon on its desktop, and *Respawn all* puts every dead teammate right next to the player
+  at the computer (5 roaches each from the team's roaches, `[Rules] ComputerRespawnCost`). The host can also bring
+  players back with `ct_respawn` or the F7 menu, and saved disk lives revive the whole team when everybody is dead.
+  The old automatic respawn at the next breakroom is a host option (`[Rules] RespawnMethod = WhenTeammateReachesBreakroom`
+  or `NextBreakroom`).
 - **Game over only when everyone is dead at the same time.**
 - **The death mass chases the lowest living player.** Don't fall behind.
 - **Free roaming.** There is no tether: split up, race ahead or wait for your friends.

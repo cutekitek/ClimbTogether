@@ -6,8 +6,9 @@ using UnityEngine;
 namespace ClimbTogether.Game.Players
 {
     /// <summary>
-    /// Host: when may a dead player respawn, and where (called by <see cref="DeathFlow.TickHost"/> for every unassigned
-    /// dead peer).
+    /// Host: when may a dead player respawn automatically, and where (called by <see cref="DeathFlow.TickHost"/> for every
+    /// unassigned dead peer, only with <c>[Rules] RespawnMethod = WhenTeammateReachesBreakroom</c> or <c>NextBreakroom</c>;
+    /// the default <c>ComputerButtonOnly</c> never assigns automatically).
     /// <list type="bullet">
     /// <item><b>Default</b> (<c>[Rules] RespawnRule = WhenTeammateReachesBreakroom</c>): the breakroom is the next one
     ///   above the death point (<see cref="Breakrooms.TryFindAbove"/>: a loaded <c>M_Level.safeArea</c> level after the
@@ -29,7 +30,7 @@ namespace ClimbTogether.Game.Players
 
         private static readonly Dictionary<byte, string> _lastWhy = new Dictionary<byte, string>();
 
-        public static bool Instant => CtConfig.EffectiveRespawn == RespawnMode.NextBreakroom;
+        public static bool Instant => CtConfig.EffectiveRespawnMethod == RespawnMethod.NextBreakroom;
 
         public static bool TryAssign(byte deadPeer, ushort deathLevel, Vector3 deathLocal, float deadSince,
                                      out ushort level, out Vector3 localPos, out float yaw)
@@ -119,7 +120,7 @@ namespace ClimbTogether.Game.Players
         public static string Describe()
         {
             var sb = new StringBuilder();
-            sb.Append(Instant ? "rule instant" : "rule team").Append(" | dead ").Append(DeathFlow.HostDeadCount);
+            sb.Append("method ").Append(CtConfig.EffectiveRespawnMethod).Append(" | dead ").Append(DeathFlow.HostDeadCount);
             foreach (var kv in _lastWhy) sb.Append(" | #").Append(kv.Key).Append(": ").Append(kv.Value);
             sb.Append(" | local ").Append(Spectator.Active ? "spectating " + (Spectator.TargetName ?? "-") : "alive")
               .Append(DeathFlow.HasPendingRespawn ? " (respawn pending)" : "")

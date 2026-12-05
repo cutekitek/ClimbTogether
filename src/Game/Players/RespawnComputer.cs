@@ -12,7 +12,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>Requester → host: respawn <see cref="Target"/> at the break-room computer the requester is using.</summary>
+    /// <summary>Requester → host: respawn <see cref="Target"/> (<see cref="RespawnButtonMath.AllTargets"/>: every dead
+    /// teammate) next to the requester, at the computer it is using.</summary>
     [NetMessage(MsgIds.EconomyBase + 9, RateLimit = 4)]
     public struct ComputerRespawnRequestMsg : INetMessage
     {
@@ -31,24 +32,27 @@ namespace ClimbTogether.Game.Players
     }
 
     /// <summary>
-    /// Respawning dead teammates from a break-room computer.
+    /// The computer RESPAWN button: by default the only way a dead player comes back in a session
+    /// (<c>[Rules] RespawnMethod = ComputerButtonOnly</c>; the host's ct_respawn and the team disk lives stay).
     /// <list type="bullet">
-    /// <item>UI: in a session every computer (OS_Computer_Interface) that stands in a break room (<c>M_Level.safeArea</c>)
-    ///   gets a "RESPAWN" desktop icon when its OS starts (OS_Filesystem.Initialize postfix). Opening it shows the
-    ///   game's own OS message box: the dead teammates, the cost and the shared roach pool, with RESPAWN / NEXT / CLOSE.</item>
-    /// <item>Request: <see cref="ComputerRespawnRequestMsg"/> (target, computer level + level-local position) to the host.</item>
-    /// <item>Host rule (<see cref="EconomyMath.CheckRespawn"/>): computer respawns enabled (<c>[Rules] ComputerRespawn</c>);
-    ///   no game over; the requester is alive and within <see cref="MaxDistance"/> m of a computer that the host finds at
-    ///   that spot in a break-room level; the target is connected, dead in the host's dead set and not already being
-    ///   respawned from a computer; the shared pool holds the cost (<c>[Rules] ComputerRespawnCost</c>, default 5 roaches,
-    ///   0 = free). No other limit: every dead teammate can be brought back at every break-room computer as long as the
-    ///   team can pay.</item>
-    /// <item>Effect: the host takes the cost from the shared pool, marks the target as assigned (no automatic
-    ///   assignment meanwhile) and sends the normal <see cref="RespawnAssignMsg"/> with the computer's level: the target's
-    ///   machine waits for its killcam and for that room to be active, then respawns in front of one of the room's
-    ///   machines on the floor (<see cref="Breakrooms.SpawnPoint"/>), exactly as the automatic break-room respawn does.</item>
+    /// <item>UI: every terminal <see cref="RespawnTerminals.ShowsButton"/> accepts (every OS_Computer_Interface in a
+    ///   session except per-player chambers) gets a "RESPAWN" desktop icon when its desktop is built
+    ///   (OS_Filesystem.Initialize postfix) or, when it is missing, on activation. Opening it shows the game's own OS
+    ///   message box: the dead teammates, the cost and the shared roach pool, "Respawn all" (one dead: "Respawn") /
+    ///   "Close", or "No dead teammates." when everybody is alive.</item>
+    /// <item>Request: <see cref="ComputerRespawnRequestMsg"/> (target <see cref="RespawnButtonMath.AllTargets"/> for the
+    ///   button, one peer for the dev action <c>respawnreq</c>; the computer's level and level-local position).</item>
+    /// <item>Host rule (<see cref="RespawnButtonMath.PlanPress"/>): button on (<c>[Rules] ComputerRespawn</c>); no game
+    ///   over; the requester is alive and within <see cref="MaxDistance"/> m of a terminal the host finds at that spot;
+    ///   every connected dead teammate not already respawning comes back, longest dead first, each paying
+    ///   <c>[Rules] ComputerRespawnCost</c> (default 5, 0 = free) from the shared pool; when the pool cannot pay for all,
+    ///   as many as it can pay for come back and the rest stay dead; refused when it cannot pay for one.</item>
+    /// <item>Effect: the host takes the cost and runs the admin respawn (<see cref="AdminMoves.HostMove"/>, the code
+    ///   behind ct_respawn) with the presser as the anchor: each dead player's own machine picks a free floor spot next
+    ///   to the presser (SpawnPlacement: capsule 0.4 m above walkable floor, not inside geometry, line of sight to the
+    ///   presser, above the mass; slots spread several players) and respawns there (DeathFlow.ForceRespawn: Revive keeps
+    ///   the inventory, killcam skipped).</item>
     /// </list>
-    /// The automatic respawn on reaching a break room (RespawnRule / DeathFlow) is unchanged.
     /// </summary>
     internal static class RespawnComputer
     {
@@ -61,14 +65,14 @@ namespace ClimbTogether.Game.Players
         private static bool _clientEnabled = true;
         private static int _clientCost = 5;
         private static readonly Dictionary<byte, float> _busy = new Dictionary<byte, float>();
-        public static int Requests, Granted, Refused, Icons;
+        public static int Requests, Granted, Refused, Icons, Respawned;
 
         public static void Bind(ConfigFile cfg)
         {
             _enabled = cfg.Bind("Rules", "ComputerRespawn", true,
-                "Host: living players can respawn dead teammates from a break-room computer (RESPAWN icon on its desktop).");
+                "Host: living players can respawn dead teammates next to them from any computer (RESPAWN icon on its desktop).");
             _cost = cfg.Bind("Rules", "ComputerRespawnCost", 5,
-                "Host: roaches taken from the shared pool for each computer respawn (0 = free).");
+                "Host: roaches taken from the shared pool for each player respawned at a computer (0 = free).");
         }
 
         public static void Init()
@@ -84,6 +88,8 @@ namespace ClimbTogether.Game.Players
 
         // ================================================================== computers
 
+        /// <summary>A computer in a level with <c>M_Level.safeArea</c> (the 0.3.12 rule; now only the dev action
+        /// <c>usecomputer</c> uses it to pick a break-room computer).</summary>
         internal static bool IsBreakroomComputer(OS_Computer_Interface pc)
         {
             if (pc == null) return false;
@@ -96,14 +102,21 @@ namespace ClimbTogether.Game.Players
             return ml != null && ml.safeArea;
         }
 
-        /// <summary>OS_Filesystem.Initialize postfix: add the RESPAWN icon to a break-room computer's desktop.</summary>
+        private static string LevelName(OS_Computer_Interface pc)
+        {
+            var ml = pc != null ? pc.GetComponentInParent<M_Level>() : null;
+            return ml != null ? $"{ml.name} safe={ml.safeArea}" : "-";
+        }
+
+        /// <summary>OS_Filesystem.Initialize postfix (and activation, see RespawnTerminals): add the RESPAWN icon.</summary>
         internal static void AddIcon(OS_Filesystem fs, OS_Manager os)
         {
             if (!Net.Active || fs == null || os == null || fs.desktop == null || fs.filePrefab == null) return;
-            if (!IsBreakroomComputer(os.worldInterface)) return;
+            if (!RespawnTerminals.ShowsButton(os.worldInterface)) return;
+            RespawnTerminals.EnsureTitleBarButton(os);
             try
             {
-                if (fs.desktop.subFiles != null && fs.desktop.subFiles.Any(f => f != null && f.data == FileTag)) return;
+                if (RespawnTerminals.HasIcon(fs)) return;
                 var icon = PickIcon(fs);
                 var info = new OS_Filesystem.FileInfo
                 {
@@ -118,7 +131,8 @@ namespace ClimbTogether.Game.Players
                 };
                 fs.CreateFile(info, fs.desktop);
                 Icons++;
-                CtLog.Info($"[Respawn] RESPAWN icon added to computer '{os.worldInterface?.computerID}' at {info.position} (icon {icon?.name})");
+                var pc = os.worldInterface;
+                CtLog.Info($"[Respawn] RESPAWN icon added to computer '{pc?.computerID}' at {info.position} (icon {icon?.name}; level {(pc != null ? LevelSpace.LevelOf(pc.transform) : 0)} {LevelName(pc)})");
             }
             catch (Exception e) { CtLog.Warn("[Respawn] adding the desktop icon: " + e.Message); }
         }
@@ -132,23 +146,18 @@ namespace ClimbTogether.Game.Players
         }
 
         /// <summary>
-        /// Desktop icons are placed absolutely by FileInfo.position (anchored from the top: y is negative downward). The
-        /// icon goes under the shortest column (the one whose lowest icon is highest), one icon spacing lower, so it
-        /// stays on screen (the main column of the break-room desktop already reaches the bottom edge).
+        /// Desktop icons are placed absolutely by FileInfo.position (anchored from the desktop's top-right corner: x and
+        /// y are negative). <see cref="RespawnButtonMath.IconSpot"/> keeps the icon and its label inside the desktop and
+        /// clear of the other icons (under the shortest column when it fits, else a free spot in a neighbouring column).
         /// </summary>
         private static Vector2 FreeSpot(OS_Folder desktop)
         {
-            var files = desktop.subFiles?.Where(f => f != null && f.fileObject != null).Select(f => f.position).ToList() ?? new List<Vector2>();
-            if (files.Count == 0) return new Vector2(-64f, -64f);
-            var columns = files.GroupBy(p => Mathf.Round(p.x / 20f)).Select(g => g.ToList()).ToList();
-            float step = 50f;
-            foreach (var c in columns)
-            {
-                var ys = c.Select(p => p.y).OrderBy(y => y).ToList();
-                for (int i = 1; i < ys.Count; i++) { float g = ys[i] - ys[i - 1]; if (g > 10f && g < step) step = g; }
-            }
-            var best = columns.OrderByDescending(c => c.Min(p => p.y)).First();
-            return new Vector2(best[0].x, best.Min(p => p.y) - step);
+            var files = desktop.subFiles?.Where(f => f != null && f.fileObject != null && f.fileObject.gameObject.activeSelf)
+                .Select(f => new KeyValuePair<float, float>(f.position.x, f.position.y)).ToList() ?? new List<KeyValuePair<float, float>>();
+            var size = desktop.transform is RectTransform rt ? rt.rect.size : Vector2.zero;
+            if (size.x < 100f || size.y < 100f) size = new Vector2(396f, 257f);   // the break-room desktop folder
+            RespawnButtonMath.IconSpot(files, size.x, size.y, out float x, out float y);
+            return new Vector2(x, y);
         }
 
         /// <summary>OS_File.OpenFile prefix: the RESPAWN icon opens the respawn dialog instead of a window.</summary>
@@ -156,7 +165,7 @@ namespace ClimbTogether.Game.Players
         {
             if (file == null || file.fileInfo == null || file.fileInfo.data != FileTag) return true;
             try { OS_Manager.soundPlayer?.PlaySound("os:click"); } catch { }
-            ShowMenu(0);
+            ShowMenu();
             return false;
         }
 
@@ -164,38 +173,32 @@ namespace ClimbTogether.Game.Players
             => PlayerRegistry.All.Where(p => p != null && !p.IsLocal && !p.Alive && Net.GetPeer(p.Peer) != null).OrderBy(p => p.Peer).ToList();
 
         private static string NameOf(byte peer) => AdminMoves.NameOf(peer);
+        private static string DisplayName(NetPlayer p) => p == null ? "?" : p.Name ?? NameOf(p.Peer);
 
-        private static void ShowMenu(int index)
+        /// <summary>The title bar "Respawn" (RespawnTerminals): the same dialog as the desktop icon.</summary>
+        internal static void OpenMenu()
+        {
+            try { OS_Manager.soundPlayer?.PlaySound("os:click"); } catch { }
+            ShowMenu();
+        }
+
+        private static void ShowMenu()
         {
             var os = OS_Manager.activeComputer;
             if (os == null || os.messageManager == null) return;
             var dead = DeadTeammates();
-            var packet = new Message_Manager.Message_Packet { type = "default", screenPos = Vector2.zero };
+            var packet = new Message_Manager.Message_Packet { type = "default", screenPos = Vector2.zero, closeText = "Close" };
             var sb = new StringBuilder("RESPAWN TERMINAL\n\n");
-            if (!Enabled)
-            {
-                sb.Append("Respawning from computers is turned off by the host.");
-                packet.closeText = "Close";
-            }
-            else if (dead.Count == 0)
-            {
-                sb.Append("All teammates are alive.");
-                packet.closeText = "Close";
-            }
+            if (!Enabled) sb.Append("Respawning from computers is turned off by the host.");
+            else if (dead.Count == 0) sb.Append("No dead teammates.");
             else
             {
-                index = ((index % dead.Count) + dead.Count) % dead.Count;
-                var target = dead[index];
                 int cost = Cost, pool = CL_GameManager.runRoaches;
-                sb.Append("Dead: ").Append(string.Join(", ", dead.Select(d => d.Name ?? NameOf(d.Peer)))).Append("\n\n");
-                sb.Append("Respawn <b>").Append(target.Name ?? NameOf(target.Peer)).Append("</b> in this break room?\n");
-                sb.Append(cost > 0 ? $"Cost: {cost} roaches (team has {pool})" : "Free");
-                if (cost > pool) sb.Append("\n<color=red>Not enough roaches</color>");
-                byte peer = target.Peer;
-                packet.aText = "Respawn";
-                packet.optionAFunction = () => Defer(() => Request(peer));
-                if (dead.Count > 1) { packet.closeText = "Next"; int next = index + 1; packet.closeFunction = () => Defer(() => ShowMenu(next)); }
-                else packet.closeText = "Close";
+                sb.Append("Dead: ").Append(string.Join(", ", dead.Select(DisplayName))).Append("\n\n");
+                sb.Append(dead.Count > 1 ? "Respawn them next to you?\n" : $"Respawn <b>{DisplayName(dead[0])}</b> next to you?\n");
+                sb.Append(RespawnButtonMath.CostLine(dead.Count, pool, cost).Replace("\nNot enough roaches", "\n<color=red>Not enough roaches</color>"));
+                packet.aText = dead.Count > 1 ? "Respawn all" : "Respawn";
+                packet.optionAFunction = () => Defer(() => Request(RespawnButtonMath.AllTargets));
             }
             sb.Append($"\n\n<size=80%>Roach income x{RoachIncome.CurrentMultiplierText} ({RoachIncome.Players} players)</size>");
             packet.message = sb.ToString();
@@ -213,7 +216,8 @@ namespace ClimbTogether.Game.Players
         private static void Defer(Action a) => Plugin.Instance.StartCoroutine(NextFrame(a));
         private static IEnumerator NextFrame(Action a) { yield return null; try { a(); } catch (Exception e) { CtLog.Warn("[Respawn] " + e.Message); } }
 
-        /// <summary>Local: ask the host to respawn <paramref name="target"/> at the computer in use.</summary>
+        /// <summary>Local: ask the host to respawn every dead teammate (<see cref="RespawnButtonMath.AllTargets"/>) or one
+        /// of them next to this player, at the computer in use (else the nearest one within 8 m).</summary>
         internal static string Request(byte target)
         {
             var os = OS_Manager.activeComputer;
@@ -223,12 +227,13 @@ namespace ClimbTogether.Game.Players
             if (level == LevelSpace.NoLevel) level = LevelSpace.ToLocal(pc.transform.position, out _);
             var msg = new ComputerRespawnRequestMsg { Target = target, Level = level, LocalPos = LevelSpace.ToLocal(level, pc.transform.position) };
             Requests++;
-            CtLog.Info($"[Respawn] asking the host to respawn {NameOf(target)} at computer '{pc.computerID}' (level {level})");
+            string whom = target == RespawnButtonMath.AllTargets ? "every dead teammate" : NameOf(target);
+            CtLog.Info($"[Respawn] asking the host to respawn {whom} at computer '{pc.computerID}' (level {level})");
             if (Net.IsHost) HandleRequest(msg, Net.LocalPeer);
             else
             {
                 Net.Send(msg, Target.Host);
-                ShowText($"Request sent: respawning {NameOf(target)}...");
+                ShowText($"Request sent: respawning {whom}...");
             }
             return "requested";
         }
@@ -259,45 +264,48 @@ namespace ClimbTogether.Game.Players
             bool alive = requester != null && requester.Alive && !DeathFlow.IsHostDead(sender);
             OS_Computer_Interface pc = null;
             float dist = float.PositiveInfinity;
-            if (LevelSpace.TryToWorld(m.Level, m.LocalPos, out var spot))
+            Vector3 spot = m.LocalPos;   // NoLevel: the position is a world position (LevelSpace.ToLocal)
+            if (m.Level == LevelSpace.NoLevel || LevelSpace.TryToWorld(m.Level, m.LocalPos, out spot))
             {
                 pc = NearestComputer(spot, 2f);
                 if (pc != null && requester != null) dist = Vector3.Distance(requester.Position, pc.transform.position);
             }
-            bool inBreakroom = pc != null && IsBreakroomComputer(pc);
-            var target = PlayerRegistry.Get(m.Target);
-            bool known = target != null && Net.GetPeer(m.Target) != null;
-            bool dead = known && DeathFlow.IsHostDead(m.Target);
-            bool busy = _busy.TryGetValue(m.Target, out float since) && Time.unscaledTime - since < BusySeconds;
+            bool terminal = pc != null && RespawnTerminals.ShowsButton(pc);
+            var dead = new List<RespawnButtonMath.DeadMate>();
+            foreach (var peer in Net.Peers)
+            {
+                if (peer.Id == sender || !DeathFlow.IsHostDead(peer.Id)) continue;
+                bool busy = _busy.TryGetValue(peer.Id, out float since) && Time.unscaledTime - since < BusySeconds;
+                dead.Add(new RespawnButtonMath.DeadMate(peer.Id, DeathFlow.HostDeadSeconds(peer.Id), busy));
+            }
             int cost = Cost, pool = CL_GameManager.runRoaches;
-            var why = EconomyMath.CheckRespawn(Enabled, alive, dist, MaxDistance, inBreakroom, known, dead, m.Target == sender,
-                                               pool, cost, DeathFlow.GameOverRan, busy);
-            string who = NameOf(sender), whom = NameOf(m.Target);
-            if (why != EconomyMath.RespawnRefusal.None)
+            byte only = m.Target;   // the requester is never in the dead list: asking for yourself finds nobody
+            var plan = RespawnButtonMath.PlanPress(Enabled, DeathFlow.GameOverRan, alive, dist, MaxDistance, terminal, dead, pool, cost, only);
+            string who = NameOf(sender);
+            string whom = m.Target == RespawnButtonMath.AllTargets ? "every dead teammate" : NameOf(m.Target);
+            if (!plan.Ok)
             {
                 Refused++;
-                string text = $"Cannot respawn {whom}: {EconomyMath.Describe(why, cost)}.";
-                CtLog.Info($"[Respawn] {who} asked to respawn {whom} at level {m.Level}: refused ({why}, distance {dist:0.0} m, pool {pool}, cost {cost})");
+                string text = $"Cannot respawn: {RespawnButtonMath.Describe(plan.Refusal, cost)}."
+                            + (plan.Refusal == RespawnButtonMath.Refusal.CannotAfford ? $" The team has {pool}." : "");
+                CtLog.Info($"[Respawn] {who} pressed RESPAWN for {whom} at level {m.Level} (computer '{pc?.computerID}'): refused ({plan.Refusal}, distance {dist:0.0} m, dead {dead.Count}, pool {pool}, cost {cost})");
                 Reply(sender, false, m.Target, text);
                 return;
             }
 
-            // the spot: the computer's break room, picked like the automatic break-room respawn
-            ushort level = LevelSpace.LevelOf(pc.transform);
-            if (level == LevelSpace.NoLevel) level = m.Level;
-            var ml = LevelSpace.TryGetLevel(level, out var root) ? root.GetComponent<M_Level>() : pc.GetComponentInParent<M_Level>();
-            Vector3 world = pc.transform.position; float yaw = 0f;
-            if (ml != null) { world = Breakrooms.SpawnPoint(ml, out var anchor); if (anchor != null) yaw = anchor.eulerAngles.y + 180f; }
-            if (cost > 0) CL_GameManager.AddRoaches(-cost);
-            _busy[m.Target] = Time.unscaledTime;
+            if (plan.TotalCost > 0) CL_GameManager.AddRoaches(-plan.TotalCost);
+            foreach (var peer in plan.Respawn) _busy[peer] = Time.unscaledTime;
             Granted++;
-            DeathFlow.MarkAdminRespawn(m.Target);
-            var assign = new RespawnAssignMsg { Level = level, LocalPos = LevelSpace.ToLocal(level, world), Yaw = yaw };
-            if (m.Target == Net.LocalPeer) DeathFlow.OnRespawnAssign(assign, new MessageContext(NetConst.HostPeer, Net.Time, Delivery.Reliable));
-            else Net.Send(in assign, Target.ToPeer(m.Target), Delivery.Reliable);
-            CtLog.Info($"[Respawn] {who} respawns {whom} at the computer '{pc.computerID}' in breakroom level {level} ({(ml != null ? ml.name : "?")}), spot {world}, cost {cost}, pool {pool} -> {CL_GameManager.runRoaches}");
-            ChatFeed.BroadcastSystem($"{requester?.Name ?? who} respawned {target?.Name ?? whom} at a break-room computer" + (cost > 0 ? $" ({cost} roaches)" : ""));
-            Reply(sender, true, m.Target, $"Respawning {whom} in this break room." + (cost > 0 ? $" {cost} roaches paid." : ""));
+            Respawned += plan.Respawn.Count;
+            // ct_respawn's placement: each respawned player's own machine finds free floor next to the presser
+            string moved = AdminMoves.HostMove(AdminMoves.KRespawn, plan.Respawn, sender);
+            string names = string.Join(", ", plan.Respawn.Select(p => PlayerRegistry.Get(p)?.Name ?? NameOf(p)));
+            string unpaid = plan.Unpaid.Count > 0 ? $" Not enough roaches for {string.Join(", ", plan.Unpaid.Select(p => PlayerRegistry.Get(p)?.Name ?? NameOf(p)))}." : "";
+            CtLog.Info($"[Respawn] {who} pressed RESPAWN at computer '{pc.computerID}' (level {LevelSpace.LevelOf(pc.transform)} {LevelName(pc)}, {dist:0.0} m): {moved}; "
+                     + $"cost {plan.TotalCost} ({cost} each), pool {pool} -> {CL_GameManager.runRoaches}"
+                     + (plan.Unpaid.Count > 0 ? $"; not paid for: {string.Join(", ", plan.Unpaid.Select(NameOf))}" : ""));
+            ChatFeed.BroadcastSystem($"{requester?.Name ?? who} respawned {names} at a computer" + (plan.TotalCost > 0 ? $" ({plan.TotalCost} roaches)" : ""));
+            Reply(sender, true, m.Target, $"Respawning {names} next to you." + (plan.TotalCost > 0 ? $" {plan.TotalCost} roaches paid." : "") + unpaid);
         }
 
         private static void Reply(byte peer, bool ok, byte target, string text)
@@ -338,27 +346,29 @@ namespace ClimbTogether.Game.Players
             var me = ENT_Player.playerObject;
             var pc = me != null ? NearestComputer(me.transform.position, 30f) : null;
             return $"enabled={Enabled} cost={Cost} pool={CL_GameManager.runRoaches} dead=[{string.Join(",", DeadTeammates().Select(p => p.ToString()))}] "
-                 + $"nearest computer={(pc != null ? $"'{pc.computerID}' {Vector3.Distance(pc.transform.position, me.transform.position):0.0} m breakroom={IsBreakroomComputer(pc)} level={LevelSpace.LevelOf(pc.transform)}" : "none")} "
+                 + $"nearest computer={(pc != null ? $"'{pc.computerID}' {Vector3.Distance(pc.transform.position, me.transform.position):0.0} m terminal={RespawnTerminals.ShowsButton(pc)} breakroom={IsBreakroomComputer(pc)} level={LevelSpace.LevelOf(pc.transform)}" : "none")} "
                  + $"active={(OS_Manager.activeComputer != null)}";
         }
 
         internal static string DevRequest(byte peer) => Request(peer);
 
-        internal static string DevUseNearestComputer(ENT_Player p)
+        /// <summary>Dev: teleport to the nearest break-room computer (<paramref name="anyKind"/>: any terminal) and use it.</summary>
+        internal static string DevUseNearestComputer(ENT_Player p, bool anyKind = false, string id = null)
         {
             if (p == null) return "no player";
             OS_Computer_Interface best = null; float bd = float.MaxValue;
             foreach (var pc in UnityEngine.Object.FindObjectsByType<OS_Computer_Interface>(FindObjectsSortMode.None))
             {
-                if (pc == null || !pc.isActiveAndEnabled || !IsBreakroomComputer(pc)) continue;
+                if (pc == null || !pc.isActiveAndEnabled || !(anyKind ? RespawnTerminals.ShowsButton(pc) : IsBreakroomComputer(pc))) continue;
+                if (id != null && (pc.computerID == null || pc.computerID.IndexOf(id, StringComparison.OrdinalIgnoreCase) < 0)) continue;
                 float d = (pc.transform.position - p.transform.position).sqrMagnitude;
                 if (d < bd) { bd = d; best = pc; }
             }
-            if (best == null) return "no break-room computer loaded";
+            if (best == null) return anyKind ? "no terminal loaded" : "no break-room computer loaded";
             var stand = best.playerPosition != null ? best.playerPosition.position : best.transform.position + best.transform.forward;
             p.Teleport(stand + Vector3.up * 0.1f);
             Plugin.Instance.StartCoroutine(ActivateLater(best));
-            return $"teleported to computer '{best.computerID}' (level {LevelSpace.LevelOf(best.transform)}), activating";
+            return $"teleported to computer '{best.computerID}' (level {LevelSpace.LevelOf(best.transform)} {LevelName(best)}), activating";
         }
 
         private static IEnumerator ActivateLater(OS_Computer_Interface pc)
@@ -391,7 +401,7 @@ namespace ClimbTogether.Game.Players
                  + "; icons: " + string.Join(", ", fs.desktop.subFiles.Where(f => f != null).Select(f => $"{f.name}@{f.position}"));
         }
 
-        public static string Describe() => $"computer respawn {(Enabled ? "on" : "off")} cost={Cost} icons={Icons} req={Requests} granted={Granted} refused={Refused}";
+        public static string Describe() => $"respawn button {(Enabled ? "on" : "off")} cost={Cost} icons={Icons} (+{RespawnTerminals.Ensured} on activation) titleButtons={RespawnTerminals.TitleButtons} req={Requests} granted={Granted} respawned={Respawned} refused={Refused} method={CtConfig.EffectiveRespawnMethod}";
     }
 
     [HarmonyPatch(typeof(OS_Filesystem), nameof(OS_Filesystem.Initialize))]
