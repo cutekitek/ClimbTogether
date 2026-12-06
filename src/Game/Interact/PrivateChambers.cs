@@ -27,7 +27,7 @@ namespace ClimbTogether.Game.Interact
         private static readonly Dictionary<ushort, Rec> _byLevel = new Dictionary<ushort, Rec>();
         public static int Loads, Entries, Leaves;
 
-        public static readonly bool Disabled = Array.Exists(Environment.GetCommandLineArgs(), a => string.Equals(a, "-ct-no-areas", StringComparison.OrdinalIgnoreCase));
+        public static readonly bool Disabled = CommandLine.Has("-ct-no-areas");
 
         internal static void Reset()
         {

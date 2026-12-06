@@ -41,9 +41,7 @@ namespace ClimbTogether.Networking.SessionUnity
             Net.SessionStarted += OnStarted;
             Net.SessionEnded += OnEnded;
 
-            var args = Environment.GetCommandLineArgs();
-            for (int i = 0; i + 1 < args.Length; i++)
-                if (args[i].Equals("+connect_lobby", StringComparison.OrdinalIgnoreCase)) _pendingJoin = args[i + 1];
+            _pendingJoin = CommandLine.ValueAfter("+connect_lobby") ?? _pendingJoin;
             if (CtConfig.AutoStart != null) _autoDeadline = 2f;
             CtLog.Info($"Session: transport {opt.TransportName}, name '{ResolveName()}'");
         }

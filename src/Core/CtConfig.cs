@@ -56,7 +56,7 @@ namespace ClimbTogether
                 "With every method the host's ct_respawn command / multiplayer menu Respawn work, team disk lives revive everybody when all " +
                 "are dead, and the run ends when all players are dead without a life.");
 
-            var args = Environment.GetCommandLineArgs();
+            var args = CommandLine.Args;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i].ToLowerInvariant();

@@ -14,8 +14,7 @@ namespace ClimbTogether.Game.Interact
 
         public override void Init()
         {
-            foreach (var a in Environment.GetCommandLineArgs())
-                if (string.Equals(a, "-ct-no-worldfx", StringComparison.OrdinalIgnoreCase)) WorldFxSpawns.Disabled = true;
+            if (CommandLine.Has("-ct-no-worldfx")) WorldFxSpawns.Disabled = true;
             WorldFxSpawns.Init();
         }
 

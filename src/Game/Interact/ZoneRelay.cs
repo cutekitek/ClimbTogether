@@ -25,8 +25,7 @@ namespace ClimbTogether.Game.Interact
         public static void Init()
         {
             Net.On<ZoneRelayMsg>(OnMsg);
-            foreach (var a in Environment.GetCommandLineArgs())
-                if (string.Equals(a, "-ct-no-zonerelay", StringComparison.OrdinalIgnoreCase)) Disabled = true;
+            if (CommandLine.Has("-ct-no-zonerelay")) Disabled = true;
         }
 
         public static void Reset() => _cls.Clear();

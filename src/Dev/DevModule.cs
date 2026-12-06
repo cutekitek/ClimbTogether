@@ -32,7 +32,7 @@ namespace ClimbTogether.Dev
 
         public override void Init()
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = CommandLine.Args;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i].ToLowerInvariant();

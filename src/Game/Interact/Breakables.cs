@@ -21,8 +21,7 @@ namespace ClimbTogether.Game.Interact
         public static void Init()
         {
             Net.On<BreakableHitMsg>(OnHit);
-            foreach (var a in Environment.GetCommandLineArgs())
-                if (string.Equals(a, "-ct-no-breakables", StringComparison.OrdinalIgnoreCase)) Disabled = true;
+            if (CommandLine.Has("-ct-no-breakables")) Disabled = true;
         }
 
         public static void Reset() => _eligible.Clear();

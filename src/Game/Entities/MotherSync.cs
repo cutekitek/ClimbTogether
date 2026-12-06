@@ -18,8 +18,7 @@ namespace ClimbTogether.Game.Entities
         public static void Init()
         {
             Net.On<MotherAngerMsg>(OnAnger);
-            foreach (var a in Environment.GetCommandLineArgs())
-                if (string.Equals(a, "-ct-no-mothersync", StringComparison.OrdinalIgnoreCase)) Disabled = true;
+            if (CommandLine.Has("-ct-no-mothersync")) Disabled = true;
         }
 
         internal static void Clear() => _offender = NetConst.InvalidPeer;

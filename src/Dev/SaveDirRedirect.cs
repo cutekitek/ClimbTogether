@@ -15,13 +15,8 @@ namespace ClimbTogether.Dev
             {
                 if (_parsed) return _dir;
                 _parsed = true;
-                var args = Environment.GetCommandLineArgs();
-                string name = null;
-                for (int i = 0; i + 1 < args.Length; i++)
-                {
-                    if (string.Equals(args[i], "-ct-save-dir", StringComparison.OrdinalIgnoreCase)) _dir = args[i + 1];
-                    if (string.Equals(args[i], "-ct-name", StringComparison.OrdinalIgnoreCase)) name = args[i + 1];
-                }
+                _dir = CommandLine.ValueAfter("-ct-save-dir");
+                string name = CommandLine.ValueAfter("-ct-name");
                 if (_dir == null) return null;
                 if (!string.IsNullOrEmpty(name)) _dir = Path.Combine(_dir, name);
                 try
