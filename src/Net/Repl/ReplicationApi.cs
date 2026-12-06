@@ -106,6 +106,7 @@ namespace ClimbTogether.Networking
         public const ushort Projectile = 3;    // Projectile (Entities module)
         public const ushort Prop = 4;          // CL_Prop (Interact module)
         public const ushort Piton = 5;         // placed piton handhold (Players/Interact)
+        public const ushort ArtifactHold = 6;  // handhold placed by an artifact (Remote marker; Interact/Artifacts)
         public const ushort ModuleBase = 100;  // module specific kinds from here
     }
 

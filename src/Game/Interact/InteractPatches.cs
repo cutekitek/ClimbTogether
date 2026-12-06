@@ -34,6 +34,7 @@ namespace ClimbTogether.Game.Interact
             if (!Net.Active || __instance.hasBeenDestroyed) return;
             var ni = Items.WorldItemOf(__instance);
             if (ni != null) __state = ni.Id;
+            else try { Items.BeforeWorldDenizenDestroyed(__instance); } catch (Exception e) { CtLog.Error("[Items] denizen destroy", e); }
         }
 
         private static void Postfix(NetId __state)

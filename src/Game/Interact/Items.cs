@@ -437,6 +437,18 @@ namespace ClimbTogether.Game.Interact
             else Net.Send(new ItemRemoved { Id = id }, Target.Host);
         }
 
+        /// <summary>
+        /// Item.Destroy prefix for a world item that has no NetItem: a level-placed denizen item (roach, grub) consumed
+        /// in the world (Amalgamator input). It is entity-replicated only, so it is reported as taken.
+        /// </summary>
+        internal static void BeforeWorldDenizenDestroyed(Item item)
+        {
+            if (Net.Suppressed || item == null || item.inventory != null) return;
+            var drop = DropObject(item);
+            if (drop == null || !drop.gameObject.activeInHierarchy || drop.GetComponent<NetItem>() != null) return;
+            Game.Entities.EntityPickups.OnLocalConsumed(drop.GetComponent<GameEntity>());
+        }
+
         private static void OnRemoved(ItemRemoved m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
@@ -475,6 +487,7 @@ namespace ClimbTogether.Game.Interact
                 if (go.GetComponent<Item_Object>() == null && go.GetComponent<AIGameEntity>() != null) { _adopt.RemoveAt(i); continue; }
                 if (Time.frameCount <= frame) continue;
                 if (ArtifactAltar.IsLocalOnly(go)) { _adopt.RemoveAt(i); continue; }   // this player's own altar artifacts
+                if (go.GetComponent<NetAnchor>() != null) { _adopt.RemoveAt(i); continue; }   // piton / artifact handhold: own spawn kind
                 var nb = go.GetComponent<NetBody>();
                 if (nb != null && (nb.IsRegistered || (nb is NetItem ni && (ni.LocalOrigin || ni.LocallyTaken)))) { _adopt.RemoveAt(i); continue; }
                 // a denizen item already replicated as an entity (level-placed, or spawned through the entity route)

@@ -40,6 +40,20 @@ namespace ClimbTogether.Game.Entities
             return true;
         }
 
+        /// <summary>
+        /// A replicated denizen item was consumed in the world here (Item.Destroy, e.g. an Amalgamator input): everyone
+        /// else hides it, exactly like a pickup (the host validates the distance and relays).
+        /// </summary>
+        public static void OnLocalConsumed(GameEntity ge)
+        {
+            if (!Net.Active || Net.Suppressed || ge == null) return;
+            var net = EntityNet.Of(ge);
+            if (net == null || !net.IsRegistered) return;
+            TakenSent++;
+            CtLog.Info($"[Entities] denizen item {net.name} {net.Id} consumed here");
+            Net.Send(new EntityTakenMsg { Id = net.Id }, Net.IsHost ? Target.Others : Target.Host, Delivery.Reliable);
+        }
+
         internal static void OnTakenMsg(EntityTakenMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;

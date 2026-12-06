@@ -20,6 +20,7 @@ namespace ClimbTogether.Game.Interact
             Items.Init();
             Props.Init();
             Handholds.Init();
+            Artifacts.Init();
             Clickables.Init();
             Devices.Init();
             Vehicles.Init();
@@ -97,7 +98,7 @@ namespace ClimbTogether.Game.Interact
             Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
-            Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset();
+            Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset(); Artifacts.Reset();
             // levels can be built and indexed before this callback (the level tester, "-ct-autoplay levels:"): give
             // the scan-based gates (door zones, hatches, seals, lifts) back their levels, or nothing would be gated there
             if (!Net.Active) return;
@@ -131,7 +132,7 @@ namespace ClimbTogether.Game.Interact
             Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Hatches.Reset(); Lifts.Reset();
-            Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset();
+            Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset(); Artifacts.Reset();
             InteractScope.LastLevelForgetFrame = -100;
         }
     }
@@ -168,6 +169,7 @@ namespace ClimbTogether.Game.Interact
             sb.Append(Machines.Describe()).Append("; ");
             sb.Append(Bazaar.Describe()).Append("; ");
             sb.Append(Computers.Describe()).Append("; ");
+            sb.Append(Artifacts.Describe()).Append("; ");
             sb.Append($"ledger={Ledger.Count} waiting={Ledger.Waiting} mirror={InteractScope.MirrorDepth}");
             return sb.ToString();
         }
