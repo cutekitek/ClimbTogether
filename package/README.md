@@ -1,90 +1,139 @@
 # ClimbTogether
 
-Co-op multiplayer for White Knuckle. Up to **4 players** climb the same run together: the same levels, the same
-creatures, the same items and the same death mass.
+ClimbTogether is a multiplayer mod for White Knuckle. Its goal is to fully synchronize every aspect of the game between players, so that playing together feels as immersive as possible. The mod was originally made for playing with a friends of mine, but after some testing I decided to make it publicly available.
 
-## Rules
-- **Up to 4 players**, including the host.
-- **Dying is not the end.** A dead player watches the others until a living teammate brings them back: every
-  computer has a **RESPAWN** icon on its desktop, and *Respawn all* puts every dead teammate right next to the player
-  at the computer (5 roaches each from the team's roaches, `[Rules] ComputerRespawnCost`). The host can also bring
-  players back with `ct_respawn` or the F7 menu, and saved disk lives revive the whole team when everybody is dead.
-  The old automatic respawn at the next breakroom is a host option (`[Rules] RespawnMethod = WhenTeammateReachesBreakroom`
-  or `NextBreakroom`).
-- **Game over only when everyone is dead at the same time.**
-- **The death mass chases the lowest living player.** Don't fall behind.
-- **Free roaming.** There is no tether: split up, race ahead or wait for your friends.
+## Why make a new mod at all
+At first we played with other mods, but we were not happy with their synchronization. Creatures, objects in the world and game events were not fully synchronized, which made it feel like we were in different worlds. In my mod I tried to correctly synchronize all game events, so that every player's actions affect the world for everyone. I also added features that, in my opinion, were missing in other mods: distance-based voice chat, player pings, correct display of cosmetics, a camera for watching living players after death.
 
-## Hosting and joining
-Open the multiplayer menu with **F7**, or with the **MULTIPLAYER** button in the main menu or the pause menu.
+## What is synchronized
+- **World and levels.** The host generates the levels, side branches and secret shortcuts, and they are the same for all players. A level is not unloaded while someone is in it.
+- **Death mass.** Chases the lowest living player (in the Abyss, the nearest one)
+- **Creatures.** React to all players, not only to the host. Clients can hit, kill, carry creatures and fly on them. Hostile entities pick one of the players as their target
+- **Items.** Picking up, dropping, using, and the items in other players' hands are visible to everyone. For example, a teammate's flashlight lights up the world
+- **Guaranteed equipment.** Items needed to get through some stages are synchronized for each player. Another player cannot take the extra ones
+- **Doors, hatches, lifts and trams.** Close and leave only when all living players have passed or are inside. This applies to the lift in Interlude and the cart in the Abyss waiting room
+- **Buttons, levers and mechanisms.** Work for everyone: one player's press triggers the corresponding event for all other players
+- **Devices in the world.** Vending machines, the Bazaar, printers, recyclers, traps, ropes, lamps, radios and other devices are in the same state for everyone
+- **Economy.** A shared pool of roaches, income is multiplied by the number of players. Perks that change the world (for example, ones that speed up the mass) apply to the whole team
+- **Events.** Game events are started by the host and play out the same for everyone
+- **Pause.** Pause stops the game for everyone
+- **Death and respawn.** A dead player watches the killcam, then spectates living teammates. Every computer has a RESPAWN button that revives all dead players next to the one who pressed it (for roaches from the shared pool). The run ends only when everyone is dead.
+- **Reconnecting.** After a crash, a player returns to their place with the same health, items and perks. New players appear next to a teammate.
+- **Cosmetics and hands.** Other players' hands are drawn with their cosmetics, poses and item animations
+- **Grabbing players.** You can grab a teammate who holds out a free hand and hang from them. The physics of the interaction is properly worked out: a chain of players weighs more than one, so the stamina of a player holding another drains faster.
 
-**Steam (default)**
-1. The host clicks **HOST**, then **INVITE FRIENDS** (or copies the join code and sends it).
-2. Friends accept the Steam invite, or paste the code into *Lobby / code* and click **JOIN**.
+## How to play
+1. Open the multiplayer menu with **F7** or with the **MULTIPLAYER** button in the main menu or the pause menu.
+2. **Through Steam (default):** the host clicks **HOST**, then **INVITE FRIENDS** (or copies the code and sends it to friends). Friends accept the Steam invite or paste the code into the *Lobby / code* field and click **JOIN**.
+3. **Over a local network:** choose *Transport* = **Local**. The host clicks **HOST** (port 27777, UDP and TCP). The others enter `host-ip:27777` and click **JOIN**.
+4. The host chooses a mode in the main menu. The mode setup screen opens for everyone: each player picks their own trinkets and bindings and clicks **READY**. Modifiers that change the shared world are marked HOST and are chosen by the host.
+5. The host clicks **PLAY** - the run starts for everyone.
 
-**LAN / direct connection**
-1. Set *Transport* to **Local** in the menu.
-2. The host clicks **HOST**. The game listens on port 27777 (UDP and TCP; change it with `LocalPort` in the config).
-3. Other players enter `host-ip:27777` and click **JOIN**.
-
-All players need the same version of ClimbTogether and the same game version.
+All players must have the same version of the mod and the game.
 
 ## Controls
-| Key | Action |
+- F7  Multiplayer menu 
+- T Chat (Enter - send, Esc - cancel)
+- V:  Ping at the spot you are looking at
+- B: Push-to-talk for voice chat
+- F8: Network statistics overlay 
+- LMB / E :  After death: next teammate
+- RMB / Q :  After death: previous teammate 
+- Space: Skip the killcam 
+
+Any key can be rebound in the **KEY BINDINGS** tab of the multiplayer menu.
+
+## Console commands
+| Command | Description |
 |---|---|
-| F7 | Multiplayer menu |
-| T | Chat (in a session). Enter sends, Esc cancels. |
-| F8 | Network stats overlay |
-| B | Push-to-talk (only with `[Voice] InputMode = PushToTalk`) |
-| V | Ping (marks the spot you look at for everyone) |
-| Left mouse / E / ], right mouse / Q / [ | While dead: spectate the next / previous teammate |
-| Space | Skip the killcam |
+| `ct_status` | Session status |
+| `ct_peers` | List of connected players: id, name, ping, loss |
+| `ct_players` | Players: number, alive or dead, level, branch |
+| `ct_events` | Running game events |
+| `ct_netgraph` | Turn the network graph on or off |
+| `ct_kick <name\|id>` | Host: kick a player |
+| `ct_resync [name\|id]` | Host: resend the world state to one or all players |
+| `ct_respawn <player\|all> [to <player>]` | Host: revive dead players next to yourself or next to the given player |
+| `ct_tp <player\|all> [to <player>]` | Host: teleport living players to yourself or to the given player |
+| `ct_tpto <player>` | Teleport to a player (for clients - only if the host allowed cheats) |
 
-Change any of these in the multiplayer menu's **KEY BINDINGS** tab: click a key, then press the new key or mouse
-button (Esc cancels). They are saved to `BepInEx/config/climbtogether.coop.cfg` and apply at once.
+## What has been tested
+- A full campaign playthrough
+- Endless Superstructure
+- Endless Abyss
 
-## Proximity voice chat
-Talk to the players near you. Voices come from the other players' heads and fade out with distance (40 m by default).
-- **The host decides.** The *PROXIMITY VOICE CHAT* row in the gamemode setup screen (or *Voice chat* in the F7 menu,
-  with the range) turns it on or off for everybody. When it is off, nobody's microphone is used.
-- **Talking:** by default your voice is sent when you speak (voice activity). Set `[Voice] InputMode = PushToTalk` to
-  talk only while you hold **B** (`PushToTalkKey`), or `Off` to only listen. A green *MIC* tag in the lower left shows
-  when you are sending.
-- **Pause menu player list:** every player with their colour and a speaking dot, a volume slider (0–400 %) and a
-  **MUTE** button for each teammate, and **MUTE MIC** / input mode buttons for yourself. Volumes and mutes are saved
-  per player. The list is there even when the host turned voice off (greyed out).
-- **Dead players** hear everyone, wherever they are, but only other dead players hear them.
-- In the main menu lobby everyone in the session hears everyone.
-- The microphone is opened only while you are in a session with voice chat on (or while you test it on the Audio
-  settings tab), and closed when you leave, mute it or set `InputMode = Off`. `[Voice] Enabled = false` turns voice chat off completely on your side.
-- **Microphone setup:** in the game's own *Settings → VIDEO/AUDIO → Audio* tab (main menu or pause menu), the
-  *Voice Chat* section under *Other* has:
-  - *Mic Volume* (0–400 %, default 200 %, which is +6 dB; very loud peaks are softened instead of distorting);
-  - *Input Device* (Default, or pick a microphone);
-  - *Voice Activation*: a live level meter. The slider handle with the yellow line is the activation threshold: drag
-    it so the bar turns green when you talk but stays grey when you are quiet;
-  - *Test Mic*: opens your microphone for the meter while this tab is open, even outside a session (it closes when
-    you leave the tab). In a session with your mic on, the meter already shows it (*Mic Live*);
-  - *Hear Myself*: hear your own voice as the others hear it (off by default; use headphones).
-- Steam voice is used when every player runs Steam and you use the default device; a chosen device always uses the
-  built-in codec (Steam voice can only record the system default device). Voice uses the game's master volume, plus
-  `[Voice] OutputVolume`.
-- **Loudness:** every player's voice is levelled automatically on your side (quiet microphones are boosted, loud ones
-  turned down, silence is never boosted). The pause-menu list shows the current boost (*AGC +9*). Voices are then
-  raised to sit with the game's own sound. If they are too loud or too quiet for you:
-  - lower or raise `[Voice] PlaybackBoostDb` (default 14);
-  - change one player's volume in the pause menu;
-  - set `[Voice] AutoGain = false` to turn the levelling off.
+The other modes have not been tested. I will be glad if you test them and open an issue on GitHub if you find any bugs.
 
-## Known limitations
-- This is an early version (0.1.0). Expect desyncs, especially with physics props and rare events.
-- Leaderboard uploads are always disabled while ClimbTogether is installed, single player included. Achievements and
-  stat/session saving are additionally turned off while you are in a session; your profile is restored when it ends.
-- If the game updates and some of the mod's hooks no longer fit, multiplayer is switched off and the menu shows a red
-  warning. Single player keeps working.
-- Host migration is not supported. If the host leaves, the session ends.
+## Use of AI
+The mod is almost entirely written with the use of AI. It is very hard to make a mod of this size (more than 50k lines of code) alone in a reasonable time. Before releasing the mod publicly I looked through the sources myself and cleaned up the AI slop (most of it), so now the codebase is generally fine to work with.
 
-## Compatibility
-- **Not compatible with WhiteKnuckleTogether.** Both mods change the same systems, so remove it before you install
-  ClimbTogether.
-- Other mods that change levels, enemies or items may desync unless every player runs them.
+---
+
+# ClimbTogether (Русский)
+
+ClimbTogether - это мультиплеерный мод для White Knuckle. Его цель - полноценно синхронизировать все аспекты игры между игроками, чтобы совместная игра ощущалась как можно более иммерсивной. Изначально мод создавался для игры с друзьями, но после некоторого тестирования я решил выложить его в открытый доступ.
+
+## Зачем вообще делать новый мод
+Сначала мы играли с другими модами, но нас не устраивала синхронизация в них. Существа, объекты в мире и игровые события синхронизировались не полностью, из за чего казалось, что мы находимся в разных мирах. В своём моде я постарался корректно синхронизировать все игровые события, чтобы действия каждого игрока влияли на мир у всех. Также я добавил функции, которых, по моему мнению, не хватало в других модах: голосовой чат с учётом расстояния, метки от игроков,корректное отображение косметики, камера наблюдения за живыми игроками после смерти.
+
+## Что синхронизировано
+- **Мир и уровни.** Хост генерирует уровни, побочные ветки и секретные срезки, и у всех игроков они одинаковые. Уровень не выгружается, пока в нём кто-то находится.
+- **Масса смерти.** Преследует самого нижнего живого игрока (в Бездне - ближайшего)
+- **Существа.** Реагируют на всех игроков, а не только на хоста. Клиенты могут бить, убивать, переносить существ и летать на них. Враждебные сущности выбирают одного из игроков в качестве цели
+- **Предметы.** Подбор, выбрасывание, использование и предметы в руках других игроков видны всем. Напримери фонарик напарника освещает мир
+- **Гарантированное снаряжение.** Предметы необходимы для прохождения некоторых этапов синхронизированы для каждого игрока. Другой игрок не может забрать лишние
+- **Двери, люки, лифты и трамваи.** Закрываются и уезжают только тогда, когда все живые игроки прошли или находятся внутри. Это касается лифта в interlude, вагонетки в комнате ожидания abyss
+- **Кнопки, рычаги и механизмы.** Срабатывают у всех, нажатие одного игрока триггерит соответсвующее событие для всех других игроков
+- **Устройства в мире.** Торговые автоматы, Базар, принтеры, переработчики, ловушки, верёвки, лампы, радио и прочие устройства в одинаковом состоянии у всех
+- **Экономика.** Общий пул жуков, доход умножается на число игроков. Перки, меняющие мир(например ускоряющие массу), действуют на всю команду
+- **События.** Игровые события запускаются хостом и проходят одинаково у всех
+- **Пауза.** Пауза останавливает игру у всех
+- **Смерть и возрождение.** Мёртвый игрок смотрит killcam, затем наблюдает за живыми напарниками. На любом компьютере есть кнопка RESPAWN, которая возрождает всех мёртвых рядом с нажавшим (за тараканов из общего пула). Забег заканчивается, только когда мертвы все.
+- **Переподключение.** После вылета игрок возвращается на своё место с тем же здоровьем, предметами и перками. Новые игроки появляются рядом с напарником.
+- **Косметика и руки.** Руки других игроков рисуются с их косметикой, позами и анимациями предметов
+- **Захват игроков.** Можно схватиться за напарника, который протянул свободную руку, и висеть на нём. Корректно проработана физика взаимодействия: цепочка игроков весит больше одного, поэтому стамина у игрока который держит другого стамина тратится быстрее.
+
+## Как играть
+1. Откройте меню мультиплеера клавишей **F7** или кнопкой **MULTIPLAYER** в главном меню или меню паузы.
+2. **Через Steam (по умолчанию):** хост нажимает **HOST**, затем **INVITE FRIENDS** (или копирует код и отправляет его друзьям). Друзья принимают приглашение Steam или вставляют код в поле *Lobby / code* и нажимают **JOIN**.
+3. **По локальной сети:** выберите *Transport* = **Local**. Хост нажимает **HOST** (порт 27777, UDP и TCP). Остальные вводят `ip-хоста:27777` и нажимают **JOIN**.
+4. Хост выбирает режим в главном меню. Экран настройки режима открывается у всех: каждый выбирает свои тринкеты и биндинги и нажимает **READY**. Модификаторы, меняющие общий мир, помечены HOST и выбираются хостом.
+5. Хост нажимает **PLAY** - забег начинается у всех.
+
+У всех игроков должна быть одна и та же версия мода и игры.
+
+## Управление
+- F7  Меню мультиплеера 
+- T Чат (Enter - отправить, Esc - отмена)
+- V:  Метка в точке, куда вы смотрите
+- B: Рация для голосового чата
+- F8: Оверлей сетевой статистики 
+- ЛКМ / E :  После смерти: следующий напарник
+- ПКМ / Q :  После смерти: предыдущий напарник 
+- Пробел: Пропустить killcam 
+
+Любую клавишу можно переназначить во вкладке **KEY BINDINGS** меню мультиплеера.
+
+## Команды консоли
+| Команда | Описание |
+|---|---|
+| `ct_status` | Состояние сессии |
+| `ct_peers` | Список подключённых игроков: id, имя, пинг, потери |
+| `ct_players` | Игроки: номер, жив или мёртв, уровень, ветка |
+| `ct_events` | Запущенные игровые события |
+| `ct_netgraph` | Включить или выключить график сети |
+| `ct_kick <имя\|id>` | Хост: выгнать игрока |
+| `ct_resync [имя\|id]` | Хост: заново отправить состояние мира одному или всем игрокам |
+| `ct_respawn <игрок\|all> [to <игрок>]` | Хост: возродить мёртвых игроков рядом с собой или с указанным игроком |
+| `ct_tp <игрок\|all> [to <игрок>]` | Хост: телепортировать живых игроков к себе или к указанному игроку |
+| `ct_tpto <игрок>` | Телепортироваться к игроку (клиентам - только если хост разрешил читы) |
+
+## Что протестировано
+- Полное прохождение кампании
+- Бесконечная суперструктура
+- Бесконечная бездна
+
+Работоспособность остальных режимов не проверялась. Буду рад, если вы проверите их и оставите issue на GitHub, если найдёте какие-то баги.
+
+## Использовангие ИИ
+Мод почти полностью написан с использованием ИИ. Очень сложно сделать мод такого размера(более 50к строк кода) в одиночку за разумное время. Перед релизом мода в общий доступ я посмотрел исходники самостоятельно и почистил ИИ слоп(большую его часть), так что теперь с кодовой базой в целом можно нормально работать.
