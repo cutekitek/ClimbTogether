@@ -12,8 +12,6 @@ namespace ClimbTogether.Networking
         public bool Reaching => Free && Pressed && Usable;
     }
 
-    public enum GrabRefusal : byte { None = 0, Self, Loop, NotReaching, TargetGone, Disabled }
-
     public static class GrabReach
     {
         public const float DropGrace = 0.15f;
@@ -23,20 +21,6 @@ namespace ClimbTogether.Networking
         public static byte Mask(in ReachHand h0, in ReachHand h1) => (byte)((h0.Reaching ? 1 : 0) | (h1.Reaching ? 2 : 0));
 
         public static string Describe(byte mask) => mask == 0 ? "none" : mask == 1 ? "hand0" : mask == 2 ? "hand1" : "both";
-
-        public static GrabRefusal Check(IReadOnlyList<GrabLinks> table, byte grabber, byte target, bool reachOk)
-        {
-            if (grabber == target) return GrabRefusal.Self;
-            if (ChainMath.WouldCycle(table, grabber, target)) return GrabRefusal.Loop;
-            if (!reachOk) return GrabRefusal.NotReaching;
-            return GrabRefusal.None;
-        }
-
-        public static bool SupporterHasSpareHand(IReadOnlyList<GrabLinks> table, byte supporter)
-        {
-            if (!ChainMath.TryGet(table, supporter, out var l)) return true;
-            return l.H0.Kind == GrabTarget.None || l.H1.Kind == GrabTarget.None;
-        }
     }
 
     public sealed class ReachTable

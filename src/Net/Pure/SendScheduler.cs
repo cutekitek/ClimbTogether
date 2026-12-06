@@ -39,8 +39,6 @@ namespace ClimbTogether.Networking
 
         public int PendingCount => _cands.Count;
 
-        public float PriorityOf(TKey key) => _acc.TryGetValue(key, out var p) ? p : 0f;
-
         public void Offer(TKey key, float weight, int sizeBytes, TPayload payload)
         {
             _acc.TryGetValue(key, out float p);

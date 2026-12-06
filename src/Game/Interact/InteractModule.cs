@@ -111,7 +111,6 @@ namespace ClimbTogether.Game.Interact
 
         public override void OnPeerLeft(NetPeerInfo peer)
         {
-            Items.OnPeerLeft(peer.Id);
             Clickables.OnPeerLeft(peer.Id);
             Vehicles.OnPeerLeft(peer.Id);
             Ropes.OnPeerLeft(peer.Id);

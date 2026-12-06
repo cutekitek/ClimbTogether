@@ -31,10 +31,6 @@ namespace ClimbTogether.Game.World
         private static float _noStrayUntil;
         private static bool _clientReleaseReceived;
 
-        public static bool LocalMayStartRun => !Net.IsClient;
-
-        public static void RequestJoinHostRun() { if (Net.IsClient) Net.Send(new RequestRunMsg(), Target.Host); }
-
         internal static void Init()
         {
             Net.On<RunStartMsg>(OnRunStart);

@@ -12,27 +12,16 @@ namespace ClimbTogether.Game.Entities
 {
     public static class MassControl
     {
-        private struct Effect { public float Mult; public float Until; }
         private sealed class Report { public MassReportMsg Msg; public float Time; }
 
-        private static readonly Dictionary<string, Effect> _effects = new Dictionary<string, Effect>();
         private static readonly Dictionary<byte, Report> _reports = new Dictionary<byte, Report>();
         private const float ReportTtl = 2f;
-
-        public static void ApplyHostEffect(string key, float speedMult, float duration)
-        {
-            if (string.IsNullOrEmpty(key)) key = "anon";
-            if (Net.IsClient) { Net.Send(new MassEffectMsg { Key = key, Mult = speedMult, Duration = duration }, Target.Host); return; }
-            SetEffect(key, speedMult, duration);
-        }
 
         public static void ApplyFrameMultiplier(float mult)
         {
             if (Net.IsClient) { _clientFrameAcc *= mult; return; }
             if (DEN_DeathFloor.instance != null) DEN_DeathFloor.instance.SetUpdateSpeedMultiplier(mult);
         }
-
-        public static void ClearHostEffect(string key) { lock (_effects) _effects.Remove(key ?? "anon"); }
 
         public static NetPlayer ChasedPlayer => ChaseTarget();
 
@@ -103,7 +92,6 @@ namespace ClimbTogether.Game.Entities
             get
             {
                 float m = 1f, now = Time.time;
-                lock (_effects) foreach (var e in _effects.Values) if (e.Until > now) m *= e.Mult;
                 foreach (var kv in _reports)
                     if (now - kv.Value.Time < ReportTtl && IsAlive(kv.Key)) m *= Mathf.Clamp(kv.Value.Msg.FrameMult, 0f, 10f);
                 var chased = ChaseTarget();
@@ -113,23 +101,7 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
-        internal static void SetEffect(string key, float mult, float duration)
-        {
-            lock (_effects)
-            {
-                if (duration <= 0f) _effects.Remove(key);
-                else _effects[key] = new Effect { Mult = Mathf.Clamp(mult, 0f, 10f), Until = Time.time + Mathf.Min(duration, 3600f) };
-            }
-        }
-
         private static bool IsAlive(byte peer) { var p = PlayerRegistry.Get(peer); return p != null && p.Alive; }
-
-        internal static void OnEffectMsg(MassEffectMsg m, MessageContext ctx)
-        {
-            if (!Net.IsHost || ctx.IsLocal) return;
-            if (!(m.Mult >= 0f) || float.IsNaN(m.Duration)) return;
-            SetEffect("p" + ctx.Sender + ":" + (m.Key ?? ""), m.Mult, m.Duration);
-        }
 
         internal static void OnReport(MassReportMsg m, MessageContext ctx)
         {
@@ -143,7 +115,6 @@ namespace ClimbTogether.Game.Entities
 
         internal static void Clear()
         {
-            lock (_effects) _effects.Clear();
             _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; _clientZoneAcc = 1f; _clientZoneLast = 1f;
             _chasedPeer = NetConst.InvalidPeer; _stuckSince = -1f; _chase = null; _chaseFrame = -1;
             MassGate.Clear(); MassLevels.Clear(); MassScopes.Clear(); MassAbyss.Clear();
@@ -294,12 +265,6 @@ namespace ClimbTogether.Game.Entities
             return v;
         }
 
-        internal static IEnumerable<(string, float)> DescribeEffects()
-        {
-            float now = Time.time;
-            lock (_effects) foreach (var kv in _effects) if (kv.Value.Until > now) yield return (kv.Key, kv.Value.Mult);
-        }
-
         internal static int ReportCount => _reports.Count;
     }
 
@@ -386,7 +351,7 @@ namespace ClimbTogether.Game.Entities
             if (r.Overflow || HasAuthority) return;
             _buf.Push(time, new MSnap { Y = y, V = v });
             RepY = y; RepV = v;
-            _repActive = active; _repCanKill = canKill; _repObject = objectActive;
+            _repActive = active; _repCanKill = canKill;
             var f = Floor;
             if (f == null) return;
             ApplyObjectVisual(f, objectActive);
@@ -401,8 +366,7 @@ namespace ClimbTogether.Game.Entities
             else HasStarted(f) = started;
         }
 
-        private bool _repActive = true, _repCanKill = true, _repObject = true;
-        public bool RepObjectActive => _repObject;
+        private bool _repActive = true, _repCanKill = true;
 
         internal void ApplyHeight()
         {

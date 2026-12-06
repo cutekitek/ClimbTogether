@@ -24,7 +24,6 @@ namespace ClimbTogether.Game.Entities
             Net.On<TurretShotMsg>(OnTurretShot);
             Net.On<ProjectileMsg>(ProjectileSync.OnMessage);
             Net.On<MassReportMsg>(MassControl.OnReport);
-            Net.On<MassEffectMsg>(MassControl.OnEffectMsg);
             Net.On<MassChaseMsg>(MassAbyss.OnChaseMsg);
             Net.On<MassCommandMsg>(MassGate.OnCommand);
             MassLevels.Init();

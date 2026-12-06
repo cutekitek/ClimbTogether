@@ -44,7 +44,5 @@ namespace ClimbTogether.Game.Interact
             peer = _lastPeer;
             return true;
         }
-
-        public static void Reset() { _depth = 0; _lastPeer = None; _lastSource = null; }
     }
 }

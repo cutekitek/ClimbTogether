@@ -51,11 +51,9 @@ namespace ClimbTogether.Networking
         public void WriteBool(bool v) => WriteBits(v ? 1u : 0u, 1);
         public void WriteByte(byte v) => WriteBits(v, 8);
         public void WriteUShort(ushort v) => WriteBits(v, 16);
-        public void WriteShort(short v) => WriteBits((ushort)v, 16);
         public void WriteUInt(uint v) => WriteBits(v, 32);
         public void WriteInt(int v) => WriteBits((uint)v, 32);
         public void WriteULong(ulong v) { WriteBits((uint)v, 32); WriteBits((uint)(v >> 32), 32); }
-        public void WriteLong(long v) => WriteULong((ulong)v);
 
         public unsafe void WriteFloat(float v) { WriteBits(*(uint*)&v, 32); }
         public unsafe void WriteDouble(double v) { WriteULong(*(ulong*)&v); }

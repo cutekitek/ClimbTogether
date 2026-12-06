@@ -33,8 +33,6 @@ namespace ClimbTogether.Networking
             _last = new float[frameSamples];
         }
 
-        public bool Playing => _playing;
-
         public int Queued
         {
             get { int n = 0; for (int i = 0; i < Ring; i++) if (_has[i]) n++; return n; }

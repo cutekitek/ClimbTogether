@@ -23,20 +23,11 @@ namespace ClimbTogether.Networking
 
 
         public static Func<GameObject, bool> KeepOnDespawn;
-        public static int KeptOnDespawn;
 
         public static int LiveCount => _live.Count;
         public static int QueuedCount => _queue.Count;
 
-        public static bool TryGetInstance(NetId id, out GameObject instance)
-        {
-            instance = _live.TryGetValue(id, out var l) ? l.Instance : null;
-            return instance != null;
-        }
-
         public static byte CurrentRequester { get; private set; } = NetConst.InvalidPeer;
-
-        public static bool IsMaterializing => _materializing > 0;
 
         internal static void InitHandlers()
         {
@@ -214,7 +205,7 @@ namespace ClimbTogether.Networking
             CtLog.Debug($"Despawn {id}: {(go != null ? go.name : "no object")}{(runDespawner ? "" : " (forget only)")}");
             if (obj != null && obj.IsRegistered) Replicator.Unregister(obj);
             if (!runDespawner || go == null) return;
-            if (KeepOnDespawn != null && KeepOnDespawn(go)) { KeptOnDespawn++; CtLog.Info($"Despawn {id}: {go.name} is the local player's (inventory), kept"); return; }
+            if (KeepOnDespawn != null && KeepOnDespawn(go)) { CtLog.Info($"Despawn {id}: {go.name} is the local player's (inventory), kept"); return; }
             var despawn = known ? GetDespawner(kind) : (g => { if (g != null) UnityEngine.Object.Destroy(g); });
             using (Net.Suppress())
             {

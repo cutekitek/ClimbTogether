@@ -267,7 +267,7 @@ namespace ClimbTogether.UI
 
         private static void DrawPlayers()
         {
-            GUILayout.Label($"PLAYERS ({(Net.Active ? Net.Peers.Count : 1)}/{GameRules.MaxPlayers})", UiStyle.Header);
+            GUILayout.Label($"PLAYERS ({Net.PlayerCount}/{NetConst.MaxPlayers})", UiStyle.Header);
             GUILayout.BeginHorizontal();
             GUILayout.Label("NAME", UiStyle.Small, GUILayout.Width(210));
             GUILayout.Label("ID", UiStyle.Small, GUILayout.Width(40));

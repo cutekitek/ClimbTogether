@@ -7,8 +7,6 @@ namespace ClimbTogether
 {
     internal static class NoLeaderboards
     {
-        internal static bool UploadPatched { get; private set; }
-
         internal static void Apply(Harmony harmony)
         {
             try
@@ -17,7 +15,6 @@ namespace ClimbTogether
                 MethodInfo place = steamApi != null ? AccessTools.Method(steamApi, "PlaceScore") : null;
                 if (place == null) throw new MissingMethodException("SteamManager+SteamLeaderboardApi.PlaceScore");
                 harmony.Patch(place, prefix: new HarmonyMethod(typeof(NoLeaderboards), nameof(SkipUpload)));
-                UploadPatched = true;
                 CtLog.Info("Leaderboards: score uploads are disabled while ClimbTogether is installed.");
             }
             catch (Exception e)

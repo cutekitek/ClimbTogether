@@ -27,7 +27,6 @@ namespace ClimbTogether.Game.World
         public static readonly AccessTools.FieldRef<CL_GameManager, float> GM_currentWorldOffset = GameReflection.Ref<CL_GameManager, float>("currentWorldOffset");
         public static readonly AccessTools.FieldRef<CL_GameManager, Dictionary<string, CL_GameManager.SessionFlag>> GM_sessionFlagDict =
             GameReflection.Ref<CL_GameManager, Dictionary<string, CL_GameManager.SessionFlag>>("sessionFlagDict");
-        public static readonly AccessTools.FieldRef<CL_GameManager, bool> GM_loading = GameReflection.Ref<CL_GameManager, bool>("loading");
         private static readonly FieldInfo GM_tempTimeScaleMult = GameReflection.Field(typeof(CL_GameManager), "tempTimeScaleMult");
         private static readonly FieldInfo GM_playerPerceivedTimeScale = GameReflection.Field(typeof(CL_GameManager), "playerPerceivedTimeScale");
         private static readonly FieldInfo GM_gamemodeArgs = GameReflection.Field(typeof(CL_GameManager), "gamemodeArgs");

@@ -13,7 +13,6 @@ namespace ClimbTogether.Game.World
     {
         private static readonly AccessTools.FieldRef<UT_BranchGenerator, PcgRandom> BG_rng = GameReflection.Ref<UT_BranchGenerator, PcgRandom>("rng");
         private static readonly AccessTools.FieldRef<UT_BranchGenerator, M_GenerationBranch> BG_selected = GameReflection.Ref<UT_BranchGenerator, M_GenerationBranch>("selectedBranch");
-        internal static readonly AccessTools.FieldRef<WorldLoader, WorldGenerator> WL_currentGenerator = GameReflection.Ref<WorldLoader, WorldGenerator>("currentGenerator");
 
         private static readonly Dictionary<NetId, string> _branchOf = new Dictionary<NetId, string>();
         private static readonly HashSet<NetId> _pendingSwitch = new HashSet<NetId>();

@@ -51,7 +51,6 @@ namespace ClimbTogether.Game.World
         public static int Mismatches;
 
         public static IReadOnlyDictionary<ushort, LevelRec> Indexed => _byNet;
-        public static int RecCount => _recs.Count;
 
         public static ushort ToNetLevel(int gameId) => gameId < 0 ? LevelSpace.NoLevel : (ushort)((gameId + 1) & 0xFFFF);
 

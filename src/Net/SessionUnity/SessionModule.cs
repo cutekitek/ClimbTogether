@@ -11,7 +11,6 @@ namespace ClimbTogether.Networking.SessionUnity
         public override string Name => "Session";
         public override int Order => -100;
 
-        public static SessionModule Instance { get; private set; }
         public static NetSession Session { get; private set; }
 
         private bool _steamHooked, _autoDone, _prevRunInBackground;
@@ -24,7 +23,6 @@ namespace ClimbTogether.Networking.SessionUnity
 
         public override void Init()
         {
-            Instance = this;
             var opt = new SessionOptions
             {
                 TransportFactory = CreateTransport,

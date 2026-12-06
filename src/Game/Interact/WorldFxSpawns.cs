@@ -92,7 +92,6 @@ namespace ClimbTogether.Game.Interact
 
         internal static void EnterHostOnly() => _hostOnlyScope++;
         internal static void ExitHostOnly() { if (_hostOnlyScope > 0) _hostOnlyScope--; }
-        internal static bool InHostOnly => _hostOnlyScope > 0;
 
         internal static void NoteQueued(GameObject go) { if (_hostOnlyScope > 0 && go != null) _marked.Add(go); }
 

@@ -88,7 +88,6 @@ namespace ClimbTogether.Networking
         public const ushort Prop = 4;
         public const ushort Piton = 5;
         public const ushort ArtifactHold = 6;
-        public const ushort ModuleBase = 100;
     }
 
     public static partial class NetSpawner
@@ -130,7 +129,6 @@ namespace ClimbTogether.Networking
         }
 
         private static readonly List<Provider> _providers = new List<Provider>();
-        public static IReadOnlyList<Provider> Providers => _providers;
 
         public static void Register(string key, int order, Action<BitWriter> writeOnHost, Action<BitReader> readOnClient)
         {

@@ -284,8 +284,6 @@ namespace ClimbTogether.Game.Interact
         }
 
 
-        internal static bool IsStartTimer(UT_Timer t) => t != null && _byTimer.ContainsKey(t.GetInstanceID());
-
         internal static bool BeforeTimerPlay(UT_Timer t)
         {
             if (!Net.Active || t == null || !_byTimer.TryGetValue(t.GetInstanceID(), out var r)) return true;

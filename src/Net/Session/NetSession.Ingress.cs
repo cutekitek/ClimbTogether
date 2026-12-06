@@ -154,9 +154,7 @@ namespace ClimbTogether.Networking.Session
         {
             _reader.SetBuffer(buf, offset, len);
             var mctx = new MessageContext(ctx.Origin, ctx.SentTime, delivery);
-            var prev = BeginDispatch();
-            try { return MessageRegistry.DecodeAndDispatch(id, _reader, mctx); }
-            finally { EndDispatch(prev); }
+            return MessageRegistry.DecodeAndDispatch(id, _reader, mctx);
         }
 
         private void Malformed(Remote r, string what)
@@ -255,9 +253,7 @@ namespace ClimbTogether.Networking.Session
                 if (other != r && other.Info != null) SendControl(other, joined, Delivery.Reliable);
 
             CtLog.Info($"Player joined: {info} (steam {info.SteamId})");
-            var prev = BeginDispatch();
-            try { Net.RaisePeerJoined(info); }
-            finally { EndDispatch(prev); }
+            Net.RaisePeerJoined(info);
         }
 
         private string UniqueName(string name)
@@ -290,9 +286,7 @@ namespace ClimbTogether.Networking.Session
             foreach (var other in _remotes.Values)
                 if (other.Info != null) SendControl(other, left, Delivery.Reliable);
             CtLog.Info($"Player left: {info} ({reason})");
-            var prev = BeginDispatch();
-            try { Net.RaisePeerLeft(info); }
-            finally { EndDispatch(prev); }
+            Net.RaisePeerLeft(info);
         }
 
         private void BroadcastPeerStats()
@@ -339,9 +333,7 @@ namespace ClimbTogether.Networking.Session
                     foreach (var p in _peers.ToArray())
                     {
                         if (p.IsLocal || _state != SessionState.Connected) continue;
-                        var prev = BeginDispatch();
-                        try { Net.RaisePeerJoined(p); }
-                        finally { EndDispatch(prev); }
+                        Net.RaisePeerJoined(p);
                     }
                     return;
                 }
@@ -369,9 +361,7 @@ namespace ClimbTogether.Networking.Session
                     _peers.Sort((a, b) => a.Id.CompareTo(b.Id));
                     Stats.Peer(info.Id).Name = info.Name;
                     CtLog.Info($"Player joined: {info}");
-                    var prev = BeginDispatch();
-                    try { Net.RaisePeerJoined(info); }
-                    finally { EndDispatch(prev); }
+                    Net.RaisePeerJoined(info);
                     return;
                 }
                 case CoreIds.PeerLeft:
@@ -383,9 +373,7 @@ namespace ClimbTogether.Networking.Session
                     _peers.Remove(info);
                     Stats.RemovePeer(info.Id);
                     CtLog.Info($"Player left: {info} ({m.Reason})");
-                    var prev = BeginDispatch();
-                    try { Net.RaisePeerLeft(info); }
-                    finally { EndDispatch(prev); }
+                    Net.RaisePeerLeft(info);
                     return;
                 }
                 case CoreIds.Pong:

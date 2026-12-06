@@ -35,7 +35,6 @@ namespace ClimbTogether.Game.Entities
         internal bool RepWalking, RepGrounded;
         internal bool KillSent;
         internal bool LevelDying;
-        internal ushort SpawnLevel;
 
         private bool _puppetApplied;
         private bool _savedKinematic;

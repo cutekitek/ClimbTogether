@@ -21,8 +21,6 @@ namespace ClimbTogether.Networking
         }
 
         public int Count => _count;
-        public double NewestTime => _count == 0 ? double.NegativeInfinity : _times[_head];
-        public T Newest => _count == 0 ? default : _states[_head];
 
         public void Clear() { _count = 0; _head = 0; }
 

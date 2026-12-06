@@ -13,8 +13,6 @@ namespace ClimbTogether.Networking
         private static uint _currentTransfer;
         private static bool _haveTransfer, _providersApplied;
 
-        public static bool IsReceiving => _haveTransfer && !IsSynced;
-
         internal static void InitHandlers()
         {
             Net.On<ReplJoinChunk>(OnChunk);

@@ -57,8 +57,6 @@ namespace ClimbTogether.Game.Interact
         internal static readonly HashSet<int> SuppressedBirths = new HashSet<int>();
 
         public static int PendingCount => _pending.Count;
-        public static int TakenCount => _taken.Count;
-        public static int AdoptQueue => _adopt.Count;
 
         public static event Action<byte, int, ItemUseKind, string> RemoteItemUse;
 
@@ -82,8 +80,6 @@ namespace ClimbTogether.Game.Interact
         {
             _taken.Clear(); _pending.Clear(); _adopt.Clear(); SuppressedBirths.Clear();
         }
-
-        public static void OnPeerLeft(byte peer) { }
 
         internal static bool IsTakenOnHost(NetId id) => _taken.ContainsKey(id);
         internal static bool TryGetTaker(NetId id, out byte peer) => _taken.TryGetValue(id, out peer);

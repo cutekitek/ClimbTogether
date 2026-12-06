@@ -51,8 +51,6 @@ namespace ClimbTogether.Networking.Session
 
         internal void RemovePeer(byte peer) { var p = GetPeer(peer); if (p != null) _peers.Remove(p); }
 
-        public MessageTypeStats GetMessageType(ushort id) => _typeById.TryGetValue(id, out var t) ? t : null;
-
         private MessageTypeStats Type(ushort id)
         {
             if (_typeById.TryGetValue(id, out var t)) return t;

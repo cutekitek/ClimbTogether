@@ -52,8 +52,6 @@ namespace ClimbTogether.Networking
             _levelHash.Remove(levelInstance);
         }
 
-        public static void Clear() { _byTransform.Clear(); _byId.Clear(); _perLevel.Clear(); _levelHash.Clear(); }
-
         public static bool TryGet(Transform t, out NetId id) { id = NetId.None; return t != null && _byTransform.TryGetValue(t, out id); }
         public static bool TryGet(Component c, out NetId id) { id = NetId.None; return c != null && TryGet(c.transform, out id); }
         public static bool TryResolve(NetId id, out Transform t) => _byId.TryGetValue(id, out t) && t != null;

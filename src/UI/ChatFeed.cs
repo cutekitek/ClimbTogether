@@ -77,9 +77,6 @@ namespace ClimbTogether.UI
             CtLog.Info(system ? "[Chat] * " + text : $"[Chat] <{who}> {text}");
         }
 
-        internal static void Clear() => _lines.Clear();
-
-
         internal static void OpenInput()
         {
             if (_typing) return;
@@ -106,7 +103,6 @@ namespace ClimbTogether.UI
             if (Net.Active) Net.Send(new ChatMsg { Text = text }, Target.All);
             else System("(not in a session) " + text);
         }
-
 
         internal static void Draw()
         {

@@ -26,9 +26,6 @@ namespace ClimbTogether
     public static class ModuleHost
     {
         private static readonly List<CtModule> _modules = new List<CtModule>();
-        public static IReadOnlyList<CtModule> Modules => _modules;
-
-        public static T Get<T>() where T : CtModule => _modules.OfType<T>().FirstOrDefault();
 
         internal static void Discover(Assembly asm)
         {

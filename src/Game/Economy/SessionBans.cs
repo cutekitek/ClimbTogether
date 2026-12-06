@@ -41,7 +41,6 @@ namespace ClimbTogether.Game.Economy
         }
 
         public static bool IsBannedPerk(Perk p) => Net.Active && p != null && (_bPerks.Contains(p.id ?? "") || _bPerks.Contains(p.name ?? ""));
-        public static bool IsBannedPerkId(string id) => Net.Active && !string.IsNullOrEmpty(id) && _bPerks.Contains(id);
         public static bool IsBannedTrinket(Trinket t) => Net.Active && t != null && (_bTrinkets.Contains(t.name ?? "") || _bTrinkets.Contains(t.title ?? ""));
         public static bool IsBannedTrinketName(string n) => Net.Active && !string.IsNullOrEmpty(n) && _bTrinkets.Contains(n);
         public static bool IsBannedAd(ENV_PopupAd_Template a) => Net.Active && a != null && (_bAds.Contains(a.name ?? "") || _bAds.Contains(a.description ?? ""));

@@ -196,7 +196,7 @@ namespace ClimbTogether.Game.Events
             if (!Net.Active) { CommandConsole.Log("ClimbTogether: not in a session."); return; }
             var sb = new StringBuilder();
             sb.Append("ClimbTogether: ").Append(Net.IsHost ? "HOST" : "CLIENT").Append(" peer #").Append(Net.LocalPeer)
-              .Append(", ").Append(Net.PlayerCount).Append('/').Append(GameRules.MaxPlayers).Append(" players, time ").Append(Net.Time.ToString("F1"))
+              .Append(", ").Append(Net.PlayerCount).Append('/').Append(NetConst.MaxPlayers).Append(" players, time ").Append(Net.Time.ToString("F1"))
               .Append(", alive ").Append(PlayerRegistry.AliveCount)
               .Append(", events ").Append(EventsRuntime.Live.Count)
               .Append(", client cheats ").Append(Net.IsHost ? (HostPolicyAllows ? "allowed" : "blocked") : (HostAllowsClientCheats && HostGamemodeAllowsCheats ? "allowed" : "blocked"));

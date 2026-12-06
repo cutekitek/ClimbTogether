@@ -25,8 +25,6 @@ namespace ClimbTogether.UI
 
         public static bool Capturing => _menuWantsCursor || _chatTyping || Time.frameCount <= _releaseFrame;
 
-        public static bool WantCursor => _menuWantsCursor;
-
         public static void SetMenuOpen(bool open)
         {
             if (open == _menuWantsCursor) return;

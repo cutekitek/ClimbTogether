@@ -25,8 +25,6 @@ namespace ClimbTogether.Networking
             if (_levels.TryGetValue(levelInstanceId, out var t)) { if (t != null) _ids.Remove(t); _levels.Remove(levelInstanceId); }
         }
 
-        public static void Clear() { _levels.Clear(); _ids.Clear(); }
-
         public static bool TryGetLevel(ushort id, out Transform t) => _levels.TryGetValue(id, out t) && t != null;
         public static bool TryGetId(Transform levelRoot, out ushort id) => _ids.TryGetValue(levelRoot, out id);
 

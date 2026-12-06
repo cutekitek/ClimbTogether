@@ -5,15 +5,6 @@ namespace ClimbTogether
 {
     public enum TransportKind { Steam, Local }
 
-    public static class GameRules
-    {
-        public const int MaxPlayers = Networking.NetConst.MaxPlayers;
-        public const bool RespawnFromComputerButton = true;
-        public const bool GameOverWhenAllDead = true;
-        public const bool MassChasesLowestPlayer = true;
-        public const bool FreeRoaming = true;
-    }
-
     public static class CtConfig
     {
         public static ConfigEntry<string> PlayerName;

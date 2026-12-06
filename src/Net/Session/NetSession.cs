@@ -20,8 +20,6 @@ namespace ClimbTogether.Networking.Session
             public OutStream Stream(Delivery d) => d == Delivery.Reliable ? Reliable : Unreliable;
         }
 
-        public static bool SwapBackendDuringDispatch;
-
         private readonly SessionOptions _opt;
         private readonly BitWriter _scratch = new BitWriter(256);
         private readonly BitReader _reader = new BitReader();
@@ -71,9 +69,6 @@ namespace ClimbTogether.Networking.Session
 
         private uint TimeMs { get { double t = Active ? Time : 0; return t <= 0 ? 0u : (uint)Math.Min(uint.MaxValue, t * 1000.0); } }
 
-        public void Subscribe<T>(Action<T, MessageContext> handler) where T : struct, INetMessage => MessageBus.Subscribe(handler);
-        public void Unsubscribe<T>(Action<T, MessageContext> handler) where T : struct, INetMessage => MessageBus.Unsubscribe(handler);
-
         public void Send<T>(in T msg, Target target, Delivery delivery) where T : struct, INetMessage
         {
             if (!Active) return;
@@ -109,9 +104,7 @@ namespace ClimbTogether.Networking.Session
 
             if (PacketFormat.InTarget(target.Kind, target.Peer, _localPeer, _localPeer))
             {
-                var prev = BeginDispatch();
-                try { MessageBus.Dispatch(in msg, new MessageContext(_localPeer, Time, delivery)); }
-                finally { EndDispatch(prev); }
+                MessageBus.Dispatch(in msg, new MessageContext(_localPeer, Time, delivery));
             }
         }
 
@@ -331,9 +324,7 @@ namespace ClimbTogether.Networking.Session
         private void StartSession()
         {
             _started = true;
-            var prev = BeginDispatch();
-            try { Net.RaiseSessionStarted(); }
-            finally { EndDispatch(prev); }
+            Net.RaiseSessionStarted();
         }
 
         private void Fail(string error)
@@ -351,9 +342,7 @@ namespace ClimbTogether.Networking.Session
             if (wasStarted)
             {
                 CtLog.Info("Session ended: " + reason);
-                var prev = BeginDispatch();
-                try { Net.RaiseSessionEnded(reason); }
-                finally { EndDispatch(prev); }
+                Net.RaiseSessionEnded(reason);
             }
         }
 
@@ -399,19 +388,6 @@ namespace ClimbTogether.Networking.Session
         {
             foreach (var r in _remotes.Values) if (r.Info != null && r.Info.Id == peer) return r;
             return null;
-        }
-
-        private INetBackend BeginDispatch()
-        {
-            if (!SwapBackendDuringDispatch) return null;
-            var prev = Net.Backend;
-            Net.Backend = this;
-            return prev;
-        }
-
-        private void EndDispatch(INetBackend prev)
-        {
-            if (SwapBackendDuringDispatch) Net.Backend = prev;
         }
 
         private void SendControl<T>(Remote r, in T msg, Delivery d) where T : struct, INetMessage

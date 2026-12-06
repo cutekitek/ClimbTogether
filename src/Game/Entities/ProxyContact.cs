@@ -15,8 +15,6 @@ namespace ClimbTogether.Game.Entities
         private static float _nextScan;
         public static int Bodies;
 
-        internal static int EntityMask => _entityMask;
-
         internal static void Tick()
         {
             if (!Net.Active) return;

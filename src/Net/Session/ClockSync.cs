@@ -17,7 +17,6 @@ namespace ClimbTogether.Networking.Session
         public double LastRtt { get; private set; }
         public int SampleCount { get; private set; }
         public double Offset => _offset;
-        public double TargetOffset => _target;
 
         public void Init(double hostTime, double localNow)
         {

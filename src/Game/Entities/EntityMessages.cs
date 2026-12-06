@@ -137,14 +137,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    [NetMessage(MsgIds.EntitiesBase + 7, RateLimit = 10)]
-    public struct MassEffectMsg : INetMessage
-    {
-        public string Key; public float Mult; public float Duration;
-        public void Write(BitWriter w) { w.WriteString(Key, 48); w.WriteFloat(Mult); w.WriteFloat(Duration); }
-        public void Read(BitReader r) { Key = r.ReadString(48); Mult = r.ReadFloat(); Duration = r.ReadFloat(); }
-    }
-
     [NetMessage(MsgIds.EntitiesBase + 8, RateLimit = 20)]
     public struct MassCommandMsg : INetMessage
     {

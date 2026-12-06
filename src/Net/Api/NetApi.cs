@@ -82,8 +82,6 @@ namespace ClimbTogether.Networking
         double Time { get; }
         IReadOnlyList<NetPeerInfo> Peers { get; }
         void Send<T>(in T msg, Target target, Delivery delivery) where T : struct, INetMessage;
-        void Subscribe<T>(Action<T, MessageContext> handler) where T : struct, INetMessage;
-        void Unsubscribe<T>(Action<T, MessageContext> handler) where T : struct, INetMessage;
         void Kick(byte peer, string reason);
     }
 
@@ -97,7 +95,6 @@ namespace ClimbTogether.Networking
         public static bool Active => _backend != null && _backend.Active;
         public static bool IsHost => Active && _backend.IsHost;
         public static bool IsClient => Active && !_backend.IsHost;
-        public static bool IsAuthority => !Active || _backend.IsHost;
         public static byte LocalPeer => _backend != null && _backend.Active ? _backend.LocalPeer : NetConst.HostPeer;
         public static double Time => _backend != null && _backend.Active ? _backend.Time : UnityTimeFallback();
         public static IReadOnlyList<NetPeerInfo> Peers => _backend != null ? _backend.Peers : Array.Empty<NetPeerInfo>();
@@ -117,7 +114,6 @@ namespace ClimbTogether.Networking
         }
 
         public static void On<T>(Action<T, MessageContext> handler) where T : struct, INetMessage => MessageBus.Subscribe(handler);
-        public static void Off<T>(Action<T, MessageContext> handler) where T : struct, INetMessage => MessageBus.Unsubscribe(handler);
 
         public static bool Suppressed => _suppress > 0;
 
@@ -170,7 +166,5 @@ namespace ClimbTogether.Networking
                 catch (Exception e) { CtLog.Error($"Handler for {typeof(T).Name} failed", e); }
             }
         }
-
-        public static bool HasHandler(Type t) => _handlers.ContainsKey(t);
     }
 }

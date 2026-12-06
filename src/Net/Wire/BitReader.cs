@@ -41,11 +41,9 @@ namespace ClimbTogether.Networking
         public bool ReadBool() => ReadBits(1) != 0;
         public byte ReadByte() => (byte)ReadBits(8);
         public ushort ReadUShort() => (ushort)ReadBits(16);
-        public short ReadShort() => (short)ReadBits(16);
         public uint ReadUInt() => ReadBits(32);
         public int ReadInt() => (int)ReadBits(32);
         public ulong ReadULong() { ulong lo = ReadBits(32); ulong hi = ReadBits(32); return lo | (hi << 32); }
-        public long ReadLong() => (long)ReadULong();
         public unsafe float ReadFloat() { uint v = ReadBits(32); return *(float*)&v; }
         public unsafe double ReadDouble() { ulong v = ReadULong(); return *(double*)&v; }
 

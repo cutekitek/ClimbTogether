@@ -41,8 +41,6 @@ namespace ClimbTogether.UI
     {
         private static readonly List<INetStatsSource> _sources = new List<INetStatsSource>();
 
-        public static IReadOnlyList<INetStatsSource> Sources => _sources;
-
         public static bool Visible;
 
         public static void RegisterSource(INetStatsSource src)
@@ -51,10 +49,6 @@ namespace ClimbTogether.UI
             _sources.RemoveAll(s => s == src || s.Name == src.Name);
             _sources.Add(src);
         }
-
-        public static void UnregisterSource(INetStatsSource src) { _sources.Remove(src); _rates.Remove(src); }
-
-
 
         private sealed class Rate
         {

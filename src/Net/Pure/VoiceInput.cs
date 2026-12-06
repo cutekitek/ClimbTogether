@@ -159,13 +159,6 @@ namespace ClimbTogether.Networking
             return f < 0f ? 0f : f > 1f ? 1f : f;
         }
 
-        public static float DbAt(float fraction)
-        {
-            if (float.IsNaN(fraction)) fraction = 0f;
-            fraction = Math.Max(0f, Math.Min(1f, fraction));
-            return MinDb + fraction * (MaxDb - MinDb);
-        }
-
         public static float ClampThreshold(float db) =>
             float.IsNaN(db) ? DefaultThresholdDb : (float)Math.Round(Math.Max(MinDb, Math.Min(MaxThresholdDb, db)));
 
@@ -177,8 +170,6 @@ namespace ClimbTogether.Networking
             float fallen = shownDb - Math.Max(0f, dt) * releaseDbPerSec;
             return Math.Max(levelDb, Math.Max(MinDb, fallen));
         }
-
-        public static bool Above(float levelDb, float thresholdDb) => levelDb >= thresholdDb;
     }
 
     public static class VoiceDeviceList

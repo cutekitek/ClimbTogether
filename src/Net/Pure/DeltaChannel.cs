@@ -30,23 +30,14 @@ namespace ClimbTogether.Networking
 
         public DeltaChannel() { for (int i = 0; i < RingSize; i++) _ring[i] = new Slot(); }
 
-        public ushort NextSeq => _nextSeq;
         public int InFlight { get; private set; }
         public long PacketsAcked { get; private set; }
         public long PacketsLost { get; private set; }
-        public int TrackedKeys => _baselines.Count;
 
         public bool IsUpToDate(TKey key, byte[] current)
         {
             if (current == null) return true;
             return _baselines.TryGetValue(key, out var b) && b.Data != null && new ReadOnlySpan<byte>(b.Data).SequenceEqual(current);
-        }
-
-        public bool TryGetBaseline(TKey key, out byte[] data)
-        {
-            data = null;
-            if (!_baselines.TryGetValue(key, out var b) || b.Data == null) return false;
-            data = b.Data; return true;
         }
 
         public ushort BeginPacket()

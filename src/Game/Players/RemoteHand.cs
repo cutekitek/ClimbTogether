@@ -301,8 +301,6 @@ namespace ClimbTogether.Game.Players
             return true;
         }
 
-        public bool Falling => _falling;
-
         public void PoseStatic(Vector3 pos, Quaternion rot, HandSkin skin)
         {
             _pendingStatic = (pos, rot, skin);

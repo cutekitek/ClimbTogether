@@ -47,7 +47,6 @@ namespace ClimbTogether.Game.Interact
         public const float ArrivalWindow = 8f;
         [ThreadStatic] private static int _init;
 
-        public static int GatedZones => _byId.Count;
         internal static bool IsGated(Component c) => c != null && _byInstance.ContainsKey(c.GetInstanceID());
         public static int Reports, Fired, Replayed, OpenRequests, OpensGranted, ClosesBlocked, CyclingIgnored;
         private static readonly Dictionary<NetId, (float since, int count, float muteUntil)> _requestRate = new Dictionary<NetId, (float, int, float)>();

@@ -38,9 +38,7 @@ namespace ClimbTogether.Networking
         private int _received, _bytes;
 
         public bool IsActive => _active;
-        public uint TransferId => _transfer;
         public int Received => _received;
-        public int Expected => _parts?.Length ?? 0;
 
         public void Reset() { _active = false; _parts = null; _received = 0; _bytes = 0; _hasLast = false; }
 
