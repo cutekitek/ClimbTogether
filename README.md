@@ -1,3 +1,4 @@
+[Русский](README_RU.md)
 # ClimbTogether
 
 ClimbTogether is a multiplayer mod for White Knuckle. Its goal is to fully synchronize every aspect of the game between players, so that playing together feels as immersive as possible. The mod was originally made for playing with friends, but after some testing I decided to make it publicly available.
