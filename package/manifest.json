@@ -1,8 +1,8 @@
 {
   "name": "ClimbTogether",
   "version_number": "1.0.0",
-  "website_url": "",
-  "description": "Co-op multiplayer for up to 4 players. Climb the same tower together over Steam or LAN: shared world, enemies and items, respawn at the next breakroom, game over only when everyone is dead.",
+  "website_url": "https://github.com/cutekitek/ClimbTogether",
+  "description": "Multiplayer mod for WhiteKnuckle aimed at the full synchronization of all aspects of the game",
   "dependencies": [
     "BepInEx-BepInExPack-5.4.2305"
   ]
