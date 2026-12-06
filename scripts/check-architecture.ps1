@@ -65,6 +65,8 @@ foreach ($f in $csFiles) {
 
     if ($f.Text -match '"\d+\.\d+\.\d+"' -and $f.Rel -match '^src/Core/') { Add-Failure 'single-version' "$($f.Rel) hard-codes a version string" }
 
+    if ($f.Rel -ne 'src/Net/Unity/NetScene.cs' -and $f.Text -match '"(Main-Menu|Game-Main|GM_MainMenu)"') { Add-Failure 'single-scene-name' "$($f.Rel) spells scene name $($Matches[0]); use NetScene" }
+
     if ([IO.Path]::GetFileNameWithoutExtension($f.Path) -match '\D\d+$') { Add-Failure 'file-naming' "$($f.Rel) has a numbered file name" }
 
     if ($f.Rel -ne 'src/Core/GameFields.cs') {

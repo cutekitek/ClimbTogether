@@ -9,7 +9,6 @@ namespace ClimbTogether.UI.Lobby
 {
     internal static class GmScreen
     {
-        public const string MenuScene = "Main-Menu";
 
         private static readonly AccessTools.FieldRef<UI_GamemodeScreen, UI_GamemodeScreen_Panel> _currentPanel =
             AccessTools.FieldRefAccess<UI_GamemodeScreen, UI_GamemodeScreen_Panel>("currentPanel");
@@ -17,7 +16,6 @@ namespace ClimbTogether.UI.Lobby
             AccessTools.FieldRefAccess<UI_GamemodeScreen, M_Gamemode>("baseGamemode");
         private static readonly System.Reflection.MethodInfo _updateActivation = AccessTools.Method(typeof(UI_TrinketPicker), "UpdateTrinketActivation");
 
-        internal static bool InMenu => SceneManager.GetActiveScene().name == MenuScene;
 
         internal static UI_GamemodeScreen_Panel CurrentPanel()
         {
@@ -73,7 +71,7 @@ namespace ClimbTogether.UI.Lobby
         internal static Networking.LobbyScreen LocalScreen(out M_Gamemode mode)
         {
             mode = null;
-            if (!InMenu || !IsOpen()) return Networking.LobbyScreen.None;
+            if (!Networking.NetScene.InMenu || !IsOpen()) return Networking.LobbyScreen.None;
             mode = CurrentMode();
             if (mode == null) return Networking.LobbyScreen.None;
             return SetupPageShown(CurrentPanel()) ? Networking.LobbyScreen.Setup : Networking.LobbyScreen.Info;

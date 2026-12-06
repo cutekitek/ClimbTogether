@@ -32,7 +32,7 @@ namespace ClimbTogether.UI.Voice
         private static void Refresh()
         {
             UI_GamemodeScreen_Panel panel = null;
-            if (Net.Active && GmScreen.InMenu && GmScreen.IsOpen())
+            if (Net.Active && NetScene.InMenu && GmScreen.IsOpen())
             {
                 panel = GmScreen.CurrentPanel();
                 if (panel != null && (!GmScreen.SetupPageShown(panel) || panel.settingRoot == null || panel.gamemodeSettingAsset == null)) panel = null;

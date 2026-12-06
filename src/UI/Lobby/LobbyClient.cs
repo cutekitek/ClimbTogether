@@ -74,7 +74,7 @@ namespace ClimbTogether.UI.Lobby
         private static void UpdateOverride()
         {
             var s = Remote;
-            if (s == null || s.Screen == LobbyScreen.None || !GmScreen.InMenu || string.IsNullOrEmpty(s.ModeName)) { ConfigOverride.MenuOverride = null; _overrideFor = null; return; }
+            if (s == null || s.Screen == LobbyScreen.None || !NetScene.InMenu || string.IsNullOrEmpty(s.ModeName)) { ConfigOverride.MenuOverride = null; _overrideFor = null; return; }
             if (ReferenceEquals(_overrideFor, s) && ConfigOverride.MenuOverride != null) return;
             _overrideFor = s;
             var cfg = new SessionConfig { GamemodeAsset = s.ModeAsset, GamemodeName = s.ModeName, ActiveSettings = new List<string>(s.Settings) };
@@ -91,7 +91,7 @@ namespace ClimbTogether.UI.Lobby
             if (now < _nextTick) return;
             _nextTick = now + 0.1f;
             UpdateOverride();
-            if (!GmScreen.InMenu || !GameAssets.Ready || UI_GamemodeScreen.instance == null) return;
+            if (!NetScene.InMenu || !GameAssets.Ready || UI_GamemodeScreen.instance == null) return;
 
             var mode = HostMode;
             switch (Remote.Screen)
@@ -279,7 +279,7 @@ namespace ClimbTogether.UI.Lobby
 
         internal static List<string> EffectiveLoadout(List<string> saved, M_Gamemode mode)
         {
-            if (mode == null || mode.name == "GM_MainMenu" || mode.gamemodeScene == GmScreen.MenuScene) return saved;
+            if (mode == null || mode.name == NetScene.MenuGamemode || mode.gamemodeScene == NetScene.Menu) return saved;
             string asset = mode.name;
             var basis = _locked != null && _lockedMode == asset ? _locked : (saved ?? new List<string>());
             var r = basis.Where(n => !Loadouts.IsHostOnly(n)).ToList();
@@ -295,7 +295,7 @@ namespace ClimbTogether.UI.Lobby
             _uiDirty = true;
             _settingsDirty = true;
             _forceSend = true;
-            if (scene != GmScreen.MenuScene) ConfigOverride.MenuOverride = null;
+            if (scene != NetScene.Menu) ConfigOverride.MenuOverride = null;
         }
 
         internal static void Reset()

@@ -10,7 +10,6 @@ namespace ClimbTogether.Game.World
 {
     public static class RunLifecycle
     {
-        public const string MenuScene = "Main-Menu";
 
         public static bool HostRunActive { get; private set; }
         public static uint RunId { get; private set; }
@@ -141,7 +140,7 @@ namespace ClimbTogether.Game.World
 
         internal static void HostSceneLoaded(string scene)
         {
-            if (!Net.IsHost || scene != MenuScene || !HostRunActive) return;
+            if (!Net.IsHost || scene != NetScene.Menu || !HostRunActive) return;
             HostRunActive = false;
             Net.Send(new ReturnToMenuMsg { RunId = RunId }, Target.Others);
             foreach (var p in Followers) SetInGame(p, false);
@@ -188,8 +187,8 @@ namespace ClimbTogether.Game.World
         internal static bool IsMenuGamemode()
         {
             var gm = CL_GameManager.gamemode;
-            if (gm != null && (gm.name == "GM_MainMenu" || gm.gamemodeScene == MenuScene)) return true;
-            return SceneManager.GetActiveScene().name == MenuScene && (gm == null || gm.gamemodeScene == MenuScene);
+            if (gm != null && (gm.name == NetScene.MenuGamemode || gm.gamemodeScene == NetScene.Menu)) return true;
+            return NetScene.InMenu && (gm == null || gm.gamemodeScene == NetScene.Menu);
         }
 
         private static RunStartMsg? _deferredRunStart;
@@ -268,11 +267,11 @@ namespace ClimbTogether.Game.World
             ClientFollowing = false;
             ClientConfig = null;
             StartGate.Reset();
-            if (SceneManager.GetActiveScene().name != MenuScene)
+            if (!NetScene.InMenu)
             {
                 CtLog.Info("[World] host returned to the menu; following");
                 CL_GameManager.gamemode = null;
-                SceneManager.LoadScene(MenuScene);
+                SceneManager.LoadScene(NetScene.Menu);
             }
         }
 
@@ -293,17 +292,17 @@ namespace ClimbTogether.Game.World
             ClientConfig = null;
             StartGate.Reset();
             if (Net.IsClient) Net.Send(new ClientLeftRunMsg { RunId = run }, Target.Host);
-            if (SceneManager.GetActiveScene().name != MenuScene)
+            if (!NetScene.InMenu)
             {
                 CL_GameManager.gamemode = null;
-                SceneManager.LoadScene(MenuScene);
+                SceneManager.LoadScene(NetScene.Menu);
             }
         }
 
         internal static void ClientSceneLoaded(string scene)
         {
             if (!Net.IsClient) return;
-            if (scene == MenuScene)
+            if (scene == NetScene.Menu)
             {
                 if (ClientFollowing && !_menuByHost)
                 {
@@ -321,7 +320,7 @@ namespace ClimbTogether.Game.World
         internal static void ClientUpdate()
         {
             if (!Net.IsClient) return;
-            if (!ClientFollowing && CL_GameManager.gMan != null && Time.realtimeSinceStartup > _noStrayUntil && SceneManager.GetActiveScene().name != MenuScene)
+            if (!ClientFollowing && CL_GameManager.gMan != null && Time.realtimeSinceStartup > _noStrayUntil && !NetScene.InMenu)
             {
                 if (_strayRunSince < 0f)
                 {
@@ -350,11 +349,11 @@ namespace ClimbTogether.Game.World
             ClientWorldBuilt = false;
             StartGate.Reset();
             LevelChain.Pending.Clear();
-            if (wasFollowing && SceneManager.GetActiveScene().name != MenuScene)
+            if (wasFollowing && !NetScene.InMenu)
             {
                 CtLog.Info("[World] session ended: returning to the menu");
                 CL_GameManager.gamemode = null;
-                SceneManager.LoadScene(MenuScene);
+                SceneManager.LoadScene(NetScene.Menu);
             }
         }
 
@@ -505,7 +504,7 @@ namespace ClimbTogether.Game.World
     {
         private static bool Prefix(string l)
         {
-            if (!Net.IsClient || l == RunLifecycle.MenuScene) return true;
+            if (!Net.IsClient || l == NetScene.Menu) return true;
             CtLog.Info($"[World] client scene load '{l}' blocked (the host drives runs)");
             return false;
         }

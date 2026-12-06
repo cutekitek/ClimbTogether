@@ -145,7 +145,7 @@ namespace ClimbTogether.Game.World
         {
             if (!ContinueLoading) return;
             if (!Net.IsHost) { Cancel("not the host any more"); return; }
-            if (SceneManager.GetActiveScene().name == RunLifecycle.MenuScene && Time.realtimeSinceStartup - _beganAt > 20f) { Cancel("back in the menu"); return; }
+            if (NetScene.InMenu && Time.realtimeSinceStartup - _beganAt > 20f) { Cancel("back in the menu"); return; }
             if (Time.realtimeSinceStartup - _beganAt > 240f) { Cancel("timeout"); return; }
             if (!_sessionLoaded || !WorldLoader.isLoaded || ENT_Player.playerObject == null) { _loadedSince = -1f; return; }
             if (_loadedSince < 0f) { _loadedSince = Time.realtimeSinceStartup; return; }

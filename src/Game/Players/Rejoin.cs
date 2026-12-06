@@ -112,7 +112,7 @@ namespace ClimbTogether.Game.Players
         {
             ResetLocal();
             _sentMode.Clear();
-            _shieldWaiting = Net.IsClient && Enabled && RunLifecycle.ClientConfig != null && sceneName != RunLifecycle.MenuScene;
+            _shieldWaiting = Net.IsClient && Enabled && RunLifecycle.ClientConfig != null && sceneName != NetScene.Menu;
             _shieldSince = Time.unscaledTime; _shieldUntil = 0f; _shieldBlocks = 0;
         }
 

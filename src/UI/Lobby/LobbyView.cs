@@ -30,7 +30,7 @@ namespace ClimbTogether.UI.Lobby
         private static void Refresh()
         {
             var st = Net.IsHost ? LobbyHost.State : LobbyClient.Remote;
-            var panel = GmScreen.InMenu ? GmScreen.CurrentPanel() : null;
+            var panel = NetScene.InMenu ? GmScreen.CurrentPanel() : null;
             var picker = panel != null ? GmScreen.Picker(panel) : null;
             var mode = GmScreen.CurrentMode();
             bool show = Net.Active && Net.Peers.Count > 1 && st != null && picker != null && picker.playButton != null

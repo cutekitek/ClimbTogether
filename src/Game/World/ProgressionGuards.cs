@@ -62,7 +62,7 @@ namespace ClimbTogether.Game.World
                 CtLog.Info($"[World] run ended (game over / win): saving this player's profile (StatManager.SaveStats, allowScores={(CL_GameManager.gMan != null && CL_GameManager.gMan.allowScores)}, cheated={CommandConsole.hasCheated})");
                 return true;
             }
-            if (ProgressionGuards.MenuChoicesSave && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == RunLifecycle.MenuScene)
+            if (ProgressionGuards.MenuChoicesSave && NetScene.InMenu)
             {
                 __state = true;
                 CtLog.Info("[World] saving this player's menu choices (gamemode setup screen)");

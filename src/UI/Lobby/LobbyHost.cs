@@ -43,10 +43,10 @@ namespace ClimbTogether.UI.Lobby
             var screen = GmScreen.LocalScreen(out var mode);
             if (_starting)
             {
-                if (GmScreen.InMenu) { screen = LobbyScreen.Starting; mode = GmScreen.FindGamemode(State.ModeAsset); }
+                if (NetScene.InMenu) { screen = LobbyScreen.Starting; mode = GmScreen.FindGamemode(State.ModeAsset); }
                 else _starting = false;
             }
-            if (!GmScreen.InMenu) mode = CL_GameManager.gamemode;
+            if (!NetScene.InMenu) mode = CL_GameManager.gamemode;
             string asset = mode != null ? mode.name : "";
 
             if (screen == LobbyScreen.Setup && (State.Screen != LobbyScreen.Setup || asset != State.ModeAsset))

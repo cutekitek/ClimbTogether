@@ -73,9 +73,9 @@ namespace ClimbTogether.Dev
 
         public override void OnSceneLoaded(string sceneName)
         {
-            _menuSince = sceneName == "Main-Menu" ? Time.realtimeSinceStartup : -1f;
-            if (sceneName == "Main-Menu" && _firstMenuAt < 0f) _firstMenuAt = Time.realtimeSinceStartup;
-            if (sceneName == "Game-Main") { _gameSince = Time.realtimeSinceStartup; _scriptPos = 0; } else _gameSince = -1f;
+            _menuSince = sceneName == NetScene.Menu ? Time.realtimeSinceStartup : -1f;
+            if (sceneName == NetScene.Menu && _firstMenuAt < 0f) _firstMenuAt = Time.realtimeSinceStartup;
+            if (sceneName == NetScene.GameMain) { _gameSince = Time.realtimeSinceStartup; _scriptPos = 0; } else _gameSince = -1f;
             if (_selftest) CtLog.Info($"[SelfTest] scene loaded: {sceneName}");
         }
 
