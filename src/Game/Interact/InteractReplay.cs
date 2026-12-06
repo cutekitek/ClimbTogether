@@ -31,7 +31,7 @@ namespace ClimbTogether.Game.Interact
             _deferred.RemoveAll(d => !keep || (d.run_ != 0 ? d.run_ != run : now - d.since > 60f));
         }
 
-        private static uint CurrentRun => Net.IsClient && World.RunLifecycle.ClientFollowing ? World.RunLifecycle.ClientConfig?.RunId ?? 0 : 0;
+        private static uint CurrentRun => Net.IsClient && World.RunLifecycle.ClientFollowing ? World.RunLifecycle.FollowedRunId : 0;
 
 
         public static bool MustDefer(NetId id)

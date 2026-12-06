@@ -68,7 +68,7 @@ namespace ClimbTogether.Game.Players
             if (ml == null)
             {
                 ushort id = LevelSpace.LevelOf(pc.transform);
-                if (LevelSpace.TryGetLevel(id, out var root)) ml = root.GetComponent<M_Level>();
+                ml = GameLevels.ById(id);
             }
             return ml != null && ml.safeArea;
         }

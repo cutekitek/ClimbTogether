@@ -89,7 +89,7 @@ namespace ClimbTogether.Dev
                 ushort cur = LevelSpace.Locate(p.transform.position);
                 if (PlayerRegistry.Local != null && PlayerRegistry.Local.Level != LevelSpace.NoLevel) cur = PlayerRegistry.Local.Level;
                 ushort target = (ushort)(cur + k);
-                if (LevelSpace.TryGetLevel(target, out var t) && t.GetComponent<M_Level>() is M_Level ml)
+                if (GameLevels.ById(target) is M_Level ml)
                 {
                     var pos = ml.GetSpawnPosition();
                     p.Teleport(pos);

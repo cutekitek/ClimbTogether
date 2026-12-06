@@ -65,11 +65,6 @@ namespace ClimbTogether.Game.Events
             return n;
         }
 
-        internal static ushort LevelIdOf(M_Level l)
-            => l != null && LevelSpace.TryGetId(l.transform, out var id) ? id : LevelSpace.NoLevel;
-
-        internal static M_Level LevelFromId(ushort id)
-            => id != LevelSpace.NoLevel && LevelSpace.TryGetLevel(id, out var t) ? t.GetComponent<M_Level>() : null;
 
         internal static bool GameReady => CL_GameManager.gMan != null && CL_GameManager.gMan.localPlayer != null && ENT_Player.playerObject != null;
 

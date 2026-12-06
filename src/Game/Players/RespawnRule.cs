@@ -46,7 +46,7 @@ namespace ClimbTogether.Game.Players
 
         private static NetPlayer Reached(byte deadPeer, ushort room, float spotY)
         {
-            var roomLevel = LevelSpace.TryGetLevel(room, out var rt) && rt != null ? rt.GetComponent<M_Level>() : null;
+            var roomLevel = GameLevels.ById(room);
             if (roomLevel == null) return null;
             foreach (var p in PlayerRegistry.All)
             {
@@ -76,7 +76,7 @@ namespace ClimbTogether.Game.Players
 
         private static string LevelName(ushort id)
         {
-            var ml = LevelSpace.TryGetLevel(id, out var t) && t != null ? t.GetComponent<M_Level>() : null;
+            var ml = GameLevels.ById(id);
             return ml != null ? "(" + ml.name + ")" : "";
         }
 

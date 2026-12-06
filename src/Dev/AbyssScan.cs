@@ -22,7 +22,7 @@ namespace ClimbTogether.Dev
             if (lp != null)
             {
                 ushort id = LevelSpace.ToLocal(lp.transform.position, out _);
-                M_Level ml = LevelSpace.TryGetLevel(id, out var t) ? t.GetComponent<M_Level>() : null;
+                M_Level ml = GameLevels.ById(id);
                 sb.Append($" | me y {lp.transform.position.y:0.0} level {id} {(ml != null ? ml.name : "?")} region {(ml?.region != null ? ml.region.name + "/'" + ml.region.regionName + "'" : "-")} sub {(ml?.subRegion != null ? ml.subRegion.name : "-")}");
             }
             sb.Append($" | abyss {Game.Entities.MassAbyss.InAbyss} rule {Game.Entities.MassAbyss.Describe()}");

@@ -21,6 +21,8 @@ namespace ClimbTogether.Game.World
         private static bool _hostSelfInGame;
 
         public static SessionConfig ClientConfig { get; private set; }
+        public static uint FollowedRunId => ClientConfig?.RunId ?? 0;
+        public static uint CurrentRunId => Net.IsHost ? RunId : FollowedRunId;
         public static bool ClientFollowing { get; private set; }
         public static bool ClientWorldBuilt { get; private set; }
         public static bool ClientStarted { get; internal set; }
@@ -247,7 +249,7 @@ namespace ClimbTogether.Game.World
             _clientBuiltAt = Time.realtimeSinceStartup;
             var me = Net.GetPeer(Net.LocalPeer);
             if (me != null) me.InGame = true;
-            Net.Send(new WorldReadyMsg { RunId = ClientConfig?.RunId ?? 0 }, Target.Host);
+            Net.Send(new WorldReadyMsg { RunId = FollowedRunId }, Target.Host);
             CtLog.Info("[World] world built from the host chain; reported ready");
         }
 
@@ -285,7 +287,7 @@ namespace ClimbTogether.Game.World
         internal static void ClientAbortToMenu(string reason)
         {
             CtLog.Warn("[World] leaving the run: " + reason);
-            uint run = ClientConfig?.RunId ?? 0;
+            uint run = FollowedRunId;
             _noStrayUntil = Time.realtimeSinceStartup + 10f;
             ClientFollowing = false;
             ClientConfig = null;
@@ -305,7 +307,7 @@ namespace ClimbTogether.Game.World
             {
                 if (ClientFollowing && !_menuByHost)
                 {
-                    Net.Send(new ClientLeftRunMsg { RunId = ClientConfig?.RunId ?? 0 }, Target.Host);
+                    Net.Send(new ClientLeftRunMsg { RunId = FollowedRunId }, Target.Host);
                     ClientFollowing = false;
                     ClientConfig = null;
                 }
@@ -515,7 +517,7 @@ namespace ClimbTogether.Game.World
         private static bool Prefix()
         {
             if (!Net.IsClient || Net.Suppressed) return true;
-            Net.Send(new WinRequestMsg { RunId = RunLifecycle.ClientConfig?.RunId ?? 0 }, Target.Host);
+            Net.Send(new WinRequestMsg { RunId = RunLifecycle.FollowedRunId }, Target.Host);
             return false;
         }
 

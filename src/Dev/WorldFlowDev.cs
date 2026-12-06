@@ -162,7 +162,7 @@ namespace ClimbTogether.Dev
         }
 
         private static uint CurrentRun() =>
-            Net.IsHost ? Game.World.RunLifecycle.RunId : Game.World.RunLifecycle.ClientConfig?.RunId ?? 0;
+            Game.World.RunLifecycle.CurrentRunId;
 
         private static string Avatars()
         {

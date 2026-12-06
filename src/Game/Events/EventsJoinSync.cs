@@ -43,7 +43,7 @@ namespace ClimbTogether.Game.Events
                     {
                         Id = kv.Key, Asset = info?.Asset ?? EventsRuntime.CleanName(kv.Value.name),
                         Elapsed = info != null ? (float)Math.Max(0, Net.Time - info.StartTime) : 60f,
-                        Level = info?.Level ?? EventsRuntime.LevelIdOf(EventsRuntime.StartLevel?.Invoke(kv.Value)),
+                        Level = info?.Level ?? GameLevels.IdOf(EventsRuntime.StartLevel?.Invoke(kv.Value)),
                         Trigger = info?.TriggerPeer ?? NetConst.HostPeer,
                     });
                 }

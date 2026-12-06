@@ -39,7 +39,7 @@ namespace ClimbTogether.Game.Events
             var info = new EventsRuntime.LiveInfo
             {
                 Id = clone.id, Asset = EventsRuntime.CleanName(clone.name), StartTime = Net.Time,
-                Level = EventsRuntime.LevelIdOf(curLevel), TriggerPeer = ContextPeer,
+                Level = GameLevels.IdOf(curLevel), TriggerPeer = ContextPeer,
             };
             if (info.Id != null) EventsRuntime.Live[info.Id] = info;
             Net.Send(new EvStartedMsg { Id = info.Id, Asset = info.Asset, Level = info.Level, TriggerPeer = info.TriggerPeer }, Target.Others);
@@ -135,7 +135,7 @@ namespace ClimbTogether.Game.Events
                 if (!_remote.TryGetValue(p.Peer, out var ctx)) _remote[p.Peer] = ctx = new RemoteCtx();
                 if (p.Level == ctx.LevelId) continue;
                 ctx.LevelId = p.Level;
-                var lvl = EventsRuntime.LevelFromId(p.Level);
+                var lvl = GameLevels.ById(p.Level);
                 if (lvl == null || lvl == ctx.Level) continue;
                 bool enteredRegion = ctx.Region != lvl.region;
                 bool enteredSub = ctx.Sub != lvl.subRegion;

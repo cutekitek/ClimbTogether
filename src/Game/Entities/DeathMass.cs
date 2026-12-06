@@ -62,7 +62,7 @@ namespace ClimbTogether.Game.Entities
             if (p == null) return null;
             ushort id = p.Level;
             if (id == LevelSpace.NoLevel || !LevelSpace.TryGetLevel(id, out _)) id = LevelSpace.Locate(p.Position);
-            return id != LevelSpace.NoLevel && LevelSpace.TryGetLevel(id, out var t) && t != null ? t.GetComponent<M_Level>() : null;
+            return GameLevels.ById(id);
         }
 
         public static M_Level LevelForMass(WorldLoader.LevelInfo li)

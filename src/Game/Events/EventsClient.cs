@@ -83,7 +83,7 @@ namespace ClimbTogether.Game.Events
 
         private static void ApplyStartContext(SessionEvent clone, ushort level)
         {
-            var lvl = EventsRuntime.LevelFromId(level);
+            var lvl = GameLevels.ById(level);
             if (lvl == null) return;
             if (EventsRuntime.StartLevel != null) EventsRuntime.StartLevel(clone) = lvl;
             if (EventsRuntime.StartSubregion != null) EventsRuntime.StartSubregion(clone) = lvl.subRegion;

@@ -309,7 +309,7 @@ namespace ClimbTogether.Game.Players
                 Book.Accept(rec, seq);
                 return;
             }
-            rec.RunId = RunLifecycle.ClientConfig?.RunId ?? 0;
+            rec.RunId = RunLifecycle.FollowedRunId;
             var w = new BitWriter(1024);
             w.WriteVarUInt(seq);
             rec.Write(w);

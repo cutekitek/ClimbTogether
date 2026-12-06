@@ -59,7 +59,7 @@ namespace ClimbTogether.Game.World
             _forcing = 0; _groupScope = 0; _holdUntil = -1f; _arrivingUntil = -1f; _lastGroupBranch = null; _cleaning.Clear();
         }
 
-        private static uint RunId => Net.IsHost ? RunLifecycle.RunId : (RunLifecycle.ClientConfig?.RunId ?? 0);
+        private static uint RunId => RunLifecycle.CurrentRunId;
         private static string Name(byte s) => s < StageNames.Length ? StageNames[s] : s.ToString();
         private static byte LocalStage(NetId a) => _local.TryGetValue(a, out var s) ? s : (byte)0;
         private static bool LocalAlive()
