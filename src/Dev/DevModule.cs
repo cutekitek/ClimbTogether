@@ -218,19 +218,12 @@ namespace ClimbTogether.Dev
                         if (who == null) foreach (var np in PlayerRegistry.All) if (!np.IsLocal) { who = np; break; }
                         if (who == null) who = PlayerRegistry.Local;
                         GameObject prefab = null; var names = new StringBuilder();
-                        var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-                        if (dbs != null)
-                            foreach (var holder in dbs)
-                            {
-                                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                                if (db?.entityPrefabs == null) continue;
-                                foreach (var go in db.entityPrefabs)
-                                {
-                                    if (go == null || go.GetComponent<GameEntity>() == null) continue;
-                                    names.Append(go.name).Append(' ');
-                                    if (prefab == null && go.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
-                                }
-                            }
+                        foreach (var go in GameAssets.EntityPrefabs())
+                        {
+                            if (go.GetComponent<GameEntity>() == null) continue;
+                            names.Append(go.name).Append(' ');
+                            if (prefab == null && go.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
+                        }
                         if (prefab == null) { CtLog.Warn($"[Dev] no AI prefab matching {want}; available: {names}"); return; }
                         var tgt = who.TargetObject != null ? who.TargetObject.transform : player.transform;
                         var fwd = tgt.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
@@ -795,20 +788,14 @@ namespace ClimbTogether.Dev
                         string pf = parts.Length > 1 ? parts[1] : "";
                         Item_Object asset = pf.Length > 0 ? CL_AssetManager.GetItemObjectPrefab(pf) : null;
                         var names = new StringBuilder();
-                        var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-                        if (asset == null && dbs != null)
-                            foreach (var holder in dbs)
+                        if (asset == null)
+                            foreach (var o in GameAssets.ItemPrefabs())
                             {
-                                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                                if (!(AccessTools.Field(typeof(WKAssetDatabase), "itemPrefabs")?.GetValue(db) is IEnumerable items)) continue;
-                                foreach (var o in items)
-                                {
-                                    var io0 = (o as GameObject)?.GetComponent<Item_Object>() ?? o as Item_Object;
-                                    if (io0 == null) continue;
-                                    names.Append(io0.name).Append(' ');
-                                    bool match = pf.Length == 0 ? io0 is Item_Object_Flashlight : io0.name.IndexOf(pf, StringComparison.OrdinalIgnoreCase) >= 0;
-                                    if (asset == null && match) asset = io0;
-                                }
+                                var io0 = o.GetComponent<Item_Object>();
+                                if (io0 == null) continue;
+                                names.Append(io0.name).Append(' ');
+                                bool match = pf.Length == 0 ? io0 is Item_Object_Flashlight : io0.name.IndexOf(pf, StringComparison.OrdinalIgnoreCase) >= 0;
+                                if (asset == null && match) asset = io0;
                             }
                         if (asset == null) { CtLog.Warn($"[Dev] no item prefab matching '{pf}'; available: {names}"); return; }
                         pf = asset.name;
@@ -1210,23 +1197,14 @@ namespace ClimbTogether.Dev
 
         private static M_Gamemode FindGamemode(string name)
         {
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs == null) return null;
             M_Gamemode first = null, campaign = null;
             var names = new StringBuilder();
-            foreach (var holder in dbs)
+            foreach (var gm in GameAssets.Gamemodes())
             {
-                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder);
-                var list = db == null ? null : AccessTools.Field(db.GetType(), "gamemodeAssets")?.GetValue(db) as IEnumerable;
-                if (list == null) continue;
-                foreach (M_Gamemode gm in list)
-                {
-                    if (gm == null) continue;
-                    names.Append(gm.gamemodeName).Append('/').Append(gm.name).Append("; ");
-                    if (!string.IsNullOrEmpty(name) && (gm.gamemodeName == name || gm.name == name)) return gm;
-                    if (first == null) first = gm;
-                    if (gm.name == "GM_Campaign") campaign = gm;
-                }
+                names.Append(gm.gamemodeName).Append('/').Append(gm.name).Append("; ");
+                if (!string.IsNullOrEmpty(name) && (gm.gamemodeName == name || gm.name == name)) return gm;
+                if (first == null) first = gm;
+                if (gm.name == "GM_Campaign") campaign = gm;
             }
             if (!_listed && names.Length > 0) { _listed = true; CtLog.Info("[Dev] gamemodes: " + names); }
             if (string.IsNullOrEmpty(name)) return campaign ?? first;

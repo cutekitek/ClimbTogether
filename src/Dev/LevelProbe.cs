@@ -37,11 +37,11 @@ namespace ClimbTogether.Dev
                 if (Has(lvl.name, frag)) { sb.Append($"LEVEL {lvl.name}\n"); hits++; }
                 foreach (var t in lvl.GetComponentsInChildren<Transform>(true))
                 {
-                    if (t != lvl.transform && Has(t.name, frag)) { sb.Append($"OBJ   {lvl.name} :: {Path(t, lvl.transform)}\n"); hits++; }
+                    if (t != lvl.transform && Has(t.name, frag)) { sb.Append($"OBJ   {lvl.name} :: {DevArgs.PathFrom(t, lvl.transform)}\n"); hits++; }
                     foreach (var c in t.GetComponents<Component>())
                     {
                         if (c == null || c is Transform) continue;
-                        hits += ScanFields(sb, c, frag, $"{lvl.name} :: {Path(t, lvl.transform)} [{c.GetType().Name}]");
+                        hits += ScanFields(sb, c, frag, $"{lvl.name} :: {DevArgs.PathFrom(t, lvl.transform)} [{c.GetType().Name}]");
                     }
                 }
             }
@@ -158,7 +158,7 @@ namespace ClimbTogether.Dev
 
         internal static void DumpTree(StringBuilder sb, Transform t, Transform root, int depth, string pathFrag)
         {
-            string path = Path(t, root);
+            string path = DevArgs.PathFrom(t, root);
             bool show = string.IsNullOrEmpty(pathFrag) || Has(path, pathFrag);
             if (show)
             {
@@ -341,12 +341,5 @@ namespace ClimbTogether.Dev
 
         internal static bool Has(string s, string frag) => !string.IsNullOrEmpty(s) && s.IndexOf(frag, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        internal static string Path(Transform t, Transform root)
-        {
-            var parts = new List<string>();
-            for (var x = t; x != null && x != root; x = x.parent) parts.Add(x.name);
-            parts.Reverse();
-            return parts.Count == 0 ? "." : string.Join("/", parts);
-        }
     }
 }

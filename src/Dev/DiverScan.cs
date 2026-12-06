@@ -42,23 +42,23 @@ namespace ClimbTogether.Dev
                     var lsb = new StringBuilder();
                     foreach (var g in root.GetComponentsInChildren<UT_BranchGenerator>(true))
                     {
-                        lsb.Append($"  GENERATOR {Path(g.transform, root.transform)} teleport={g.teleportPlayerIntoBranch} switch={g.switchToBranchAfterGenerating} deleteRoot={g.deleteRootBranch} deleteRootLevel={g.deleteRootLevelAfterTeleporting} unparentDestroy={g.unparentAndDestroyAfterSwitch} start={(g.startTransform != null ? Path(g.startTransform, root.transform) : "-")} branches=[");
+                        lsb.Append($"  GENERATOR {DevArgs.PathFrom(g.transform, root.transform)} teleport={g.teleportPlayerIntoBranch} switch={g.switchToBranchAfterGenerating} deleteRoot={g.deleteRootBranch} deleteRootLevel={g.deleteRootLevelAfterTeleporting} unparentDestroy={g.unparentAndDestroyAfterSwitch} start={(g.startTransform != null ? DevArgs.PathFrom(g.startTransform, root.transform) : "-")} branches=[");
                         if (g.branch != null) foreach (var b in g.branch) lsb.Append(b != null ? b.name + "/" + b.id : "null").Append(',');
                         lsb.Append("]\n");
                     }
                     foreach (var t in root.GetComponentsInChildren<UT_Teleport>(true))
-                        lsb.Append($"  TELEPORT {Path(t.transform, root.transform)} locator={t.useTargetLocator}:{t.targetLocatorID} target={(t.target != null ? Path(t.target, root.transform) : "-")} offset={t.offset} checkpoint={t.adjustPlayerTravelCheckpoint}\n");
+                        lsb.Append($"  TELEPORT {DevArgs.PathFrom(t.transform, root.transform)} locator={t.useTargetLocator}:{t.targetLocatorID} target={(t.target != null ? DevArgs.PathFrom(t.target, root.transform) : "-")} offset={t.offset} checkpoint={t.adjustPlayerTravelCheckpoint}\n");
                     foreach (var t in root.GetComponentsInChildren<UT_SeamlessTeleporter>(true))
-                        lsb.Append($"  SEAMLESS {Path(t.transform, root.transform)} dest={(t.destinationTransform != null ? Path(t.destinationTransform, root.transform) : "-")} bounds={t.bounds}\n");
+                        lsb.Append($"  SEAMLESS {DevArgs.PathFrom(t.transform, root.transform)} dest={(t.destinationTransform != null ? DevArgs.PathFrom(t.destinationTransform, root.transform) : "-")} bounds={t.bounds}\n");
                     foreach (var t in root.GetComponentsInChildren<DEN_HadalDiver>(true))
-                        lsb.Append($"  HADALDIVER {Path(t.transform, root.transform)} softStart={t.startSoftParentEnabled} blockers={t.startBodyBlockers}\n");
+                        lsb.Append($"  HADALDIVER {DevArgs.PathFrom(t.transform, root.transform)} softStart={t.startSoftParentEnabled} blockers={t.startBodyBlockers}\n");
                     foreach (var t in root.GetComponentsInChildren<UT_HadalDiverController>(true))
-                        lsb.Append($"  DIVERCONTROLLER {Path(t.transform, root.transform)}\n");
+                        lsb.Append($"  DIVERCONTROLLER {DevArgs.PathFrom(t.transform, root.transform)}\n");
                     foreach (var t in root.GetComponentsInChildren<UT_SoftParentZone>(true))
-                        lsb.Append($"  SOFTPARENTZONE {Path(t.transform, root.transform)} bounds={t.bounds} type={t.updateType}\n");
+                        lsb.Append($"  SOFTPARENTZONE {DevArgs.PathFrom(t.transform, root.transform)} bounds={t.bounds} type={t.updateType}\n");
                     foreach (var t in root.GetComponentsInChildren<UT_Locator>(true))
                         if (t.locatorID != null && (t.locatorID.IndexOf("hadal", StringComparison.OrdinalIgnoreCase) >= 0 || t.locatorID.IndexOf("diver", StringComparison.OrdinalIgnoreCase) >= 0 || t.locatorID.IndexOf("teleport", StringComparison.OrdinalIgnoreCase) >= 0))
-                            lsb.Append($"  LOCATOR {Path(t.transform, root.transform)} id={t.locatorID}\n");
+                            lsb.Append($"  LOCATOR {DevArgs.PathFrom(t.transform, root.transform)} id={t.locatorID}\n");
                     bool detail = lvl.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0
                                   || (lvl.subRegion != null && lvl.subRegion.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
                     if (lsb.Length == 0 && !detail) continue;
@@ -78,7 +78,7 @@ namespace ClimbTogether.Dev
                 }
                 foreach (var c in new List<M_Chamber>(_chambers))
                 {
-                    sb.Append($"CHAMBER PREFAB {c.name} spawn={(c.playerSpawn != null ? Path(c.playerSpawn, c.transform) + " " + (c.playerSpawn.position - c.transform.position) : "-")}\n");
+                    sb.Append($"CHAMBER PREFAB {c.name} spawn={(c.playerSpawn != null ? DevArgs.PathFrom(c.playerSpawn, c.transform) + " " + (c.playerSpawn.position - c.transform.position) : "-")}\n");
                     Dump(sb, c.gameObject);
                 }
                 _chambers.Clear();
@@ -97,7 +97,7 @@ namespace ClimbTogether.Dev
             foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (mb == null) continue;
-                string path = Path(mb.transform, root.transform) + ":" + mb.GetType().Name;
+                string path = DevArgs.PathFrom(mb.transform, root.transform) + ":" + mb.GetType().Name;
                 var esb = new StringBuilder();
                 ScanFields(esb, path, mb, mb.GetType(), 0);
                 string extra = "";
@@ -122,7 +122,7 @@ namespace ClimbTogether.Dev
             foreach (var an in root.GetComponentsInChildren<Animator>(true))
             {
                 if (an == null) continue;
-                sb.Append($"  * animator {Path(an.transform, root.transform)} controller={(an.runtimeAnimatorController != null ? an.runtimeAnimatorController.name : "-")} comps=[");
+                sb.Append($"  * animator {DevArgs.PathFrom(an.transform, root.transform)} controller={(an.runtimeAnimatorController != null ? an.runtimeAnimatorController.name : "-")} comps=[");
                 foreach (var c in an.GetComponents<MonoBehaviour>()) if (c != null) sb.Append(c.GetType().Name).Append(',');
                 sb.Append("] params=[");
                 try { foreach (var p in an.parameters) sb.Append(p.name).Append(':').Append(p.type).Append(','); } catch { }
@@ -227,12 +227,5 @@ namespace ClimbTogether.Dev
             catch { return "?"; }
         }
 
-        private static string Path(Transform t, Transform root)
-        {
-            var parts = new List<string>();
-            for (var x = t; x != null && x != root; x = x.parent) parts.Add(x.name);
-            parts.Reverse();
-            return parts.Count == 0 ? "." : string.Join("/", parts);
-        }
     }
 }

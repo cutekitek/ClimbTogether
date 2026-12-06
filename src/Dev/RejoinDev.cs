@@ -129,17 +129,10 @@ namespace ClimbTogether.Dev
 
         private static Item_Object FindItemPrefab(string frag)
         {
-            var dbs = HarmonyLib.AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as System.Collections.IEnumerable;
-            if (dbs == null) return null;
-            foreach (var holder in dbs)
+            foreach (var o in GameAssets.ItemPrefabs())
             {
-                var db = HarmonyLib.AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                if (!(HarmonyLib.AccessTools.Field(typeof(WKAssetDatabase), "itemPrefabs")?.GetValue(db) is System.Collections.IEnumerable items)) continue;
-                foreach (var o in items)
-                {
-                    var io = (o as GameObject)?.GetComponent<Item_Object>() ?? o as Item_Object;
-                    if (io != null && io.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) >= 0) return io;
-                }
+                var io = o.GetComponent<Item_Object>();
+                if (io != null && io.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) >= 0) return io;
             }
             return null;
         }

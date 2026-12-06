@@ -118,26 +118,22 @@ namespace ClimbTogether.Dev
             }
 
             int assetPrefabs = 0;
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
             var seenPrefab = new HashSet<GameObject>();
-            if (dbs != null)
-                foreach (var holder in dbs)
+            foreach (var db in GameAssets.Databases())
+            {
+                foreach (var f in typeof(WKAssetDatabase).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                 {
-                    var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                    if (db == null) continue;
-                    foreach (var f in typeof(WKAssetDatabase).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    if (!(f.GetValue(db) is IEnumerable list) || f.FieldType == typeof(string)) continue;
+                    foreach (var o in list)
                     {
-                        if (!(f.GetValue(db) is IEnumerable list) || f.FieldType == typeof(string)) continue;
-                        foreach (var o in list)
-                        {
-                            var go = o as GameObject ?? (o as Component)?.gameObject;
-                            if (go == null || !seenPrefab.Add(go)) continue;
-                            assetPrefabs++;
-                            foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
-                                if (mb != null && rows.TryGetValue(mb.GetType(), out var r)) { r.AssetCount++; r.Assets.Add(f.Name + ":" + go.name); }
-                        }
+                        var go = o as GameObject ?? (o as Component)?.gameObject;
+                        if (go == null || !seenPrefab.Add(go)) continue;
+                        assetPrefabs++;
+                        foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
+                            if (mb != null && rows.TryGetValue(mb.GetType(), out var r)) { r.AssetCount++; r.Assets.Add(f.Name + ":" + go.name); }
                     }
                 }
+            }
 
             foreach (var gm in Resources.FindObjectsOfTypeAll<M_Gamemode>())
                 if (gm?.gamemodeObjects != null)

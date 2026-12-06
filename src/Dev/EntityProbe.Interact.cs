@@ -41,25 +41,18 @@ namespace ClimbTogether.Dev
         {
             var sb = new StringBuilder();
             var seen = new HashSet<string>();
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
             int n = 0;
-            if (dbs != null)
-                foreach (var holder in dbs)
-                {
-                    var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                    if (db?.entityPrefabs == null) continue;
-                    foreach (var go in db.entityPrefabs)
-                    {
-                        var ge = go != null ? go.GetComponent<GameEntity>() : null;
-                        if (ge == null || go.GetComponent<Item_Object>() != null && !(ge is AIGameEntity)) continue;
-                        string phys = Physical(go);
-                        if (!(ge is AIGameEntity) && phys.Length == 0) continue;
-                        if (!seen.Add(go.name)) continue;
-                        n++;
-                        sb.Append('\n').Append("prefab ").Append(go.name).Append(" : ").Append(ge.GetType().Name)
-                          .Append(" family=").Append(EntityFamilies.Of(ge)).Append(phys);
-                    }
-                }
+            foreach (var go in GameAssets.EntityPrefabs())
+            {
+                var ge = go.GetComponent<GameEntity>();
+                if (ge == null || go.GetComponent<Item_Object>() != null && !(ge is AIGameEntity)) continue;
+                string phys = Physical(go);
+                if (!(ge is AIGameEntity) && phys.Length == 0) continue;
+                if (!seen.Add(go.name)) continue;
+                n++;
+                sb.Append('\n').Append("prefab ").Append(go.name).Append(" : ").Append(ge.GetType().Name)
+                  .Append(" family=").Append(EntityFamilies.Of(ge)).Append(phys);
+            }
             var types = new Dictionary<string, (int count, string phys)>();
             foreach (var ge in UnityEngine.Object.FindObjectsByType<AIGameEntity>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
@@ -75,15 +68,8 @@ namespace ClimbTogether.Dev
         public static string EventScan(string fragment)
         {
             GameObject prefab = null;
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs != null)
-                foreach (var holder in dbs)
-                {
-                    var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                    if (db?.entityPrefabs == null) continue;
-                    foreach (var go in db.entityPrefabs)
-                        if (prefab == null && go != null && go.name.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
-                }
+            foreach (var go in GameAssets.EntityPrefabs())
+                if (prefab == null && go.name.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
             if (prefab == null) return "no prefab " + fragment;
             var sb = new StringBuilder(prefab.name);
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;

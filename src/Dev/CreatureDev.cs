@@ -13,31 +13,28 @@ namespace ClimbTogether.Dev
 {
     internal static class CreatureDev
     {
-        private static float F(string[] parts, int i, float def) =>
-            parts.Length > i && float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : def;
-
         public static string Run(string[] parts, ENT_Player p)
         {
             switch (parts[0])
             {
-                case "beetles": return List(p, F(parts, 1, 40f));
+                case "beetles": return List(p, DevArgs.F(parts, 1, 40f));
                 case "beetleinfo": return Info(p);
-                case "beetlespawn": return Spawn(parts.Length > 1 ? parts[1] : "Roach_Explosive", parts.Length > 2 && byte.TryParse(parts[2], out var pe) ? pe : NetConst.InvalidPeer, F(parts, 3, 1.5f), p, System.Array.IndexOf(parts, "still") > 0);
+                case "beetlespawn": return Spawn(parts.Length > 1 ? parts[1] : "Roach_Explosive", parts.Length > 2 && byte.TryParse(parts[2], out var pe) ? pe : NetConst.InvalidPeer, DevArgs.F(parts, 3, 1.5f), p, System.Array.IndexOf(parts, "still") > 0);
                 case "beetlepress": return Press(p, parts.Length > 1 && parts[1] == "root");
                 case "beetlehit": return Hit(p);
                 case "tpbeetle":
                 {
                     var r = Nearest(p.transform.position, 60f, null);
                     if (r == null) return "no roach";
-                    p.Teleport(r.transform.position + Vector3.up * F(parts, 1, 0.3f));
+                    p.Teleport(r.transform.position + Vector3.up * DevArgs.F(parts, 1, 0.3f));
                     return $"teleported onto {r.name} at {r.transform.position}";
                 }
                 case "veltrace":
-                    Plugin.Instance.StartCoroutine(VelTrace(p, F(parts, 1, 3f)));
-                    return "tracing " + F(parts, 1, 3f) + " s from " + State(p);
+                    Plugin.Instance.StartCoroutine(VelTrace(p, DevArgs.F(parts, 1, 3f)));
+                    return "tracing " + DevArgs.F(parts, 1, 3f) + " s from " + State(p);
                 case "beetleput": return Put(p, parts.Length > 1 ? parts[1] : "");
                 case "beetletrack":
-                    Plugin.Instance.StartCoroutine(Track(p, F(parts, 1, 30f), F(parts, 2, 6f)));
+                    Plugin.Instance.StartCoroutine(Track(p, DevArgs.F(parts, 1, 30f), DevArgs.F(parts, 2, 6f)));
                     return "tracking";
                 case "mother": return MotherDev.State(p);
                 default: return MotherDev.Run(parts, p);
@@ -123,15 +120,11 @@ namespace ClimbTogether.Dev
         private static System.Collections.Generic.List<Item_Object> RoachItemPrefabs()
         {
             var list = new System.Collections.Generic.List<Item_Object>();
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs == null) return list;
-            foreach (var holder in dbs)
+            foreach (var db in GameAssets.Databases())
             {
-                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                if (db == null) continue;
-                foreach (var fname in new[] { "itemPrefabs", "entityPrefabs" })
+                foreach (var items in new IEnumerable[] { db.itemPrefabs, db.entityPrefabs })
                 {
-                    if (!(AccessTools.Field(typeof(WKAssetDatabase), fname)?.GetValue(db) is IEnumerable items)) continue;
+                    if (items == null) continue;
                     foreach (var o in items)
                     {
                         var go = o as GameObject ?? (o as Component)?.gameObject;
@@ -151,15 +144,8 @@ namespace ClimbTogether.Dev
             if (who == null) foreach (var np in PlayerRegistry.All) if (!np.IsLocal) { who = np; break; }
             if (who == null) who = PlayerRegistry.Local;
             GameObject prefab = null;
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs != null)
-                foreach (var holder in dbs)
-                {
-                    var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                    if (db?.entityPrefabs == null) continue;
-                    foreach (var go in db.entityPrefabs)
-                        if (prefab == null && go != null && go.GetComponent<DEN_Roach>() != null && go.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
-                }
+            foreach (var go in GameAssets.EntityPrefabs())
+                if (prefab == null && go.GetComponent<DEN_Roach>() != null && go.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) >= 0) prefab = go;
             if (prefab == null) return "no roach prefab matching " + frag;
             Vector3 feet; Vector3 fwd;
             if (who != null && who.TargetObject != null) { feet = who.Position - Vector3.up * 0.9f; fwd = who.TargetObject.transform.forward; }

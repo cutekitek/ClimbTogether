@@ -22,19 +22,7 @@ namespace ClimbTogether.Dev
 
         private static IEnumerable<GameObject> ItemPrefabs()
         {
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs == null) yield break;
-            foreach (var holder in dbs)
-            {
-                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                if (db == null) continue;
-                if (AccessTools.Field(typeof(WKAssetDatabase), "itemPrefabs")?.GetValue(db) is IEnumerable items)
-                    foreach (var o in items)
-                    {
-                        var go = o as GameObject ?? (o as Component)?.gameObject;
-                        if (go != null) yield return go;
-                    }
-            }
+            foreach (var go in GameAssets.ItemPrefabs()) yield return go;
         }
 
         private static HandItem_Scissors ScissorsPrefab(out Item_Object itemPrefab)

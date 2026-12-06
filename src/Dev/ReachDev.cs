@@ -10,9 +10,6 @@ namespace ClimbTogether.Dev
 {
     internal static class ReachDev
     {
-        private static float F(string[] parts, int i, float def) =>
-            parts.Length > i && float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : def;
-
         public static string Run(string[] parts, ENT_Player p)
         {
             switch (parts[0])
@@ -20,7 +17,7 @@ namespace ClimbTogether.Dev
                 case "reach":
                 {
                     string which = parts.Length > 1 ? parts[1] : "both";
-                    float s = F(parts, 2, 8f);
+                    float s = DevArgs.F(parts, 2, 8f);
                     float until = which == "off" ? 0f : Time.unscaledTime + s;
                     bool virt = System.Array.IndexOf(parts, "virtual") > 0;
                     if (which != "1") { PlayerReach.DevHoldUntil[0] = until; PlayerReach.DevVirtual[0] = virt; }
@@ -39,7 +36,7 @@ namespace ClimbTogether.Dev
                 {
                     string part = parts.Length > 1 ? parts[1] : "legs";
                     int hand = parts.Length > 2 && parts[2] == "1" ? 1 : 0;
-                    Plugin.Instance.StartCoroutine(GrabAt(p, part, hand, F(parts, 3, 2f), parts[0] == "tpgrabat"));
+                    Plugin.Instance.StartCoroutine(GrabAt(p, part, hand, DevArgs.F(parts, 3, 2f), parts[0] == "tpgrabat"));
                     return $"grabbing the nearest player's {part} with hand {hand}";
                 }
             }

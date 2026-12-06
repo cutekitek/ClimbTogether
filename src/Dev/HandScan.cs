@@ -14,18 +14,11 @@ namespace ClimbTogether.Dev
         public static IEnumerable<Item_Object> AllItemPrefabs()
         {
             var seen = new HashSet<string>();
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs == null) yield break;
-            foreach (var holder in dbs)
+            foreach (var o in GameAssets.ItemPrefabs())
             {
-                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                if (db == null || !(AccessTools.Field(typeof(WKAssetDatabase), "itemPrefabs")?.GetValue(db) is IEnumerable items)) continue;
-                foreach (var o in items)
-                {
-                    var io = (o as GameObject)?.GetComponent<Item_Object>() ?? o as Item_Object;
-                    if (io == null || io.itemData == null || io.itemData.handItemAsset == null || !seen.Add(io.name)) continue;
-                    yield return io;
-                }
+                var io = o.GetComponent<Item_Object>();
+                if (io == null || io.itemData == null || io.itemData.handItemAsset == null || !seen.Add(io.name)) continue;
+                yield return io;
             }
         }
 

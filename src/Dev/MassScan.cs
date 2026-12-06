@@ -98,7 +98,7 @@ namespace ClimbTogether.Dev
             foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (mb == null) continue;
-                string path = Path(mb.transform, root.transform) + ":" + mb.GetType().Name;
+                string path = DevArgs.PathFrom(mb.transform, root.transform) + ":" + mb.GetType().Name;
                 if (mb is DEN_DeathFloor) { sb.Append($"  MASS OBJECT {path} active={mb.gameObject.activeSelf}\n"); n++; }
                 if (mb is UT_Platform || mb is UT_PathMover || mb is UT_MovingGeometry) sb.Append($"  LIFT component {path} activeSelf={mb.gameObject.activeSelf} y={mb.transform.position.y - root.transform.position.y:0.0}\n");
                 if (mb is UT_GooTakeover || mb is UT_GooSpeedZone || mb is UT_GooVisualOverride || mb is UT_GooDoorBreak)
@@ -125,7 +125,7 @@ namespace ClimbTogether.Dev
                     if (an != null && (an.name.IndexOf("hatch", StringComparison.OrdinalIgnoreCase) >= 0 || an.name.IndexOf("door", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                        an.name.IndexOf("seal", StringComparison.OrdinalIgnoreCase) >= 0 || an.name.IndexOf("elevator", StringComparison.OrdinalIgnoreCase) >= 0))
                     {
-                        sb.Append($"  * animator {Path(an.transform, root.transform)} y={an.transform.position.y - root.transform.position.y:0.0} controller={(an.runtimeAnimatorController != null ? an.runtimeAnimatorController.name : "-")} params=[");
+                        sb.Append($"  * animator {DevArgs.PathFrom(an.transform, root.transform)} y={an.transform.position.y - root.transform.position.y:0.0} controller={(an.runtimeAnimatorController != null ? an.runtimeAnimatorController.name : "-")} params=[");
                         try { foreach (var p in an.parameters) sb.Append(p.name).Append(':').Append(p.type).Append(','); } catch { }
                         sb.Append("] clips=[");
                         try
@@ -289,13 +289,13 @@ namespace ClimbTogether.Dev
                     finally { Game.Interact.Doors.LegacyScan = false; }
                     gated++;
                     if (!old) added++;
-                    sb.Append($"{(old ? "GATED" : "NEW  ")} {lvl.name} :: zone {Path(tz.transform, lvl.transform)} runOnce={tz.runOnce}\n");
+                    sb.Append($"{(old ? "GATED" : "NEW  ")} {lvl.name} :: zone {DevArgs.PathFrom(tz.transform, lvl.transform)} runOnce={tz.runOnce}\n");
                 }
                 foreach (var pr in lvl.GetComponentsInChildren<UT_PlayerTriggerRadius>(true))
                 {
                     if (pr == null || !Game.Interact.Doors.ClosesDoorPublic(pr.enterEvent)) continue;
-                    if (pr.runOnce) { gated++; sb.Append($"GATED {lvl.name} :: radius {Path(pr.transform, lvl.transform)}\n"); }
-                    else { loose++; sb.Append($"LOOSE {lvl.name} :: radius {Path(pr.transform, lvl.transform)} (not run-once: per player, not gated)\n"); }
+                    if (pr.runOnce) { gated++; sb.Append($"GATED {lvl.name} :: radius {DevArgs.PathFrom(pr.transform, lvl.transform)}\n"); }
+                    else { loose++; sb.Append($"LOOSE {lvl.name} :: radius {DevArgs.PathFrom(pr.transform, lvl.transform)} (not run-once: per player, not gated)\n"); }
                 }
                 if (Game.Interact.Doors.ClosesDoorPublic(lvl.enterEvent)) { loose++; sb.Append($"LOOSE {lvl.name} :: M_Level.enterEvent closes a door\n"); }
             }
@@ -352,12 +352,5 @@ namespace ClimbTogether.Dev
             return $"pressed '{best.name}' at {best.transform.position} ({Mathf.Sqrt(bd):0.0} m)";
         }
 
-        private static string Path(Transform t, Transform root)
-        {
-            var parts = new List<string>();
-            for (var x = t; x != null && x != root; x = x.parent) parts.Add(x.name);
-            parts.Reverse();
-            return parts.Count == 0 ? "." : string.Join("/", parts);
-        }
     }
 }

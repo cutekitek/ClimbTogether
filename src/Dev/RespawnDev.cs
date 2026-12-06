@@ -97,7 +97,7 @@ namespace ClimbTogether.Dev
                     if (nw) now++;
                     string files = DesktopFiles(pc, out string auto);
                     rows.Add($"{kv.Key} | {(ch != null ? "chamber" : "level")} | safe={(lvl != null && lvl.safeArea)} | region={(lvl?.region != null ? lvl.region.name : "-")} "
-                           + $"| {Path(pc.transform, root.transform)} | id='{pc.computerID}' | desktop={(pc.desktopData != null ? pc.desktopData.name : "-")} "
+                           + $"| {DevArgs.PathPlain(pc.transform, root.transform)} | id='{pc.computerID}' | desktop={(pc.desktopData != null ? pc.desktopData.name : "-")} "
                            + $"| auto-open=[{auto}] | 0.3.12={(old ? "yes" : "NO")} | now={(nw ? "yes" : "no")} ({why}) | files=[{files}]");
                 }
             }
@@ -129,12 +129,5 @@ namespace ClimbTogether.Dev
             finally { if (copy != null) UnityEngine.Object.Destroy(copy); }
         }
 
-        private static string Path(Transform t, Transform root)
-        {
-            var names = new List<string>();
-            for (var x = t; x != null && x != root; x = x.parent) names.Add(x.name);
-            names.Reverse();
-            return string.Join("/", names);
-        }
     }
 }

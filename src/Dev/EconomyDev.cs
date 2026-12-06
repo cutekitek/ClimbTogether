@@ -70,7 +70,7 @@ namespace ClimbTogether.Dev
                 }
                 case "loadoutadd":
                 {
-                    var gm = LobbyDev.FindGamemode(parts.Length > 2 ? parts[2] : "GM_Campaign");
+                    var gm = GameAssets.FindGamemode(parts.Length > 2 && !string.IsNullOrEmpty(parts[2]) ? parts[2] : "GM_Campaign");
                     if (gm == null || StatManager.saveData == null || parts.Length < 2) return "loadoutadd TrinketName [mode]";
                     var list = StatManager.saveData.GetGamemodeTrinkets(gm.GetGamemodeName());
                     if (!list.Contains(parts[1])) list.Add(parts[1]);
@@ -252,8 +252,6 @@ namespace ClimbTogether.Dev
             public int GetHashCode(object o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
         }
 
-        private static string Short(string s) => s == null ? "" : (s.Length > 80 ? s.Substring(0, 80) + "..." : s).Replace("\n", "\\n");
-
         internal static string Fields(object o, int depth)
         {
             if (o == null) return "";
@@ -275,7 +273,7 @@ namespace ClimbTogether.Dev
             switch (v)
             {
                 case null: return "";
-                case string s: return "\"" + Short(s) + "\"";
+                case string s: return "\"" + DevArgs.Short(s, 80, "...") + "\"";
                 case UnityEngine.Object uo: return uo == null ? "" : uo.name;
                 case AnimationCurve c: return "curve(" + string.Join(",", c.keys.Select(k => $"{k.time:0.##}:{k.value:0.##}")) + ")";
                 case IList list:

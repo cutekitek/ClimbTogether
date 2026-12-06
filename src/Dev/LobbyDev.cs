@@ -27,45 +27,9 @@ namespace ClimbTogether.Dev
             }
         }
 
-        internal static IEnumerable<M_Gamemode> AllGamemodes()
-        {
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs == null) yield break;
-            foreach (var holder in dbs)
-            {
-                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder);
-                var list = db == null ? null : AccessTools.Field(db.GetType(), "gamemodeAssets")?.GetValue(db) as IEnumerable;
-                if (list == null) continue;
-                foreach (var o in list) if (o is M_Gamemode gm && gm != null) yield return gm;
-            }
-        }
-
-        internal static IEnumerable<Trinket> AllTrinkets()
-        {
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs == null) yield break;
-            foreach (var holder in dbs)
-            {
-                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder);
-                var list = db == null ? null : AccessTools.Field(db.GetType(), "trinketAssets")?.GetValue(db) as IEnumerable;
-                if (list == null) continue;
-                foreach (var o in list) if (o is Trinket t && t != null) yield return t;
-            }
-        }
-
-        internal static M_Gamemode FindGamemode(string name)
-        {
-            if (string.IsNullOrEmpty(name)) name = "GM_Campaign";
-            foreach (var gm in AllGamemodes())
-                if (gm.name == name || gm.gamemodeName == name) return gm;
-            foreach (var gm in AllGamemodes())
-                if (gm.name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 || (gm.gamemodeName ?? "").IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0) return gm;
-            return null;
-        }
-
         internal static void OpenSetup(string name)
         {
-            var gm = FindGamemode(name);
+            var gm = GameAssets.FindGamemode(string.IsNullOrEmpty(name) ? "GM_Campaign" : name);
             var screen = UI_GamemodeScreen.instance;
             if (gm == null || screen == null) { CtLog.Warn($"[Lobby] dev: cannot open '{name}' (mode {(gm != null)}, screen {(screen != null)})"); return; }
             GmScreen.EnsureMenuPageOpen();
@@ -100,7 +64,7 @@ namespace ClimbTogether.Dev
             {
                 if (c == null || c is Transform) continue;
                 sb.Append(' ').Append(c.GetType().Name);
-                if (c is TMPro.TMP_Text tmp) sb.Append($"(\"{Short(tmp.text)}\" font={tmp.font?.name} size={tmp.fontSize} auto={tmp.enableAutoSizing} col={tmp.color} align={tmp.alignment} style={tmp.fontStyle})");
+                if (c is TMPro.TMP_Text tmp) sb.Append($"(\"{DevArgs.Short(tmp.text, 40, "…")}\" font={tmp.font?.name} size={tmp.fontSize} auto={tmp.enableAutoSizing} col={tmp.color} align={tmp.alignment} style={tmp.fontStyle})");
                 else if (c is Image img) sb.Append($"(sprite={img.sprite?.name} col={img.color} type={img.type})");
                 else if (c is LayoutGroup lg) sb.Append($"(pad={lg.padding} align={lg.childAlignment})");
                 else if (c is Button b) sb.Append($"(interactable={b.interactable} listeners={b.onClick.GetPersistentEventCount()}:{PersistentTargets(b.onClick)})");
@@ -117,22 +81,20 @@ namespace ClimbTogether.Dev
             return string.Join(",", parts);
         }
 
-        private static string Short(string s) => s == null ? "" : (s.Length > 40 ? s.Substring(0, 40) + "…" : s).Replace("\n", "\\n");
-
         internal static void TrinketScan()
         {
             var sb = new StringBuilder();
-            foreach (var gm in AllGamemodes())
+            foreach (var gm in GameAssets.Gamemodes())
             {
                 if (gm.availableTrinkets == null) continue;
                 sb.AppendLine($"mode {gm.name} ({gm.gamemodeName}) settings=[{string.Join(",", (gm.gamemodeSettings ?? new List<GamemodeSetting>()).Where(s => s != null).Select(s => s.id))}] trinkets=[{string.Join(",", gm.availableTrinkets.trinkets.Select(t => t?.name))}] bindings=[{string.Join(",", gm.availableTrinkets.bindings.Select(t => t?.name))}]");
             }
             sb.AppendLine();
-            foreach (var t in AllTrinkets())
+            foreach (var t in GameAssets.Trinkets())
             {
                 var rule = LoadoutRules.Classify(t);
                 sb.AppendLine($"{(t.isBinding ? "BINDING" : "TRINKET")} {t.name} \"{t.title}\" cost={t.cost} mult={t.scoreMultiplierBonus} pouches={t.pouchesToGrant} order={t.activateOrder} blacklist=[{string.Join(",", t.settingBlacklist ?? new List<string>())}] unlocked={t.IsUnlocked()} -> {(rule.HostOnly ? "HOST-ONLY" : "per-player")} ({rule.Reason})");
-                sb.AppendLine($"    desc: {Short(t.description?.Replace("\n", " "))}");
+                sb.AppendLine($"    desc: {DevArgs.Short(t.description?.Replace("\n", " "), 40, "…")}");
                 if (t.itemsToGrant != null) foreach (var i in t.itemsToGrant) sb.AppendLine($"    item {i?.name}");
                 if (t.perksToGrant != null)
                     foreach (var p in t.perksToGrant)
@@ -168,7 +130,7 @@ namespace ClimbTogether.Dev
             switch (v)
             {
                 case null: return "";
-                case string s: return "\"" + Short(s) + "\"";
+                case string s: return "\"" + DevArgs.Short(s, 40, "…") + "\"";
                 case UnityEngine.Object uo: return uo == null ? "" : uo.name;
                 case IList list:
                     var items = new List<string>();

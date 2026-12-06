@@ -9,18 +9,15 @@ namespace ClimbTogether.Dev
 {
     internal static class PlayerGrabDev
     {
-        private static float F(string[] parts, int i, float def) =>
-            parts.Length > i && float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : def;
-
         public static string Run(string[] parts, ENT_Player p)
         {
             switch (parts[0])
             {
                 case "grabinfo": return Info(p);
-                case "tpgrab": return TpGrab(p, Which(parts, 1), F(parts, 2, 0.9f), F(parts, 3, 0.45f));
+                case "tpgrab": return TpGrab(p, Which(parts, 1), DevArgs.F(parts, 2, 0.9f), DevArgs.F(parts, 3, 0.45f));
                 case "grabplayer": return Grab(p, Which(parts, 1), System.Array.IndexOf(parts, "force") > 0);
                 case "catch":
-                    Plugin.Instance.StartCoroutine(Catch(p, F(parts, 1, 3f)));
+                    Plugin.Instance.StartCoroutine(Catch(p, DevArgs.F(parts, 1, 3f)));
                     return "catch armed";
                 case "grabdrop":
                 {
@@ -35,19 +32,19 @@ namespace ClimbTogether.Dev
                     p.ForceJump();
                     return "jump at " + State(p);
                 case "movefor":
-                    PlayerGrabPatches.DevMove = new Vector3(F(parts, 1, 0f), F(parts, 2, 2f), F(parts, 3, 0f));
-                    PlayerGrabPatches.DevMoveUntil = Time.time + F(parts, 4, 2f);
-                    return $"moving {PlayerGrabPatches.DevMove} m/s until t+{F(parts, 4, 2f):0.0}";
-                case "tpwall": return TpWall(p, F(parts, 1, 150f), Which(parts, 2));
+                    PlayerGrabPatches.DevMove = new Vector3(DevArgs.F(parts, 1, 0f), DevArgs.F(parts, 2, 2f), DevArgs.F(parts, 3, 0f));
+                    PlayerGrabPatches.DevMoveUntil = Time.time + DevArgs.F(parts, 4, 2f);
+                    return $"moving {PlayerGrabPatches.DevMove} m/s until t+{DevArgs.F(parts, 4, 2f):0.0}";
+                case "tpwall": return TpWall(p, DevArgs.F(parts, 1, 150f), Which(parts, 2));
                 case "grabtoggle":
                     if (GrabConfig.Enabled != null) GrabConfig.Enabled.Value = !(parts.Length > 1 && parts[1] == "off");
                     return "PlayerGrabbing = " + GrabConfig.Local;
                 case "climbfor":
-                    PlayerGrabPatches.DevClimbUntil = Time.time + F(parts, 1, 2f);
-                    GameAccess.SetCamY(p, F(parts, 2, -45f));
-                    return $"holding the climb input for {F(parts, 1, 2f):0.0} s at {State(p)}";
+                    PlayerGrabPatches.DevClimbUntil = Time.time + DevArgs.F(parts, 1, 2f);
+                    GameAccess.SetCamY(p, DevArgs.F(parts, 2, -45f));
+                    return $"holding the climb input for {DevArgs.F(parts, 1, 2f):0.0} s at {State(p)}";
                 case "grablog":
-                    Plugin.Instance.StartCoroutine(Log(F(parts, 1, 5f), F(parts, 2, 0.25f)));
+                    Plugin.Instance.StartCoroutine(Log(DevArgs.F(parts, 1, 5f), DevArgs.F(parts, 2, 0.25f)));
                     return "logging";
             }
             return ReachDev.Run(parts, p);

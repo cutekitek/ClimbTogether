@@ -79,14 +79,6 @@ namespace ClimbTogether.Dev
             return string.Join("; ", l);
         }
 
-        private static string Path(Transform t, Transform root)
-        {
-            var l = new List<string>();
-            for (var c = t; c != null && c != root; c = c.parent) l.Add(c.name);
-            l.Reverse();
-            return string.Join("/", l);
-        }
-
         private static void Describe(StringBuilder sb, string level, Transform root, Transform scope, ref int buttons, ref int receivers)
         {
             foreach (var b in scope.GetComponentsInChildren<CL_Button>(true))
@@ -95,7 +87,7 @@ namespace ClimbTogether.Dev
                 if (ways.Length == 0) continue;
                 buttons++;
                 bool entity = b.GetComponentInParent<GameEntity>() != null;
-                sb.Append($"BUTTON {level} | {Path(b.transform, root)} | {b.GetType().Name} | hit={ways} | tags={Tags(b)} | max={b.maxPresses} active={b.active}{(entity ? " | in GameEntity" : "")} | {Calls(b.activeEvent)}");
+                sb.Append($"BUTTON {level} | {DevArgs.PathPlain(b.transform, root)} | {b.GetType().Name} | hit={ways} | tags={Tags(b)} | max={b.maxPresses} active={b.active}{(entity ? " | in GameEntity" : "")} | {Calls(b.activeEvent)}");
                 if (b is CL_ToggleButton tb) sb.Append($" | on: {Calls(tb.onEvent)} | off: {Calls(tb.offEvent)}");
                 sb.Append('\n');
             }
@@ -111,13 +103,13 @@ namespace ClimbTogether.Dev
                 if (ev.Trim(' ', '|').Length == 0) continue;
                 receivers++;
                 bool entity = d.GetComponentInParent<GameEntity>() != null;
-                sb.Append($"DAMAGE {level} | {Path(d.transform, root)} | UT_Damage hp={d.health:0.#}{(entity ? " | in GameEntity (Entities)" : " | static: Breakables")} | {ev}\n");
+                sb.Append($"DAMAGE {level} | {DevArgs.PathPlain(d.transform, root)} | UT_Damage hp={d.health:0.#}{(entity ? " | in GameEntity (Entities)" : " | static: Breakables")} | {ev}\n");
             }
             foreach (var pr in scope.GetComponentsInChildren<CL_Prop>(true))
             {
                 if (pr.onDamage == null || pr.onDamage.GetPersistentEventCount() == 0) continue;
                 receivers++;
-                sb.Append($"PROP {level} | {Path(pr.transform, root)} | CL_Prop.onDamage | {Calls(pr.onDamage)}\n");
+                sb.Append($"PROP {level} | {DevArgs.PathPlain(pr.transform, root)} | CL_Prop.onDamage | {Calls(pr.onDamage)}\n");
             }
         }
 

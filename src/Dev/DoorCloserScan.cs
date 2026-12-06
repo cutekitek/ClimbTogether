@@ -89,26 +89,23 @@ namespace ClimbTogether.Dev
             var fieldsUsed = new HashSet<string>();
             try
             {
-                if (AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) is IEnumerable dbs)
-                    foreach (var holder in dbs)
+                foreach (var db in GameAssets.Databases())
+                {
+                    foreach (var f in AccessTools.GetDeclaredFields(db.GetType()))
                     {
-                        var db = holder == null ? null : AccessTools.Field(holder.GetType(), "database")?.GetValue(holder);
-                        if (db == null) continue;
-                        foreach (var f in AccessTools.GetDeclaredFields(db.GetType()))
+                        if (!(f.GetValue(db) is IEnumerable list) || f.FieldType == typeof(string)) continue;
+                        foreach (var el in list)
                         {
-                            if (!(f.GetValue(db) is IEnumerable list) || f.FieldType == typeof(string)) continue;
-                            foreach (var el in list)
-                            {
-                                GameObject go = null;
-                                if (el is M_Level ml) go = ml.gameObject;
-                                else if (el is M_Level.LevelAssetHolder h) { holders++; try { go = h.GetLevel()?.gameObject; } catch { } }
-                                else if (el is GameObject g && g.GetComponent<M_Level>() != null) go = g;
-                                if (go == null) continue;
-                                fieldsUsed.Add(f.Name);
-                                if (!result.ContainsKey(go.name)) { result[go.name] = go; fromDb++; }
-                            }
+                            GameObject go = null;
+                            if (el is M_Level ml) go = ml.gameObject;
+                            else if (el is M_Level.LevelAssetHolder h) { holders++; try { go = h.GetLevel()?.gameObject; } catch { } }
+                            else if (el is GameObject g && g.GetComponent<M_Level>() != null) go = g;
+                            if (go == null) continue;
+                            fieldsUsed.Add(f.Name);
+                            if (!result.ContainsKey(go.name)) { result[go.name] = go; fromDb++; }
                         }
                     }
+                }
             }
             catch (Exception e) { CtLog.Warn("[Dev] doorclosers: level database: " + e.Message); }
             int extra = 0;
@@ -137,7 +134,7 @@ namespace ClimbTogether.Dev
                     rows.Add(new Row
                     {
                         Level = levelName,
-                        Path = Path(c.transform, root.transform),
+                        Path = DevArgs.PathFrom(c.transform, root.transform, "(root)"),
                         Source = type + "." + field,
                         Kind = KindOf(c, field, autoFlags != null),
                         Before = GatedIn034(c, field, ev),
@@ -227,12 +224,5 @@ namespace ClimbTogether.Dev
             return (zone || radius) && CloserRules.Closes(ev, CloserRules.Rules.V034);
         }
 
-        private static string Path(Transform t, Transform root)
-        {
-            var parts = new List<string>();
-            for (var x = t; x != null && x != root; x = x.parent) parts.Add(x.name);
-            parts.Reverse();
-            return parts.Count == 0 ? "(root)" : string.Join("/", parts);
-        }
     }
 }

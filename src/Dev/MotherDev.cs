@@ -14,9 +14,6 @@ namespace ClimbTogether.Dev
         private static readonly AccessTools.FieldRef<DEN_Mother, int> Hits = AccessTools.FieldRefAccess<DEN_Mother, int>("hits");
         private static readonly AccessTools.FieldRef<DEN_Mother, bool> Trading = AccessTools.FieldRefAccess<DEN_Mother, bool>("trading");
 
-        private static float F(string[] parts, int i, float def) =>
-            parts.Length > i && float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : def;
-
         public static string State(ENT_Player p)
         {
             var m = DEN_Mother.instance;
@@ -62,7 +59,7 @@ namespace ClimbTogether.Dev
                     var spot = m.tradeSpot != null ? m.tradeSpot.position : m.transform.position;
                     var away = p.transform.position - spot; away.y = 0f;
                     if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
-                    var pos = spot + away.normalized * F(parts, 1, 2f);
+                    var pos = spot + away.normalized * DevArgs.F(parts, 1, 2f);
                     if (Physics.Raycast(pos + Vector3.up * 1.5f, Vector3.down, out var hit, 6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) pos = hit.point + Vector3.up * 1.1f;
                     p.Teleport(pos);
                     return $"at {pos.ToString("F2")}, {Vector3.Distance(pos, spot):0.0} m from her trade spot";
@@ -74,7 +71,7 @@ namespace ClimbTogether.Dev
                 case "hitmother":
                 {
                     if (m == null) return "no mother";
-                    int n = (int)F(parts, 1, 1f);
+                    int n = (int)DevArgs.F(parts, 1, 1f);
                     for (int i = 0; i < n; i++)
                     {
                         var info = Damageable.DamageInfo.CreateDamageInfo(1f, "hammer");
@@ -123,7 +120,7 @@ namespace ClimbTogether.Dev
                     {
                         if (g == null || !g.gameObject.scene.IsValid()) continue;
                         float d = Vector3.Distance(g.transform.position, p.transform.position);
-                        if (d > F(parts, 1, 80f)) continue;
+                        if (d > DevArgs.F(parts, 1, 80f)) continue;
                         n++;
                         sb.Append($"\n  {g.name} {d:0.0} m go={g.gameObject.activeInHierarchy} dead={g.dead} health={g.health} [{Role(g)}]");
                     }
@@ -131,7 +128,7 @@ namespace ClimbTogether.Dev
                 }
                 case "dropdenizen":
                 {
-                    Plugin.Instance.StartCoroutine(Drop(p, parts.Length > 1 ? parts[1] : "SlugGrub", F(parts, 2, 1.5f)));
+                    Plugin.Instance.StartCoroutine(Drop(p, parts.Length > 1 ? parts[1] : "SlugGrub", DevArgs.F(parts, 2, 1.5f)));
                     return "dropping";
                 }
                 case "dropheld":
@@ -140,7 +137,7 @@ namespace ClimbTogether.Dev
                     if (h < 0) return "hands empty";
                     var fwd = p.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
                     string what = p.hands[h].GetHandItem().name;
-                    p.hands[h].DropItem(p.transform.position + fwd * F(parts, 1, 1.5f));
+                    p.hands[h].DropItem(p.transform.position + fwd * DevArgs.F(parts, 1, 1.5f));
                     return $"dropped {what} from hand {h}";
                 }
                 case "givemother":
@@ -152,7 +149,7 @@ namespace ClimbTogether.Dev
                 case "fieldbuttons":
                 {
                     if (m == null) return "no mother";
-                    Plugin.Instance.StartCoroutine(Press(p, m, (int)F(parts, 1, 3f), F(parts, 2, 1.2f), (int)F(parts, 3, 0f)));
+                    Plugin.Instance.StartCoroutine(Press(p, m, (int)DevArgs.F(parts, 1, 3f), DevArgs.F(parts, 2, 1.2f), (int)DevArgs.F(parts, 3, 0f)));
                     return "pressing";
                 }
             }

@@ -24,7 +24,7 @@ namespace ClimbTogether.Dev
             {
                 foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
                     if (mb != null && mb.GetType().Name == typeName)
-                        sb.Append($"\n  {label}: {Path(mb.transform, root)}");
+                        sb.Append($"\n  {label}: {DevArgs.PathPlain(mb.transform, root)}");
             }
             foreach (var la in db.levelAssets)
             {
@@ -39,7 +39,7 @@ namespace ClimbTogether.Dev
                     {
                         if (ch == null) continue;
                         if (seenChambers.Add(ch)) ScanRoot($"chamber {ch.name}", ch.transform);
-                        sb.Append($"\n  (loader in level {lvl.name}: {Path(cl.transform, lvl.transform)} -> chamber {ch.name})");
+                        sb.Append($"\n  (loader in level {lvl.name}: {DevArgs.PathPlain(cl.transform, lvl.transform)} -> chamber {ch.name})");
                     }
                 }
             }
@@ -67,7 +67,7 @@ namespace ClimbTogether.Dev
                 {
                     placed++;
                     var it = io.itemData;
-                    lines.Add($"  PLACED {it?.prefabName} '{it?.itemName}' path={Path(io.transform, root)} active={ActiveInPrefab(io.transform, root)} gates={Gates(io.transform, root)} respawnLimit={(it != null ? it.respawnLimit + "/" + it.respawnLimitFlagID : "-")} tags={(it?.itemTags != null ? string.Join(",", it.itemTags) : "")} canPickup={io.canPickup}");
+                    lines.Add($"  PLACED {it?.prefabName} '{it?.itemName}' path={DevArgs.PathPlain(io.transform, root)} active={ActiveInPrefab(io.transform, root)} gates={Gates(io.transform, root)} respawnLimit={(it != null ? it.respawnLimit + "/" + it.respawnLimitFlagID : "-")} tags={(it?.itemTags != null ? string.Join(",", it.itemTags) : "")} canPickup={io.canPickup}");
                 }
                 foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
                 {
@@ -80,7 +80,7 @@ namespace ClimbTogether.Dev
                         Collect(v, root, found, 0);
                         if (found.Count == 0) continue;
                         refs++;
-                        lines.Add($"  REF {mb.GetType().Name}.{f.Name} on {Path(mb.transform, root)} active={ActiveInPrefab(mb.transform, root)} gates={Gates(mb.transform, root)} -> {string.Join(" | ", found)}");
+                        lines.Add($"  REF {mb.GetType().Name}.{f.Name} on {DevArgs.PathPlain(mb.transform, root)} active={ActiveInPrefab(mb.transform, root)} gates={Gates(mb.transform, root)} -> {string.Join(" | ", found)}");
                     }
                 }
                 if (lines.Count == 0) continue;
@@ -171,7 +171,7 @@ namespace ClimbTogether.Dev
                                     object v; try { v = f.GetValue(mb); } catch { continue; }
                                     var found = new List<string>();
                                     Collect(v, go.transform, found, 0);
-                                    if (found.Count > 0) sb.Append($"  gamemodeObject {go.name}: {mb.GetType().Name}.{f.Name} on {Path(mb.transform, go.transform)} -> {string.Join(" | ", found)}\n");
+                                    if (found.Count > 0) sb.Append($"  gamemodeObject {go.name}: {mb.GetType().Name}.{f.Name} on {DevArgs.PathPlain(mb.transform, go.transform)} -> {string.Join(" | ", found)}\n");
                                 }
                             }
                         }
@@ -265,14 +265,6 @@ namespace ClimbTogether.Dev
                 }
             }
             return sb.ToString();
-        }
-
-        internal static string Path(Transform t, Transform root)
-        {
-            var parts = new List<string>();
-            for (var c = t; c != null && c != root; c = c.parent) parts.Add(c.name);
-            parts.Reverse();
-            return string.Join("/", parts);
         }
 
         private static bool ActiveInPrefab(Transform t, Transform root)

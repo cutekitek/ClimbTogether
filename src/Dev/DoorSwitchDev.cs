@@ -26,7 +26,7 @@ namespace ClimbTogether.Dev
                 {
                     var s = Nearest(p, arg);
                     if (p == null || s == null) return "no player / no door switch matching '" + arg + "'";
-                    float dist = F(parts, 2, 1.5f);
+                    float dist = DevArgs.F(parts, 2, 1.5f);
                     var t = s.Source.transform;
                     var dest = t.position + t.forward * dist;
                     p.Teleport(dest);
@@ -38,7 +38,7 @@ namespace ClimbTogether.Dev
                     if (p == null || s == null) return "no player / no door switch matching '" + arg + "'";
                     var target = s.All().FirstOrDefault(x => x.Door != null && DoorwayGeometry.TryGet(x.Door, out _));
                     if (target == null || !DoorwayGeometry.TryGet(target.Door, out var d)) return $"'{s.Name}': no door geometry";
-                    float off = F(parts, 2, 0f), lat = F(parts, 3, 0f);
+                    float off = DevArgs.F(parts, 2, 0f), lat = DevArgs.F(parts, 3, 0f);
                     var st = s.Source.transform;
                     int side = DoorwayRule.SideOf(d, DoorwayGeometry.V(st.position + st.forward * 1.5f));
                     if (side == 0) side = DoorwayRule.SideOf(d, DoorwayGeometry.V(st.position));
@@ -75,7 +75,7 @@ namespace ClimbTogether.Dev
                 {
                     var s = Nearest(p, arg, levers: true);
                     if (p == null || s == null || !(s.Source is CL_HoldLever lv)) return "no player / no door lever matching '" + arg + "'";
-                    float angle = F(parts, 2, 0f), secs = F(parts, 3, 4f);
+                    float angle = DevArgs.F(parts, 2, 0f), secs = DevArgs.F(parts, 3, 4f);
                     if (parts.Length > 2 && parts[2].StartsWith("snap") && int.TryParse(parts[2].Substring(4), out int si) && lv.snapPoints != null && si >= 0 && si < lv.snapPoints.Length)
                         angle = lv.snapPoints[si].angle;
                     p.StartCoroutine(Hold(lv, s.Id, angle, secs));
@@ -91,9 +91,6 @@ namespace ClimbTogether.Dev
                 default: return null;
             }
         }
-
-        private static float F(string[] parts, int i, float def) =>
-            parts.Length > i && float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : def;
 
         private static readonly AccessTools.FieldRef<CL_HoldLever, float> CurAngle = AccessTools.FieldRefAccess<CL_HoldLever, float>("currentAngle");
 
@@ -214,7 +211,7 @@ namespace ClimbTogether.Dev
                         if (how.StartsWith("GATED")) gated++;
                         string key = how.Split(':')[0];
                         counts[key] = counts.TryGetValue(key, out var n) ? n + 1 : 1;
-                        rows.Add($"{kv.Key} | {PathOf(c.transform, root.transform)} | {c.GetType().Name}.{field} | {how} | doors: {(sized.Count > 0 ? string.Join("; ", sized) : "-")} | not door-sized: {(small.Count > 0 ? string.Join("; ", small) : "-")}");
+                        rows.Add($"{kv.Key} | {DevArgs.PathPlain(c.transform, root.transform)} | {c.GetType().Name}.{field} | {how} | doors: {(sized.Count > 0 ? string.Join("; ", sized) : "-")} | not door-sized: {(small.Count > 0 ? string.Join("; ", small) : "-")}");
                     }
                 }
             }
@@ -278,12 +275,5 @@ namespace ClimbTogether.Dev
                 }
         }
 
-        private static string PathOf(Transform t, Transform root)
-        {
-            var parts = new List<string>();
-            for (var x = t; x != null && x != root; x = x.parent) parts.Add(x.name);
-            parts.Reverse();
-            return string.Join("/", parts);
-        }
     }
 }

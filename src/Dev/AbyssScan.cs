@@ -126,7 +126,7 @@ namespace ClimbTogether.Dev
             foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (mb == null) continue;
-                string path = Path(mb.transform, root.transform) + ":" + mb.GetType().Name;
+                string path = DevArgs.PathFrom(mb.transform, root.transform) + ":" + mb.GetType().Name;
                 if (mb is DEN_Face || mb is UT_FaceController) { sb.Append($"{ctx}: COMPONENT {path} activeSelf={mb.gameObject.activeSelf}\n"); n++; }
                 bool named = mb.name.IndexOf("Reformation", StringComparison.OrdinalIgnoreCase) >= 0 || mb.name.IndexOf("Face", StringComparison.Ordinal) >= 0;
                 n += Fields(sb, ctx, path, mb, mb.GetType(), 0, named);
@@ -191,12 +191,5 @@ namespace ClimbTogether.Dev
             return n;
         }
 
-        private static string Path(Transform t, Transform root)
-        {
-            var parts = new List<string>();
-            for (var x = t; x != null && x != root; x = x.parent) parts.Add(x.name);
-            parts.Reverse();
-            return parts.Count == 0 ? "." : string.Join("/", parts);
-        }
     }
 }

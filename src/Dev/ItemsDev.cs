@@ -16,9 +16,6 @@ namespace ClimbTogether.Dev
     {
         private static readonly List<(GameObject go, Vector3 spot, string name)> _tracked = new List<(GameObject, Vector3, string)>();
 
-        private static float F(string[] parts, int i, float def) =>
-            parts.Length > i && float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : def;
-
         public static string Run(string[] parts, ENT_Player p)
         {
             switch (parts[0])
@@ -30,7 +27,7 @@ namespace ClimbTogether.Dev
                 case "idrop":
                     foreach (var a in parts) if (a.StartsWith("match=", StringComparison.Ordinal)) _match = a.Substring(6);
                     return Drop(p, Array.IndexOf(parts, "bag") > 0);
-                case "worlditems": return WorldItems(p, F(parts, 1, 25f));
+                case "worlditems": return WorldItems(p, DevArgs.F(parts, 1, 25f));
                 case "invlist": return InvList();
                 case "tpmatch":
                 {
@@ -66,7 +63,7 @@ namespace ClimbTogether.Dev
                 case "invshow": return Toggle(true);
                 case "invhide": return Toggle(false);
                 case "itemtrace":
-                    Plugin.Instance.StartCoroutine(Trace(F(parts, 1, 6f), F(parts, 2, 0.5f)));
+                    Plugin.Instance.StartCoroutine(Trace(DevArgs.F(parts, 1, 6f), DevArgs.F(parts, 2, 0.5f)));
                     return $"tracing {_tracked.Count} item(s)";
                 case "throwscan": return ThrowScan();
                 case "throwat": return ThrowAt(p, parts.Length > 1 && parts[1] != "high" ? parts[1] : "", Array.IndexOf(parts, "high") > 0);
@@ -212,17 +209,9 @@ namespace ClimbTogether.Dev
             if (who == null) foreach (var np in PlayerRegistry.All) if (!np.IsLocal) { who = np; break; }
             if (who == null) who = PlayerRegistry.Local;
             GameObject prefab = null;
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs != null)
-                foreach (var holder in dbs)
-                {
-                    var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                    if (db?.entityPrefabs == null) continue;
-                    foreach (var go in db.entityPrefabs)
-                        if (go != null && go.GetComponent<Item_Object>() != null && go.GetComponent<GameEntity>() != null
-                            && go.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) >= 0) { prefab = go; break; }
-                    if (prefab != null) break;
-                }
+            foreach (var go in GameAssets.EntityPrefabs())
+                if (go.GetComponent<Item_Object>() != null && go.GetComponent<GameEntity>() != null
+                    && go.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) >= 0) { prefab = go; break; }
             if (prefab == null) return "no denizen item prefab matching " + frag;
             var tgt = who.TargetObject != null ? who.TargetObject.transform : p.transform;
             var fwd = tgt.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
@@ -279,17 +268,10 @@ namespace ClimbTogether.Dev
 
         internal static IEnumerable<Item_Object> ItemPrefabs()
         {
-            var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
-            if (dbs == null) yield break;
-            foreach (var holder in dbs)
+            foreach (var o in GameAssets.ItemPrefabs())
             {
-                var db = AccessTools.Field(holder.GetType(), "database")?.GetValue(holder) as WKAssetDatabase;
-                if (!(AccessTools.Field(typeof(WKAssetDatabase), "itemPrefabs")?.GetValue(db) is IEnumerable items)) continue;
-                foreach (var o in items)
-                {
-                    var io = (o as GameObject)?.GetComponent<Item_Object>() ?? o as Item_Object;
-                    if (io != null) yield return io;
-                }
+                var io = o.GetComponent<Item_Object>();
+                if (io != null) yield return io;
             }
         }
 

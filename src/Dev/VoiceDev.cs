@@ -11,9 +11,6 @@ namespace ClimbTogether.Dev
 {
     internal static class VoiceDev
     {
-        private static float F(string[] p, int i, float def) =>
-            p.Length > i && float.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : def;
-
         private static NetPeerInfo Peer(string s)
         {
             if (byte.TryParse(s, out byte id)) return Net.GetPeer(id);
@@ -33,7 +30,7 @@ namespace ClimbTogether.Dev
                     var s = new SyntheticSource
                     {
                         Kind = kind == "beeps" ? SyntheticSource.Pattern.Beeps : kind == "silence" ? SyntheticSource.Pattern.Silence : SyntheticSource.Pattern.Tone,
-                        Freq = F(p, 2, 440f), Amp = F(p, 3, 0.3f),
+                        Freq = DevArgs.F(p, 2, 440f), Amp = DevArgs.F(p, 3, 0.3f),
                     };
                     VoiceChat.Synthetic = s;
                     r = "synthetic source: " + s.Name;
@@ -48,7 +45,7 @@ namespace ClimbTogether.Dev
                     r = "input mode " + VoiceConfig.InputMode.Value;
                     break;
                 case "voicethreshold":
-                    VoiceConfig.ThresholdDb.Value = F(p, 1, -42f);
+                    VoiceConfig.ThresholdDb.Value = DevArgs.F(p, 1, -42f);
                     r = "threshold " + VoiceConfig.ThresholdValue + " dB";
                     break;
                 case "voicemic":
@@ -65,7 +62,7 @@ namespace ClimbTogether.Dev
                     var peer = p.Length > 1 ? Peer(p[1]) : null;
                     if (peer == null) { r = "no such peer"; break; }
                     var e = VoiceConfig.Prefs.Get(VoiceChat.KeyOf(peer));
-                    if (p[0] == "voicevol") VoiceUi.SetPlayer(peer, F(p, 2, 100f) / 100f, e.Muted);
+                    if (p[0] == "voicevol") VoiceUi.SetPlayer(peer, DevArgs.F(p, 2, 100f) / 100f, e.Muted);
                     else VoiceUi.SetPlayer(peer, e.Volume, !(p.Length > 2 && p[2] == "off"));
                     var n = VoiceConfig.Prefs.Get(VoiceChat.KeyOf(peer));
                     r = $"{peer.Name}#{peer.Id} key {VoiceChat.KeyOf(peer)}: volume {n.Volume * 100f:0}% muted={n.Muted}; config '{VoiceConfig.PlayerSettings.Value}'";
@@ -74,7 +71,7 @@ namespace ClimbTogether.Dev
                 case "voicehost":
                     if (!Net.IsHost) { r = "not the host"; break; }
                     VoiceConfig.HostEnabled.Value = !(p.Length > 1 && p[1] == "off");
-                    if (p.Length > 2) VoiceConfig.HostRange.Value = VoiceSessionSettings.ClampRange(F(p, 2, 40f));
+                    if (p.Length > 2) VoiceConfig.HostRange.Value = VoiceSessionSettings.ClampRange(DevArgs.F(p, 2, 40f));
                     r = $"host voice {(VoiceConfig.HostEnabled.Value ? "on" : "off")} range {VoiceConfig.HostRangeValue:0}";
                     break;
                 case "voicepausebtn":
@@ -91,14 +88,14 @@ namespace ClimbTogether.Dev
                 case "voicetab": r = VoiceSettingsPage.SelectTab(p.Length > 1 ? p[1] : "audio"); break;
                 case "voicetest": r = VoiceSettingsPage.SetTest(!(p.Length > 1 && p[1] == "off")); break;
                 case "voiceloop": r = VoiceSettingsPage.SetLoop(!(p.Length > 1 && p[1] == "off")); break;
-                case "voicegain": r = VoiceSettingsPage.SetGain(F(p, 1, VoiceMicGain.Default * 100f) / 100f); break;
-                case "voicethresholdui": r = VoiceSettingsPage.SetThreshold(F(p, 1, VoiceMeter.DefaultThresholdDb)); break;
+                case "voicegain": r = VoiceSettingsPage.SetGain(DevArgs.F(p, 1, VoiceMicGain.Default * 100f) / 100f); break;
+                case "voicethresholdui": r = VoiceSettingsPage.SetThreshold(DevArgs.F(p, 1, VoiceMeter.DefaultThresholdDb)); break;
                 case "voicedevice": r = VoiceSettingsPage.Device(p.Length > 1 ? string.Join(" ", p, 1, p.Length - 1) : "list"); break;
                 case "voicemeter": r = VoiceSettingsPage.Describe(); break;
                 case "voicemixprobe":
-                    r = VoiceMixProbe.Start(F(p, 1, 2f), (int)F(p, 2, 3f));
+                    r = VoiceMixProbe.Start(DevArgs.F(p, 1, 2f), (int)DevArgs.F(p, 2, 3f));
                     break;
-                case "voicemixsplit": r = VoiceMixProbe.StartSplit(F(p, 1, 2f), (int)F(p, 2, 1f)); break;
+                case "voicemixsplit": r = VoiceMixProbe.StartSplit(DevArgs.F(p, 1, 2f), (int)DevArgs.F(p, 2, 1f)); break;
                 case "voicelevels": r = VoiceMixProbe.Levels(); break;
                 case "voicemixer":
                     VoiceConfig.OutputMixer.Value = p.Length > 1 && p[1] == "ui" ? VoiceOutputMixer.UI : p.Length > 1 && p[1] == "game" ? VoiceOutputMixer.Game : VoiceOutputMixer.None;
@@ -106,12 +103,12 @@ namespace ClimbTogether.Dev
                     break;
                 case "voiceagc":
                     VoiceConfig.AutoGain.Value = !(p.Length > 1 && p[1] == "off");
-                    if (p.Length > 2) VoiceConfig.AutoGainTargetDb.Value = F(p, 2, -16f);
-                    if (p.Length > 3) VoiceConfig.AutoGainMaxBoostDb.Value = F(p, 3, 18f);
+                    if (p.Length > 2) VoiceConfig.AutoGainTargetDb.Value = DevArgs.F(p, 2, -16f);
+                    if (p.Length > 3) VoiceConfig.AutoGainMaxBoostDb.Value = DevArgs.F(p, 3, 18f);
                     r = $"auto gain {VoiceConfig.AutoGainValue} target {VoiceConfig.AutoGainTargetValue:0} dB max boost {VoiceConfig.AutoGainMaxBoostValue:0} dB";
                     break;
                 case "voiceboost":
-                    VoiceConfig.PlaybackBoostDb.Value = F(p, 1, VoicePlayback.DefaultBoostDb);
+                    VoiceConfig.PlaybackBoostDb.Value = DevArgs.F(p, 1, VoicePlayback.DefaultBoostDb);
                     r = $"playback boost {VoiceConfig.PlaybackBoostValue:0} dB";
                     break;
                 case "voicerxgain":
