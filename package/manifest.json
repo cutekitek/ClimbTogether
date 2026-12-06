@@ -1,6 +1,6 @@
 {
   "name": "ClimbTogether",
-  "version_number": "0.3.13",
+  "version_number": "1.0.0",
   "website_url": "",
   "description": "Co-op multiplayer for up to 4 players. Climb the same tower together over Steam or LAN: shared world, enemies and items, respawn at the next breakroom, game over only when everyone is dead.",
   "dependencies": [
