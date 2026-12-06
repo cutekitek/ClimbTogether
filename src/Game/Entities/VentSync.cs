@@ -20,7 +20,6 @@ namespace ClimbTogether.Game.Entities
         private static readonly AccessTools.FieldRef<DEN_VentThing, int> LastArmId = AccessTools.FieldRefAccess<DEN_VentThing, int>("lastArmID");
         private static readonly AccessTools.FieldRef<DEN_VentThing, List<Transform>> Arms = AccessTools.FieldRefAccess<DEN_VentThing, List<Transform>>("arms");
         private static readonly AccessTools.FieldRef<DEN_VentThing, List<MeshRenderer>> ArmRenderers = AccessTools.FieldRefAccess<DEN_VentThing, List<MeshRenderer>>("armRenderers");
-        private static readonly AccessTools.FieldRef<GameEntity, bool> GrappledF = AccessTools.FieldRefAccess<GameEntity, bool>("grappled");
         private static readonly MethodInfo DropHandSpriteM = AccessTools.Method(typeof(DEN_VentThing), "DropHandSprite");
         private static readonly int SlackId = Shader.PropertyToID("_Slack");
         private static readonly int WiggleId = Shader.PropertyToID("_Wiggle");
@@ -381,7 +380,7 @@ namespace ClimbTogether.Game.Entities
             byte tgt = HasAuthority && v.target != null ? (AIPlayer.ForTransform(v.target)?.Peer ?? NetConst.InvalidPeer) : NetConst.InvalidPeer;
             return $"target={(tgt == NetConst.InvalidPeer ? "-" : "#" + tgt)} grab={(GrabbedPeer == NetConst.InvalidPeer ? "-" : "#" + GrabbedPeer)} " +
                    $"retreating={(HasAuthority ? Retreating(v) : _repRetreating)} hand {handD:0.0} m out, arms {(HasAuthority ? CountActive(Arms(v)) : _repArms.Count)}, " +
-                   $"localGrappled={(lp != null && GrappledF(lp))} victimHere={_victim} | {VentBrain.Describe()}";
+                   $"localGrappled={(lp != null && GameFields.EntityGrappled(lp))} victimHere={_victim} | {VentBrain.Describe()}";
         }
 
         private static int CountActive(List<Transform> arms)

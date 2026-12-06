@@ -214,7 +214,7 @@ namespace ClimbTogether.Game.Interact
         private static bool CatchUpLever(NetId id, CL_HoldLever lv, int angle)
         {
             if (lv == null || Clickables.IsHeld(id) || lv.locked) return false;
-            float cur = Clickables.CurrentAngle(lv);
+            float cur = GameFields.HoldLeverAngle(lv);
             if (Mathf.Abs(cur - angle) < 2f) return false;
             using (InteractScope.Apply()) lv.ForceAngle(angle);
             LeversSet++;
@@ -239,7 +239,7 @@ namespace ClimbTogether.Game.Interact
         }
 
 
-        private static int LeverValue(CL_HoldLever lv) => Mathf.RoundToInt(Clickables.CurrentAngle(lv));
+        private static int LeverValue(CL_HoldLever lv) => Mathf.RoundToInt(GameFields.HoldLeverAngle(lv));
 
         private static void PollHost()
         {

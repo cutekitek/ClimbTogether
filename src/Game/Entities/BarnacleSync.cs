@@ -261,7 +261,6 @@ namespace ClimbTogether.Game.Entities
     {
         public static int HitsSent, HitsApplied, HitsRejected, ReleasesSent, ReleasesApplied, WatchdogClears;
 
-        private static readonly AccessTools.FieldRef<GameEntity, bool> GrappledF = AccessTools.FieldRefAccess<GameEntity, bool>("grappled");
         private static readonly FieldInfo GrapplersF = AccessTools.Field(typeof(GameEntity), "grapplers");
         private static float _watchUntil;
 
@@ -350,7 +349,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.IsClient || Time.time > _watchUntil) return;
             var lp = ENT_Player.GetPlayer();
-            if (lp == null || !GrappledF(lp)) return;
+            if (lp == null || !GameFields.EntityGrappled(lp)) return;
             var all = BarnacleNet.AllBarnacles;
             for (int i = 0; i < all.Count; i++) if (all[i] != null && all[i].GrabbingLocal) return;
             if (GrapplersF?.GetValue(lp) is ICollection c && c.Count > 0) return;

@@ -19,7 +19,6 @@ namespace ClimbTogether.Game.Interact
             public bool LocalInside;
         }
 
-        private static readonly AccessTools.FieldRef<UT_ChamberLoader, M_Chamber> Spawned = AccessTools.FieldRefAccess<UT_ChamberLoader, M_Chamber>("spawnedChamber");
 
         private static readonly Dictionary<int, bool> _entryControl = new Dictionary<int, bool>();
         private static readonly HashSet<int> _privateLoaders = new HashSet<int>();
@@ -73,7 +72,7 @@ namespace ClimbTogether.Game.Interact
         internal static void AfterLoad(UT_ChamberLoader l)
         {
             if (!Net.Active || Disabled || !IsPrivateLoader(l)) return;
-            var ch = Spawned(l);
+            var ch = GameFields.ChamberLoaderSpawned(l);
             if (ch == null) return;
             if (!StaticIds.TryGet(l.transform, out var lid) || !lid.IsStatic)
             {

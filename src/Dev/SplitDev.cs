@@ -147,7 +147,7 @@ namespace ClimbTogether.Dev
                 if (pr == null || !pr.gameObject.scene.IsValid() || (pr.transform.position - at).sqrMagnitude > r * r) continue;
                 var lvl = pr.GetComponentInParent<M_Level>();
                 sb.Append($"\n  {pr.name} [{(lvl != null ? lvl.name : "-")}] at {pr.transform.position} vicinity={pr.playerVicinity} runOnce={pr.runOnce} " +
-                          $"hasRun={Game.Interact.Doors.RadiusHasRun(pr)} active={pr.isActiveAndEnabled} gated={!Game.Interact.Doors.RadiusMayRun(pr)} d=");
+                          $"hasRun={GameFields.TriggerRadiusHasRun(pr)} active={pr.isActiveAndEnabled} gated={!Game.Interact.Doors.RadiusMayRun(pr)} d=");
                 foreach (var pl in PlayerRegistry.All)
                     if (pl != null) sb.Append($"{pl.Name}:{Vector3.Distance(pl.Position, pr.transform.position):F1}{(Areas.IsAway(pl) ? "(away)" : "")} ");
             }

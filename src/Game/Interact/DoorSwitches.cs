@@ -418,7 +418,6 @@ namespace ClimbTogether.Game.Interact
             s.Permit = m.Allowed; s.Text = m.Text ?? "";
         }
 
-        private static readonly AccessTools.FieldRef<CL_HoldLever, float> CurAngle = AccessTools.FieldRefAccess<CL_HoldLever, float>("currentAngle");
         private static readonly AccessTools.FieldRef<CL_HoldLever, float> TargetAngle = AccessTools.FieldRefAccess<CL_HoldLever, float>("targetAngle");
         private static readonly AccessTools.FieldRef<CL_HoldLever, float> LastAngle = AccessTools.FieldRefAccess<CL_HoldLever, float>("lastAngle");
         public const float SnapGuard = 1.5f;
@@ -428,7 +427,7 @@ namespace ClimbTogether.Game.Interact
             if (!Net.Active || lv == null || !_byInstance.TryGetValue(lv.GetInstanceID(), out var s)) return;
             if (s.Permit) { s.HoldAngle = float.NaN; return; }
             bool clamped = false;
-            float cur = CurAngle(lv), tgt = TargetAngle(lv);
+            float cur = GameFields.HoldLeverAngle(lv), tgt = TargetAngle(lv);
             if (lv.snapPoints != null)
                 foreach (var kv in s.Snaps)
                 {
@@ -450,7 +449,7 @@ namespace ClimbTogether.Game.Interact
                 if ((tgt - s.HoldAngle) * dir > 0.01f) { tgt = s.HoldAngle; clamped = true; }
             }
             if (!clamped) return;
-            CurAngle(lv) = cur; TargetAngle(lv) = tgt;
+            GameFields.HoldLeverAngle(lv) = cur; TargetAngle(lv) = tgt;
             LeverClamps++;
             if (LocalHolds(s) && Time.unscaledTime - s.LastToast > 3f)
             {

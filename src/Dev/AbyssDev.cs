@@ -34,7 +34,7 @@ namespace ClimbTogether.Dev
                 if (z == null || (z.transform.position - from).sqrMagnitude > r * r) continue;
                 var col = z.GetComponent<Collider>();
                 StaticIds.TryGet(z.transform, out var id);
-                sb.Append($"\n  {z.name} {id} bounds={(col != null ? col.bounds.ToString() : "-")} runOnce={z.runOnce} hasRun={Game.Interact.Doors.ZoneHasRun(z)} gated={Game.Interact.Doors.IsGated(z)}");
+                sb.Append($"\n  {z.name} {id} bounds={(col != null ? col.bounds.ToString() : "-")} runOnce={z.runOnce} hasRun={GameFields.TriggerZoneHasRun(z)} gated={Game.Interact.Doors.IsGated(z)}");
             }
             foreach (var d in UnityEngine.Object.FindObjectsByType<UT_Door>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {

@@ -12,7 +12,6 @@ namespace ClimbTogether.Game.Entities
         public static int Bounces, ReplicaBounces;
         private static float _nextLog;
 
-        private static readonly AccessTools.FieldRef<Projectile, Vector3> Velocity = AccessTools.FieldRefAccess<Projectile, Vector3>("velocity");
         private static readonly AccessTools.FieldRef<Projectile, List<GameObject>> IgnoreObjects = AccessTools.FieldRefAccess<Projectile, List<GameObject>>("ignoreObjects");
 
         public const float BounceKeep = 0.3f;
@@ -33,7 +32,6 @@ namespace ClimbTogether.Game.Entities
             return null;
         }
 
-        private static readonly AccessTools.FieldRef<Projectile, GameEntity> SourceEntity = AccessTools.FieldRefAccess<Projectile, GameEntity>("sourceEntity");
         private static readonly AccessTools.FieldRef<Projectile, Item> HitItem = AccessTools.FieldRefAccess<Projectile, Item>("hitItem");
 
         private static Projectile _lastP;
@@ -41,7 +39,7 @@ namespace ClimbTogether.Game.Entities
 
         internal static bool IsSticking(Projectile p)
         {
-            var src = SourceEntity(p);
+            var src = GameFields.ProjectileSource(p);
             bool fromPlayer = src is ENT_Player || src is RemotePlayerProxy;
             if (!fromPlayer) return false;
             var ht = p.hitType;
@@ -90,10 +88,10 @@ namespace ClimbTogether.Game.Entities
             bool returning = (p is Projectile_ReturnRebar rr && rr.returning) || (p is Projectile_Boomerang b && b.returning);
             if (!returning)
             {
-                var v = Velocity(p);
+                var v = GameFields.ProjectileVelocity(p);
                 Vector3 n = hit.normal.sqrMagnitude > 0.5f ? hit.normal : -v.normalized;
                 if (Vector3.Dot(v, n) < 0f) v = Vector3.Reflect(v, n);
-                Velocity(p) = v * BounceKeep;
+                GameFields.ProjectileVelocity(p) = v * BounceKeep;
                 p.transform.position = p.lastPos;
             }
             bool replica = p.GetComponent<ProjectileReplica>() != null;

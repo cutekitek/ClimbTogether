@@ -10,7 +10,6 @@ namespace ClimbTogether.Game.Entities
     internal static class MassScopes
     {
         private static readonly Dictionary<int, bool> _massChain = new Dictionary<int, bool>();
-        private static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> RHasRun = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("hasRun");
         private static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> RInside = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("isInside");
         private static readonly Dictionary<UT_EventController.EventContainer, byte> _delayed = new Dictionary<UT_EventController.EventContainer, byte>();
 
@@ -70,7 +69,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.Active || pr == null || !ReachesMass(pr, pr.enterEvent, pr.exitEvent)) return true;
             if (!ClimbTogether.Game.Interact.Doors.RadiusMayRun(pr)) return false;
-            if ((pr.runOnce && RHasRun(pr)) || CL_GameManager.gMan == null) return false;
+            if ((pr.runOnce && GameFields.TriggerRadiusHasRun(pr)) || CL_GameManager.gMan == null) return false;
             var me = ENT_Player.GetPlayer();
             var local = PlayerRegistry.Local;
             bool alive = me != null && !me.dead && (local == null || local.Alive);
@@ -83,7 +82,7 @@ namespace ClimbTogether.Game.Entities
             else if (!RInside(pr))
             {
                 RInside(pr) = true;
-                RHasRun(pr) = true;
+                GameFields.TriggerRadiusHasRun(pr) = true;
                 CtLog.Debug($"[Entities] mass radius '{pr.name}' fired for the local player");
                 Invoke(pr.enterEvent);
             }

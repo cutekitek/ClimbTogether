@@ -79,7 +79,7 @@ namespace ClimbTogether.Dev
                     if (parts.Length > 2 && parts[2].StartsWith("snap") && int.TryParse(parts[2].Substring(4), out int si) && lv.snapPoints != null && si >= 0 && si < lv.snapPoints.Length)
                         angle = lv.snapPoints[si].angle;
                     p.StartCoroutine(Hold(lv, s.Id, angle, secs));
-                    return $"holding lever '{s.Name}' {s.Id} toward {angle:0} deg for {secs:0.#} s (now {CurAngle(lv):0.0})";
+                    return $"holding lever '{s.Name}' {s.Id} toward {angle:0} deg for {secs:0.#} s (now {GameFields.HoldLeverAngle(lv):0.0})";
                 }
                 case "doorstate":
                 {
@@ -92,27 +92,26 @@ namespace ClimbTogether.Dev
             }
         }
 
-        private static readonly AccessTools.FieldRef<CL_HoldLever, float> CurAngle = AccessTools.FieldRefAccess<CL_HoldLever, float>("currentAngle");
 
         private static IEnumerator Hold(CL_HoldLever lv, NetId id, float angle, float secs)
         {
             if (Net.IsClient) Net.Send(new HoldChange { Id = id, Start = true, Value = lv.curValue }, Target.Host);
             float end = Time.time + secs;
-            CtLog.Info($"[Dev] leverhold '{lv.name}': start at {CurAngle(lv):0.0}");
+            CtLog.Info($"[Dev] leverhold '{lv.name}': start at {GameFields.HoldLeverAngle(lv):0.0}");
             while (Time.time < end && lv != null)
             {
-                lv.ForceAngle(Mathf.MoveTowards(CurAngle(lv), angle, 40f));
-                if (Net.IsClient) Net.Send(new LeverAngle { Id = id, Angle = CurAngle(lv) }, Target.Host, Delivery.Unreliable);
+                lv.ForceAngle(Mathf.MoveTowards(GameFields.HoldLeverAngle(lv), angle, 40f));
+                if (Net.IsClient) Net.Send(new LeverAngle { Id = id, Angle = GameFields.HoldLeverAngle(lv) }, Target.Host, Delivery.Unreliable);
                 yield return new WaitForSeconds(0.1f);
             }
             if (lv == null) yield break;
             if (Net.IsClient)
             {
-                Net.Send(new LeverAngle { Id = id, Angle = CurAngle(lv) }, Target.Host);
+                Net.Send(new LeverAngle { Id = id, Angle = GameFields.HoldLeverAngle(lv) }, Target.Host);
                 Net.Send(new HoldChange { Id = id, Start = false, Value = lv.curValue }, Target.Host);
             }
             var snaps = lv.snapPoints == null ? "" : string.Join(",", lv.snapPoints.Select(sp => $"{sp.angle:0}{(sp.isActive ? "*" : "")}"));
-            CtLog.Info($"[Dev] leverhold '{lv.name}': released at {CurAngle(lv):0.0} (snaps {snaps})");
+            CtLog.Info($"[Dev] leverhold '{lv.name}': released at {GameFields.HoldLeverAngle(lv):0.0} (snaps {snaps})");
         }
 
         private static string DoorState(DoorSwitches.Switch s)
@@ -138,7 +137,7 @@ namespace ClimbTogether.Dev
             }
             if (s.Source is CL_ToggleButton tb) sb.Append($"toggle state={tb.state}; ");
             if (s.Source is CL_Button b) sb.Append($"presses={Clickables.Presses(b)}");
-            if (s.Source is CL_HoldLever lv) sb.Append($"angle={CurAngle(lv):0.0} permit={s.Permit} snaps=" + (lv.snapPoints == null ? "-" : string.Join(",", lv.snapPoints.Select(sp => $"{sp.angle:0}+-{sp.snapRange:0}{(sp.isActive ? "*" : "")}"))) + $" range={lv.minAngle:0}..{lv.maxAngle:0}");
+            if (s.Source is CL_HoldLever lv) sb.Append($"angle={GameFields.HoldLeverAngle(lv):0.0} permit={s.Permit} snaps=" + (lv.snapPoints == null ? "-" : string.Join(",", lv.snapPoints.Select(sp => $"{sp.angle:0}+-{sp.snapRange:0}{(sp.isActive ? "*" : "")}"))) + $" range={lv.minAngle:0}..{lv.maxAngle:0}");
             return sb.ToString();
         }
 

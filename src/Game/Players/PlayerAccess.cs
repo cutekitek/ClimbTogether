@@ -10,9 +10,8 @@ namespace ClimbTogether.Game.Players
     {
         private static readonly AccessTools.FieldRef<ENT_Player, float> _camY = GameReflection.Ref<ENT_Player, float>("camY");
         private static readonly AccessTools.FieldRef<ENT_Player, Vector3> _vel = GameReflection.Ref<ENT_Player, Vector3>("vel");
-        private static readonly AccessTools.FieldRef<GameEntity, bool> _grappled = GameReflection.Ref<GameEntity, bool>("grappled");
 
-        public static bool EntityGrappled(GameEntity e) => _grappled != null && e != null && _grappled(e);
+        public static bool EntityGrappled(GameEntity e) => GameFields.EntityGrappled != null && e != null && GameFields.EntityGrappled(e);
 
         private static readonly FieldInfo _gmDead = AccessTools.Field(typeof(CL_GameManager), "dead");
         private static readonly MethodInfo _endGameSequence = AccessTools.Method(typeof(CL_GameManager), "EndGameSequence", new[] { typeof(bool) });

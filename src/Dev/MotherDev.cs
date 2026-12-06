@@ -30,7 +30,7 @@ namespace ClimbTogether.Dev
             foreach (var tg in root.GetComponentsInChildren<UT_Toggle>(true))
                 if (tg.name.StartsWith("ENV_HabBlueDoor")) sb.Append($" | {tg.name} toggle={tg.active}");
             foreach (var z in root.GetComponentsInChildren<UT_TriggerZone>(true))
-                if (z.name == "Infested Labs Generator") sb.Append($" | InfestedGen hasRun={Doors_ZoneHasRun(z)}");
+                if (z.name == "Infested Labs Generator") sb.Append($" | InfestedGen hasRun={GameFields.TriggerZoneHasRun(z)}");
             foreach (var n in new[] { "Psychic Supressor", "Sequence_Greetings", "Hot Zone Generator", "UT_PsychicLookat", "Creature Kill Zone", "Tendrils" })
             {
                 var t = Find(root, n);
@@ -39,8 +39,6 @@ namespace ClimbTogether.Dev
             sb.Append($" | local alive={!p.IsDead()} flags sacrificed={CL_GameManager.HasActiveFlag("session_sacrificed_grub")}");
             return sb.ToString();
         }
-
-        private static bool Doors_ZoneHasRun(UT_TriggerZone z) => Game.Interact.Doors.ZoneHasRun(z);
 
         private static Transform Find(Transform root, string name)
         {

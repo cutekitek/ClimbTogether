@@ -14,7 +14,6 @@ namespace ClimbTogether.Dev
 {
     internal static partial class EntityProbe
     {
-        private static readonly AccessTools.FieldRef<Projectile, Vector3> PVelocity = AccessTools.FieldRefAccess<Projectile, Vector3>("velocity");
         private static string VentDescribe(EntityNet net) => net is VentNet v ? " " + v.Describe() : "";
         private static string TurretDescribe(EntityNet net) => net is TurretNet t ? " " + t.DescribeCarry() : "";
 
@@ -103,7 +102,7 @@ namespace ClimbTogether.Dev
                 if (p == null || Vector3.Distance(p.transform.position, near) > radius) continue;
                 var rep = p.GetComponent<ProjectileReplica>();
                 sb.Append('\n').Append(p.name).Append(rep != null ? $" [replica of #{rep.Owner}]" : p.GetComponent<ProjectileOrigin>() != null ? " [origin]" : " [local]")
-                  .Append($" lifetime {p.lifetime:0.0} vel {PVelocity(p).magnitude:0.0}");
+                  .Append($" lifetime {p.lifetime:0.0} vel {GameFields.ProjectileVelocity(p).magnitude:0.0}");
                 if (p is Projectile_Homing h && h.targetComponent != null)
                     sb.Append(" target ").Append(h.targetComponent.target?.targetTransform != null ? h.targetComponent.target.targetTransform.name : "none");
                 if (p is Projectile_Boomerang b) sb.Append(" returning=").Append(b.returning);

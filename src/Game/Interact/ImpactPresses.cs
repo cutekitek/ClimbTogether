@@ -19,7 +19,6 @@ namespace ClimbTogether.Game.Interact
 
     public static class ImpactPresses
     {
-        private static readonly AccessTools.FieldRef<Projectile, GameEntity> SourceEntity = AccessTools.FieldRefAccess<Projectile, GameEntity>("sourceEntity");
 
         private static int _scope;
         private static byte _kind;
@@ -103,7 +102,7 @@ namespace ClimbTogether.Game.Interact
             if (p == null) return true;
             var lp = ENT_Player.GetPlayer();
             GameEntity src;
-            try { src = SourceEntity(p); } catch { return false; }
+            try { src = GameFields.ProjectileSource(p); } catch { return false; }
             return lp != null && src != null && src == (GameEntity)lp;
         }
 

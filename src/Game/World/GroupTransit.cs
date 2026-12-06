@@ -15,10 +15,7 @@ namespace ClimbTogether.Game.World
         internal const byte Board = 1, Domain = 2, Exit = 3;
         private static readonly string[] StageNames = { "-", "board", "domain", "exit" };
 
-        private static readonly AccessTools.FieldRef<UT_TriggerZone, bool> Z_hasRun = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRun");
-        private static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> R_hasRun = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("hasRun");
         private static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> R_inside = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("isInside");
-        private static readonly AccessTools.FieldRef<UT_ChamberLoader, M_Chamber> CL_spawned = AccessTools.FieldRefAccess<UT_ChamberLoader, M_Chamber>("spawnedChamber");
 
         private static readonly Dictionary<NetId, byte> _local = new Dictionary<NetId, byte>();
         private static readonly Dictionary<NetId, byte> _fired = new Dictionary<NetId, byte>();
@@ -108,7 +105,7 @@ namespace ClimbTogether.Game.World
             var g = GeneratorOf(d);
             if (g != null && g.unparentAndDestroyAfterSwitch && g.transform.parent != null) g.transform.parent = null;
             var loader = d.GetComponent<UT_ChamberLoader>();
-            if (loader != null && CL_spawned != null && CL_spawned(loader) != null) return true;
+            if (loader != null && GameFields.ChamberLoaderSpawned != null && GameFields.ChamberLoaderSpawned(loader) != null) return true;
             CtLog.Info("[Transit] exit without the domain chamber here: generating directly");
             if (g != null) g.Generate();
             d.DestroyDiver();
@@ -131,7 +128,7 @@ namespace ClimbTogether.Game.World
 
         public static void LocalRadiusTick(UT_PlayerTriggerRadius pr)
         {
-            if (pr.runOnce && R_hasRun(pr)) return;
+            if (pr.runOnce && GameFields.TriggerRadiusHasRun(pr)) return;
             var me = ENT_Player.GetPlayer();
             if (CL_GameManager.gMan == null || me == null) return;
             float d = LocalAlive() ? Vector3.Distance(me.transform.position, pr.transform.position) : float.PositiveInfinity;
@@ -142,7 +139,7 @@ namespace ClimbTogether.Game.World
             else if (!R_inside(pr))
             {
                 R_inside(pr) = true;
-                R_hasRun(pr) = true;
+                GameFields.TriggerRadiusHasRun(pr) = true;
                 pr.enterEvent.Invoke();
             }
         }
@@ -286,7 +283,7 @@ namespace ClimbTogether.Game.World
             Transform level = LevelSpace.TryGetLevel(anchor.LevelInstance, out var lt) ? lt : null;
             var zone = FindZone(level, nameof(DEN_HadalDiver.PullPlayerToTail)) ?? FindZone(d.transform, nameof(DEN_HadalDiver.PullPlayerToTail));
             if (zone == null) { CtLog.Warn("[Transit] board: no jump zone (PullPlayerToTail) found"); return; }
-            Z_hasRun(zone) = true;
+            GameFields.TriggerZoneHasRun(zone) = true;
             var bc = zone.GetComponent<BoxCollider>();
             var center = bc != null ? zone.transform.TransformPoint(bc.center) : zone.transform.position;
             var pos = Spread(center, zone.transform.rotation);
@@ -301,7 +298,7 @@ namespace ClimbTogether.Game.World
             if (StaticIds.TryGet(d.transform, out var id)) LevelSpace.TryGetLevel(id.LevelInstance, out level);
             var zone = FindZone(d.transform, nameof(DEN_HadalDiver.BeginDive)) ?? FindZone(level, nameof(DEN_HadalDiver.BeginDive));
             if (zone == null) { CtLog.Warn("[Transit] domain: no EnterDomain zone (BeginDive) found"); return; }
-            Z_hasRun(zone) = true;
+            GameFields.TriggerZoneHasRun(zone) = true;
             using (ForceScope.Begin()) zone.onEnter.Invoke(me.transform);
             CtLog.Info($"[Transit] local player entered the diver domain (forced) via '{zone.name}'");
         }
@@ -414,7 +411,7 @@ namespace ClimbTogether.Game.World
             if (d != null && StaticIds.TryGet(d.transform, out var id))
             {
                 var loader = d.GetComponent<UT_ChamberLoader>();
-                sb.Append($" {id} local={Name(LocalStage(id))} fired={(_fired.TryGetValue(id, out var f) ? Name(f) : "-")} chamber={(loader != null && CL_spawned(loader) != null)}");
+                sb.Append($" {id} local={Name(LocalStage(id))} fired={(_fired.TryGetValue(id, out var f) ? Name(f) : "-")} chamber={(loader != null && GameFields.ChamberLoaderSpawned(loader) != null)}");
                 var me = ENT_Player.GetPlayer();
                 foreach (var r in d.GetComponentsInChildren<UT_PlayerTriggerRadius>(true))
                 {
@@ -427,7 +424,7 @@ namespace ClimbTogether.Game.World
                         else if (mn == nameof(UT_HadalDiverController.ExitDiver)) role = "head";
                     }
                     if (role == null) continue;
-                    sb.Append($" {role}@{LevelSpace.ToLocal(r.transform.position, out var rl)}:{rl} d={(me != null ? Vector3.Distance(me.transform.position, r.transform.position) : -1f):F0} mover={(mover != null && mover.active)}{(mover != null && mover.resetFallingDistance ? "(resetfall)" : "")} ran={R_hasRun(r)} act={r.gameObject.activeInHierarchy}");
+                    sb.Append($" {role}@{LevelSpace.ToLocal(r.transform.position, out var rl)}:{rl} d={(me != null ? Vector3.Distance(me.transform.position, r.transform.position) : -1f):F0} mover={(mover != null && mover.active)}{(mover != null && mover.resetFallingDistance ? "(resetfall)" : "")} ran={GameFields.TriggerRadiusHasRun(r)} act={r.gameObject.activeInHierarchy}");
                 }
             }
             var wl = WorldLoader.instance;
@@ -467,7 +464,7 @@ namespace ClimbTogether.Game.World
             if (d == null || me == null) return "no active diver";
             var zone = FindZone(d.transform, nameof(DEN_HadalDiver.BeginDive));
             if (zone == null) return "no EnterDomain zone";
-            Z_hasRun(zone) = true;
+            GameFields.TriggerZoneHasRun(zone) = true;
             zone.onEnter.Invoke(me.transform);
             return $"entered the domain via '{zone.name}'";
         }
@@ -478,7 +475,7 @@ namespace ClimbTogether.Game.World
             if (d == null || me == null) return "no active diver";
             var zone = FindZone(d.transform, "FadeTo");
             if (zone == null) return "no head exit zone (BeginDive first)";
-            Z_hasRun(zone) = true;
+            GameFields.TriggerZoneHasRun(zone) = true;
             zone.onEnter.Invoke(me.transform);
             UT_PlayerTriggerRadius target = null;
             foreach (var r in zone.transform.parent.GetComponentsInChildren<UT_PlayerTriggerRadius>(true))

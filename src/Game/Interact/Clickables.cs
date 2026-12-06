@@ -10,7 +10,6 @@ namespace ClimbTogether.Game.Interact
     {
         internal static readonly AccessTools.FieldRef<CL_Button, bool> Cooldown = AccessTools.FieldRefAccess<CL_Button, bool>("cooldown");
         internal static readonly AccessTools.FieldRef<CL_Button, int> Presses = AccessTools.FieldRefAccess<CL_Button, int>("presses");
-        internal static readonly AccessTools.FieldRef<CL_HoldLever, float> CurrentAngle = AccessTools.FieldRefAccess<CL_HoldLever, float>("currentAngle");
 
         private static readonly Dictionary<NetId, byte> _holders = new Dictionary<NetId, byte>();
         private static readonly Dictionary<NetId, CL_HoldLever> _localLevers = new Dictionary<NetId, CL_HoldLever>();
@@ -223,7 +222,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var kv in _localLevers)
             {
                 if (kv.Value == null) continue;
-                Net.Send(new LeverAngle { Id = kv.Key, Angle = CurrentAngle(kv.Value) }, Net.IsHost ? Target.Others : Target.Host, Delivery.Unreliable);
+                Net.Send(new LeverAngle { Id = kv.Key, Angle = GameFields.HoldLeverAngle(kv.Value) }, Net.IsHost ? Target.Others : Target.Host, Delivery.Unreliable);
             }
         }
 

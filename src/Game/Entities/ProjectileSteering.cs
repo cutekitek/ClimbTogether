@@ -12,7 +12,6 @@ namespace ClimbTogether.Game.Entities
     {
         public static int PosesSent, EndsSent, ReplicasEnded, ReplicasTimedOut, PlayerTargetsSkipped;
 
-        private static readonly AccessTools.FieldRef<Projectile, GameEntity> SourceEntity = AccessTools.FieldRefAccess<Projectile, GameEntity>("sourceEntity");
 
         public static bool IsSteered(Projectile p) => p is Projectile_Boomerang || p is Projectile_ReturnRebar || p is Projectile_Homing;
 
@@ -24,7 +23,7 @@ namespace ClimbTogether.Game.Entities
             if (self == null || candidate == null) return false;
             var p = self.GetComponent<Projectile>();
             if (p == null) return false;
-            var src = SourceEntity(p);
+            var src = GameFields.ProjectileSource(p);
             bool playerShot = src != null && (src is ENT_Player || AIPlayer.ForEntity(src) != null);
             if (!playerShot) return false;
             if (candidate.GetComponent<ENT_Player>() != null || candidate.GetComponent<RemotePlayerProxy>() != null || AIPlayer.ForTransform(candidate) != null)

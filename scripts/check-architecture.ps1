@@ -50,6 +50,8 @@ $rangeOwners = @(
 )
 $messageIds = @{}
 
+$sharedFields = [regex]::Matches([IO.File]::ReadAllText((Join-Path $src 'Core\GameFields.cs')), 'Ref<(\w+), [\w.]+>\("(\w+)"\)') | ForEach-Object { [pscustomobject]@{ Type = $_.Groups[1].Value; Field = $_.Groups[2].Value } }
+
 foreach ($f in $csFiles) {
     $code = Remove-Strings $f.Text
 
@@ -64,6 +66,12 @@ foreach ($f in $csFiles) {
     if ($f.Text -match '"\d+\.\d+\.\d+"' -and $f.Rel -match '^src/Core/') { Add-Failure 'single-version' "$($f.Rel) hard-codes a version string" }
 
     if ([IO.Path]::GetFileNameWithoutExtension($f.Path) -match '\D\d+$') { Add-Failure 'file-naming' "$($f.Rel) has a numbered file name" }
+
+    if ($f.Rel -ne 'src/Core/GameFields.cs') {
+        foreach ($sf in $sharedFields) {
+            if ($f.Text -match ('(Ref|RefAccess|Field)\s*<\s*' + $sf.Type + '\s*,[^>]*>\s*\(\s*"' + $sf.Field + '"')) { Add-Failure 'single-field-map' "$($f.Rel) maps $($sf.Type).$($sf.Field); use GameFields" }
+        }
+    }
 
     $owner = $null
     foreach ($o in $rangeOwners) { if ($f.Rel -match $o.Folder) { $owner = $o.Base; break } }

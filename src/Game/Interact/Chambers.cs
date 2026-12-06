@@ -29,7 +29,6 @@ namespace ClimbTogether.Game.Interact
 
         private static readonly Vector3 HostOffset = new Vector3(2000f, 0f, 0f);
 
-        private static readonly AccessTools.FieldRef<UT_ChamberLoader, M_Chamber> Spawned = AccessTools.FieldRefAccess<UT_ChamberLoader, M_Chamber>("spawnedChamber");
         private static readonly AccessTools.FieldRef<UT_ChamberLoader, PcgRandom> LoaderRng = AccessTools.FieldRefAccess<UT_ChamberLoader, PcgRandom>("rng");
         private static readonly AccessTools.FieldRef<UT_ChamberLoader, Vector3> ExitPos = AccessTools.FieldRefAccess<UT_ChamberLoader, Vector3>("exitPlayerPosition");
         private static readonly AccessTools.FieldRef<UT_ChamberLoader, Quaternion> ExitRot = AccessTools.FieldRefAccess<UT_ChamberLoader, Quaternion>("exitPlayerRotation");
@@ -77,7 +76,7 @@ namespace ClimbTogether.Game.Interact
             ch.gameObject.SetActive(false);
             ch.seedSalt = rng.Next();
             WorldLoader.instance?.GetHandholdManager()?.LoadHandholds(ch.gameObject);
-            Spawned(l) = ch;
+            GameFields.ChamberLoaderSpawned(l) = ch;
             var rec = Register(l, ch);
             if (rec != null) rec.HostShadow = true;
             ch.gameObject.SetActive(true);
@@ -89,7 +88,7 @@ namespace ClimbTogether.Game.Interact
         internal static void AfterLoad(UT_ChamberLoader l)
         {
             if (!Net.IsClient || !IsNetworked(l)) return;
-            var ch = Spawned(l);
+            var ch = GameFields.ChamberLoaderSpawned(l);
             if (ch == null) return;
             var rec = Register(l, ch);
             if (rec == null) return;
@@ -125,7 +124,7 @@ namespace ClimbTogether.Game.Interact
             if (!StaticIds.TryResolve(m.Loader, out var t) || t == null) { CtLog.Warn($"[Chambers] request for unknown loader {m.Loader}"); return; }
             var l = t.GetComponent<UT_ChamberLoader>();
             if (l == null || !IsNetworked(l)) return;
-            if (Spawned(l) != null) return;
+            if (GameFields.ChamberLoaderSpawned(l) != null) return;
             try { l.LoadChamber(); } catch (Exception e) { CtLog.Error("[Chambers] host load", e); }
         }
 

@@ -19,9 +19,7 @@ namespace ClimbTogether.Game.Entities
 
     public static class ProjectileSync
     {
-        private static readonly AccessTools.FieldRef<Projectile, GameEntity> SourceEntity = AccessTools.FieldRefAccess<Projectile, GameEntity>("sourceEntity");
         private static readonly AccessTools.FieldRef<Projectile, float> VelMult = AccessTools.FieldRefAccess<Projectile, float>("velMult");
-        private static readonly AccessTools.FieldRef<Projectile, Vector3> Velocity = AccessTools.FieldRefAccess<Projectile, Vector3>("velocity");
 
         private static uint _seq;
         private static readonly Dictionary<ulong, Projectile> _replicas = new Dictionary<ulong, Projectile>();
@@ -39,7 +37,7 @@ namespace ClimbTogether.Game.Entities
         internal static void OnInitialized(Projectile p)
         {
             if (!Net.Active || Net.Suppressed || p == null || p.GetComponent<ProjectileReplica>() != null) return;
-            var src = SourceEntity(p);
+            var src = GameFields.ProjectileSource(p);
             byte srcPeer = NetConst.InvalidPeer;
             NetId srcId = NetId.None;
             var lp = ENT_Player.GetPlayer();
@@ -57,7 +55,7 @@ namespace ClimbTogether.Game.Entities
 
             var t = p.transform;
             ushort lvl = LevelSpace.ToLocal(t.position, out var local);
-            Vector3 vel = Velocity(p);
+            Vector3 vel = GameFields.ProjectileVelocity(p);
             if (lvl != LevelSpace.NoLevel && LevelSpace.TryGetLevel(lvl, out var lt)) vel = lt.InverseTransformDirection(vel);
             var m = new ProjectileMsg
             {

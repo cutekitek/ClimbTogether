@@ -14,9 +14,7 @@ namespace ClimbTogether.Game.Interact
     {
         public const float PassedAboveMeters = 20f;
 
-        internal static readonly AccessTools.FieldRef<UT_TriggerZone, bool> ZoneHasRun = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRun");
         internal static readonly AccessTools.FieldRef<UT_TriggerZone, bool> ZoneHasRunExit = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRunExit");
-        internal static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> RadiusHasRun = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("hasRun");
 
         private sealed class Zone
         {
@@ -465,11 +463,11 @@ namespace ClimbTogether.Game.Interact
                 if (z.Trigger != null)
                 {
                     if (exit) { if (z.RunOnce) ZoneHasRunExit(z.Trigger) = true; z.Trigger.onExit?.Invoke(target); }
-                    else { if (z.RunOnce) ZoneHasRun(z.Trigger) = true; z.Trigger.onEnter?.Invoke(target); }
+                    else { if (z.RunOnce) GameFields.TriggerZoneHasRun(z.Trigger) = true; z.Trigger.onEnter?.Invoke(target); }
                 }
                 else if (z.Radius != null && !exit)
                 {
-                    if (z.RunOnce) RadiusHasRun(z.Radius) = true;
+                    if (z.RunOnce) GameFields.TriggerRadiusHasRun(z.Radius) = true;
                     z.Radius.enterEvent?.Invoke();
                 }
             }

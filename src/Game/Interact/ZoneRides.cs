@@ -34,7 +34,6 @@ namespace ClimbTogether.Game.Interact
         }
 
         private static readonly Dictionary<NetId, ZoneRide> _byId = new Dictionary<NetId, ZoneRide>();
-        private static readonly AccessTools.FieldRef<UT_TriggerZone, bool> HasRun = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRun");
 
         public static int Held, Departures, Toasts, GosApplied;
         public const float Margin = 0.75f;
@@ -50,7 +49,7 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset()
         {
-            foreach (var r in _byId.Values) if (!r.Departed && r.Zone != null) HasRun(r.Zone) = false;
+            foreach (var r in _byId.Values) if (!r.Departed && r.Zone != null) GameFields.TriggerZoneHasRun(r.Zone) = false;
             _byId.Clear();
         }
 
@@ -133,9 +132,9 @@ namespace ClimbTogether.Game.Interact
                     r.Near = Vector3.Dot(zc.center - r.From, r.Dir) - (Mathf.Abs(r.Dir.x) * zc.extents.x + Mathf.Abs(r.Dir.z) * zc.extents.z);
                     FindCounters(r, root);
                 }
-                bool wasRun = HasRun(tz);
+                bool wasRun = GameFields.TriggerZoneHasRun(tz);
                 r.Departed = wasRun;
-                if (!wasRun) { HasRun(tz) = true; Held++; }
+                if (!wasRun) { GameFields.TriggerZoneHasRun(tz) = true; Held++; }
                 _byId[id] = r;
                 CtLog.Info($"[Rides] level {level}: {r} rule {(rule == Rule.Aboard ? "aboard: everybody in '" + (r.Carrier != null ? r.Carrier.name : "?") + "'" : $"past: everybody at or beyond {r.Near:0.0} m along {r.Dir} from {r.From}")}{(wasRun ? " (already run here)" : ": zone held")}{(r.Counters.Count > 0 ? $", {r.Counters.Count} brake counter(s)" : "")}");
             }
@@ -274,7 +273,7 @@ namespace ClimbTogether.Game.Interact
         {
             try
             {
-                HasRun(r.Zone) = true;
+                GameFields.TriggerZoneHasRun(r.Zone) = true;
                 r.Zone.onEnter?.Invoke(Body() ?? r.Zone.transform);
             }
             catch (Exception e) { CtLog.Warn($"[Rides] {r} chain: {e.Message}"); }
@@ -305,7 +304,7 @@ namespace ClimbTogether.Game.Interact
         public static string Describe()
         {
             var sb = new StringBuilder($"zone rides={_byId.Count} held={Held} departures={Departures} toasts={Toasts} gos={GosApplied}");
-            foreach (var r in _byId.Values) sb.Append($"; {r.Label} {r.Name} departed={r.Departed} armed={r.Armed} hasRun={(r.Zone != null && HasRun(r.Zone))}");
+            foreach (var r in _byId.Values) sb.Append($"; {r.Label} {r.Name} departed={r.Departed} armed={r.Armed} hasRun={(r.Zone != null && GameFields.TriggerZoneHasRun(r.Zone))}");
             return sb.ToString();
         }
 

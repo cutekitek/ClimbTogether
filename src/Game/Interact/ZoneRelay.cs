@@ -13,7 +13,6 @@ namespace ClimbTogether.Game.Interact
     {
         public const float MaxZoneDistance = 30f;
 
-        private static readonly AccessTools.FieldRef<UT_TriggerZone, bool> HasRun = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRun");
         private static readonly AccessTools.FieldRef<UT_TriggerZone, bool> HasRunExit = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRunExit");
 
         private static readonly Dictionary<int, (bool enter, bool exit)> _cls = new Dictionary<int, (bool, bool)>();
@@ -160,7 +159,7 @@ namespace ClimbTogether.Game.Interact
         internal static void BeforeVanilla(UT_TriggerZone tz, Collider other, bool enter)
         {
             if (!Net.IsClient || Disabled || Net.Suppressed || tz == null || other == null) return;
-            if (tz.runOnce && (enter ? HasRun(tz) : HasRunExit(tz))) return;
+            if (tz.runOnce && (enter ? GameFields.TriggerZoneHasRun(tz) : HasRunExit(tz))) return;
             var tagger = other.GetComponent<ObjectTagger>();
             if (tagger == null || tz.entityTags == null || !tagger.HasTagInList(tz.entityTags)) return;
             if (tz.ignoreTags != null && tz.ignoreTags.Length > 0 && tagger.HasTagInList(tz.ignoreTags)) return;
@@ -192,7 +191,7 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Debug($"[ZoneRelay] rejected zone '{tz.name}' from #{ctx.Sender}: {d:0} m away");
                 return;
             }
-            if (tz.runOnce && (m.Exit ? HasRunExit(tz) : HasRun(tz)))
+            if (tz.runOnce && (m.Exit ? HasRunExit(tz) : GameFields.TriggerZoneHasRun(tz)))
             {
                 AlreadyRun++;
                 CtLog.Debug($"[ZoneRelay] zone '{tz.name}' from #{ctx.Sender}: already run here");
@@ -209,7 +208,7 @@ namespace ClimbTogether.Game.Interact
             try
             {
                 if (m.Exit) { HasRunExit(tz) = true; tz.onExit?.Invoke(body); }
-                else { HasRun(tz) = true; tz.onEnter?.Invoke(body); }
+                else { GameFields.TriggerZoneHasRun(tz) = true; tz.onEnter?.Invoke(body); }
                 Run++;
                 CtLog.Info($"[ZoneRelay] ran zone '{tz.name}' ({m.Id}) {(m.Exit ? "exit" : "enter")} for #{ctx.Sender}");
             }
