@@ -123,12 +123,6 @@ namespace ClimbTogether.UI.Voice
             var old = GUI.color; GUI.color = c; GUI.DrawTexture(r, t); GUI.color = old;
         }
 
-        internal static Color ColorOf(byte peer)
-        {
-            var pal = Game.Players.RemoteAvatar.PeerColors;
-            return pal[peer % pal.Length];
-        }
-
 
         internal static void Draw()
         {
@@ -153,7 +147,7 @@ namespace ClimbTogether.UI.Voice
                 float size = 22f;
                 float half = Mathf.Max(2, (rp.Name ?? "").Length) * 5.6f;
                 float x = vp.x * UiStyle.Width - half - size * 0.5f - 6f, y = (1f - vp.y) * UiStyle.Height - 10f;
-                var col = ColorOf(kv.Key);
+                var col = PeerPalette.Of(kv.Key);
                 Tinted(new Rect(x - size / 2f + 1f, y - size / 2f + 1f, size, size), _speaker, new Color(0, 0, 0, 0.6f));
                 Tinted(new Rect(x - size / 2f, y - size / 2f, size, size), _speaker, col);
             }
@@ -202,7 +196,7 @@ namespace ClimbTogether.UI.Voice
                 if (p == null) continue;
                 GUILayout.BeginHorizontal(GUILayout.Height(rowH - 4f));
                 var sw = GUILayoutUtility.GetRect(16f, 16f, GUILayout.Width(16f), GUILayout.Height(rowH - 4f));
-                Tinted(new Rect(sw.x, sw.y + (sw.height - 14f) / 2f, 14f, 14f), UiStyle.TexWhite, ColorOf(p.Id));
+                Tinted(new Rect(sw.x, sw.y + (sw.height - 14f) / 2f, 14f, 14f), UiStyle.TexWhite, PeerPalette.Of(p.Id));
                 GUILayout.Space(4);
                 bool speaking = on && VoiceChat.IsSpeaking(p.Id);
                 var dr = GUILayoutUtility.GetRect(14f, 14f, GUILayout.Width(14f), GUILayout.Height(rowH - 4f));

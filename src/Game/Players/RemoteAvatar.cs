@@ -4,14 +4,6 @@ namespace ClimbTogether.Game.Players
 {
     public sealed class RemoteAvatar
     {
-        public static readonly Color[] PeerColors =
-        {
-            new Color(0.25f, 0.85f, 1f),
-            new Color(1f, 0.6f, 0.15f),
-            new Color(0.45f, 1f, 0.35f),
-            new Color(1f, 0.35f, 0.85f),
-        };
-
         public GameObject Root { get; private set; }
         public Vector3 HeadPosition { get; private set; }
         public Vector3 Forward { get; private set; } = Vector3.forward;
@@ -43,7 +35,7 @@ namespace ClimbTogether.Game.Players
 
         public RemoteAvatar(byte peer, string name)
         {
-            _color = PeerColors[peer % PeerColors.Length];
+            _color = PeerPalette.Of(peer);
             _peer = peer;
             Hands = new[] { new RemoteHand(peer, 0, _color), new RemoteHand(peer, 1, _color) };
             Root = new GameObject("CT_RemoteAvatar_" + peer + "_" + name);

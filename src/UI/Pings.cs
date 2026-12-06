@@ -153,12 +153,6 @@ namespace ClimbTogether.UI
             return n.Length > 0 ? n : "Player " + peer;
         }
 
-        internal static Color OwnerColor(byte peer)
-        {
-            var pal = Game.Players.RemoteAvatar.PeerColors;
-            return pal[peer % pal.Length];
-        }
-
 
         private static void PlayBlip()
         {
@@ -252,7 +246,7 @@ namespace ClimbTogether.UI
                 var vp = cam.WorldToViewportPoint(world);
                 bool behind = vp.z < 0f;
                 float gx = vp.x * w, gy = (1f - vp.y) * h;
-                var col = OwnerColor(e.Owner);
+                var col = PeerPalette.Of(e.Owner);
                 string dist = PingScreen.Distance(Vector3.Distance(camPos, world));
                 bool on = PingScreen.Place(gx, gy, behind, w, h, Margin, out float ex, out float ey, out float ang);
                 if (on) DrawMarker(ex, ey, col, alpha, dist, OwnerName(e.Owner), (float)(now - e.Born));

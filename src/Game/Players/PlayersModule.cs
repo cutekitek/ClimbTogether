@@ -135,7 +135,7 @@ namespace ClimbTogether.Game.Players
                     string label = rp.Name;
                     string items = HeldItems.Label(rp);
                     if (items.Length > 0) label += "\n<size=11>" + items + "</size>";
-                    var col = RemoteAvatar.PeerColors[rp.Peer % RemoteAvatar.PeerColors.Length];
+                    var col = PeerPalette.Of(rp.Peer);
                     float y = Screen.height - sp.y;
                     var rect = new Rect(sp.x - 160f * ui, y - 40f * ui, 320f * ui, 60f * ui);
                     _plate.richText = true;
