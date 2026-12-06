@@ -13,9 +13,10 @@ namespace ClimbTogether
         public static string ValueAfter(string flag)
         {
             var args = Args;
+            string value = null;
             for (int i = 0; i + 1 < args.Length; i++)
-                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
-            return null;
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) value = args[i + 1];
+            return value;
         }
     }
 }
