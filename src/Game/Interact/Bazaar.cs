@@ -138,7 +138,7 @@ namespace ClimbTogether.Game.Interact
                 io = UnityEngine.Object.Instantiate(asset, slot);
                 io.transform.localPosition = Vector3.zero;
                 io.transform.localRotation = Quaternion.identity;
-                ApplyJson(io, e.Prefab, e.Json);
+                Items.ApplyItemJson(io, e.Prefab, e.Json);
             }
             var ni = io.gameObject.AddComponent<NetItem>();
             ni.Setup();
@@ -170,20 +170,6 @@ namespace ClimbTogether.Game.Interact
             }
             var rb = go.GetComponent<Rigidbody>();
             if (rb != null) rb.isKinematic = true;
-        }
-
-        private static void ApplyJson(Item_Object io, string prefab, string json)
-        {
-            if (string.IsNullOrEmpty(json) || io.itemData == null) return;
-            try
-            {
-                io.SetSaveInfo(new SaveableInfo { id = prefab, data = json }, null);
-                var parsed = JsonUtility.FromJson<Item>(json);
-                if (parsed == null) return;
-                if (parsed.itemTags != null) io.itemData.itemTags = new List<string>(parsed.itemTags);
-                io.itemData.worth = parsed.worth;
-            }
-            catch (Exception e) { CtLog.Warn("[Bazaar] item data for " + prefab + ": " + e.Message); }
         }
 
         public static string Describe() => $"bazaar hostStock={_hostStock.Count} spawned={Spawned} recv={Received} fixed={Fixed} built={Built} pending={_pending.Count}";

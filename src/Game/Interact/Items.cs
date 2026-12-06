@@ -326,7 +326,7 @@ namespace ClimbTogether.Game.Interact
             return io.gameObject;
         }
 
-        private static void ApplyItemJson(Item_Object io, string prefab, string json)
+        internal static void ApplyItemJson(Item_Object io, string prefab, string json)
         {
             if (string.IsNullOrEmpty(json) || io.itemData == null) return;
             try
