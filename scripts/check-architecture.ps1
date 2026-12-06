@@ -68,6 +68,8 @@ foreach ($f in $csFiles) {
 
     if ($f.Rel -ne 'src/Net/Unity/NetScene.cs' -and $f.Text -match '"(Main-Menu|Game-Main|GM_MainMenu)"') { Add-Failure 'single-scene-name' "$($f.Rel) spells scene name $($Matches[0]); use NetScene" }
 
+    if ($f.Rel -ne 'src/Core/ConfigKeys.cs' -and $f.Text -cmatch '(?<!ConfigKeys)\.Bind\s*(<[^>]*>)?\s*\(\s*("|new ConfigDefinition|ConfigKeys\.)') { Add-Failure 'single-config-binder' "$($f.Rel) binds a config key directly; use ConfigKeys.Bind" }
+
     if ([IO.Path]::GetFileNameWithoutExtension($f.Path) -match '\D\d+$') { Add-Failure 'file-naming' "$($f.Rel) has a numbered file name" }
 
     if ($f.Rel -ne 'src/Core/GameFields.cs') {

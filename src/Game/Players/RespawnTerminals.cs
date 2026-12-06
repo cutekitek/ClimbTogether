@@ -105,7 +105,7 @@ namespace ClimbTogether.Game.Players
 
         public override void Init()
         {
-            RespawnComputer.Bind(Plugin.Instance.Config);
+            RespawnComputer.Bind();
             RespawnComputer.Init();
             Net.On<RespawnRulesMsg>(OnRules);
             Diagnostics.Register("RespawnComputer", RespawnComputer.Describe);

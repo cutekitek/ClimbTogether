@@ -51,14 +51,14 @@ When you bump the version, change `package/manifest.json`, `<Version>` in the cs
 ## In game
 | Key | Action |
 |---|---|
-| F7 (`General.MenuKey`) | Multiplayer menu (also a MULTIPLAYER button in the main and pause menus) |
-| T (`UI.ChatKey`) | Chat while in a session |
-| F8 (`UI.OverlayKey`) | Network overlay: state, peers, RTT/loss, traffic, module debug text |
-| V (`UI.PingKey`) | Ping: marks the spot you look at for every player in the session (also while spectating) |
-| B (`Voice.PushToTalkKey`) | Push-to-talk, only with `Voice.InputMode = PushToTalk` (default: voice activity) |
-| Left mouse / E / ] (`Spectator.NextPlayerKey*`) | While dead: spectate the next teammate (also skips the killcam) |
-| Right mouse / Q / [ (`Spectator.PreviousPlayerKey*`) | While dead: spectate the previous teammate (also skips the killcam) |
-| Space (`Spectator.SkipKillcamKey`) | Skip the killcam |
+| F7 (`Keys.MenuKey`) | Multiplayer menu (also a MULTIPLAYER button in the main and pause menus) |
+| T (`Keys.ChatKey`) | Chat while in a session |
+| F8 (`Keys.OverlayKey`) | Network overlay: state, peers, RTT/loss, traffic, module debug text |
+| V (`Keys.PingKey`) | Ping: marks the spot you look at for every player in the session (also while spectating) |
+| B (`Keys.PushToTalkKey`) | Push-to-talk, only with `Voice.InputMode = PushToTalk` (default: voice activity) |
+| Left mouse / E / ] (`Keys.SpectateNextKey*`) | While dead: spectate the next teammate (also skips the killcam) |
+| Right mouse / Q / [ (`Keys.SpectatePreviousKey*`) | While dead: spectate the previous teammate (also skips the killcam) |
+| Space (`Keys.SkipKillcamKey`) | Skip the killcam |
 | Esc | Pause menu: in a session it also shows the player list with voice volumes and mutes |
 
 Every key above except Esc can be rebound in the multiplayer window's **KEY BINDINGS** tab (main menu or pause menu):
@@ -73,7 +73,7 @@ edge points toward it. Pings fade after `UI.PingSeconds` (8 s); each player has 
 once, a new one replaces their oldest. A short, quiet blip plays (`UI.PingVolume`, 0 = silent). Pings are ignored while
 the chat, the F7 window, a game menu, the console or an in-game computer has the input, or while paused. The default key
 is V because the middle mouse button already swaps hands in the vanilla bindings (Hand-Swap alt); set
-`UI.PingKey = Mouse2` to use it anyway (it then also swaps your hands).
+`Keys.PingKey = Mouse2` to use it anyway (it then also swaps your hands).
 
 **Death notices.** When a player dies, everyone else gets a notification with the cause, e.g. "Alex fell to their death"
 or "Alex was killed by Spitter", plus a chat line ("You ..." for your own death). `UI.DeathToasts = false` keeps only
@@ -83,7 +83,7 @@ the chat line.
 speaker's head, quieter with distance. The host switches it for everybody with the *PROXIMITY VOICE CHAT* row in the
 gamemode setup screen (or *Voice chat* in the F7 window, which also sets the range); when it is off nobody's
 microphone is opened. You talk by voice activity (default, `[Voice] ActivationThresholdDb` -42), push-to-talk
-(`InputMode = PushToTalk`, key `PushToTalkKey` = B, unbound in the vanilla controls) or not at all (`Off`, listen
+(`InputMode = PushToTalk`, key `Keys.PushToTalkKey` = B, unbound in the vanilla controls) or not at all (`Off`, listen
 only). The pause menu shows every player with a speaking dot, a 0–400 % volume slider and a MUTE button (saved per
 player in `PlayerSettings`), and MUTE MIC / input mode buttons for you. Dead players hear everyone; only other dead
 players hear them. In the main menu lobby everyone hears everyone. Steam voice is used when every player has Steam,

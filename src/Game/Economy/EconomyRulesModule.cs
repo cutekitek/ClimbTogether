@@ -14,9 +14,8 @@ namespace ClimbTogether.Game.Economy
 
         public override void Init()
         {
-            var cfg = Plugin.Instance.Config;
-            RoachIncome.Bind(cfg);
-            SessionBans.Bind(cfg);
+            RoachIncome.Bind();
+            SessionBans.Bind();
             SharedPerkEffects.Init();
             Net.On<EconomyStateMsg>(OnState);
         }

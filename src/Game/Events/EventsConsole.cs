@@ -49,7 +49,7 @@ namespace ClimbTogether.Game.Events
         {
             try
             {
-                AllowClientCheats = Plugin.Instance.Config.Bind("Events", "AllowClientCheats", false,
+                AllowClientCheats = ConfigKeys.Bind(ConfigKeys.Rules, "AllowClientCheats", false,
                     "Host: accept world-affecting cheat commands (spawnentity, deathgoo-*, ...) typed by clients. The gamemode must allow cheats too.");
             }
             catch (Exception e) { CtLog.Warn("Events: could not bind config: " + e.Message); }

@@ -10,7 +10,7 @@ namespace ClimbTogether.Networking
 
         public override void Init()
         {
-            try { if (Plugin.Instance != null) ReplConfig.Bind(Plugin.Instance.Config); }
+            try { ReplConfig.Bind(); }
             catch (Exception e) { CtLog.Warn("Replication config: " + e.Message); }
 
             Replicator.InitHandlers();

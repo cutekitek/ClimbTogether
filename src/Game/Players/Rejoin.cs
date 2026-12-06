@@ -34,7 +34,7 @@ namespace ClimbTogether.Game.Players
 
         public override void Init()
         {
-            Rejoin.Bind(Plugin.Instance != null ? Plugin.Instance.Config : null);
+            Rejoin.Bind();
             Net.On<PlayerStateChunkMsg>(Rejoin.OnChunk);
             Net.On<PlayerRestoredMsg>(Rejoin.OnRestored);
             Net.On<WorldReadyMsg>(Rejoin.OnWorldReady);
@@ -84,12 +84,11 @@ namespace ClimbTogether.Game.Players
         private static int _guardFixes;
         internal static bool Restoring;
 
-        internal static void Bind(ConfigFile cfg)
+        internal static void Bind()
         {
-            if (cfg == null) return;
-            _enabled = cfg.Bind("Rejoin", "RestorePlayers", true,
+            _enabled = ConfigKeys.Bind(ConfigKeys.Rules, "RestorePlayers", true,
                 "Host: remember every player's state (items, perks, health, place, alive/dead) for the whole run and give it back when they rejoin after a crash or disconnect.");
-            _newcomersJoinTeam = cfg.Bind("Rejoin", "NewcomersJoinTeam", true,
+            _newcomersJoinTeam = ConfigKeys.Bind(ConfigKeys.Rules, "NewcomersJoinTeam", true,
                 "Host: a player joining a running run for the first time starts next to a living teammate instead of the start pad.");
         }
 

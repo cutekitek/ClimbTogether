@@ -90,14 +90,13 @@ namespace ClimbTogether.Game.Interact
 
         internal static void Bind()
         {
-            var cfg = Plugin.Instance != null ? Plugin.Instance.Config : null;
-            if (cfg != null)
+            if (Plugin.Instance != null)
             {
-                _enabled = cfg.Bind("Items", "PerPlayerItems_Enabled", true,
+                _enabled = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerItemsEnabled", true,
                     "Host: the guaranteed equipment placed in levels (flashlight, flare gun, handgun...) gets one copy per player.");
-                _reserve = cfg.Bind("Items", "PerPlayerItems_Reserve", true,
+                _reserve = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerItemsReserve", true,
                     "Host: a player who already took their per-player item cannot take the copies left for the other players.");
-                _itemsCfg = cfg.Bind("Items", "PerPlayerItems", DefaultItems,
+                _itemsCfg = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerItems", DefaultItems,
                     "Host: item prefab names (comma separated) that every player gets their own copy of when they are placed in a level " +
                     "(Item_Trinket_Pouch: the extra bag pouch in the waiting rooms before the Nest).");
                 if (Array.IndexOf(OldDefaultItems, (_itemsCfg.Value ?? "").Replace(" ", "")) >= 0)
@@ -105,18 +104,18 @@ namespace ClimbTogether.Game.Interact
                     CtLog.Info($"[PerPlayer] PerPlayerItems was an earlier default, updated to {DefaultItems}");
                     _itemsCfg.Value = DefaultItems;
                 }
-                _companionsCfg = cfg.Bind("Items", "PerPlayerCompanions", DefaultCompanions,
+                _companionsCfg = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerCompanions", DefaultCompanions,
                     "Host: item prefab names copied along with each extra per-player item when they lie next to it (e.g. its ammo).");
-                _startRooms = cfg.Bind("Items", "PerPlayerStartRooms", StartRoomMode.EndlessOnly,
+                _startRooms = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerStartRooms", StartRoomMode.EndlessOnly,
                     "Host: the room a run starts in hands out a starting kit (items placed in it and items its UT_SpawnEntityByID spawners create: pitons, food, a gun in Endless Core). Every player gets the whole kit. EndlessOnly = Endless gamemodes.");
-                _startLevelsCfg = cfg.Bind("Items", "PerPlayerStartLevels", DefaultStartLevels,
+                _startLevelsCfg = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerStartLevels", DefaultStartLevels,
                     "Host: extra level names (comma separated) treated as start rooms wherever they appear (every item in them is copied per player).");
             }
-            if (cfg != null)
+            if (Plugin.Instance != null)
             {
-                _tablesCfg = cfg.Bind("Items", "PerPlayerSpawnTables", DefaultTables,
+                _tablesCfg = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerSpawnTables", DefaultTables,
                     "Host: UT_SPT_Spawner spawn tables (comma separated) whose item every player gets their own of, e.g. the random greater artifact after the Rotten Duct (Campaign_Interlude_Duct_To_Abyss_01). Each extra player's copy is rolled from the same table.");
-                _tableSkipCfg = cfg.Bind("Items", "PerPlayerSpawnerSkip", DefaultTableSkip,
+                _tableSkipCfg = ConfigKeys.Bind(ConfigKeys.Items, "PerPlayerSpawnerSkip", DefaultTableSkip,
                     "Host: spawner object name fragments excluded from PerPlayerSpawnTables (the Nest Egg perk's free artifact is a perk reward).");
             }
             Parse(_startLevelsCfg != null ? _startLevelsCfg.Value : DefaultStartLevels, _startLevels);

@@ -1,5 +1,4 @@
 using System;
-using BepInEx.Configuration;
 
 namespace ClimbTogether.Networking
 {
@@ -15,13 +14,14 @@ namespace ClimbTogether.Networking
         public static int MaxQueuedSpawns = 1024;
         public static double SpawnQueueTtl = 300.0;
 
-        internal static void Bind(ConfigFile cfg)
+        internal static void Bind()
         {
-            if (cfg == null) return;
-            BudgetBytesPerSec = Math.Max(2048, cfg.Bind("Replication", "BudgetBytesPerSec", BudgetBytesPerSec,
-                "Max bytes/second of object-state snapshots sent to each peer.").Value);
-            NetTickRate = Math.Max(5, Math.Min(60, cfg.Bind("Replication", "TickRate", NetTickRate,
-                "Snapshot tick rate in Hz (5..60).").Value));
+            var budget = ConfigKeys.Bind(ConfigKeys.Network, "ReplicationBudgetBytesPerSec", BudgetBytesPerSec,
+                "Max bytes/second of object-state snapshots sent to each peer.");
+            var tick = ConfigKeys.Bind(ConfigKeys.Network, "ReplicationTickRate", NetTickRate,
+                "Snapshot tick rate in Hz (5..60).");
+            if (budget != null) BudgetBytesPerSec = Math.Max(2048, budget.Value);
+            if (tick != null) NetTickRate = Math.Max(5, Math.Min(60, tick.Value));
         }
     }
 }

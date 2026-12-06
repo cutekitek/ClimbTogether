@@ -16,13 +16,13 @@ namespace ClimbTogether.Game.Economy
         private static float _nextTick;
         public static int RefusedGrants, HiddenTrinkets, DroppedFromLoadout, RemovedPerks, FilteredAds, RemovedAdBuffs;
 
-        public static void Bind(ConfigFile cfg)
+        public static void Bind()
         {
-            _trinkets = cfg.Bind("Economy", "SessionBannedTrinkets", "Trinket_CalmingBuddy",
+            _trinkets = ConfigKeys.Bind(ConfigKeys.Economy, "SessionBannedTrinkets", "Trinket_CalmingBuddy",
                 "Trinkets (asset names, comma separated) not offered or applied in multiplayer sessions. Calming Buddy slows time locally.");
-            _perks = cfg.Bind("Economy", "SessionBannedPerks", "Perk_Trinket_CalmingBuddy",
+            _perks = ConfigKeys.Bind(ConfigKeys.Economy, "SessionBannedPerks", "Perk_Trinket_CalmingBuddy",
                 "Perks (ids, comma separated) never offered or granted in multiplayer sessions.");
-            _ads = cfg.Bind("Economy", "SessionBannedAds", "Perk_Neurotech_Chill",
+            _ads = ConfigKeys.Bind(ConfigKeys.Economy, "SessionBannedAds", "Perk_Neurotech_Chill",
                 "Neurotech Advertising pop-up ads (asset names, comma separated) that never appear in multiplayer sessions. Perk_Neurotech_Chill = CHILL OUT (slows time).");
             Parse();
             _trinkets.SettingChanged += (s, e) => Parse();

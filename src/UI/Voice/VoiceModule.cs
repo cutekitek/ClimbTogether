@@ -10,7 +10,7 @@ namespace ClimbTogether.UI.Voice
 
         public override void Init()
         {
-            try { VoiceConfig.Bind(Plugin.Instance != null ? Plugin.Instance.Config : null); }
+            try { VoiceConfig.Bind(); }
             catch (Exception e) { CtLog.Warn("[Voice] config bind failed, using defaults: " + e.Message); }
             VoiceChat.Init();
             Diagnostics.Register("Voice", () => Net.Active ? VoiceChat.Describe() : "offline");

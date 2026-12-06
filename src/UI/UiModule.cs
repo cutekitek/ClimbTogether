@@ -20,7 +20,7 @@ namespace ClimbTogether.UI
             Notices.HotkeyDownSink = KeyBinds.Down;
             Notices.HotkeysBlockedSink = () => UiInput.Capturing || KeyBinds.BlocksHotkeys;
 
-            try { UiConfig.Bind(Plugin.Instance != null ? Plugin.Instance.Config : null); }
+            try { UiConfig.Bind(); }
             catch (Exception e) { CtLog.Warn("[UI] config bind failed, using defaults: " + e.Message); }
 
             ChatFeed.Init();

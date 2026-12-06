@@ -23,7 +23,7 @@ namespace ClimbTogether.Game.Players
             Net.On<HeldVisualMsg>(HeldItems.OnHeldVisual);
             Net.On<HandSkinMsg>(HandLook.OnSkin);
             Net.On<HandAnimMsg>(HandLook.OnAnim);
-            try { HandConfig.Bind(Plugin.Instance != null ? Plugin.Instance.Config : null); }
+            try { HandConfig.Bind(); }
             catch (System.Exception e) { CtLog.Warn("[Players] hand config: " + e.Message); }
             Interact.Items.RemoteItemUse += (peer, hand, kind, prefab) =>
             {

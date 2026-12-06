@@ -37,19 +37,19 @@ namespace ClimbTogether
         public static float EffectiveSimLossPercent => _simLoss ?? SimLossPercent.Value;
         public static Networking.RespawnMethod EffectiveRespawnMethod => RespawnOverride ?? (Respawn != null ? Respawn.Value : Networking.RespawnMethod.ComputerButtonOnly);
 
-        public static void Bind(ConfigFile cfg)
+        public static void Bind()
         {
-            PlayerName = cfg.Bind("General", "PlayerName", "", "Name shown to other players. Empty = Steam persona name.");
-            Transport = cfg.Bind("Network", "Transport", TransportKind.Steam, "Steam = Steam lobbies + relay sockets (release). Local = direct TCP/UDP (LAN, testing).");
-            LocalAddress = cfg.Bind("Network", "LocalAddress", "127.0.0.1", "Host address used by the Local transport when joining.");
-            LocalPort = cfg.Bind("Network", "LocalPort", 27777, "Port used by the Local transport.");
-            SimLatencyMs = cfg.Bind("Debug", "SimLatencyMs", 0, "Local transport: added one-way latency (ms).");
-            SimJitterMs = cfg.Bind("Debug", "SimJitterMs", 0, "Local transport: random jitter (ms).");
-            SimLossPercent = cfg.Bind("Debug", "SimLossPercent", 0f, "Local transport: unreliable packet loss (%).");
-            Verbose = cfg.Bind("Debug", "VerboseLogging", false, "Log debug output.");
-            ShowNetOverlay = cfg.Bind("Debug", "ShowNetOverlay", false, "Show the network stats overlay (toggle in game with F8).");
-            MenuKey = cfg.Bind("General", "MenuKey", UnityEngine.KeyCode.F7, "Opens the ClimbTogether multiplayer menu.");
-            Respawn = cfg.Bind("Rules", "RespawnMethod", Networking.RespawnMethod.ComputerButtonOnly,
+            PlayerName = ConfigKeys.Bind(ConfigKeys.General, "PlayerName", "", "Name shown to other players. Empty = Steam persona name.");
+            Transport = ConfigKeys.Bind(ConfigKeys.Network, "Transport", TransportKind.Steam, "Steam = Steam lobbies + relay sockets (release). Local = direct TCP/UDP (LAN, testing).");
+            LocalAddress = ConfigKeys.Bind(ConfigKeys.Network, "LocalAddress", "127.0.0.1", "Host address used by the Local transport when joining.");
+            LocalPort = ConfigKeys.Bind(ConfigKeys.Network, "LocalPort", 27777, "Port used by the Local transport.");
+            SimLatencyMs = ConfigKeys.Bind(ConfigKeys.Debug, "SimLatencyMs", 0, "Local transport: added one-way latency (ms).");
+            SimJitterMs = ConfigKeys.Bind(ConfigKeys.Debug, "SimJitterMs", 0, "Local transport: random jitter (ms).");
+            SimLossPercent = ConfigKeys.Bind(ConfigKeys.Debug, "SimLossPercent", 0f, "Local transport: unreliable packet loss (%).");
+            Verbose = ConfigKeys.Bind(ConfigKeys.Debug, "VerboseLogging", false, "Log debug output.");
+            ShowNetOverlay = ConfigKeys.Bind(ConfigKeys.Debug, "ShowNetOverlay", false, "Show the network stats overlay (toggle in game with F8).");
+            MenuKey = ConfigKeys.Bind(ConfigKeys.Keys, "MenuKey", UnityEngine.KeyCode.F7, "Opens the ClimbTogether multiplayer menu.");
+            Respawn = ConfigKeys.Bind(ConfigKeys.Respawn, "RespawnMethod", Networking.RespawnMethod.ComputerButtonOnly,
                 "Host only. How dead players come back. ComputerButtonOnly (default): only when a living teammate presses RESPAWN on a " +
                 "computer (they appear next to that player). WhenTeammateReachesBreakroom: also automatically at the next break room above " +
                 "where they died once a living teammate reaches it (at least 5 s). NextBreakroom: also automatically there as soon as it exists. " +

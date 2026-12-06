@@ -15,15 +15,15 @@ namespace ClimbTogether.Game.Players
         public static ConfigEntry<float> Size;
         public static ConfigEntry<float> Reach;
 
-        public static void Bind(ConfigFile cfg)
+        public static void Bind()
         {
-            if (cfg == null || Style != null) return;
-            Style = cfg.Bind("Players", "RemoteHandStyle", RemoteHandStyle.Sprites,
+            if (Style != null) return;
+            Style = ConfigKeys.Bind(ConfigKeys.Players, "RemoteHandStyle", RemoteHandStyle.Sprites,
                 "How other players' hands are drawn. Sprites: their own hand sprites (cosmetic, palette, poses, held item view " +
                 "models and animations), like they see them. Primitives: the old spheres/cylinders and 3D item models. Both: overlaid.");
-            Size = cfg.Bind("Players", "RemoteHandSize", 0.34f, new ConfigDescription(
+            Size = ConfigKeys.Bind(ConfigKeys.Players, "RemoteHandSize", 0.34f, new ConfigDescription(
                 "Height in metres of another player's hand sprite in the world.", new AcceptableValueRange<float>(0.1f, 1f)));
-            Reach = cfg.Bind("Players", "RemoteHandReach", 0.55f, new ConfigDescription(
+            Reach = ConfigKeys.Bind(ConfigKeys.Players, "RemoteHandReach", 0.55f, new ConfigDescription(
                 "Distance in metres from the eyes at which a free hand is drawn (along the direction its owner sees it).", new AcceptableValueRange<float>(0.3f, 1f)));
         }
 

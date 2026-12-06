@@ -62,24 +62,24 @@ namespace ClimbTogether.UI
             SpectateKeys.Ensure();
             _actions = new List<KeyAction>
             {
-                Single("menu", "GENERAL", "Multiplayer menu", "Opens / closes this window (General.MenuKey).", () => CtConfig.MenuKey, KeyCode.F7),
-                Single("chat", "GENERAL", "Chat", "Opens the chat line in a session (UI.ChatKey).", () => UiConfig.ChatKey, KeyCode.T),
-                Single("ping", "GENERAL", "Ping", "Marks the spot you look at for every player (UI.PingKey).", () => UiConfig.PingKey, KeyCode.V),
-                Single("overlay", "GENERAL", "Network stats overlay", "Shows / hides the network overlay (UI.OverlayKey).", () => UiConfig.OverlayKey, KeyCode.F8),
-                Single("ptt", "VOICE", "Push-to-talk", "Hold to talk when the voice input mode is PushToTalk (Voice.PushToTalkKey).", () => VoiceConfig.PushToTalkKey, KeyCode.B),
+                Single("menu", "GENERAL", "Multiplayer menu", "Opens / closes this window (Keys.MenuKey).", () => CtConfig.MenuKey, KeyCode.F7),
+                Single("chat", "GENERAL", "Chat", "Opens the chat line in a session (Keys.ChatKey).", () => UiConfig.ChatKey, KeyCode.T),
+                Single("ping", "GENERAL", "Ping", "Marks the spot you look at for every player (Keys.PingKey).", () => UiConfig.PingKey, KeyCode.V),
+                Single("overlay", "GENERAL", "Network stats overlay", "Shows / hides the network overlay (Keys.OverlayKey).", () => UiConfig.OverlayKey, KeyCode.F8),
+                Single("ptt", "VOICE", "Push-to-talk", "Hold to talk when the voice input mode is PushToTalk (Keys.PushToTalkKey).", () => VoiceConfig.PushToTalkKey, KeyCode.B),
                 new KeyAction
                 {
-                    Id = "next", Group = "SPECTATING", Label = "Next teammate", Help = "While dead: watch the next living teammate; also skips the killcam ([Spectator] NextPlayerKey*).",
+                    Id = "next", Group = "SPECTATING", Label = "Next teammate", Help = "While dead: watch the next living teammate; also skips the killcam ([Keys] SpectateNextKey*).",
                     Entries = new Func<ConfigEntry<KeyCode>>[] { () => Slot(SpectateKeys.Next, 0), () => Slot(SpectateKeys.Next, 1), () => Slot(SpectateKeys.Next, 2) },
                     Defaults = (KeyCode[])SpectateKeys.NextDefaults.Clone(),
                 },
                 new KeyAction
                 {
-                    Id = "prev", Group = "SPECTATING", Label = "Previous teammate", Help = "While dead: watch the previous living teammate; also skips the killcam ([Spectator] PreviousPlayerKey*).",
+                    Id = "prev", Group = "SPECTATING", Label = "Previous teammate", Help = "While dead: watch the previous living teammate; also skips the killcam ([Keys] SpectatePreviousKey*).",
                     Entries = new Func<ConfigEntry<KeyCode>>[] { () => Slot(SpectateKeys.Prev, 0), () => Slot(SpectateKeys.Prev, 1), () => Slot(SpectateKeys.Prev, 2) },
                     Defaults = (KeyCode[])SpectateKeys.PrevDefaults.Clone(),
                 },
-                Single("skip", "SPECTATING", "Skip killcam", "Ends the killcam after your death early ([Spectator] SkipKillcamKey).", () => SpectateKeys.SkipKillcam, SpectateKeys.SkipDefault),
+                Single("skip", "SPECTATING", "Skip killcam", "Ends the killcam after your death early ([Keys] SkipKillcamKey).", () => SpectateKeys.SkipKillcam, SpectateKeys.SkipDefault),
             };
             var menu = _actions[0];
             menu.CanUnbind = false;

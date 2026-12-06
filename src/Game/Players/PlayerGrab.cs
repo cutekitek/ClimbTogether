@@ -16,20 +16,20 @@ namespace ClimbTogether.Game.Players
         public static ConfigEntry<float> LoadDrain;
         public static ConfigEntry<bool> LoadSlowsClimbing;
 
-        public static void Bind(ConfigFile cfg)
+        public static void Bind()
         {
-            if (cfg == null || Enabled != null) return;
-            Enabled = cfg.Bind("Players", "PlayerGrabbing", true,
+            if (Enabled != null) return;
+            Enabled = ConfigKeys.Bind(ConfigKeys.Players, "PlayerGrabbing", true,
                 "Players can grab each other's bodies like a handhold and form chains (the host's setting decides for the session). " +
                 "A grabber is carried by the player they hold; the held player carries the chain's weight (faster grip drain, slower climbing) " +
                 "and feels the grabbers' jerks, jumps and swings.");
-            ImpulseGain = cfg.Bind("Players", "PlayerGrabImpulseGain", 0.8f, new ConfigDescription(
+            ImpulseGain = ConfigKeys.Bind(ConfigKeys.Players, "PlayerGrabImpulseGain", 0.8f, new ConfigDescription(
                 "How much of a grabber's momentum change is passed to the held player (1 = full momentum conservation; " +
                 "below 1 keeps the network-delayed link stable).", new AcceptableValueRange<float>(0f, 1f)));
-            LoadDrain = cfg.Bind("Players", "PlayerGrabLoadDrain", 1f, new ConfigDescription(
+            LoadDrain = ConfigKeys.Bind(ConfigKeys.Players, "PlayerGrabLoadDrain", 1f, new ConfigDescription(
                 "Grip drain per extra player of weight hanging from you (1: two players' weight drains twice as fast).",
                 new AcceptableValueRange<float>(0f, 3f)));
-            LoadSlowsClimbing = cfg.Bind("Players", "PlayerGrabLoadSlowsClimbing", true,
+            LoadSlowsClimbing = ConfigKeys.Bind(ConfigKeys.Players, "PlayerGrabLoadSlowsClimbing", true,
                 "Climbing speed is divided by the square root of the weight you carry.");
         }
 
@@ -116,7 +116,7 @@ namespace ClimbTogether.Game.Players
 
         public static void Init()
         {
-            try { GrabConfig.Bind(Plugin.Instance != null ? Plugin.Instance.Config : null); }
+            try { GrabConfig.Bind(); }
             catch (Exception e) { CtLog.Warn("[Grab] config: " + e.Message); }
             Net.On<GrabReportMsg>(OnReport);
             Net.On<GrabTableMsg>(OnTable);

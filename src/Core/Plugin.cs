@@ -32,7 +32,8 @@ namespace ClimbTogether
 
             try
             {
-                CtConfig.Bind(Config);
+                ConfigKeys.Use(Config);
+                CtConfig.Bind();
                 BuildInfo.Init();
                 int msgs = MessageRegistry.ScanAssembly(typeof(Plugin).Assembly);
                 CtLog.Info($"{Name} {Version} — game build {BuildInfo.GameMvid}, {msgs} message types, schema {MessageRegistry.SchemaHash():X8}");

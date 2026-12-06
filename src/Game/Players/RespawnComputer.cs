@@ -40,11 +40,11 @@ namespace ClimbTogether.Game.Players
         private static readonly Dictionary<byte, float> _busy = new Dictionary<byte, float>();
         public static int Requests, Granted, Refused, Icons, Respawned;
 
-        public static void Bind(ConfigFile cfg)
+        public static void Bind()
         {
-            _enabled = cfg.Bind("Rules", "ComputerRespawn", true,
+            _enabled = ConfigKeys.Bind(ConfigKeys.Respawn, "ComputerRespawn", true,
                 "Host: living players can respawn dead teammates next to them from any computer (RESPAWN icon on its desktop).");
-            _cost = cfg.Bind("Rules", "ComputerRespawnCost", 5,
+            _cost = ConfigKeys.Bind(ConfigKeys.Respawn, "ComputerRespawnCost", 5,
                 "Host: roaches taken from the shared pool for each player respawned at a computer (0 = free).");
         }
 

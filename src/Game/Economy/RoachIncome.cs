@@ -31,11 +31,11 @@ namespace ClimbTogether.Game.Economy
         private static float _lastLogged = -1f;
         public static int Scaled, ScaledFrom, ScaledTo;
 
-        public static void Bind(ConfigFile cfg)
+        public static void Bind()
         {
-            _scale = cfg.Bind("Economy", "RoachIncomeScalesWithPlayers", true,
+            _scale = ConfigKeys.Bind(ConfigKeys.Economy, "RoachIncomeScalesWithPlayers", true,
                 "Host: every roach income (deposits, Roach Banker, recycler, win bank-out...) is multiplied by the number of players in the session. False = vanilla amounts.");
-            _factor = cfg.Bind("Economy", "RoachIncomeFactor", 1f,
+            _factor = ConfigKeys.Bind(ConfigKeys.Economy, "RoachIncomeFactor", 1f,
                 "Host: extra factor on roach income, applied on top of the player scaling (0.1 - 10). 1 = none.");
         }
 

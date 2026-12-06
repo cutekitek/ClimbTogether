@@ -21,23 +21,23 @@ namespace ClimbTogether.UI
 
         private static bool _bound;
 
-        public static void Bind(ConfigFile cfg)
+        public static void Bind()
         {
-            if (_bound || cfg == null) return;
+            if (_bound || Plugin.Instance == null) return;
             _bound = true;
-            ChatKey = cfg.Bind("UI", "ChatKey", KeyCode.T, "Opens the chat input line (only while in a multiplayer session).");
-            OverlayKey = cfg.Bind("UI", "OverlayKey", KeyCode.F8, "Toggles the network stats overlay.");
-            ChatLines = cfg.Bind("UI", "ChatLines", 8, new ConfigDescription("Chat lines shown in the corner.", new AcceptableValueRange<int>(1, 30)));
-            ChatFadeSeconds = cfg.Bind("UI", "ChatFadeSeconds", 12f, "Seconds before a chat line fades out (0 = never).");
-            ToastSeconds = cfg.Bind("UI", "ToastSeconds", 4f, "Seconds a notification stays on screen.");
-            InjectMenuButtons = cfg.Bind("UI", "InjectMenuButtons", true, "Add a MULTIPLAYER button to the main menu and the pause menu.");
-            PingKey = cfg.Bind("UI", "PingKey", KeyCode.V, "Places a ping where you look (seen by every player). Default V (free in the vanilla bindings). Mouse2 = middle mouse button, but the game also binds it to swap hands (Hand-Swap alt). None = off.");
-            PingSeconds = cfg.Bind("UI", "PingSeconds", 8f, new ConfigDescription("Seconds a ping stays visible.", new AcceptableValueRange<float>(1f, 60f)));
-            PingMaxPerPlayer = cfg.Bind("UI", "PingMaxPerPlayer", 3, new ConfigDescription("Active pings per player; a new ping replaces that player's oldest.", new AcceptableValueRange<int>(1, 10)));
-            PingRange = cfg.Bind("UI", "PingRange", 300f, new ConfigDescription("Maximum ping distance (metres).", new AcceptableValueRange<float>(10f, 2000f)));
-            PingVolume = cfg.Bind("UI", "PingVolume", 0.3f, new ConfigDescription("Volume of the short ping blip (0 = silent). Never plays with -ct-quiet.", new AcceptableValueRange<float>(0f, 1f)));
-            DeathToasts = cfg.Bind("UI", "DeathToasts", true, "Show a notification when another player dies (the chat line is always written).");
-            UiScale = cfg.Bind("UI", "UiScale", 1f, new ConfigDescription("Extra scale factor for the mod's UI (on top of resolution scaling).", new AcceptableValueRange<float>(0.5f, 3f)));
+            ChatKey = ConfigKeys.Bind(ConfigKeys.Keys, "ChatKey", KeyCode.T, "Opens the chat input line (only while in a multiplayer session).");
+            OverlayKey = ConfigKeys.Bind(ConfigKeys.Keys, "OverlayKey", KeyCode.F8, "Toggles the network stats overlay.");
+            ChatLines = ConfigKeys.Bind(ConfigKeys.Ui, "ChatLines", 8, new ConfigDescription("Chat lines shown in the corner.", new AcceptableValueRange<int>(1, 30)));
+            ChatFadeSeconds = ConfigKeys.Bind(ConfigKeys.Ui, "ChatFadeSeconds", 12f, "Seconds before a chat line fades out (0 = never).");
+            ToastSeconds = ConfigKeys.Bind(ConfigKeys.Ui, "ToastSeconds", 4f, "Seconds a notification stays on screen.");
+            InjectMenuButtons = ConfigKeys.Bind(ConfigKeys.Ui, "InjectMenuButtons", true, "Add a MULTIPLAYER button to the main menu and the pause menu.");
+            PingKey = ConfigKeys.Bind(ConfigKeys.Keys, "PingKey", KeyCode.V, "Places a ping where you look (seen by every player). Default V (free in the vanilla bindings). Mouse2 = middle mouse button, but the game also binds it to swap hands (Hand-Swap alt). None = off.");
+            PingSeconds = ConfigKeys.Bind(ConfigKeys.Ui, "PingSeconds", 8f, new ConfigDescription("Seconds a ping stays visible.", new AcceptableValueRange<float>(1f, 60f)));
+            PingMaxPerPlayer = ConfigKeys.Bind(ConfigKeys.Ui, "PingMaxPerPlayer", 3, new ConfigDescription("Active pings per player; a new ping replaces that player's oldest.", new AcceptableValueRange<int>(1, 10)));
+            PingRange = ConfigKeys.Bind(ConfigKeys.Ui, "PingRange", 300f, new ConfigDescription("Maximum ping distance (metres).", new AcceptableValueRange<float>(10f, 2000f)));
+            PingVolume = ConfigKeys.Bind(ConfigKeys.Ui, "PingVolume", 0.3f, new ConfigDescription("Volume of the short ping blip (0 = silent). Never plays with -ct-quiet.", new AcceptableValueRange<float>(0f, 1f)));
+            DeathToasts = ConfigKeys.Bind(ConfigKeys.Ui, "DeathToasts", true, "Show a notification when another player dies (the chat line is always written).");
+            UiScale = ConfigKeys.Bind(ConfigKeys.Ui, "UiScale", 1f, new ConfigDescription("Extra scale factor for the mod's UI (on top of resolution scaling).", new AcceptableValueRange<float>(0.5f, 3f)));
         }
 
         public static KeyCode ChatKeyValue => ChatKey?.Value ?? KeyCode.T;

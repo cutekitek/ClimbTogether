@@ -17,20 +17,19 @@ namespace ClimbTogether.Game.Players
         public static void Ensure()
         {
             if (_bound) return;
-            var cfg = Plugin.Instance != null ? Plugin.Instance.Config : null;
-            if (cfg == null) return;
+            if (Plugin.Instance == null) return;
             _bound = true;
             string[] suffix = { "", "Alt", "Alt2" };
             Next = new ConfigEntry<KeyCode>[3];
             Prev = new ConfigEntry<KeyCode>[3];
             for (int i = 0; i < 3; i++)
             {
-                Next[i] = cfg.Bind("Spectator", "NextPlayerKey" + suffix[i], NextDefaults[i],
+                Next[i] = ConfigKeys.Bind(ConfigKeys.Keys, "SpectateNextKey" + suffix[i], NextDefaults[i],
                     "While spectating: watch the next living teammate (also skips the killcam). None = unused.");
-                Prev[i] = cfg.Bind("Spectator", "PreviousPlayerKey" + suffix[i], PrevDefaults[i],
+                Prev[i] = ConfigKeys.Bind(ConfigKeys.Keys, "SpectatePreviousKey" + suffix[i], PrevDefaults[i],
                     "While spectating: watch the previous living teammate (also skips the killcam). None = unused.");
             }
-            SkipKillcam = cfg.Bind("Spectator", "SkipKillcamKey", SkipDefault, "Ends the killcam after your death early. None = only the next / previous keys skip it.");
+            SkipKillcam = ConfigKeys.Bind(ConfigKeys.Keys, "SkipKillcamKey", SkipDefault, "Ends the killcam after your death early. None = only the next / previous keys skip it.");
         }
 
         private static bool Down(KeyCode k) => k != KeyCode.None && Notices.HotkeyDown(k);
