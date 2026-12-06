@@ -91,7 +91,7 @@ namespace ClimbTogether.UI.Voice
 
         private static GameObject _panel;
         private static RectTransform _rowsBox;
-        private static TMP_Text _status;
+        private const float PanelWidth = 600f;
         private static readonly List<Row> _rows = new List<Row>();
         private static RectTransform _icons, _micTag;
         private static readonly List<Image> _speakerIcons = new List<Image>();
@@ -183,34 +183,13 @@ namespace ClimbTogether.UI.Voice
 
         private static void BuildPanel()
         {
-            var kit = GameUi.Kit;
-            _panel = GameUi.Instance(kit.PaneTemplate, Hud.Root, "VoicePanel");
-            var rt = (RectTransform)_panel.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-36f, -0.15f * Hud.H);
+            var rt = Hud.Node(Hud.Root, "VoicePanel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-36f, -36f), new Vector2(PanelWidth, 0f));
             rt.localScale = Vector3.one * 0.8f;
-            foreach (var n in new[] { "Tab Selection Hor", "Save And Close", "Tab Title" })
-            {
-                var t = rt.Find(n);
-                if (t != null) UnityEngine.Object.Destroy(t.gameObject);
-            }
-            GameUi.Set(rt.Find("Overview Titles/Title Text")?.GetComponent<TMP_Text>(), "VOICE");
-            var content = new GameObject("CT_Content", typeof(RectTransform));
-            content.transform.SetParent(rt, false);
-            var c = (RectTransform)content.transform;
-            c.anchorMin = Vector2.zero;
-            c.anchorMax = Vector2.one;
-            c.offsetMin = new Vector2(46f, 28f);
-            c.offsetMax = new Vector2(-46f, -114f);
-            var box = GameUi.Box(c, true, 4f, "Rows");
+            _panel = rt.gameObject;
+            var box = GameUi.Box(rt, true, 4f, "Rows");
             GameUi.Stretch(box);
-            _status = GameUi.Text(box, "", 18f, GameUi.Dim);
-            GameUi.Size(_status, -1f, 28f);
             _rowsBox = box;
             _rows.Clear();
-            var sep = rt.Find("Seperator Line");
-            if (sep != null) sep.SetAsLastSibling();
         }
 
         private static Row NewRow()
@@ -269,13 +248,6 @@ namespace ClimbTogether.UI.Voice
         private static void RefreshPanel()
         {
             bool on = VoiceChat.SettingsKnown && VoiceChat.Settings.Enabled && VoiceConfig.EnabledValue;
-            string status = !VoiceChat.SettingsKnown ? "Waiting for the host"
-                : !VoiceChat.Settings.Enabled ? "Voice chat is disabled by the host"
-                : !VoiceConfig.EnabledValue ? "Voice chat is off on this PC"
-                : VoiceConfig.MicMutedValue ? $"Range {VoiceChat.Settings.Range:0} m  -  your mic is muted"
-                : VoiceChat.Capturing ? $"Range {VoiceChat.Settings.Range:0} m"
-                : $"Range {VoiceChat.Settings.Range:0} m  -  mic closed: {VoiceChat.CaptureWhyOff}";
-            GameUi.Set(_status, status);
 
             var peers = Net.Peers;
             int n = 0;
@@ -324,8 +296,8 @@ namespace ClimbTogether.UI.Voice
             finally { _applying = false; }
             for (int i = n; i < _rows.Count; i++) Hud.Show(_rows[i].Root, false);
             var rt = (RectTransform)_panel.transform;
-            float h = 114f + 28f + 32f + n * 44f + 30f;
-            if (Mathf.Abs(rt.sizeDelta.y - h) > 0.5f) rt.sizeDelta = new Vector2(760f, h);
+            float h = n * 44f;
+            if (Mathf.Abs(rt.sizeDelta.y - h) > 0.5f) rt.sizeDelta = new Vector2(PanelWidth, h);
         }
 
         private static string ModeText(VoiceInputMode m) =>
