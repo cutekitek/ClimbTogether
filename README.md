@@ -122,5 +122,5 @@ Config file: `<profile>\BepInEx\config\climbtogether.coop.cfg`.
 - Post a local chat notice: `ChatFeed.System("X died")`. Host broadcast: `ChatFeed.BroadcastSystem(text)`.
 - Toast: `Toasts.Show(text, ToastKind.Info)` / `Toasts.Error(text)` (`ToastKind.Alert`: red, no warning log).
 - Traffic stats in the F8 overlay: `NetOverlay.RegisterSource(INetStatsSource)` (or a `DelegateNetStatsSource`).
-- Debug text in the overlay: `NetOverlay.RegisterDebugSection("World", () => ...)`, or a static `Describe()` on a
-  type named `*Debug` (picked up automatically).
+- Debug text in the overlay and the Dev status line: `Diagnostics.Register("World", () => ...)`, or a static
+  `Describe()` on a type named `*Debug` (picked up automatically).
