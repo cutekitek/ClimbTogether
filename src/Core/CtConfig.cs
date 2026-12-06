@@ -31,6 +31,7 @@ namespace ClimbTogether
         public static string AutoStart;
         public static string AutoJoinAddress;
         public static bool NoSteam;
+        public static bool Quiet;
 
         private static TransportKind? _transportOverride;
         private static int? _portOverride;
@@ -78,6 +79,7 @@ namespace ClimbTogether
                     case "-ct-port": if (int.TryParse(next, out int p)) _portOverride = p; break;
                     case "-ct-name": if (next != null) _nameOverride = next; break;
                     case "-ct-verbose": CtLog.Verbose = true; break;
+                    case "-ct-quiet": Quiet = true; break;
                     case "-ct-sim-latency": if (int.TryParse(next, out int sl)) _simLatency = sl; break;
                     case "-ct-sim-jitter": if (int.TryParse(next, out int sj)) _simJitter = sj; break;
                     case "-ct-sim-loss": if (float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float slo)) _simLoss = slo; break;

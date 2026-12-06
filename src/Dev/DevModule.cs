@@ -42,7 +42,6 @@ namespace ClimbTogether.Dev
                     case "-ct-autoplay": _autoplay = next ?? ""; break;
                     case "-ct-wait-peers": if (int.TryParse(next, out int n)) _waitPeers = Mathf.Clamp(n, 1, NetConst.MaxPlayers); break;
                     case "-ct-selftest": _selftest = true; break;
-                    case "-ct-quiet": QuietTest.Enabled = true; break;
                     case "-ct-fps": if (int.TryParse(next, out int fps)) QuietTest.Fps = Mathf.Clamp(fps, 5, 240); break;
                     case "-ct-res": QuietTest.ParseRes(next); break;
                     case "-ct-do":

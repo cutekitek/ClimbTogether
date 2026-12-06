@@ -9,13 +9,8 @@ $version = $manifest.version_number
 $name = $manifest.name
 
 $csproj = Get-Content (Join-Path $root 'ClimbTogether.csproj') -Raw
-if ($csproj -match '<Version>([^<]+)</Version>' -and $Matches[1] -ne $version) {
-    Write-Warning "csproj Version $($Matches[1]) != manifest version $version"
-}
-$pluginSrc = Get-Content (Join-Path $root 'src\Core\Plugin.cs') -Raw
-if ($pluginSrc -match 'Version\s*=\s*"([^"]+)"' -and $Matches[1] -ne $version) {
-    Write-Warning "Plugin.Version $($Matches[1]) != manifest version $version"
-}
+if ($csproj -notmatch '<Version>([^<]+)</Version>') { throw "ClimbTogether.csproj has no <Version>" }
+if ($Matches[1] -ne $version) { throw "csproj Version $($Matches[1]) != manifest version $version" }
 if ($manifest.description.Length -gt 250) { throw "manifest description is $($manifest.description.Length) chars (max 250)" }
 
 if (-not $SkipBuild) {

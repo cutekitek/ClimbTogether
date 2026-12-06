@@ -163,7 +163,7 @@ namespace ClimbTogether.UI
         private static void PlayBlip()
         {
             float vol = UiConfig.PingVolumeValue;
-            if (vol <= 0f || Dev.QuietTest.Enabled) return;
+            if (vol <= 0f || CtConfig.Quiet) return;
             float now = Time.unscaledTime;
             if (now - _lastBlip < 0.15f) return;
             _lastBlip = now;

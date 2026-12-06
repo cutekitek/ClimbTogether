@@ -5,7 +5,6 @@ namespace ClimbTogether.Dev
 {
     internal static class QuietTest
     {
-        public static bool Enabled;
         private static bool _logged;
 
         public static int Fps;
@@ -49,7 +48,7 @@ namespace ClimbTogether.Dev
         public static void Tick()
         {
             try { EnforcePerf(); } catch { }
-            if (!Enabled) return;
+            if (!CtConfig.Quiet) return;
             try { AudioListener.volume = 0f; } catch { }
             if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
             if (!Cursor.visible) Cursor.visible = true;

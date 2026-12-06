@@ -34,7 +34,7 @@ namespace ClimbTogether.UI.Voice
             _windows = Mathf.Clamp(windows, 1, 10);
             _tap = listener.gameObject.GetComponent<ListenerTap>() ?? listener.gameObject.AddComponent<ListenerTap>();
             _tap.Rate = AudioSettings.outputSampleRate;
-            _tap.Clear = Dev.QuietTest.Enabled;
+            _tap.Clear = CtConfig.Quiet;
             _tap.Freqs = Freqs;
             _tap.ResetStats();
             StartTones();

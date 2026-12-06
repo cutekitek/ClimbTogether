@@ -146,7 +146,7 @@ namespace ClimbTogether.UI.Voice
         private static SrcKind DesiredSource()
         {
             if (Synthetic != null) return SrcKind.Synthetic;
-            if (Dev.QuietTest.Enabled) return SrcKind.None;
+            if (CtConfig.Quiet) return SrcKind.None;
             if (VoiceConfig.MicDeviceValue.Length == 0 && Settings.SteamCodec && VoiceConfig.Codec?.Value != VoiceCodecChoice.Fallback && SteamVoice.Available) return SrcKind.Steam;
             return SrcKind.Mic;
         }
@@ -154,7 +154,7 @@ namespace ClimbTogether.UI.Voice
         private static SrcKind DesiredTestSource()
         {
             if (Synthetic != null) return SrcKind.Synthetic;
-            if (Dev.QuietTest.Enabled) return SrcKind.None;
+            if (CtConfig.Quiet) return SrcKind.None;
             return SrcKind.Mic;
         }
 

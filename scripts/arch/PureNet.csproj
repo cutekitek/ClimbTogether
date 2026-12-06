@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>ClimbTogether.PureNet</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS1591</NoWarn>
+    <Src>$(MSBuildThisFileDirectory)..\..\src\</Src>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\</BaseIntermediateOutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)bin\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(Src)Core\CtLog.cs" />
+    <Compile Include="$(Src)Net\Api\**\*.cs" />
+    <Compile Include="$(Src)Net\Wire\**\*.cs" />
+    <Compile Include="$(Src)Net\Pure\**\*.cs" />
+    <Compile Include="$(Src)Net\Session\**\*.cs" />
+    <Compile Include="$(Src)Net\Transport\**\*.cs" Exclude="$(Src)Net\Transport\Steam\**" />
+  </ItemGroup>
+
+</Project>
