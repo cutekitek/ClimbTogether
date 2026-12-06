@@ -8,9 +8,9 @@ namespace ClimbTogether.Game.Players
 {
     internal static class GameAccess
     {
-        private static readonly AccessTools.FieldRef<ENT_Player, float> _camY = TryFieldRef<ENT_Player, float>("camY");
-        private static readonly AccessTools.FieldRef<ENT_Player, Vector3> _vel = TryFieldRef<ENT_Player, Vector3>("vel");
-        private static readonly AccessTools.FieldRef<GameEntity, bool> _grappled = TryFieldRef<GameEntity, bool>("grappled");
+        private static readonly AccessTools.FieldRef<ENT_Player, float> _camY = GameReflection.Ref<ENT_Player, float>("camY");
+        private static readonly AccessTools.FieldRef<ENT_Player, Vector3> _vel = GameReflection.Ref<ENT_Player, Vector3>("vel");
+        private static readonly AccessTools.FieldRef<GameEntity, bool> _grappled = GameReflection.Ref<GameEntity, bool>("grappled");
 
         public static bool EntityGrappled(GameEntity e) => _grappled != null && e != null && _grappled(e);
 
@@ -18,12 +18,6 @@ namespace ClimbTogether.Game.Players
         private static readonly MethodInfo _endGameSequence = AccessTools.Method(typeof(CL_GameManager), "EndGameSequence", new[] { typeof(bool) });
 
         private static bool _warned;
-
-        private static AccessTools.FieldRef<T, F> TryFieldRef<T, F>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch (Exception e) { CtLog.Warn($"[Players] field {typeof(T).Name}.{name} not found: {e.Message}"); return null; }
-        }
 
         public static float CamY(ENT_Player p) => _camY != null && p != null ? _camY(p) : 0f;
         public static void SetCamY(ENT_Player p, float v) { if (_camY != null && p != null) _camY(p) = v; }

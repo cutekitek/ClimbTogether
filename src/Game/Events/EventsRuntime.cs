@@ -36,8 +36,8 @@ namespace ClimbTogether.Game.Events
             _assetCache = null;
         }
 
-        private static readonly FieldInfo F_currentEventDict = Field(typeof(CL_EventManager), "currentEventDict");
-        private static readonly FieldInfo F_previousEventDict = Field(typeof(CL_EventManager), "previousEventDict");
+        private static readonly FieldInfo F_currentEventDict = GameReflection.Field(typeof(CL_EventManager), "currentEventDict");
+        private static readonly FieldInfo F_previousEventDict = GameReflection.Field(typeof(CL_EventManager), "previousEventDict");
 
         internal static Dictionary<string, SessionEvent> LiveDict => F_currentEventDict?.GetValue(null) as Dictionary<string, SessionEvent>;
         internal static Dictionary<string, SessionEvent> PreviousDict => F_previousEventDict?.GetValue(null) as Dictionary<string, SessionEvent>;
@@ -50,10 +50,10 @@ namespace ClimbTogether.Game.Events
             return d != null && id != null && d.TryGetValue(id, out var se) ? se : null;
         }
 
-        internal static readonly AccessTools.FieldRef<SessionEventModule, SessionEvent> ModuleEvent = Ref<SessionEventModule, SessionEvent>("sessionEvent");
-        internal static readonly AccessTools.FieldRef<SessionEvent, M_Level> StartLevel = Ref<SessionEvent, M_Level>("startLevel");
-        internal static readonly AccessTools.FieldRef<SessionEvent, M_Subregion> StartSubregion = Ref<SessionEvent, M_Subregion>("startSubregion");
-        internal static readonly AccessTools.FieldRef<SessionEvent, M_Region> StartRegion = Ref<SessionEvent, M_Region>("startRegion");
+        internal static readonly AccessTools.FieldRef<SessionEventModule, SessionEvent> ModuleEvent = GameReflection.Ref<SessionEventModule, SessionEvent>("sessionEvent");
+        internal static readonly AccessTools.FieldRef<SessionEvent, M_Level> StartLevel = GameReflection.Ref<SessionEvent, M_Level>("startLevel");
+        internal static readonly AccessTools.FieldRef<SessionEvent, M_Subregion> StartSubregion = GameReflection.Ref<SessionEvent, M_Subregion>("startSubregion");
+        internal static readonly AccessTools.FieldRef<SessionEvent, M_Region> StartRegion = GameReflection.Ref<SessionEvent, M_Region>("startRegion");
 
         internal static SessionEvent EventOf(SessionEventModule m) => m != null && ModuleEvent != null ? ModuleEvent(m) : null;
 
@@ -131,24 +131,5 @@ namespace ClimbTogether.Game.Events
         }
 
         internal static void ClearCaches() { _assetCache = null; _assetByName = null; _clipCache = null; }
-
-        internal static FieldInfo Field(Type t, string name)
-        {
-            var f = t == null ? null : AccessTools.Field(t, name);
-            if (f == null) CtLog.Warn($"Events: field {t?.Name}.{name} not found (game update?) – dependent feature disabled");
-            return f;
-        }
-
-        internal static AccessTools.FieldRef<T, F> Ref<T, F>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch (Exception e) { CtLog.Warn($"Events: field {typeof(T).Name}.{name} unavailable: {e.Message}"); return null; }
-        }
-
-        internal static AccessTools.FieldRef<object, F> RefObj<F>(Type t, string name)
-        {
-            try { return t == null ? null : AccessTools.FieldRefAccess<F>(t, name); }
-            catch (Exception e) { CtLog.Warn($"Events: field {t?.Name}.{name} unavailable: {e.Message}"); return null; }
-        }
     }
 }

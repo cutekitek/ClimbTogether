@@ -11,9 +11,9 @@ namespace ClimbTogether.Game.World
 {
     internal static class BranchSync
     {
-        private static readonly AccessTools.FieldRef<UT_BranchGenerator, PcgRandom> BG_rng = SafeRef<UT_BranchGenerator, PcgRandom>("rng");
-        private static readonly AccessTools.FieldRef<UT_BranchGenerator, M_GenerationBranch> BG_selected = SafeRef<UT_BranchGenerator, M_GenerationBranch>("selectedBranch");
-        internal static readonly AccessTools.FieldRef<WorldLoader, WorldGenerator> WL_currentGenerator = SafeRef<WorldLoader, WorldGenerator>("currentGenerator");
+        private static readonly AccessTools.FieldRef<UT_BranchGenerator, PcgRandom> BG_rng = GameReflection.Ref<UT_BranchGenerator, PcgRandom>("rng");
+        private static readonly AccessTools.FieldRef<UT_BranchGenerator, M_GenerationBranch> BG_selected = GameReflection.Ref<UT_BranchGenerator, M_GenerationBranch>("selectedBranch");
+        internal static readonly AccessTools.FieldRef<WorldLoader, WorldGenerator> WL_currentGenerator = GameReflection.Ref<WorldLoader, WorldGenerator>("currentGenerator");
 
         private static readonly Dictionary<NetId, string> _branchOf = new Dictionary<NetId, string>();
         private static readonly HashSet<NetId> _pendingSwitch = new HashSet<NetId>();
@@ -23,12 +23,6 @@ namespace ClimbTogether.Game.World
 
         private static bool WorldShown() { var wl = WorldLoader.instance; return wl != null && wl.gameObject.activeInHierarchy; }
         public static int Created, Requests;
-
-        private static AccessTools.FieldRef<T, F> SafeRef<T, F>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch (Exception e) { CtLog.Warn($"[World] field {typeof(T).Name}.{name} not found: {e.Message}"); return null; }
-        }
 
         public static void Init()
         {

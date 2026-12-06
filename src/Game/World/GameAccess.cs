@@ -9,32 +9,32 @@ namespace ClimbTogether.Game.World
 {
     internal static class GameAccess
     {
-        public static readonly AccessTools.FieldRef<WorldLoader, bool> WL_loading = Ref<WorldLoader, bool>("loading");
-        public static readonly AccessTools.FieldRef<WorldLoader, int> WL_idCounter = Ref<WorldLoader, int>("idCounter");
-        public static readonly AccessTools.FieldRef<WorldLoader, List<WorldLoader.BranchInfo>> WL_branches = Ref<WorldLoader, List<WorldLoader.BranchInfo>>("branches");
-        public static readonly AccessTools.FieldRef<WorldLoader.LevelInfo, WorldLoader.BranchInfo.LevelId> LI_levelID = Ref<WorldLoader.LevelInfo, WorldLoader.BranchInfo.LevelId>("levelID");
-        public static readonly AccessTools.FieldRef<WorldLoader.BranchInfo, List<WorldLoader.BranchInfo.LevelId>> BI_levelIDs = Ref<WorldLoader.BranchInfo, List<WorldLoader.BranchInfo.LevelId>>("levelIDs");
-        private static readonly FieldInfo WL_presetSeed = Field(typeof(WorldLoader), "presetSeed");
-        private static readonly FieldInfo WL_safeAreaCount = Field(typeof(WorldLoader), "safeAreaCount");
-        public static readonly MethodInfo WL_GenerateLevels = Method(typeof(WorldLoader), "GenerateLevels");
-        public static readonly MethodInfo WL_UnloadAllLevels = Method(typeof(WorldLoader), "UnloadAllLevels");
+        public static readonly AccessTools.FieldRef<WorldLoader, bool> WL_loading = GameReflection.Ref<WorldLoader, bool>("loading");
+        public static readonly AccessTools.FieldRef<WorldLoader, int> WL_idCounter = GameReflection.Ref<WorldLoader, int>("idCounter");
+        public static readonly AccessTools.FieldRef<WorldLoader, List<WorldLoader.BranchInfo>> WL_branches = GameReflection.Ref<WorldLoader, List<WorldLoader.BranchInfo>>("branches");
+        public static readonly AccessTools.FieldRef<WorldLoader.LevelInfo, WorldLoader.BranchInfo.LevelId> LI_levelID = GameReflection.Ref<WorldLoader.LevelInfo, WorldLoader.BranchInfo.LevelId>("levelID");
+        public static readonly AccessTools.FieldRef<WorldLoader.BranchInfo, List<WorldLoader.BranchInfo.LevelId>> BI_levelIDs = GameReflection.Ref<WorldLoader.BranchInfo, List<WorldLoader.BranchInfo.LevelId>>("levelIDs");
+        private static readonly FieldInfo WL_presetSeed = GameReflection.Field(typeof(WorldLoader), "presetSeed");
+        private static readonly FieldInfo WL_safeAreaCount = GameReflection.Field(typeof(WorldLoader), "safeAreaCount");
+        public static readonly MethodInfo WL_GenerateLevels = GameReflection.Method(typeof(WorldLoader), "GenerateLevels");
+        public static readonly MethodInfo WL_UnloadAllLevels = GameReflection.Method(typeof(WorldLoader), "UnloadAllLevels");
 
-        public static readonly AccessTools.FieldRef<M_Level, bool> ML_flipped = Ref<M_Level, bool>("flipped");
-        public static readonly AccessTools.FieldRef<M_Level, bool> ML_isPausingGeneration = Ref<M_Level, bool>("isPausingGeneration");
-        public static readonly AccessTools.FieldRef<M_Level, int> ML_levelSeed = Ref<M_Level, int>("levelSeed");
-        public static readonly AccessTools.FieldRef<M_Level, int> ML_safeAreaID = Ref<M_Level, int>("safeAreaID");
+        public static readonly AccessTools.FieldRef<M_Level, bool> ML_flipped = GameReflection.Ref<M_Level, bool>("flipped");
+        public static readonly AccessTools.FieldRef<M_Level, bool> ML_isPausingGeneration = GameReflection.Ref<M_Level, bool>("isPausingGeneration");
+        public static readonly AccessTools.FieldRef<M_Level, int> ML_levelSeed = GameReflection.Ref<M_Level, int>("levelSeed");
+        public static readonly AccessTools.FieldRef<M_Level, int> ML_safeAreaID = GameReflection.Ref<M_Level, int>("safeAreaID");
 
-        public static readonly AccessTools.FieldRef<CL_GameManager, float> GM_currentWorldOffset = Ref<CL_GameManager, float>("currentWorldOffset");
+        public static readonly AccessTools.FieldRef<CL_GameManager, float> GM_currentWorldOffset = GameReflection.Ref<CL_GameManager, float>("currentWorldOffset");
         public static readonly AccessTools.FieldRef<CL_GameManager, Dictionary<string, CL_GameManager.SessionFlag>> GM_sessionFlagDict =
-            Ref<CL_GameManager, Dictionary<string, CL_GameManager.SessionFlag>>("sessionFlagDict");
-        public static readonly AccessTools.FieldRef<CL_GameManager, bool> GM_loading = Ref<CL_GameManager, bool>("loading");
-        private static readonly FieldInfo GM_tempTimeScaleMult = Field(typeof(CL_GameManager), "tempTimeScaleMult");
-        private static readonly FieldInfo GM_playerPerceivedTimeScale = Field(typeof(CL_GameManager), "playerPerceivedTimeScale");
-        private static readonly FieldInfo GM_gamemodeArgs = Field(typeof(CL_GameManager), "gamemodeArgs");
-        private static readonly MethodInfo GM_RebuildSessionFlagDictionary = Method(typeof(CL_GameManager), "RebuildSessionFlagDictionary");
+            GameReflection.Ref<CL_GameManager, Dictionary<string, CL_GameManager.SessionFlag>>("sessionFlagDict");
+        public static readonly AccessTools.FieldRef<CL_GameManager, bool> GM_loading = GameReflection.Ref<CL_GameManager, bool>("loading");
+        private static readonly FieldInfo GM_tempTimeScaleMult = GameReflection.Field(typeof(CL_GameManager), "tempTimeScaleMult");
+        private static readonly FieldInfo GM_playerPerceivedTimeScale = GameReflection.Field(typeof(CL_GameManager), "playerPerceivedTimeScale");
+        private static readonly FieldInfo GM_gamemodeArgs = GameReflection.Field(typeof(CL_GameManager), "gamemodeArgs");
+        private static readonly MethodInfo GM_RebuildSessionFlagDictionary = GameReflection.Method(typeof(CL_GameManager), "RebuildSessionFlagDictionary");
         private static readonly PropertyInfo GM_showCursor = AccessTools.Property(typeof(CL_GameManager), "showCursor");
 
-        private static readonly FieldInfo PM_progressionDict = Field(typeof(CL_ProgressionManager), "progressionDict");
+        private static readonly FieldInfo PM_progressionDict = GameReflection.Field(typeof(CL_ProgressionManager), "progressionDict");
 
         public static bool WorldLoaderLoading(WorldLoader wl) => wl != null && WL_loading != null && WL_loading(wl);
 
@@ -82,26 +82,6 @@ namespace ClimbTogether.Game.World
             if (list != null)
                 foreach (var b in list) { if (b == null) continue; if (b == wl.currentBranch) sawCurrent = true; yield return b; }
             if (!sawCurrent && wl.currentBranch != null) yield return wl.currentBranch;
-        }
-
-        private static AccessTools.FieldRef<T, F> Ref<T, F>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<T, F>(name); }
-            catch (Exception e) { CtLog.Error($"[World] missing field {typeof(T).Name}.{name}: {e.Message}"); return null; }
-        }
-
-        private static FieldInfo Field(Type t, string name)
-        {
-            var f = AccessTools.Field(t, name);
-            if (f == null) CtLog.Error($"[World] missing field {t.Name}.{name}");
-            return f;
-        }
-
-        private static MethodInfo Method(Type t, string name)
-        {
-            var m = AccessTools.Method(t, name);
-            if (m == null) CtLog.Error($"[World] missing method {t.Name}.{name}");
-            return m;
         }
     }
 }

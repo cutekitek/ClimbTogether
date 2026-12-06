@@ -35,7 +35,7 @@ namespace ClimbTogether.Game.Events
         private static bool _executingForRemote;
         private static object _registeredOn;
 
-        private static readonly FieldInfo F_states = EventsRuntime.Field(typeof(CommandConsole), "states");
+        private static readonly FieldInfo F_states = GameReflection.Field(typeof(CommandConsole), "states");
         private static readonly Type T_Command = AccessTools.Inner(typeof(CommandConsole), "Command");
         private static readonly Type T_State = AccessTools.Inner(typeof(CommandConsole), "CommandLineState");
         private static readonly FieldInfo F_commands = T_State == null ? null : AccessTools.Field(T_State, "commands");

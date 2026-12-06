@@ -73,10 +73,10 @@ namespace ClimbTogether.Game.Events
                 if (loc != null && !StaticIds.TryGet(loc.transform, out _)) loc.gameObject.SetActive(state);
         }
 
-        private static readonly FieldInfo F_coldInstance = EventsRuntime.Field(typeof(Event_Cold), "instance");
-        internal static readonly AccessTools.FieldRef<Event_Cold, bool> F_hasBlizzard = EventsRuntime.Ref<Event_Cold, bool>("hasBlizzard");
-        internal static readonly AccessTools.FieldRef<Event_Cold, float> F_blizzardRemaining = EventsRuntime.Ref<Event_Cold, float>("blizzardTimeRemaining");
-        internal static readonly AccessTools.FieldRef<Event_Cold, float> F_nextBlizzard = EventsRuntime.Ref<Event_Cold, float>("nextBlizzardTime");
+        private static readonly FieldInfo F_coldInstance = GameReflection.Field(typeof(Event_Cold), "instance");
+        internal static readonly AccessTools.FieldRef<Event_Cold, bool> F_hasBlizzard = GameReflection.Ref<Event_Cold, bool>("hasBlizzard");
+        internal static readonly AccessTools.FieldRef<Event_Cold, float> F_blizzardRemaining = GameReflection.Ref<Event_Cold, float>("blizzardTimeRemaining");
+        internal static readonly AccessTools.FieldRef<Event_Cold, float> F_nextBlizzard = GameReflection.Ref<Event_Cold, float>("nextBlizzardTime");
         internal static bool ColdApplying;
 
         internal static Event_Cold ColdInstance => F_coldInstance?.GetValue(null) as Event_Cold;
@@ -114,8 +114,8 @@ namespace ClimbTogether.Game.Events
             Net.Send(new EvColdStateMsg { HasBlizzard = F_hasBlizzard(cold), Remaining = F_blizzardRemaining(cold) }, Target.Others);
         }
 
-        internal static readonly AccessTools.FieldRef<Event_HerDomain, float> F_herTimer = EventsRuntime.Ref<Event_HerDomain, float>("timer");
-        internal static readonly AccessTools.FieldRef<Event_HerDomain, bool> F_herRunning = EventsRuntime.Ref<Event_HerDomain, bool>("timerIsRunning");
+        internal static readonly AccessTools.FieldRef<Event_HerDomain, float> F_herTimer = GameReflection.Ref<Event_HerDomain, float>("timer");
+        internal static readonly AccessTools.FieldRef<Event_HerDomain, bool> F_herRunning = GameReflection.Ref<Event_HerDomain, bool>("timerIsRunning");
 
         internal static void BroadcastHerDomain(Event_HerDomain her)
         {

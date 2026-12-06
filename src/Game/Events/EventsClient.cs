@@ -90,11 +90,11 @@ namespace ClimbTogether.Game.Events
             if (EventsRuntime.StartRegion != null) EventsRuntime.StartRegion(clone) = lvl.region;
         }
 
-        private static readonly AccessTools.FieldRef<SessionEventModule_AnnouncementSequence, float> F_annTimer = EventsRuntime.Ref<SessionEventModule_AnnouncementSequence, float>("timer");
-        private static readonly AccessTools.FieldRef<SessionEventModule_ModuleSequencer, float> F_seqTimer = EventsRuntime.Ref<SessionEventModule_ModuleSequencer, float>("timer");
-        private static readonly AccessTools.FieldRef<SessionEventModule_FXZone, float> F_fxBlend = EventsRuntime.Ref<SessionEventModule_FXZone, float>("blend");
-        private static readonly AccessTools.FieldRef<SessionEventModule_Weather, float> F_wFadeCur = EventsRuntime.Ref<SessionEventModule_Weather, float>("fadeCur");
-        private static readonly AccessTools.FieldRef<SessionEventModule_Weather, float> F_wFadeTarget = EventsRuntime.Ref<SessionEventModule_Weather, float>("fadeTarget");
+        private static readonly AccessTools.FieldRef<SessionEventModule_AnnouncementSequence, float> F_annTimer = GameReflection.Ref<SessionEventModule_AnnouncementSequence, float>("timer");
+        private static readonly AccessTools.FieldRef<SessionEventModule_ModuleSequencer, float> F_seqTimer = GameReflection.Ref<SessionEventModule_ModuleSequencer, float>("timer");
+        private static readonly AccessTools.FieldRef<SessionEventModule_FXZone, float> F_fxBlend = GameReflection.Ref<SessionEventModule_FXZone, float>("blend");
+        private static readonly AccessTools.FieldRef<SessionEventModule_Weather, float> F_wFadeCur = GameReflection.Ref<SessionEventModule_Weather, float>("fadeCur");
+        private static readonly AccessTools.FieldRef<SessionEventModule_Weather, float> F_wFadeTarget = GameReflection.Ref<SessionEventModule_Weather, float>("fadeTarget");
 
         private static void FastForward(SessionEvent clone, float elapsed)
         {
@@ -156,8 +156,8 @@ namespace ClimbTogether.Game.Events
             finally { EventsRuntime.AllowStop--; }
         }
 
-        private static readonly AccessTools.FieldRef<SessionEventModule_AddModuleAfterTrigger, bool> F_amtTriggered = EventsRuntime.Ref<SessionEventModule_AddModuleAfterTrigger, bool>("hasTriggered");
-        private static readonly AccessTools.FieldRef<SessionEventModule_CameraDirectionCheck, bool> F_cdcTriggered = EventsRuntime.Ref<SessionEventModule_CameraDirectionCheck, bool>("hasTriggered");
+        private static readonly AccessTools.FieldRef<SessionEventModule_AddModuleAfterTrigger, bool> F_amtTriggered = GameReflection.Ref<SessionEventModule_AddModuleAfterTrigger, bool>("hasTriggered");
+        private static readonly AccessTools.FieldRef<SessionEventModule_CameraDirectionCheck, bool> F_cdcTriggered = GameReflection.Ref<SessionEventModule_CameraDirectionCheck, bool>("hasTriggered");
         private static readonly MethodInfo M_amtAddModules = AccessTools.Method(typeof(SessionEventModule_AddModuleAfterTrigger), "AddModules");
 
         internal static bool HasTriggered(SessionEventModule m)

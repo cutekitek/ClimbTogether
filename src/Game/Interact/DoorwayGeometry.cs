@@ -8,15 +8,9 @@ namespace ClimbTogether.Game.Interact
 {
     internal static class DoorwayGeometry
     {
-        private static readonly AccessTools.FieldRef<UT_Door, bool> Initialized = Ref<bool>("initialized");
-        private static readonly AccessTools.FieldRef<UT_Door, Vector3> StartPos = Ref<Vector3>("startPos");
-        private static readonly AccessTools.FieldRef<UT_Door, Quaternion> StartRot = Ref<Quaternion>("startRot");
-
-        private static AccessTools.FieldRef<UT_Door, T> Ref<T>(string name)
-        {
-            try { return AccessTools.FieldRefAccess<UT_Door, T>(name); }
-            catch (Exception e) { CtLog.Warn($"[DoorSwitch] UT_Door.{name}: {e.Message}"); return null; }
-        }
+        private static readonly AccessTools.FieldRef<UT_Door, bool> Initialized = GameReflection.Ref<UT_Door, bool>("initialized");
+        private static readonly AccessTools.FieldRef<UT_Door, Vector3> StartPos = GameReflection.Ref<UT_Door, Vector3>("startPos");
+        private static readonly AccessTools.FieldRef<UT_Door, Quaternion> StartRot = GameReflection.Ref<UT_Door, Quaternion>("startRot");
 
         public static Vec3 V(Vector3 v) => new Vec3(v.x, v.y, v.z);
         public static Vector3 U(Vec3 v) => new Vector3(v.X, v.Y, v.Z);

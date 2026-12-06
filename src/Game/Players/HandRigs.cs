@@ -43,15 +43,9 @@ namespace ClimbTogether.Game.Players
 
 
         private static readonly AccessTools.FieldRef<Dictionary<string, Cosmetic_HandItem>> _handDict =
-            TryStaticRef<Dictionary<string, Cosmetic_HandItem>>(typeof(CL_CosmeticManager), "cosmeticHandDict");
+            GameReflection.StaticRef<Dictionary<string, Cosmetic_HandItem>>(typeof(CL_CosmeticManager), "cosmeticHandDict");
         private static readonly AccessTools.FieldRef<Dictionary<string, Cosmetic_Item>> _itemDict =
-            TryStaticRef<Dictionary<string, Cosmetic_Item>>(typeof(CL_CosmeticManager), "cosmeticItemDict");
-
-        private static AccessTools.FieldRef<T> TryStaticRef<T>(Type type, string name)
-        {
-            try { return AccessTools.StaticFieldRefAccess<T>(AccessTools.Field(type, name)); }
-            catch (Exception e) { CtLog.Warn($"[Hands] {type.Name}.{name} not found: {e.Message}"); return null; }
-        }
+            GameReflection.StaticRef<Dictionary<string, Cosmetic_Item>>(typeof(CL_CosmeticManager), "cosmeticItemDict");
 
         public static Cosmetic_HandItem HandCosmetic(string id)
         {
