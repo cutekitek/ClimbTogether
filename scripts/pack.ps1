@@ -15,7 +15,7 @@ if ($manifest.description.Length -gt 250) { throw "manifest description is $($ma
 
 if (-not $SkipBuild) {
     Write-Host "Building Release..."
-    & dotnet build (Join-Path $root 'ClimbTogether.csproj') -c Release -p:Deploy=false
+    & dotnet build (Join-Path $root 'ClimbTogether.csproj') -c Release
     if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 }
 
