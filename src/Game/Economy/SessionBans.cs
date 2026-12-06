@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
 using ClimbTogether.Networking;
-using ClimbTogether.UI;
 using HarmonyLib;
 using UnityEngine;
 
@@ -65,7 +64,7 @@ namespace ClimbTogether.Game.Economy
                     p.RemovePerk(perk.id);
                     RemovedPerks++;
                     CtLog.Info($"[Economy] removed {perk.id} ({perk.title}) from the local player: disabled in multiplayer");
-                    Toasts.Show($"{perk.title} is disabled in multiplayer");
+                    Notices.Toast($"{perk.title} is disabled in multiplayer");
                 }
                 if (p.curBuffs != null)
                     foreach (var id in AdBuffIds())

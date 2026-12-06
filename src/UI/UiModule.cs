@@ -18,6 +18,11 @@ namespace ClimbTogether.UI
             catch (Exception e) { CtLog.Warn("[UI] config bind failed, using defaults: " + e.Message); }
 
             ChatFeed.Init();
+            Notices.ToastSink = (text, kind) => { if (kind == NoticeKind.Error) Toasts.Error(text); else Toasts.Show(text, kind == NoticeKind.Alert ? ToastKind.Alert : ToastKind.Info); };
+            Notices.ChatSink = ChatFeed.System;
+            Notices.BroadcastSink = ChatFeed.BroadcastSystem;
+            Notices.HotkeyDownSink = KeyBinds.Down;
+            Notices.HotkeysBlockedSink = () => UiInput.Capturing || KeyBinds.BlocksHotkeys;
             Pings.Init();
             DeathNotices.Init();
             NetOverlay.Visible = CtConfig.ShowNetOverlay != null && CtConfig.ShowNetOverlay.Value;

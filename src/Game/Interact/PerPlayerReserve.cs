@@ -154,7 +154,7 @@ namespace ClimbTogether.Game.Interact
             if (Time.unscaledTime - _lastToast > 3f)
             {
                 _lastToast = Time.unscaledTime;
-                try { UI.Toasts.Show("That one is left for a teammate"); } catch { }
+                try { Notices.Toast("That one is left for a teammate"); } catch { }
             }
             return true;
         }

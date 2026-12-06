@@ -33,7 +33,7 @@ namespace ClimbTogether.Game.Players
             SkipKillcam = cfg.Bind("Spectator", "SkipKillcamKey", SkipDefault, "Ends the killcam after your death early. None = only the next / previous keys skip it.");
         }
 
-        private static bool Down(KeyCode k) => k != KeyCode.None && UI.KeyBinds.Down(k);
+        private static bool Down(KeyCode k) => k != KeyCode.None && Notices.HotkeyDown(k);
 
         private static bool AnyDown(ConfigEntry<KeyCode>[] slots, KeyCode[] defaults)
         {
@@ -42,7 +42,7 @@ namespace ClimbTogether.Game.Players
             return false;
         }
 
-        private static bool Blocked => UI.UiInput.Capturing || UI.KeyBinds.BlocksHotkeys;
+        private static bool Blocked => Notices.HotkeysBlocked;
 
         public static bool NextDown() { Ensure(); return Logged("next teammate", !Blocked && AnyDown(Next, NextDefaults)); }
         public static bool PrevDown() { Ensure(); return Logged("previous teammate", !Blocked && AnyDown(Prev, PrevDefaults)); }

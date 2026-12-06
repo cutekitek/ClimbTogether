@@ -6,7 +6,6 @@ using System.Text;
 using BepInEx.Configuration;
 using ClimbTogether.Game.Economy;
 using ClimbTogether.Networking;
-using ClimbTogether.UI;
 using HarmonyLib;
 using UnityEngine;
 
@@ -262,7 +261,7 @@ namespace ClimbTogether.Game.Players
             CtLog.Info($"[Respawn] {who} pressed RESPAWN at computer '{pc.computerID}' (level {LevelSpace.LevelOf(pc.transform)} {LevelName(pc)}, {dist:0.0} m): {moved}; "
                      + $"cost {plan.TotalCost} ({cost} each), pool {pool} -> {CL_GameManager.runRoaches}"
                      + (plan.Unpaid.Count > 0 ? $"; not paid for: {string.Join(", ", plan.Unpaid.Select(NameOf))}" : ""));
-            ChatFeed.BroadcastSystem($"{requester?.Name ?? who} respawned {names} at a computer" + (plan.TotalCost > 0 ? $" ({plan.TotalCost} roaches)" : ""));
+            Notices.Broadcast($"{requester?.Name ?? who} respawned {names} at a computer" + (plan.TotalCost > 0 ? $" ({plan.TotalCost} roaches)" : ""));
             Reply(sender, true, m.Target, $"Respawning {names} next to you." + (plan.TotalCost > 0 ? $" {plan.TotalCost} roaches paid." : "") + unpaid);
         }
 
@@ -282,7 +281,7 @@ namespace ClimbTogether.Game.Players
             if (!ctx.FromHost) return;
             CtLog.Info($"[Respawn] host: {(m.Ok ? "granted" : "refused")}: {m.Text}");
             if (OS_Manager.activeComputer != null) Plugin.Instance.StartCoroutine(ShowWhenFree(m.Text));
-            else if (m.Ok) Toasts.Show(m.Text); else Toasts.Error(m.Text);
+            else if (m.Ok) Notices.Toast(m.Text); else Notices.Toast(m.Text, NoticeKind.Error);
         }
 
         private static IEnumerator ShowWhenFree(string text)
@@ -290,7 +289,7 @@ namespace ClimbTogether.Game.Players
             for (int i = 0; i < 300; i++)
             {
                 var os = OS_Manager.activeComputer;
-                if (os == null) { Toasts.Show(text); yield break; }
+                if (os == null) { Notices.Toast(text); yield break; }
                 if (os.messageManager != null && !os.messageManager.showingMessage) { ShowText(text); yield break; }
                 yield return null;
             }

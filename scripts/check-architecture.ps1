@@ -22,6 +22,7 @@ function Remove-Strings([string]$text) {
 $layerRules = @(
     @{ Name = 'net-is-a-foundation'; From = '^src/(Net|Core)/'; Forbidden = 'ClimbTogether\.(Game|UI|Dev|Integration)\b' },
     @{ Name = 'game-does-not-use-dev'; From = '^src/(?!Dev/)'; Forbidden = '(ClimbTogether\.|(?<![\w.]))Dev\.[A-Z]\w*' },
+    @{ Name = 'game-does-not-use-ui'; From = '^src/Game/'; Forbidden = '(ClimbTogether\.UI\b|(?<![\w.])UI\.[A-Z]\w*)' },
     @{ Name = 'ui-does-not-use-integration'; From = '^src/(UI|Game)/'; Forbidden = 'ClimbTogether\.Integration\b' }
 )
 

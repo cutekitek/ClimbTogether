@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using ClimbTogether.Networking;
-using ClimbTogether.UI;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Events;
@@ -287,7 +286,7 @@ namespace ClimbTogether.Game.Interact
         private static void Show(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
-            try { Toasts.Show(text, ToastKind.Alert); } catch { }
+            try { Notices.Toast(text, NoticeKind.Alert); } catch { }
             TipText.Show(text);
         }
 

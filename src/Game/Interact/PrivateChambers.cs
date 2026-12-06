@@ -172,7 +172,7 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Info($"[Areas] {p} is now in {AreaRules.AreaName(area)} (level {p.Level}){(p.IsLocal ? "" : Areas.SameAsLocal(p.Level) ? ": same area, shown" : ": another area, hidden here")}");
                 if (p.IsLocal || !p.Alive) continue;
                 string note = AreaRules.Notice(string.IsNullOrEmpty(p.Name) ? "Player " + p.Peer : p.Name, was, area);
-                if (note != null) { try { UI.ChatFeed.System(note); } catch (Exception e) { CtLog.Debug("[Areas] notice: " + e.Message); } }
+                if (note != null) { try { Notices.Chat(note); } catch (Exception e) { CtLog.Debug("[Areas] notice: " + e.Message); } }
             }
         }
 

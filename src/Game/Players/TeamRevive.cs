@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using ClimbTogether.Game.World;
 using ClimbTogether.Networking;
-using ClimbTogether.UI;
 using HarmonyLib;
 using UnityEngine;
 
@@ -101,7 +100,7 @@ namespace ClimbTogether.Game.Players
             Lives.Add(m.Computer, m.Capacity, m.Level, Rejoin.LevelName(m.Level), m.LocalPos.x, m.LocalPos.y, m.LocalPos.z, m.GooRelative);
             string who = Net.GetPeer(ctx.Sender)?.Name ?? "#" + ctx.Sender;
             CtLog.Info($"[Saves] {who} saved at '{m.Computer}' (+{m.Capacity}): team disk lives {Lives.Total}");
-            ChatFeed.BroadcastSystem($"{who} saved at a computer: the team has {Lives.Total} {(Lives.Total == 1 ? "life" : "lives")}");
+            Notices.Broadcast($"{who} saved at a computer: the team has {Lives.Total} {(Lives.Total == 1 ? "life" : "lives")}");
             SendLives(Target.Others);
         }
 

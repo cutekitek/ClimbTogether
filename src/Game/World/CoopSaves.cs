@@ -4,7 +4,6 @@ using System.IO;
 using System.Text;
 using ClimbTogether.Game.Players;
 using ClimbTogether.Networking;
-using ClimbTogether.UI;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -44,7 +43,7 @@ namespace ClimbTogether.Game.World
             var gm = CL_GameManager.gMan;
             var p = ENT_Player.playerObject;
             if (gm == null || p == null || !RunLifecycle.HostRunActive || CL_GameManager.runHasEnded) return "no run to save";
-            if (Spectator.IsOutOfPlay(p)) { Toasts.Show("Can't save while you are dead"); return "refused: the host is dead"; }
+            if (Spectator.IsOutOfPlay(p)) { Notices.Toast("Can't save while you are dead"); return "refused: the host is dead"; }
             if (CL_SaveManager.instance == null) return "no CL_SaveManager";
             Rejoin.ReportNow();
             CL_SaveManager.SessionSave ss;
@@ -82,7 +81,7 @@ namespace ClimbTogether.Game.World
                 foreach (var r in data.Players) sb.Append("\n    ").Append(r);
                 LastSave = $"{Path.GetFileName(path)} {bytes.Length} B, {data.Players.Count} players, area '{data.Area}'";
                 CtLog.Info($"[Saves] co-op save written ({why}): {path} ({bytes.Length} B, mode {data.Gamemode}/{data.ModeName}, area '{data.Area}', roaches {ss.roaches}, {ss.saveStates?.Count ?? 0} save states, disk lives {data.Disks.Total}, flags {ss.sessionFlags?.Count ?? 0}); players:{sb}");
-                ChatFeed.BroadcastSystem($"Run saved by {Net.GetPeer(Net.LocalPeer)?.Name ?? "the host"} ({data.Players.Count} players)");
+                Notices.Broadcast($"Run saved by {Net.GetPeer(Net.LocalPeer)?.Name ?? "the host"} ({data.Players.Count} players)");
                 return "saved: " + LastSave;
             }
             catch (Exception e) { CtLog.Error("[Saves] writing the co-op save", e); return "write failed: " + e.Message; }
@@ -206,7 +205,7 @@ namespace ClimbTogether.Game.World
             if (!Net.Active) return true;
             if (Net.IsHost) { CtLog.Info("[Saves] SAVE AND CLOSE: " + CoopSaves.SaveNow("pause menu")); return false; }
             Rejoin.ReportNow();
-            Toasts.Show("The host saves the run. Your items stay with the host.");
+            Notices.Toast("The host saves the run. Your items stay with the host.");
             CtLog.Info("[Saves] SAVE AND CLOSE on a client: nothing written here (the host keeps this player's record)");
             return false;
         }
@@ -265,7 +264,7 @@ namespace ClimbTogether.Game.World
             bool hard = false;
             try { hard = mode != null && mode.IsHardMode(); } catch { }
             if (CoopSaves.Stage(name, hard)) return true;
-            Toasts.Show("No co-op save for this mode");
+            Notices.Toast("No co-op save for this mode");
             return false;
         }
     }
