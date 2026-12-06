@@ -19,7 +19,6 @@ namespace ClimbTogether.Game.Interact
             public bool LocalInside;
         }
 
-
         private static readonly Dictionary<int, bool> _entryControl = new Dictionary<int, bool>();
         private static readonly HashSet<int> _privateLoaders = new HashSet<int>();
         private static readonly Dictionary<UT_ChamberLoader, Rec> _byLoader = new Dictionary<UT_ChamberLoader, Rec>();
@@ -33,7 +32,6 @@ namespace ClimbTogether.Game.Interact
             foreach (var r in new List<Rec>(_byLevel.Values)) Forget(r);
             _byLevel.Clear(); _byLoader.Clear(); _entryControl.Clear(); _privateLoaders.Clear();
         }
-
 
         internal static bool IsEntryControl(Component c)
         {
@@ -67,7 +65,6 @@ namespace ClimbTogether.Game.Interact
             var b = l.GetComponent<CL_Button>();
             return b != null && IsEntryControl(b) && _privateLoaders.Contains(l.GetInstanceID());
         }
-
 
         internal static void AfterLoad(UT_ChamberLoader l)
         {
@@ -155,7 +152,6 @@ namespace ClimbTogether.Game.Interact
             return b;
         }
 
-
         private static readonly Dictionary<byte, ushort> _lastArea = new Dictionary<byte, ushort>();
 
         internal static void Tick()
@@ -189,15 +185,6 @@ namespace ClimbTogether.Game.Interact
                 sb.Append($" [{r.Level}:{(r.Chamber != null ? r.Chamber.name : "-")}{(r.LocalInside ? " inside" : "")}]");
             return sb.ToString();
         }
-    }
-
-    public static class Areas
-    {
-        public static ushort LocalLevel => PlayerRegistry.Local?.Level ?? LevelSpace.NoLevel;
-
-        public static bool SameAsLocal(ushort level) => !Net.Active || PrivateChambers.Disabled || AreaRules.SameArea(LocalLevel, level);
-
-        public static bool IsAway(NetPlayer p) => p != null && !PrivateChambers.Disabled && AreaRules.IsChamberLevel(p.Level);
     }
 
     public static class SplitAreasDebug
