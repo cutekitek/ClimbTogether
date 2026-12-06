@@ -16,7 +16,7 @@ namespace ClimbTogether.UI
     }
 
     [NetMessage(MsgIds.UiBase + 5, HostOnly = true, RateLimit = 40)]
-    public struct PingMsg : INetMessage
+    public struct WorldPingMsg : INetMessage
     {
         public byte Owner;
         public ushort Seq;
@@ -48,7 +48,7 @@ namespace ClimbTogether.UI
         internal static void Init()
         {
             Net.On<PingRequestMsg>(OnRequest);
-            Net.On<PingMsg>(OnPing);
+            Net.On<WorldPingMsg>(OnPing);
         }
 
         internal static void Clear() { _board.Clear(); _gate.Clear(); _seq.Clear(); }
@@ -131,10 +131,10 @@ namespace ClimbTogether.UI
             _seq.TryGetValue(ctx.Sender, out ushort s);
             s++;
             _seq[ctx.Sender] = s;
-            Net.Send(new PingMsg { Owner = ctx.Sender, Seq = s, Level = m.Level, LocalPos = m.LocalPos, Kind = m.Kind }, Target.All, Delivery.Reliable);
+            Net.Send(new WorldPingMsg { Owner = ctx.Sender, Seq = s, Level = m.Level, LocalPos = m.LocalPos, Kind = m.Kind }, Target.All, Delivery.Reliable);
         }
 
-        private static void OnPing(PingMsg m, MessageContext ctx)
+        private static void OnPing(WorldPingMsg m, MessageContext ctx)
         {
             if (!ctx.FromHost) return;
             if (m.Owner >= 16 || !Valid(m.LocalPos)) return;
