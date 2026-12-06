@@ -225,7 +225,7 @@ namespace ClimbTogether.Game.Players
         public static void OnSuppressedDie(string type)
         {
             var p = ENT_Player.playerObject;
-            if (p != null && !p.dead && !Spectator.Active && !_gameOverRan) p.Kill(type ?? "");
+            if (!Spectator.IsOutOfPlay(p) && !_gameOverRan) p.Kill(type ?? "");
         }
 
         public static void OnSessionEnded()

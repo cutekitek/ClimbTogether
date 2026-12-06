@@ -44,7 +44,7 @@ namespace ClimbTogether.Game.World
             var gm = CL_GameManager.gMan;
             var p = ENT_Player.playerObject;
             if (gm == null || p == null || !RunLifecycle.HostRunActive || CL_GameManager.runHasEnded) return "no run to save";
-            if (p.dead || Spectator.Active) { Toasts.Show("Can't save while you are dead"); return "refused: the host is dead"; }
+            if (Spectator.IsOutOfPlay(p)) { Toasts.Show("Can't save while you are dead"); return "refused: the host is dead"; }
             if (CL_SaveManager.instance == null) return "no CL_SaveManager";
             Rejoin.ReportNow();
             CL_SaveManager.SessionSave ss;

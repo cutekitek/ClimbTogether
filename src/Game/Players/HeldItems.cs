@@ -69,7 +69,7 @@ namespace ClimbTogether.Game.Players
         public static void TickSend(ENT_Player p)
         {
             float now = Time.unscaledTime;
-            bool alive = p != null && !p.dead && !Spectator.Active;
+            bool alive = !Spectator.IsOutOfPlay(p);
             for (int i = 0; i < 2; i++)
                 Local[i] = alive && p.hands != null && i < p.hands.Length ? SampleHand(i, p.hands[i]) : default;
             if (!alive) _bag = default;

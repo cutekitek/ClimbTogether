@@ -26,7 +26,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (ctx.IsLocal || !Net.Active) return;
             var p = ENT_Player.GetPlayer();
-            if (p == null || p.dead || Spectator.Active) return;
+            if (Spectator.IsOutOfPlay(p)) return;
             float cooldown = Mathf.Clamp(float.IsNaN(m.Cooldown) ? 0.1f : m.Cooldown, 0f, 2f);
             float threshold = float.IsNaN(m.Threshold) ? -1f : Mathf.Clamp(m.Threshold, -1f, 100f);
             float stamina = float.IsNaN(m.Stamina) ? 0f : Mathf.Clamp(m.Stamina, 0f, 100f);

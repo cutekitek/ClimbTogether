@@ -31,7 +31,7 @@ namespace ClimbTogether.Game.Players
         }
 
         internal static bool IsLocalLive(ENT_Player p) =>
-            Net.Active && p != null && p == ENT_Player.playerObject && !p.dead && !Spectator.Active && !p.noclip;
+            Net.Active && p != null && p == ENT_Player.playerObject && !Spectator.IsOutOfPlay(p) && !p.noclip;
 
         internal static Vector3 GravityStep(ENT_Player p)
         {

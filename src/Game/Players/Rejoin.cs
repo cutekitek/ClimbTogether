@@ -343,7 +343,7 @@ namespace ClimbTogether.Game.Players
             if (p == null) return null;
             var me = Net.GetPeer(Net.LocalPeer);
             var rec = new PlayerRecord { Key = KeyOf(me), Name = me?.Name ?? "" };
-            rec.Alive = !(p.dead || Spectator.Active);
+            rec.Alive = !Spectator.IsOutOfPlay(p);
             ushort lvl = LevelSpace.ToLocal(p.transform.position, out var local);
             rec.Level = lvl; rec.LevelName = LevelName(lvl);
             rec.X = local.x; rec.Y = local.y; rec.Z = local.z;
@@ -379,7 +379,7 @@ namespace ClimbTogether.Game.Players
                 if (p.perks != null) foreach (var k in p.perks) if (k != null) sb.Append('|').Append(k.id).Append('x').Append(k.stackAmount);
             }
             catch (Exception e) { sb.Append("err ").Append(e.GetType().Name); }
-            sb.Append(p.dead || Spectator.Active ? "|dead" : "|alive");
+            sb.Append(Spectator.IsOutOfPlay(p) ? "|dead" : "|alive");
             return sb.ToString();
         }
 
@@ -512,7 +512,7 @@ namespace ClimbTogether.Game.Players
             string after = Summarize(p);
             LastRestore = $"{(_pendingMode == ModeRejoin ? "rejoin" : "continue")}: {after}";
             CtLog.Info($"[Rejoin] restored from the host's record ({(_pendingMode == ModeRejoin ? "rejoin" : "continue")}) at {where} {world}: hp {p.health:0.#}/{p.maxHealth:0.#} | before: {before} | after: {after}");
-            if (!rec.Alive && !p.dead && !Spectator.Active)
+            if (!rec.Alive && !Spectator.IsOutOfPlay(p))
             {
                 CtLog.Info("[Rejoin] the record says dead: back to spectating");
                 _guardUntil = 0f;
@@ -529,7 +529,7 @@ namespace ClimbTogether.Game.Players
             if (_guardUntil <= 0f) return;
             if (Time.unscaledTime > _guardUntil) { _guardUntil = 0f; CtLog.Info($"[Rejoin] position guard ended ({_guardFixes} corrections)"); return; }
             var p = ENT_Player.playerObject;
-            if (p == null || p.dead || Spectator.Active) { _guardUntil = 0f; return; }
+            if (Spectator.IsOutOfPlay(p)) { _guardUntil = 0f; return; }
             float d = (p.transform.position - _guardPos).magnitude;
             if (d > 6f && _guardFixes < 3)
             {

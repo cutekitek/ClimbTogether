@@ -50,7 +50,7 @@ namespace ClimbTogether.Game.Players
             }
             e.TargetObject = p.gameObject;
             e.Entity = p;
-            e.Alive = !p.dead && !Spectator.Active;
+            e.Alive = !Spectator.IsOutOfPlay(p);
             e.Position = p.transform.position;
             e.Level = LevelSpace.Locate(e.Position);
             if (!p.dead)
@@ -139,7 +139,7 @@ namespace ClimbTogether.Game.Players
             if (p.IsSprinting()) f |= PoseFlags.Sprint;
             if (p.IsSwimming()) f |= PoseFlags.Swim;
             if (p.IsGrounded(false)) f |= PoseFlags.Grounded;
-            if (p.dead || Spectator.Active) f |= PoseFlags.Dead;
+            if (Spectator.IsOutOfPlay(p)) f |= PoseFlags.Dead;
             if (p.IsHanging()) f |= PoseFlags.Hanging;
             if (Spectator.Active) f |= PoseFlags.Spectating;
             if (p.IsLocked()) f |= PoseFlags.Locked;
@@ -175,7 +175,7 @@ namespace ClimbTogether.Game.Players
         private static bool CanApply(MessageContext ctx, out ENT_Player p)
         {
             p = ENT_Player.playerObject;
-            return Net.Active && !ctx.IsLocal && p != null && !p.dead && !Spectator.Active;
+            return Net.Active && !ctx.IsLocal && !Spectator.IsOutOfPlay(p);
         }
 
         public static void OnProxyHit(ProxyHitMsg m, MessageContext ctx)

@@ -46,7 +46,7 @@ namespace ClimbTogether.Game.Players
 
         private static byte Sample(ENT_Player p)
         {
-            if (p == null || p.dead || Spectator.Active || p.hands == null || p.hands.Length < 2 || !PlayerGrab.Enabled) return 0;
+            if (Spectator.IsOutOfPlay(p) || p.hands == null || p.hands.Length < 2 || !PlayerGrab.Enabled) return 0;
             bool usable = true;
             try { if (p.IsMoveLocked() || p.noclip) usable = false; } catch { }
             try { if (OS_Manager.activeComputer != null && OS_Manager.activeComputer.canControl) usable = false; } catch { }

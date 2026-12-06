@@ -6,6 +6,8 @@ namespace ClimbTogether.Game.Players
     internal static class Spectator
     {
         public static bool Active { get; private set; }
+
+        public static bool IsOutOfPlay(ENT_Player p) => p == null || p.dead || Active;
         public static RemotePlayer Target { get; private set; }
 
         private static ENT_Player _player;

@@ -155,7 +155,7 @@ namespace ClimbTogether.Game.Entities
             var root = v.transform;
             float dt = Time.deltaTime;
             var lp = ENT_Player.GetPlayer();
-            bool localUsable = lp != null && !lp.dead && !Spectator.Active;
+            bool localUsable = !Spectator.IsOutOfPlay(lp);
             bool onLocal = _hasRep && _repGrab != NetConst.InvalidPeer && _repGrab == Net.LocalPeer && localUsable && !v.dead
                            && Time.time >= _releaseRequestedUntil;
 

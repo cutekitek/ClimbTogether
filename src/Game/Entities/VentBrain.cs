@@ -65,7 +65,7 @@ namespace ClimbTogether.Game.Entities
             if (p.IsLocal)
             {
                 var lp = ENT_Player.GetPlayer();
-                if (lp == null || lp.dead || Spectator.Active) return false;
+                if (Spectator.IsOutOfPlay(lp)) return false;
                 t = lp.transform; pos = t.position;
                 return true;
             }

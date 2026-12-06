@@ -307,7 +307,7 @@ namespace ClimbTogether.Game.Players
         private static void UpdateLocal(ENT_Player p)
         {
             var l = new GrabLinks { Peer = Net.LocalPeer };
-            if (p != null && !p.dead && !Spectator.Active && p.hands != null && p.hands.Length >= 2)
+            if (!Spectator.IsOutOfPlay(p) && p.hands != null && p.hands.Length >= 2)
             {
                 for (int i = 0; i < 2; i++)
                 {
@@ -478,7 +478,7 @@ namespace ClimbTogether.Game.Players
             why = null;
             if (!Enabled) { why = "disabled"; return false; }
             var p = ENT_Player.playerObject;
-            if (p == null || p.dead || Spectator.Active) { why = "dead"; return false; }
+            if (Spectator.IsOutOfPlay(p)) { why = "dead"; return false; }
             if (peer == Net.LocalPeer) { why = "self"; return false; }
             var e = PlayerRegistry.Get(peer);
             if (e == null || !e.Alive) { why = "target dead"; return false; }
@@ -536,7 +536,7 @@ namespace ClimbTogether.Game.Players
         private static void ApplyImpulse(GrabImpulseMsg m)
         {
             var p = ENT_Player.playerObject;
-            if (!Enabled || p == null || p.dead || Spectator.Active) return;
+            if (!Enabled || Spectator.IsOutOfPlay(p)) return;
             var v = m.Impulse;
             if (float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.sqrMagnitude)) return;
             v = Vector3.ClampMagnitude(v, MaxImpulsePerMessage);
