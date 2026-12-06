@@ -15,17 +15,33 @@ namespace ClimbTogether.Networking
 
         public static uint IndexLevel(ushort levelInstance, Transform root)
         {
-            Forget(levelInstance);
+            var list = Snapshot(root, out uint h);
+            return IndexLevel(levelInstance, root, list, h);
+        }
+
+        public static List<Transform> Snapshot(Transform root, out uint h)
+        {
             var list = new List<Transform>(1024);
             Walk(root, list);
-            uint h = 2166136261;
-            for (int i = 0; i < list.Count && i < NetId.MaxIndex; i++)
+            if (list.Count > NetId.MaxIndex) list.RemoveRange((int)NetId.MaxIndex, list.Count - (int)NetId.MaxIndex);
+            h = 2166136261;
+            foreach (var t in list)
             {
-                var t = list[i];
-                var id = NetId.Static(levelInstance, (uint)i);
-                _byTransform[t] = id; _byId[id] = t;
                 h = (h ^ (uint)t.childCount) * 16777619;
                 foreach (char c in t.name) h = (h ^ c) * 16777619;
+            }
+            return list;
+        }
+
+        public static uint IndexLevel(ushort levelInstance, Transform root, List<Transform> list, uint h)
+        {
+            Forget(levelInstance);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var t = list[i];
+                if (t == null) continue;
+                var id = NetId.Static(levelInstance, (uint)i);
+                _byTransform[t] = id; _byId[id] = t;
             }
             _perLevel[levelInstance] = list;
             _levelHash[levelInstance] = h;

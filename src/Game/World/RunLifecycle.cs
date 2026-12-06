@@ -121,14 +121,14 @@ namespace ClimbTogether.Game.World
         internal static void HostUpdate()
         {
             if (!Net.IsHost) return;
-            if (HostRunActive && !_hostSelfInGame && WorldLoader.isLoaded && WorldLoader.instance != null)
+            if (HostRunActive && !_hostSelfInGame && LocalWorldReady)
             {
                 _hostSelfInGame = true;
                 SetInGame(Net.LocalPeer, true);
             }
             if (StartGate.Holding)
             {
-                bool all = WorldLoader.isLoaded;
+                bool all = LocalWorldReady;
                 foreach (var p in Followers) if (!Ready.Contains(p)) { all = false; break; }
                 if (all || StartGate.Elapsed > 30f)
                 {
@@ -152,7 +152,7 @@ namespace ClimbTogether.Game.World
 
         internal static void HostSessionStarted()
         {
-            if (CL_GameManager.gMan == null || WorldLoader.instance == null || IsMenuGamemode()) return;
+            if (CL_GameManager.gMan == null || (WorldLoader.instance == null && !SceneWorld.Applies) || IsMenuGamemode()) return;
             var cfg = _lastConfig ?? new SessionConfig();
             HostBeginRun(cfg);
             StartGate.Reset();
@@ -240,6 +240,13 @@ namespace ClimbTogether.Game.World
             CL_SaveManager.isSavedRun = false;
             CtLog.Info($"[World] following host run: {cfg}; loading scene {gm.gamemodeScene} ({(m.Initial?.Entries.Count ?? 0)} levels already built, running={m.AlreadyRunning})");
             SceneManager.LoadScene(gm.gamemodeScene);
+        }
+
+        internal static bool LocalWorldReady => SceneWorld.Applies ? SceneWorld.Indexed : WorldLoader.instance != null && WorldLoader.isLoaded;
+
+        internal static void OnClientSceneWorldIndexed()
+        {
+            if (ClientFollowing && !ClientWorldBuilt) OnClientWorldBuilt();
         }
 
         internal static void OnClientWorldBuilt()

@@ -47,6 +47,7 @@ namespace ClimbTogether.Game.World
                 LevelChain.ClientDriveChunks();
                 FlushHashes();
             }
+            SceneWorld.Tick();
             BranchSync.Update();
             Recenter(wl);
         }
@@ -55,6 +56,7 @@ namespace ClimbTogether.Game.World
         {
             SessionPause.OnSceneLoaded();
             BranchSync.Reset();
+            SceneWorld.SceneLoaded(sceneName);
             if (Net.IsHost) RunLifecycle.HostSceneLoaded(sceneName);
             else if (Net.IsClient) RunLifecycle.ClientSceneLoaded(sceneName);
         }
@@ -78,6 +80,7 @@ namespace ClimbTogether.Game.World
             SessionPause.Reset();
             RunLifecycle.SessionEnded();
             LevelChain.ForgetAllIndices();
+            SceneWorld.Forget();
             Streaming.Reset();
             BranchSync.Reset();
             HashStatus.Clear();
