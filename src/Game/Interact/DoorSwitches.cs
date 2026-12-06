@@ -176,7 +176,7 @@ namespace ClimbTogether.Game.Interact
         }
 
 
-        private static List<CloseTarget> PressTargets(Switch s)
+        internal static List<CloseTarget> PressTargets(Switch s)
         {
             var l = new List<CloseTarget>(s.Press);
             if (s.Source is CL_ToggleButton tb) l.AddRange(tb.state ? s.Off : s.On);
@@ -467,14 +467,6 @@ namespace ClimbTogether.Game.Interact
         internal static IEnumerable<Switch> AllSwitches => _byId.Values;
 
         internal static bool TryGet(Component c, out Switch s) { s = null; return c != null && _byInstance.TryGetValue(c.GetInstanceID(), out s); }
-
-        internal static Verdict DevVerdict(Switch s, byte presser)
-        {
-            if (s.Source is CL_Button b) return Evaluate(PressTargets(s), presser, b.transform.position);
-            var l = new List<CloseTarget>(s.AngleOut);
-            foreach (var kv in s.Snaps) l.AddRange(kv.Value);
-            return Evaluate(l, presser, null);
-        }
 
         public static string Describe() =>
             $"door switches={_byId.Count} accepted={Accepted} refused={Refused} requests={Requests} leverClamps={LeverClamps} held={ClosesHeld}/{ClosesReleased} guards={_guards.Count} permits={PermitsSent}";

@@ -66,7 +66,7 @@ namespace ClimbTogether.Dev
                 {
                     var s = Nearest(p, arg);
                     if (p == null || s == null || !(s.Source is CL_Button b)) return "no player / no door switch button matching '" + arg + "'";
-                    var v = DoorSwitches.DevVerdict(s, Net.LocalPeer);
+                    var v = VerdictOf(s, Net.LocalPeer);
                     if (v.Closing > 0) return $"'{s.Name}': {v.Closing} door(s) open already: {DoorState(s)}";
                     b.Interact(Clickable.InteractionInfo.CreateNewInfo(p));
                     return $"'{s.Name}': doors were closed, pressed to open: {DoorSwitches.Last}";
@@ -168,7 +168,7 @@ namespace ClimbTogether.Dev
                 sb.Append($"\n  '{s.Path}' {s.Id} [{DoorSwitches.Kind(s)}] {DoorSwitches.Targets(s)} :: {DoorState(s)}");
                 if (Net.IsHost)
                 {
-                    var v = DoorSwitches.DevVerdict(s, Net.LocalPeer);
+                    var v = VerdictOf(s, Net.LocalPeer);
                     sb.Append($" :: verdict for the host: {(v.Text ?? (v.Closing == 0 ? "closes nothing now" : "may close"))} [{v.Detail}]");
                 }
                 else if (s.IsLever) sb.Append($" :: permit {s.Permit} {s.Text}");
@@ -274,5 +274,14 @@ namespace ClimbTogether.Dev
                 }
         }
 
+    
+
+        internal static DoorSwitches.Verdict VerdictOf(DoorSwitches.Switch s, byte presser)
+        {
+            if (s.Source is CL_Button b) return DoorSwitches.Evaluate(DoorSwitches.PressTargets(s), presser, b.transform.position);
+            var l = new List<CloseTarget>(s.AngleOut);
+            foreach (var kv in s.Snaps) l.AddRange(kv.Value);
+            return DoorSwitches.Evaluate(l, presser, null);
+        }
     }
 }

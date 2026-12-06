@@ -80,19 +80,6 @@ namespace ClimbTogether.Game.Players
             return ml != null ? "(" + ml.name + ")" : "";
         }
 
-        public static string DevTeleport(ENT_Player player, string frag)
-        {
-            foreach (var kv in LevelSpace.Levels)
-            {
-                var ml = kv.Value != null ? kv.Value.GetComponent<M_Level>() : null;
-                if (ml == null || ml.name.IndexOf(frag, System.StringComparison.OrdinalIgnoreCase) < 0) continue;
-                var spot = Breakrooms.SpawnPoint(ml, out _);
-                player.Teleport(spot);
-                return $"teleported to the respawn spot of level {kv.Key} {ml.name} (safeArea {ml.safeArea}) at {spot}";
-            }
-            return $"no loaded level matching '{frag}'";
-        }
-
         public static string Describe()
         {
             var sb = new StringBuilder();

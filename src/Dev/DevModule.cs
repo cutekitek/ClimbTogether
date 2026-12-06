@@ -950,16 +950,16 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] diver: " + Game.World.GroupTransit.Describe());
                         break;
                     case "diversummon":
-                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevSummon());
+                        CtLog.Info("[Dev] " + GroupTransitDev.Summon());
                         break;
                     case "diverboard":
-                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevBoard(player));
+                        CtLog.Info("[Dev] " + GroupTransitDev.Board(player));
                         break;
                     case "diverdomain":
-                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevDomain(player));
+                        CtLog.Info("[Dev] " + GroupTransitDev.Domain(player));
                         break;
                     case "diverexit":
-                        CtLog.Info("[Dev] " + Game.World.GroupTransit.DevExit(player));
+                        CtLog.Info("[Dev] " + GroupTransitDev.Exit(player));
                         break;
                     case "massstop":
                     {
@@ -998,7 +998,7 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] faces: " + AbyssScan.FaceDistances());
                         break;
                     case "tpspot":
-                        CtLog.Info("[Dev] " + Game.Players.RespawnRule.DevTeleport(player, parts.Length > 1 ? parts[1] : "Shaft_Intro"));
+                        CtLog.Info("[Dev] " + RespawnDev.TeleportToRespawnSpot(player, parts.Length > 1 ? parts[1] : "Shaft_Intro"));
                         break;
                     case "respawnstate":
                         CtLog.Info("[Dev] respawn: " + Game.Players.RespawnRule.Describe());

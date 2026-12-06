@@ -73,7 +73,7 @@ namespace ClimbTogether.Dev
                     return $"pivot {pos} feetOffset {off:0.00} (height {p.cCon.height:0.00} center {p.cCon.center} radius {p.cCon.radius:0.00} scale {p.transform.lossyScale.y:0.00}) bottom y {pos.y - off:0.00} {floor} grounded={p.cCon.isGrounded} dead={p.dead} vel={p.GetVelocity()}";
                 }
                 case "presscounts":
-                    return Game.Interact.InteractReplay.DevCounts(parts.Length > 1 ? parts[1] : "") + " | zones:" + Game.Interact.Doors.DevFires() + " | " + Game.Interact.InteractReplay.Describe();
+                    return ReplayCounts(parts.Length > 1 ? parts[1] : "") + " | zones:" + Game.Interact.Doors.DevFires() + " | " + Game.Interact.InteractReplay.Describe();
                 case "shotrun":
                 {
                     string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
@@ -176,6 +176,19 @@ namespace ClimbTogether.Dev
                           $" lvl={rp.Current.Level} world={rp.WorldPos}]");
             }
             return sb.Length == 0 ? "no remote players" : sb.ToString();
+        }
+    
+
+        public static string ReplayCounts(string frag)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var kv in Game.Interact.InteractReplay.Presses)
+            {
+                var b = Game.Interact.InteractScope.Resolve<CL_Button>(kv.Key);
+                if (b == null || (!string.IsNullOrEmpty(frag) && b.name.IndexOf(frag, System.StringComparison.OrdinalIgnoreCase) < 0)) continue;
+                sb.Append($" {b.name}={kv.Value}");
+            }
+            return sb.Length == 0 ? "no counted presses" : sb.ToString();
         }
     }
 }

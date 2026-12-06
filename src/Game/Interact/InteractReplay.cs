@@ -11,7 +11,7 @@ namespace ClimbTogether.Game.Interact
         public const int MaxReplaysPerApply = 16;
         public const float PollInterval = 0.5f;
 
-        private static readonly Dictionary<NetId, int> _presses = new Dictionary<NetId, int>();
+        internal static readonly Dictionary<NetId, int> Presses = new Dictionary<NetId, int>();
         private static readonly Dictionary<NetId, (WorldStateKind kind, int value, float due)> _queue = new Dictionary<NetId, (WorldStateKind, int, float)>();
         private static readonly Dictionary<NetId, CL_HoldButton> _holds = new Dictionary<NetId, CL_HoldButton>();
         private static float _nextPoll;
@@ -24,7 +24,7 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset()
         {
-            _presses.Clear(); _queue.Clear(); _holds.Clear(); _indexedAt.Clear();
+            Presses.Clear(); _queue.Clear(); _holds.Clear(); _indexedAt.Clear();
             uint run = CurrentRun;
             bool keep = Net.IsClient;
             float now = Time.realtimeSinceStartup;
@@ -104,7 +104,7 @@ namespace ClimbTogether.Game.Interact
         public static void OnLevelForgotten(ushort level)
         {
             ushort key = NetId.LevelInstanceKey(level);
-            Prune(_presses, key);
+            Prune(Presses, key);
             Prune(_queue, key);
             Prune(_holds, key);
             _indexedAt.Remove(key);
@@ -124,13 +124,13 @@ namespace ClimbTogether.Game.Interact
         public static void Counted(NetId id, CL_Button b)
         {
             if (!id.IsStatic || !Ledgered(b)) return;
-            _presses.TryGetValue(id, out int n);
-            _presses[id] = ++n;
+            Presses.TryGetValue(id, out int n);
+            Presses[id] = ++n;
             Counted_++;
             if (Net.IsHost) WorldStates.Record(b, WorldStateKind.ButtonPresses, n);
         }
 
-        public static int PressCount(NetId id) => _presses.TryGetValue(id, out var n) ? n : 0;
+        public static int PressCount(NetId id) => Presses.TryGetValue(id, out var n) ? n : 0;
 
 
         public static bool Queue(Transform t, WorldStateKind kind, int value)
@@ -258,18 +258,6 @@ namespace ClimbTogether.Game.Interact
         }
 
         public static string Describe() =>
-            $"replay counted={Counted_} replayed={Replayed} levers={LeversSet} holds={HoldsFinished} failed={Failed} queued={_queue.Count} held={_deferred.Count} heldRun={DeferredRun} heldDropped={DeferredDropped} buttons={_presses.Count} holdObjs={_holds.Count}";
-
-        public static string DevCounts(string frag)
-        {
-            var sb = new System.Text.StringBuilder();
-            foreach (var kv in _presses)
-            {
-                var b = InteractScope.Resolve<CL_Button>(kv.Key);
-                if (b == null || (!string.IsNullOrEmpty(frag) && b.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) < 0)) continue;
-                sb.Append($" {b.name}={kv.Value}");
-            }
-            return sb.Length == 0 ? "no counted presses" : sb.ToString();
-        }
+            $"replay counted={Counted_} replayed={Replayed} levers={LeversSet} holds={HoldsFinished} failed={Failed} queued={_queue.Count} held={_deferred.Count} heldRun={DeferredRun} heldDropped={DeferredDropped} buttons={Presses.Count} holdObjs={_holds.Count}";
     }
 }

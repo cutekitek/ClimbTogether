@@ -82,15 +82,15 @@ namespace ClimbTogether.Dev
                 case "massprobe":
                     Plugin.Instance.StartCoroutine(MassProbe(parts.Length > 1 && float.TryParse(parts[1], out float s) ? s : 20f));
                     return "probing the mass";
-                case "respawnlist": return RespawnComputer.DevList();
+                case "respawnlist": return RespawnDev.ListRespawn();
                 case "respawnreq":
                 {
                     if (parts.Length < 2 || !byte.TryParse(parts[1].TrimStart('#'), out byte peer)) return "respawnreq peer";
-                    return RespawnComputer.DevRequest(peer);
+                    return RespawnComputer.Request(peer);
                 }
-                case "usecomputer": return RespawnComputer.DevUseNearestComputer(p);
-                case "respawnapp": return RespawnComputer.DevOpenApp();
-                case "respawnpress": return RespawnComputer.DevOpenApp(parts.Length > 1 ? parts[1] : "a");
+                case "usecomputer": return RespawnDev.UseNearestComputer(p);
+                case "respawnapp": return RespawnDev.OpenApp();
+                case "respawnpress": return RespawnDev.OpenApp(parts.Length > 1 ? parts[1] : "a");
             }
             return RespawnDev.Run(parts, p);
         }

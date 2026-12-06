@@ -73,7 +73,7 @@ namespace ClimbTogether.Game.Players
             return ml != null && ml.safeArea;
         }
 
-        private static string LevelName(OS_Computer_Interface pc)
+        internal static string LevelName(OS_Computer_Interface pc)
         {
             var ml = pc != null ? pc.GetComponentInParent<M_Level>() : null;
             return ml != null ? $"{ml.name} safe={ml.safeArea}" : "-";
@@ -133,7 +133,7 @@ namespace ClimbTogether.Game.Players
             return false;
         }
 
-        private static List<NetPlayer> DeadTeammates()
+        internal static List<NetPlayer> DeadTeammates()
             => PlayerRegistry.All.Where(p => p != null && !p.IsLocal && !p.Alive && Net.GetPeer(p.Peer) != null).OrderBy(p => p.Peer).ToList();
 
         private static string NameOf(byte peer) => AdminMoves.NameOf(peer);
@@ -296,64 +296,6 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-
-        internal static string DevList()
-        {
-            var me = ENT_Player.playerObject;
-            var pc = me != null ? NearestComputer(me.transform.position, 30f) : null;
-            return $"enabled={Enabled} cost={Cost} pool={CL_GameManager.runRoaches} dead=[{string.Join(",", DeadTeammates().Select(p => p.ToString()))}] "
-                 + $"nearest computer={(pc != null ? $"'{pc.computerID}' {Vector3.Distance(pc.transform.position, me.transform.position):0.0} m terminal={RespawnTerminals.ShowsButton(pc)} breakroom={IsBreakroomComputer(pc)} level={LevelSpace.LevelOf(pc.transform)}" : "none")} "
-                 + $"active={(OS_Manager.activeComputer != null)}";
-        }
-
-        internal static string DevRequest(byte peer) => Request(peer);
-
-        internal static string DevUseNearestComputer(ENT_Player p, bool anyKind = false, string id = null)
-        {
-            if (p == null) return "no player";
-            OS_Computer_Interface best = null; float bd = float.MaxValue;
-            foreach (var pc in UnityEngine.Object.FindObjectsByType<OS_Computer_Interface>(FindObjectsSortMode.None))
-            {
-                if (pc == null || !pc.isActiveAndEnabled || !(anyKind ? RespawnTerminals.ShowsButton(pc) : IsBreakroomComputer(pc))) continue;
-                if (id != null && (pc.computerID == null || pc.computerID.IndexOf(id, StringComparison.OrdinalIgnoreCase) < 0)) continue;
-                float d = (pc.transform.position - p.transform.position).sqrMagnitude;
-                if (d < bd) { bd = d; best = pc; }
-            }
-            if (best == null) return anyKind ? "no terminal loaded" : "no break-room computer loaded";
-            var stand = best.playerPosition != null ? best.playerPosition.position : best.transform.position + best.transform.forward;
-            p.Teleport(stand + Vector3.up * 0.1f);
-            Plugin.Instance.StartCoroutine(ActivateLater(best));
-            return $"teleported to computer '{best.computerID}' (level {LevelSpace.LevelOf(best.transform)} {LevelName(best)}), activating";
-        }
-
-        private static IEnumerator ActivateLater(OS_Computer_Interface pc)
-        {
-            yield return new WaitForSecondsRealtime(1f);
-            try { pc.ActivateComputer(); CtLog.Info("[Respawn] dev: computer activated: " + (OS_Manager.activeComputer != null)); }
-            catch (Exception e) { CtLog.Warn("[Respawn] dev: activate: " + e.Message); }
-        }
-
-        internal static string DevOpenApp(string button = null)
-        {
-            var os = OS_Manager.activeComputer;
-            if (os == null) return "no active computer";
-            if (button != null)
-            {
-                var msg = os.messageManager != null ? os.messageManager.GetComponentsInChildren<Message>(false).LastOrDefault() : null;
-                if (msg == null) return "no message open";
-                string text = msg.textObject != null ? msg.textObject.text : "";
-                if (button == "a") msg.OptionA(""); else msg.CloseMessage("");
-                return $"pressed {(button == "a" ? "option A" : "close")} on: {text.Replace("\n", " | ")}";
-            }
-            var fs = os.GetFilesystem();
-            var file = fs?.desktop?.subFiles?.FirstOrDefault(f => f != null && f.data == FileTag);
-            if (file == null || file.fileObject == null)
-                return "no RESPAWN icon; desktop: " + string.Join(", ", fs?.desktop?.subFiles?.Where(f => f != null).Select(f => $"{f.name}@{f.position}") ?? new string[0]);
-            file.fileObject.OpenFile();
-            var shown = os.messageManager != null ? os.messageManager.GetComponentsInChildren<Message>(false).LastOrDefault() : null;
-            return "opened RESPAWN; message: " + (shown != null && shown.textObject != null ? shown.textObject.text.Replace("\n", " | ") : "(none yet)")
-                 + "; icons: " + string.Join(", ", fs.desktop.subFiles.Where(f => f != null).Select(f => $"{f.name}@{f.position}"));
-        }
 
         public static string Describe() => $"respawn button {(Enabled ? "on" : "off")} cost={Cost} icons={Icons} (+{RespawnTerminals.Ensured} on activation) titleButtons={RespawnTerminals.TitleButtons} req={Requests} granted={Granted} respawned={Respawned} refused={Refused} method={CtConfig.EffectiveRespawnMethod}";
     }

@@ -39,7 +39,7 @@ namespace ClimbTogether.Game.Players
         }
 
         public static int TitleButtons;
-        private const string TitleButtonName = "CT Respawn";
+        internal const string TitleButtonName = "CT Respawn";
 
         internal static void EnsureTitleBarButton(OS_Manager os)
         {
@@ -80,39 +80,8 @@ namespace ClimbTogether.Game.Players
         internal static bool HasTitleButton(OS_Manager os)
             => os != null && os.GetComponentsInChildren<UnityEngine.UI.Text>(true).Any(t => t != null && t.name == TitleButtonName);
 
-        internal static string DevClickTitleButton()
-        {
-            var os = OS_Manager.activeComputer;
-            if (os == null) return "no active computer";
-            var b = os.GetComponentsInChildren<UnityEngine.UI.Button>(true).FirstOrDefault(x => x != null && x.name == TitleButtonName);
-            if (b == null) return "no title bar Respawn button";
-            b.onClick.Invoke();
-            var msg = os.messageManager != null ? os.messageManager.GetComponentsInChildren<Message>(false).LastOrDefault() : null;
-            return "clicked; message: " + (msg != null && msg.textObject != null ? msg.textObject.text.Replace("\n", " | ") : "(none)");
-        }
-
         internal static bool HasIcon(OS_Filesystem fs)
             => fs?.desktop?.subFiles != null && fs.desktop.subFiles.Any(f => f != null && f.data == RespawnComputer.FileTag);
-
-        internal static string DevLive(ENT_Player me)
-        {
-            var sb = new StringBuilder();
-            var pos = me != null ? me.transform.position : Vector3.zero;
-            var all = UnityEngine.Object.FindObjectsByType<OS_Computer_Interface>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                .Where(pc => pc != null).OrderBy(pc => (pc.transform.position - pos).sqrMagnitude).ToList();
-            sb.Append(all.Count).Append(" computers");
-            foreach (var pc in all.Take(12))
-            {
-                ushort lvl = LevelSpace.LevelOf(pc.transform);
-                var ml = pc.GetComponentInParent<M_Level>(true);
-                var os = pc.GetComputer();
-                var fs = os != null ? os.GetFilesystem() : null;
-                bool built = fs != null && fs.desktop != null && fs.desktop.file != null;
-                sb.Append($" | '{pc.computerID}' {Vector3.Distance(pc.transform.position, pos):0} m level {lvl} {(ml != null ? ml.name : "-")} safe={(ml != null && ml.safeArea)} "
-                        + $"active={pc.isActiveAndEnabled} terminal={ShowsButton(pc)} desktop={(built ? "built" : "not built")} icon={(built ? HasIcon(fs).ToString() : "-")} titleButton={HasTitleButton(os)}");
-            }
-            return sb.ToString();
-        }
     }
 
     [NetMessage(MsgIds.PlayersBase + 52, HostOnly = true, RateLimit = 10)]
