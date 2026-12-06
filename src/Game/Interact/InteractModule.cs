@@ -89,10 +89,7 @@ namespace ClimbTogether.Game.Interact
 
         public override void OnSceneLoaded(string sceneName)
         {
-            Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
-            WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); WorldDevices.Reset();
-            Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
-            Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset(); Artifacts.Reset();
+            ResetServices();
             if (!Net.Active) return;
             foreach (var kv in LevelSpace.Levels)
             {
@@ -120,11 +117,16 @@ namespace ClimbTogether.Game.Interact
 
         private static void ResetAll()
         {
+            ResetServices();
+            InteractScope.LastLevelForgetFrame = -100;
+        }
+
+        private static void ResetServices()
+        {
             Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); WorldDevices.Reset();
-            Doors.Reset(); Bazaar.Reset(); Hatches.Reset(); Lifts.Reset();
+            Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
             Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset(); Artifacts.Reset();
-            InteractScope.LastLevelForgetFrame = -100;
         }
     }
 

@@ -249,15 +249,10 @@ namespace ClimbTogether.Game.Interact
                     foreach (var p in waiting)
                     {
                         Toasts++;
-                        if (p.IsLocal) Show(text); else Net.Send(new HatchWaitMsg { Text = text }, Target.ToPeer(p.Peer));
+                        if (p.IsLocal) TipText.Show(text); else Net.Send(new HatchWaitMsg { Text = text }, Target.ToPeer(p.Peer));
                     }
                 }
             }
-        }
-
-        private static void Show(string text)
-        {
-            try { CL_UIManager.instance?.tipHeader?.ShowText(text); } catch { }
         }
 
         private static Transform Body()

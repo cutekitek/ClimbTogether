@@ -288,7 +288,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (string.IsNullOrEmpty(text)) return;
             try { Toasts.Show(text, ToastKind.Alert); } catch { }
-            try { CL_UIManager.instance?.tipHeader?.ShowText(text); } catch { }
+            TipText.Show(text);
         }
 
         private static void OnWait(DoorWaitMsg m, MessageContext ctx)

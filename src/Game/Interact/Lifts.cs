@@ -242,13 +242,6 @@ namespace ClimbTogether.Game.Interact
             CtLog.Info($"[Lifts] lift '{l.Name}' riders: [{string.Join(",", l.Riders)}]");
         }
 
-        private static string WaitText(List<string> outside) => "The lift won't move yet: waiting for " + string.Join(", ", outside) + " to get in";
-
-        private static void Show(string text)
-        {
-            try { CL_UIManager.instance?.tipHeader?.ShowText(text); } catch { }
-        }
-
 
         internal static bool IsLiftMover(UT_PathMover m) => m != null && _byMover.ContainsKey(m.GetInstanceID());
 
@@ -269,9 +262,9 @@ namespace ClimbTogether.Game.Interact
             if (outside.Count > 0)
             {
                 PressesDenied++;
-                string text = WaitText(outside);
+                string text = RideMath.WaitText("lift", outside);
                 CtLog.Info($"[Lifts] '{b.name}' ({l.Name}) refused: {text}");
-                Show(text);
+                TipText.Show(text);
                 return false;
             }
             PressesAccepted++;
@@ -288,7 +281,7 @@ namespace ClimbTogether.Game.Interact
             if (outside.Count > 0)
             {
                 PressesDenied++;
-                string text = WaitText(outside);
+                string text = RideMath.WaitText("lift", outside);
                 CtLog.Info($"[Lifts] '{b.name}' ({l.Name}) pressed by #{sender} refused: {text}");
                 Net.Send(new HatchWaitMsg { Text = text }, Target.ToPeer(sender));
                 return false;
@@ -315,7 +308,7 @@ namespace ClimbTogether.Game.Interact
             var outside = Outside(l);
             if (outside.Count > 0)
             {
-                if (!l.Pending) CtLog.Info($"[Lifts] lift '{l.Name}' start deferred: {WaitText(outside)}");
+                if (!l.Pending) CtLog.Info($"[Lifts] lift '{l.Name}' start deferred: {RideMath.WaitText("lift", outside)}");
                 l.Pending = true;
                 StartsDeferred++;
                 return false;
@@ -368,8 +361,8 @@ namespace ClimbTogether.Game.Interact
                     else if (now >= l.NextWaitMsg)
                     {
                         l.NextWaitMsg = now + 6f;
-                        string text = WaitText(outside);
-                        Show(text);
+                        string text = RideMath.WaitText("lift", outside);
+                        TipText.Show(text);
                         Net.Send(new HatchWaitMsg { Text = text }, Target.Others);
                     }
                 }

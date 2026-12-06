@@ -112,7 +112,7 @@ namespace ClimbTogether.Game.Interact
                 SealsDenied++;
                 string text = WaitText(waiting);
                 CtLog.Info($"[Hatches] seal '{s.Name}' refused: {text}");
-                Show(text);
+                TipText.Show(text);
                 return false;
             }
             Accept(s, Net.LocalPeer);
@@ -145,15 +145,10 @@ namespace ClimbTogether.Game.Interact
 
         private static string WaitText(List<string> waiting) => "The hatch can't be sealed yet: waiting for " + string.Join(", ", waiting) + " to climb up";
 
-        private static void Show(string text)
-        {
-            try { CL_UIManager.instance?.tipHeader?.ShowText(text); } catch { }
-        }
-
         private static void OnWait(HatchWaitMsg m, MessageContext ctx)
         {
             if (!ctx.FromHost || string.IsNullOrEmpty(m.Text)) return;
-            Show(m.Text);
+            TipText.Show(m.Text);
         }
 
 

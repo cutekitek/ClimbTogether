@@ -244,11 +244,6 @@ namespace ClimbTogether.Game.Interact
             return RideMath.Missing(list);
         }
 
-        private static void Show(string text)
-        {
-            try { CL_UIManager.instance?.tipHeader?.ShowText(text); } catch { }
-        }
-
         private static bool HostGate(Ride r, byte who, string what)
         {
             if (r.Started) { Blocked++; return false; }
@@ -267,7 +262,7 @@ namespace ClimbTogether.Game.Interact
                 if (Time.time >= r.NextWaitMsg)
                 {
                     r.NextWaitMsg = Time.time + 1f;
-                    if (who == Net.LocalPeer) Show(text); else Net.Send(new HatchWaitMsg { Text = text }, Target.ToPeer(who));
+                    if (who == Net.LocalPeer) TipText.Show(text); else Net.Send(new HatchWaitMsg { Text = text }, Target.ToPeer(who));
                 }
                 return false;
             }
