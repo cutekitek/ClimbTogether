@@ -1052,7 +1052,7 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] hitbreak: " + CoreDev.HitBreak(player, parts.Length > 1 ? parts[1] : "ElectricalBox", parts.Length > 2 && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ha) ? ha : 1f));
                         break;
                     case "zonerelayscan":
-                        CtLog.Info("[Dev] zonerelayscan: " + Game.Interact.ZoneRelay.Scan(parts.Length > 1 ? parts[1] : ""));
+                        CtLog.Info("[Dev] zonerelayscan: " + ZoneRelayScan.Run(parts.Length > 1 ? parts[1] : ""));
                         break;
                     case "boxstate":
                         CtLog.Info("[Dev] boxstate: " + CoreDev.BoxState(parts.Length > 1 ? parts[1] : "ElectricalBox"));

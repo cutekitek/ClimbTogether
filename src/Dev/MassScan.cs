@@ -281,11 +281,11 @@ namespace ClimbTogether.Dev
                 foreach (var tz in lvl.GetComponentsInChildren<UT_TriggerZone>(true))
                 {
                     if (tz == null || tz.entityTags == null || Array.IndexOf(tz.entityTags, "Player") < 0) continue;
-                    bool now = Game.Interact.Doors.ClosesDoorPublic(tz.onEnter) || Game.Interact.Doors.ClosesDoorPublic(tz.onExit);
+                    bool now = Game.Interact.Doors.ClosesDoor(tz.onEnter) || Game.Interact.Doors.ClosesDoor(tz.onExit);
                     if (!now) continue;
                     Game.Interact.Doors.LegacyScan = true;
                     bool old;
-                    try { old = Game.Interact.Doors.ClosesDoorPublic(tz.onEnter) || Game.Interact.Doors.ClosesDoorPublic(tz.onExit); }
+                    try { old = Game.Interact.Doors.ClosesDoor(tz.onEnter) || Game.Interact.Doors.ClosesDoor(tz.onExit); }
                     finally { Game.Interact.Doors.LegacyScan = false; }
                     gated++;
                     if (!old) added++;
@@ -293,11 +293,11 @@ namespace ClimbTogether.Dev
                 }
                 foreach (var pr in lvl.GetComponentsInChildren<UT_PlayerTriggerRadius>(true))
                 {
-                    if (pr == null || !Game.Interact.Doors.ClosesDoorPublic(pr.enterEvent)) continue;
+                    if (pr == null || !Game.Interact.Doors.ClosesDoor(pr.enterEvent)) continue;
                     if (pr.runOnce) { gated++; sb.Append($"GATED {lvl.name} :: radius {DevArgs.PathFrom(pr.transform, lvl.transform)}\n"); }
                     else { loose++; sb.Append($"LOOSE {lvl.name} :: radius {DevArgs.PathFrom(pr.transform, lvl.transform)} (not run-once: per player, not gated)\n"); }
                 }
-                if (Game.Interact.Doors.ClosesDoorPublic(lvl.enterEvent)) { loose++; sb.Append($"LOOSE {lvl.name} :: M_Level.enterEvent closes a door\n"); }
+                if (Game.Interact.Doors.ClosesDoor(lvl.enterEvent)) { loose++; sb.Append($"LOOSE {lvl.name} :: M_Level.enterEvent closes a door\n"); }
             }
             sb.Insert(0, $"doorgates: {seen.Count} level prefabs, {gated} gated player zones/radii ({added} only with the toggle/timer rules), {loose} ungated per-player closers\n");
             string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");

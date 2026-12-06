@@ -45,7 +45,11 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="DeployToProfile" AfterTargets="Build" Condition="'$(Deploy)' == 'true' And Exists('$(ProfileDir)')">
+  <Target Name="ArchitectureCheck" AfterTargets="Build" Condition="'$(ArchCheck)' != 'false' And '$(OS)' == 'Windows_NT'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\scripts\check-architecture.ps1&quot;" />
+  </Target>
+
+  <Target Name="DeployToProfile" AfterTargets="ArchitectureCheck" Condition="'$(Deploy)' == 'true' And Exists('$(ProfileDir)')">
     <MakeDir Directories="$(DeployDir)" />
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).dll;$(TargetDir)$(AssemblyName).pdb" DestinationFolder="$(DeployDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="ClimbTogether deployed to $(DeployDir)" />

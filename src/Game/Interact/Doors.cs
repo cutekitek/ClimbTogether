@@ -81,14 +81,14 @@ namespace ClimbTogether.Game.Interact
             foreach (var tz in root.GetComponentsInChildren<UT_TriggerZone>(true))
             {
                 if (tz == null || !TargetsPlayers(tz.entityTags) || !StaticIds.TryGet(tz.transform, out var id) || !id.IsStatic) continue;
-                bool enter = SafeCloses(tz.onEnter), exit = SafeCloses(tz.onExit);
+                bool enter = ClosesDoor(tz.onEnter), exit = ClosesDoor(tz.onExit);
                 if (!enter && !exit) continue;
                 Add(new Zone { Id = id, Level = level, Trigger = tz, Col = tz.GetComponent<Collider>(), GateEnter = enter, GateExit = exit });
                 n++;
             }
             foreach (var pr in root.GetComponentsInChildren<UT_PlayerTriggerRadius>(true))
             {
-                if (pr == null || !StaticIds.TryGet(pr.transform, out var id) || !id.IsStatic || !SafeCloses(pr.enterEvent)) continue;
+                if (pr == null || !StaticIds.TryGet(pr.transform, out var id) || !id.IsStatic || !ClosesDoor(pr.enterEvent)) continue;
                 Add(new Zone { Id = id, Level = level, Radius = pr, GateEnter = true });
                 n++;
             }
@@ -125,18 +125,18 @@ namespace ClimbTogether.Game.Interact
         }
 
 
-        private static bool SafeCloses(UnityEventBase ev) => CloserRules.Closes(ev, LegacyScan ? CloserRules.Rules.Legacy : CloserRules.Rules.Current);
+        internal static bool ClosesDoor(UnityEventBase ev) => CloserRules.Closes(ev, LegacyScan ? CloserRules.Rules.Legacy : CloserRules.Rules.Current);
 
         internal static string GateKindOf(Component c, string field)
         {
             switch (c)
             {
                 case UT_TriggerZone tz when TargetsPlayers(tz.entityTags):
-                    if (field == "onEnter" && SafeCloses(tz.onEnter)) return "zone: fires once every living player entered";
-                    if (field == "onExit" && SafeCloses(tz.onExit)) return "zone exit: fires once no living player is inside";
+                    if (field == "onEnter" && ClosesDoor(tz.onEnter)) return "zone: fires once every living player entered";
+                    if (field == "onExit" && ClosesDoor(tz.onExit)) return "zone exit: fires once no living player is inside";
                     return null;
                 case UT_PlayerTriggerRadius pr:
-                    if (field == "enterEvent" && SafeCloses(pr.enterEvent))
+                    if (field == "enterEvent" && ClosesDoor(pr.enterEvent))
                         return pr.runOnce ? "radius: fires once every living player came within range"
                                           : "repeating radius: fires each time every living player has come within range again";
                     return null;
@@ -144,7 +144,6 @@ namespace ClimbTogether.Game.Interact
             return null;
         }
 
-        internal static bool ClosesDoorPublic(UnityEventBase ev) => SafeCloses(ev);
 
         [ThreadStatic] internal static bool LegacyScan;
 

@@ -75,7 +75,7 @@ namespace ClimbTogether.Game.Interact
             return c;
         }
 
-        private static bool TargetsPlayers(string[] tags)
+        internal static bool TargetsPlayers(string[] tags)
         {
             if (tags == null) return false;
             foreach (var t in tags) if (t == "Player") return true;
@@ -234,35 +234,6 @@ namespace ClimbTogether.Game.Interact
         }
 
         public static string Describe() => $"zonerelay sent={Sent} run={Run} alreadyRun={AlreadyRun} rejected={Rejected}{(Disabled ? " DISABLED" : "")}";
-
-
-        internal static string Scan(string levelFilter)
-        {
-            var sb = new StringBuilder();
-            int relayed = 0, blocked = 0, gated = 0, mass = 0, total = 0;
-            var rows = new StringBuilder();
-            foreach (var lvl in ClimbTogether.Dev.LevelProbe.LevelPrefabs())
-            {
-                if (!string.IsNullOrEmpty(levelFilter) && lvl.name.IndexOf(levelFilter, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                foreach (var tz in lvl.GetComponentsInChildren<UT_TriggerZone>(true))
-                {
-                    if (tz == null || !TargetsPlayers(tz.entityTags)) continue;
-                    total++;
-                    if (Doors.ClosesDoorPublic(tz.onEnter) || Doors.ClosesDoorPublic(tz.onExit)) { gated++; rows.Append($"GATED   {lvl.name} :: {tz.name}\n"); continue; }
-                    bool doorOpen = OpensDoor(tz.onEnter) || OpensDoor(tz.onExit);
-                    if (!doorOpen && MassScopes.ReachesMass(tz, tz.onEnter, tz.onExit)) { mass++; rows.Append($"MASS    {lvl.name} :: {tz.name}\n"); continue; }
-                    bool e = Relayable(tz.onEnter, out var we), x = Relayable(tz.onExit, out var wx);
-                    if ((e || x) && doorOpen && MassScopes.ReachesMass(tz, tz.onEnter, tz.onExit)) { relayed++; rows.Append($"RELAY   {lvl.name} :: {tz.name}  [mass + door open: {we ?? wx}]\n"); continue; }
-                    if (e || x) { relayed++; rows.Append($"RELAY   {lvl.name} :: {tz.name}  [{(e ? "enter: " + we : "")}{(x ? " exit: " + wx : "")}]\n"); }
-                    else if ((we ?? wx) != null && (we ?? wx).StartsWith("local")) { blocked++; rows.Append($"BLOCKED {lvl.name} :: {tz.name}  [{we ?? wx}]\n"); }
-                }
-            }
-            sb.Append($"zonerelay scan '{levelFilter}': {total} player zones, {relayed} relayed, {blocked} blocked (local-only target), {gated} door-gated, {mass} mass\n");
-            sb.Append(rows);
-            string file = ClimbTogether.Dev.LevelProbe.OutFile("zonerelay.txt");
-            System.IO.File.WriteAllText(file, sb.ToString());
-            return $"{total} zones, {relayed} relayed, {blocked} blocked, {gated} gated, {mass} mass -> {file}";
-        }
     }
 
     [NetMessage(MsgIds.InteractBase + 6, RateLimit = 20)]
