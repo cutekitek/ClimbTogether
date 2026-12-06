@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// DEN_Turret: gun aim (local rotation), active, knocked over, prop stuck. Shots are <see cref="TurretShotMsg"/>
-    /// events. Carrying by a client: see TurretCarry.cs.
-    /// </summary>
     public partial class TurretNet : EntityNet
     {
         private static readonly AccessTools.FieldRef<DEN_Turret, bool> KnockedOver = AccessTools.FieldRefAccess<DEN_Turret, bool>("knockedOver");
@@ -20,14 +16,8 @@ namespace ClimbTogether.Game.Entities
         private Quaternion _aim = Quaternion.identity;
         private bool _hasAim;
 
-        /// <summary>
-        /// Authority: the vanilla knock-over death ran (FixedUpdate: Deactivate, dead, deathEvent). Puppet: it was
-        /// replayed here. Turret deaths are UnityEvent-driven and only ever ran on the authority (Core play test: a
-        /// heavy turret's gun blew off on the host, the client kept an intact turret).
-        /// </summary>
         internal bool DeathFx;
         private bool _extraSeen;
-        /// <summary>Independent-health hitboxes (heavy turret gun), fixed prefab order on every peer.</summary>
         private ENT_Hitbox[] _parts = Array.Empty<ENT_Hitbox>();
         private readonly bool[] _rdBroken = new bool[8];
         private readonly float[] _rdHp = new float[8];
@@ -83,13 +73,12 @@ namespace ClimbTogether.Game.Entities
             if (_turret.prop != null && !CarryActive) _turret.prop.stuck = stuck;
             KnockedOver(_turret) = knocked;
             _aim = aim; _hasAim = true;
-            bool fx = _extraSeen; // sounds only for live changes, not for the state found at join / when relevant again
+            bool fx = _extraSeen;
             _extraSeen = true;
             try
             {
                 using (Net.Suppress())
                 {
-                    // activate / deactivate presentation (laser sights, lights) as on the authority
                     if (active != _turret.active)
                     {
                         _turret.active = active;
@@ -105,7 +94,7 @@ namespace ClimbTogether.Game.Entities
                         if (broken[i] && !HitboxDestroyed(hb))
                         {
                             HitboxDestroyed(hb) = true;
-                            hb.onDestroyEvent?.Invoke();   // heavy turret: UT_EventController "explode" (gun blown off)
+                            hb.onDestroyEvent?.Invoke();
                             if (fx && !string.IsNullOrEmpty(hb.soundOnDestroy)) _turret.clipHandler?.PlaySound(hb.soundOnDestroy);
                             CtLog.Debug($"[Entities] {name}: part {hb.name} destroyed on the authority, replayed");
                         }
@@ -126,8 +115,6 @@ namespace ClimbTogether.Game.Entities
         {
             if (_turret != null && _hasAim && _turret.turretGun != null)
                 _turret.turretGun.localRotation = Quaternion.Slerp(_turret.turretGun.localRotation, _aim, Mathf.Clamp01(Time.deltaTime * 15f));
-            // DEN_GantryTurret: the head aim comes from AimSegments; its "eyes" spin while it hunts (vanilla Update,
-            // cosmetic, run locally from the replicated target)
             if (Entity is DEN_GantryTurret g && g.eyes != null && AI != null && AI.target != null && !g.dead)
                 foreach (var eye in g.eyes)
                     if (eye != null && !DG.Tweening.DOTween.IsTweening(eye))
@@ -136,7 +123,6 @@ namespace ClimbTogether.Game.Entities
 
         private static readonly MethodInfo PlayTracerM = AccessTools.Method(typeof(DEN_Turret), "PlayTracer");
 
-        /// <summary>Puppet presentation of a shot: sound + tracer along the barrel (no damage).</summary>
         internal void PlayShot()
         {
             if (_turret == null || _turret.turretBarrel == null) return;
@@ -152,12 +138,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>
-    /// Authority: notes when DEN_Turret.FixedUpdate runs the vanilla knock-over death (Deactivate, dead, deathEvent) so
-    /// <see cref="TurretNet"/> replays it on puppets. (A kill through DEN_Turret.Kill, e.g. a heavy turret whose gun
-    /// hitbox is destroyed, never fires deathEvent in vanilla either: only the hitbox's onDestroyEvent, replicated by
-    /// the part state.)
-    /// </summary>
     [HarmonyPatch(typeof(DEN_Turret), nameof(DEN_Turret.FixedUpdate))]
     internal static class TurretDeathPatch
     {
@@ -174,7 +154,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>DEN_Hunter: head pose + frozen; segments follow the head (UT_SegmentTrail), tendrils animate locally.</summary>
     public class SegmentedNet : EntityNet
     {
         private static readonly AccessTools.FieldRef<DEN_Hunter, bool> Frozen = AccessTools.FieldRefAccess<DEN_Hunter, bool>("frozen");
@@ -208,11 +187,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>
-    /// DEN_Hopper_Tick: when a host tick lands on a remote player's proxy, authority moves to that player
-    /// (<see cref="TickAttachMsg"/>), who attaches it to the local camera and runs the drain; detaching gives
-    /// authority back to the host.
-    /// </summary>
     public class TickNet : EntityNet
     {
         internal static readonly AccessTools.FieldRef<DEN_Hopper_Tick, bool> IsAttached = AccessTools.FieldRefAccess<DEN_Hopper_Tick, bool>("isAttached");
@@ -225,7 +199,6 @@ namespace ClimbTogether.Game.Entities
         public override float SendRateHz => 20f;
         protected override void OnBind() { _tick = Entity as DEN_Hopper_Tick; }
 
-        /// <summary>Victim side: the host asked us to attach; authority may arrive before or after the message.</summary>
         public override bool CanTransferAuthority(byte requester) => Authority == NetConst.HostPeer;
 
         protected override void WriteExtra(BitWriter w)

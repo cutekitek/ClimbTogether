@@ -5,23 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Bazaar (roach trader) stock.
-    /// <para>Vanilla: ENV_RoachTrader.Start runs RoachTradeGroup.Spawn for each trade group: it picks trades with the
-    /// level-seeded RNG (and the LOCAL player's perks), clones each item, parents its drop object to a spawn location,
-    /// makes it kinematic, tags it "ItemLocked"/"Vended" (ObjectTagger) and "unpurchased" (item tags; worth = price).
-    /// ENV_Barterer (the counter) values everything in its zone and TryPurchase removes "unpurchased" from the items
-    /// placed on it.</para>
-    /// <para>In a session the host alone rolls the stock (clients skip Spawn). Before, the spawned items were left to
-    /// generic runtime-spawn adoption and did not reliably show up on clients. Now the host registers each sale item
-    /// right away (dynamic id, normal item replication: pose, "unpurchased", canPickup) and sends an explicit
-    /// <see cref="BazaarStock"/> list (slot static id → item id, prefab, item json) live, on level requests and in
-    /// the join sync. A client fixes up the replicated copy (ObjectTagger tags), or, if that copy never arrived,
-    /// builds the item itself at the slot and registers it under the host's id (a late spawn message is then ignored
-    /// as a duplicate). Purchases stay host-validated: the counter's button press is replicated, TryPurchase runs on
-    /// the host only, the sold state comes back through the item replication and Machines replays the trader's
-    /// accept/deny effects.</para>
-    /// </summary>
     public static class Bazaar
     {
         private static readonly Dictionary<NetId, StockEntry> _hostStock = new Dictionary<NetId, StockEntry>();
@@ -53,9 +36,7 @@ namespace ClimbTogether.Game.Interact
             if (rm != null) foreach (var id in rm) d.Remove(id);
         }
 
-        // ---------------- host ----------------
 
-        /// <summary>RoachTradeGroup.Spawn postfix (host): register and publish what was put up for sale.</summary>
         internal static void AfterSpawn(ENV_RoachTrader.RoachTradeGroup g)
         {
             if (!Net.IsHost || g == null || g.spawnLocations == null) return;
@@ -85,7 +66,6 @@ namespace ClimbTogether.Game.Interact
             catch (Exception e) { CtLog.Warn("[Bazaar] item json: " + e.Message); return ""; }
         }
 
-        /// <summary>Host: stock still for sale (optionally of one level instance key).</summary>
         private static List<StockEntry> LiveEntries(ushort? levelKey)
         {
             var list = new List<StockEntry>();
@@ -110,7 +90,6 @@ namespace ClimbTogether.Game.Interact
             if (list.Count > 0) Net.Send(new BazaarStock { Entries = list.ToArray() }, Target.ToPeer(ctx.Sender));
         }
 
-        // ---------------- client ----------------
 
         private static void OnStock(BazaarStock m, MessageContext ctx)
         {
@@ -169,7 +148,6 @@ namespace ClimbTogether.Game.Interact
             CtLog.Info($"[Bazaar] built missing sale item {e.Prefab} ({e.Item}) at {slot.name}");
         }
 
-        /// <summary>Same lookups as vanilla Item.CreateDropObject (item database, then the generic asset database).</summary>
         private static Item_Object FindAsset(string prefab)
         {
             if (string.IsNullOrEmpty(prefab)) return null;
@@ -180,7 +158,6 @@ namespace ClimbTogether.Game.Interact
             catch { return null; }
         }
 
-        /// <summary>What vanilla Spawn sets beyond the item data: kinematic, ObjectTagger "ItemLocked"/"Vended".</summary>
         private static void FixUp(GameObject go)
         {
             var io = go != null ? go.GetComponent<Item_Object>() : null;

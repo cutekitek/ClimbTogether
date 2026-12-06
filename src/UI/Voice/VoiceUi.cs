@@ -4,18 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// Voice UI (IMGUI, UiStyle look):
-    /// <list type="bullet">
-    /// <item>the pause-menu player list: every player (you included) with colour, name, speaking dot, a volume slider
-    /// (0-200 %) and a mute button, plus your microphone mute and input mode. Shown while the vanilla pause menu's main
-    /// page is open in a session, also when the host has voice off (controls greyed out). Volumes and mutes are saved
-    /// per player (SteamID, else name) in <c>[Voice] PlayerSettings</c>;</item>
-    /// <item>a speaker icon above the head of each remote player you hear right now, and a microphone tag in the
-    /// lower left while you transmit;</item>
-    /// <item>the host's voice settings in the F7 window (<see cref="DrawHostSettings"/>).</item>
-    /// </list>
-    /// </summary>
     internal static class VoiceUi
     {
         private const float PanelWidth = 610f;
@@ -24,12 +12,9 @@ namespace ClimbTogether.UI.Voice
         private static int _pauseId;
         private static Transform _pauseButton;
 
-        /// <summary>Dev / screenshot: show the list without the pause menu.</summary>
         internal static bool ForceShow;
 
-        // ---------------------------------------------------------------- visibility
 
-        /// <summary>The vanilla pause menu's main page is visible in a session (not a settings sub-page).</summary>
         internal static bool PauseListVisible(out string why)
         {
             why = null;
@@ -46,7 +31,6 @@ namespace ClimbTogether.UI.Voice
                 _pauseButton = FindResumeButton(pause);
             }
             if (SettingsPaneOpen(out string pane)) { why = "pause sub-page (" + pane + ")"; return false; }
-            // RESUME sits in the main page's button group: hidden / not interactable = a sub-page (settings) is open
             if (_pauseButton != null && _pauseButton != pause.transform)
             {
                 if (!_pauseButton.gameObject.activeInHierarchy) { why = "pause sub-page"; return false; }
@@ -60,7 +44,6 @@ namespace ClimbTogether.UI.Voice
             return true;
         }
 
-        /// <summary>A pause-menu button by its label (RESUME / SETTINGS; the game is English only), else null.</summary>
         internal static UnityEngine.UI.Button FindPauseButton(GameObject pause, string label)
         {
             foreach (var b in pause.GetComponentsInChildren<UnityEngine.UI.Button>(true))
@@ -72,8 +55,6 @@ namespace ClimbTogether.UI.Voice
             return null;
         }
 
-        /// <summary>The pause menu's RESUME button (main page anchor). Null when not found: then only the settings
-        /// pane check applies.</summary>
         private static Transform FindResumeButton(GameObject pause)
         {
             var b = FindPauseButton(pause, "resume");
@@ -87,7 +68,6 @@ namespace ClimbTogether.UI.Voice
 
         private static readonly System.Collections.Generic.List<CanvasGroup> _settingsPanes = new System.Collections.Generic.List<CanvasGroup>();
 
-        /// <summary>A settings pane under the pause menu is open (shown and interactable).</summary>
         private static bool SettingsPaneOpen(out string name)
         {
             name = null;
@@ -96,7 +76,6 @@ namespace ClimbTogether.UI.Voice
             return false;
         }
 
-        // ---------------------------------------------------------------- assets
 
         private static Texture2D Shape(Func<float, float, float> cov, int size = 32)
         {
@@ -120,7 +99,6 @@ namespace ClimbTogether.UI.Voice
         {
             _dot = Shape((x, y) => x * x + y * y < 0.8f * 0.8f ? 1f : 0f);
             _ring = Shape((x, y) => { float r = Mathf.Sqrt(x * x + y * y); return r > 0.6f && r < 0.9f ? 1f : 0f; });
-            // speaker: a box + cone on the left, two arcs on the right (texture y grows upward)
             _speaker = Shape((x, y) =>
             {
                 float ax = Mathf.Abs(y);
@@ -151,7 +129,6 @@ namespace ClimbTogether.UI.Voice
             return pal[peer % pal.Length];
         }
 
-        // ---------------------------------------------------------------- drawing (inside UiStyle.Begin/End)
 
         internal static void Draw()
         {
@@ -171,7 +148,6 @@ namespace ClimbTogether.UI.Voice
             {
                 if (!VoiceChat.HeardNow(kv.Key)) continue;
                 if (!Game.Players.RemotePlayers.All.TryGetValue(kv.Key, out var rp) || rp?.Avatar == null || !rp.Avatar.Visible) continue;
-                // left of the nameplate (Players module: centred at head + 0.45 m, bold ~18 px at 1080p)
                 var vp = cam.WorldToViewportPoint(rp.Avatar.HeadPosition + Vector3.up * 0.45f);
                 if (vp.z <= 0.1f || vp.z > 120f) continue;
                 float size = 22f;
@@ -286,7 +262,6 @@ namespace ClimbTogether.UI.Voice
             if (Mathf.Abs(v - e.Volume) > 0.004f || muted != e.Muted) SetPlayer(p, Mathf.Round(v * 20f) / 20f, muted);
         }
 
-        /// <summary>The receiver auto gain currently levelling this player ("AGC +9 dB"), or "AGC off".</summary>
         internal static string AgcText(byte peer)
         {
             if (!VoiceConfig.AutoGainValue) return "AGC off";
@@ -301,9 +276,7 @@ namespace ClimbTogether.UI.Voice
             CtLog.Info($"[Voice] {p.Name}#{p.Id}: volume {volume * 100f:0}% {(muted ? "muted" : "unmuted")}");
         }
 
-        // ---------------------------------------------------------------- F7 window section
 
-        /// <summary>Host: voice on/off and range. Clients: the host's values, read-only.</summary>
         internal static void DrawHostSettings()
         {
             if (!Net.Active) return;

@@ -7,21 +7,9 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Target selection with N players.
-    /// <list type="bullet">
-    /// <item><c>AITargetComponent.CheckForTarget</c>: in a session the vanilla first-match scan is replaced by the same
-    /// filters (scan mask, tags, ignore tags, defend target, dead, sight) picking the NEAREST valid candidate. Remote
-    /// players are found through their proxies (same layer/tags as ENT_Player).</item>
-    /// <item>Periodic re-evaluation (every <see cref="RetargetInterval"/> s): a denizen hunting player A switches to
-    /// player B when B is visible and clearly closer. Vanilla targets are sticky until lost.</item>
-    /// <item>DEN_Hunter: its <c>target</c> (set once in Start) follows the nearest living player.</item>
-    /// </list>
-    /// </summary>
     public static class Targeting
     {
         public const float RetargetInterval = 1.5f;
-        /// <summary>Switch only if the new player is closer than this fraction of the current distance.</summary>
         public const float SwitchRatio = 0.7f;
 
         internal static readonly AccessTools.FieldRef<AITargetComponent, GameEntity> DefendTarget =
@@ -49,7 +37,6 @@ namespace ClimbTogether.Game.Entities
             if (dead != null) foreach (var k in dead) _next.Remove(k);
         }
 
-        /// <summary>Nearest-valid-candidate version of AITargetComponent.CheckForTarget.</summary>
         internal static void CheckForNearest(AITargetComponent tc, Vector3 pos, float scanRadius, AISightComponent sight, Transform self)
         {
             ref var buf = ref Cache(tc);
@@ -70,7 +57,7 @@ namespace ClimbTogether.Game.Entities
                 Hitbox hb = null;
                 if (col.TryGetComponent<Hitbox>(out hb)) { var ge = hb.GetGameEntity(); if (ge != null) tr = ge.transform; }
                 if (!seen.Add(tr)) continue;
-                if (ProjectileSteering.SkipCandidate(self, tr)) continue;   // player-fired homing projectile: never a player
+                if (ProjectileSteering.SkipCandidate(self, tr)) continue;
                 if (!ObjectTagger.TagCheck(tr.gameObject, tc.targetScanTags, out var tagger) || tagger.HasTagInList(tc.targetIgnoreTags)) continue;
                 if (defend != null && (!tr.TryGetComponent<AIGameEntity>(out var other) || other.targetComponent.target.targetEntity != defend)) continue;
                 GameEntity ent = null;
@@ -89,14 +76,13 @@ namespace ClimbTogether.Game.Entities
             tc.target.targetTransform = bestT;
         }
 
-        /// <summary>Re-evaluate a current player target against the other living players.</summary>
         internal static void Retarget(AIGameEntity ai)
         {
             if (ai == null || ai.dead || ai.targetComponent == null || ai.sight == null) return;
             var cur = ai.targetComponent.target?.targetTransform;
             if (cur == null) return;
             var curP = AIPlayer.ForTransform(cur);
-            if (curP == null) return; // hunting a non-player (another denizen, bait...): leave it
+            if (curP == null) return;
             if (!Due(ai)) return;
             Vector3 pos = ai.transform.position;
             float curD = curP.Alive ? Vector3.Distance(pos, cur.position) : float.MaxValue;
@@ -129,7 +115,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Periodic re-evaluation after the vanilla sticky target check (authority only).</summary>
     [HarmonyPatch]
     internal static class RetargetPatch
     {
@@ -150,7 +135,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>DEN_Hunter chases the nearest living player (vanilla binds target to the local player in Start).</summary>
     [HarmonyPatch(typeof(DEN_Hunter), nameof(DEN_Hunter.Update))]
     internal static class HunterTargetPatch
     {

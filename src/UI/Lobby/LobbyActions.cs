@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>Scripted user input on the vanilla setup screen (dev actions): the same paths a click takes.</summary>
     internal static class LobbyActions
     {
         internal static UI_TrinketPicker Picker()
@@ -12,7 +11,6 @@ namespace ClimbTogether.UI.Lobby
             return panel != null ? panel.GetComponentInChildren<UI_TrinketPicker>(true) : null;
         }
 
-        /// <summary>BACK on the setup screen: the settings sub-panel closes first, then the gamemode window.</summary>
         internal static void Back()
         {
             var panel = GmScreen.CurrentPanel();
@@ -31,7 +29,7 @@ namespace ClimbTogether.UI.Lobby
             {
                 if (row.gamemodeSetting == null || row.gamemodeSetting.id != id) continue;
                 if (!row.toggle.interactable) CtLog.Info($"[Lobby] dev: setting '{id}' is read-only here");
-                else row.toggle.isOn = on; // fires ToggleSetting like a click
+                else row.toggle.isOn = on;
                 CtLog.Info($"[Lobby] dev: setting '{id}' now {row.toggle.isOn}");
                 return;
             }
@@ -53,7 +51,6 @@ namespace ClimbTogether.UI.Lobby
             CtLog.Warn($"[Lobby] dev: no trinket icon '{name}'");
         }
 
-        /// <summary>Clicks PLAY (READY on clients).</summary>
         internal static void PressPlay()
         {
             var picker = Picker();
@@ -64,11 +61,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    /// <summary>
-    /// Dev "uiclick": a real pointer click through the EventSystem (raycast at the control's screen position, then
-    /// pointer down / up / click on whatever the raycast hits), so CanvasGroups, raycast blockers and interactable
-    /// states are honoured exactly as for a mouse click. Targets: "play" (PLAY / READY), "back", "trinket NAME".
-    /// </summary>
     internal static class UiClicks
     {
         internal static string Click(string target)

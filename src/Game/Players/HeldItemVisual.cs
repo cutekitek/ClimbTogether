@@ -3,24 +3,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Visual-only copy of an item held by a remote player.
-    ///
-    /// Model choice: the local player's held item is a HandItem — a first-person view model made of sprites on the
-    /// player's inventory/overlay camera (Item.InitializeInHand instantiates Item.handItemAsset under
-    /// Inventory.playerInventoryRoot), which cannot be seen from a third-person view. The item's world model is the
-    /// Item_Object prefab (CL_AssetManager.GetItemObjectPrefab(prefabName), the same lookup the item spawner uses), so
-    /// that is what is shown in the remote avatar's hand, oriented like a vanilla drop (aim * LookRotation(upDirection)).
-    ///
-    /// The copy is instantiated under an inactive holder (no Awake/OnEnable/Start runs), then stripped down to
-    /// Transform, MeshFilter, renderers, LODGroup, Unity Light and CL_Lamp: colliders, rigidbodies, joints, audio, the
-    /// Item_Object and every other gameplay script are removed before it is activated, so it can't be picked up, hit,
-    /// pushed, adopted by the item replication, or run game logic. Lights: the game lights the world with CL_Lamp
-    /// (FXManager), not Unity lights. A flashlight's lamp is Item_Object_Flashlight.lamp — the copy keeps it, aims it
-    /// along the remote player's view every frame and drives its on/off and intensity from the replicated state, so
-    /// the beam really lights the world here. Items without a lamp on their world model borrow the lamps of their
-    /// HandItem asset (fields copied with JsonUtility).
-    /// </summary>
     internal sealed class HeldItemVisual
     {
         private static readonly HashSet<string> _unknown = new HashSet<string>();
@@ -32,7 +14,7 @@ namespace ClimbTogether.Game.Players
         private readonly Quaternion _modelRot = Quaternion.identity;
         private readonly Renderer[] _renderers;
         private readonly List<CL_Lamp> _lamps = new List<CL_Lamp>();
-        private readonly CL_Lamp _primary;   // the lamp driven by the replicated intensity and aimed (flashlight beam)
+        private readonly CL_Lamp _primary;
         private bool _renderersOn = true;
         private bool _sized;
 
@@ -47,7 +29,6 @@ namespace ClimbTogether.Game.Players
             root.GetComponentsInChildren(true, _lamps);
         }
 
-        /// <summary>Builds the copy (null if the prefab is unknown here). <paramref name="withModel"/> false = lamp only.</summary>
         public static HeldItemVisual Create(string prefab, Transform parent, bool withModel)
         {
             if (string.IsNullOrEmpty(prefab) || _unknown.Contains(prefab)) return null;
@@ -61,7 +42,7 @@ namespace ClimbTogether.Game.Players
             }
 
             var root = new GameObject("CT_HeldItem_" + prefab);
-            root.SetActive(false); // children instantiated below stay inactive: none of their scripts wake up
+            root.SetActive(false);
             root.transform.SetParent(parent, false);
             try
             {
@@ -77,8 +58,8 @@ namespace ClimbTogether.Game.Players
                 if (fl != null && fl.lamp != null)
                 {
                     primary = fl.lamp;
-                    fl.lamp = null; // its OnDestroy destroys the lamp
-                    primary.transform.SetParent(root.transform, true); // like the game: the beam is driven in world space
+                    fl.lamp = null;
+                    primary.transform.SetParent(root.transform, true);
                     primary.gameObject.SetActive(true);
                 }
 
@@ -95,7 +76,7 @@ namespace ClimbTogether.Game.Players
                 }
 
                 var v = new HeldItemVisual(prefab, root, withModel ? inst.transform : null, modelRot, primary);
-                foreach (var l in v._lamps) if (l != null) l.enabled = false; // off until the owner says it is on
+                foreach (var l in v._lamps) if (l != null) l.enabled = false;
                 root.SetActive(true);
                 return v;
             }
@@ -116,7 +97,6 @@ namespace ClimbTogether.Game.Players
             return c is MeshFilter || c is Renderer || c is LODGroup;
         }
 
-        /// <summary>Removes every non-visual component (dependents first; a few passes for RequireComponent chains).</summary>
         private static void Strip(GameObject go, bool withModel)
         {
             for (int pass = 0; pass < 4; pass++)
@@ -128,14 +108,13 @@ namespace ClimbTogether.Game.Players
                     var c = comps[i];
                     if (c == null || Keep(c, withModel)) continue;
                     any = true;
-                    if (RequiredByOther(c)) continue; // a later pass, once its dependent is gone (no Unity "depends on it" error)
+                    if (RequiredByOther(c)) continue;
                     try { Object.DestroyImmediate(c); } catch { }
                 }
                 if (!any) break;
             }
         }
 
-        /// <summary>True when another component on the same GameObject has a [RequireComponent] for c's type.</summary>
         private static bool RequiredByOther(Component c)
         {
             var t = c.GetType();
@@ -167,7 +146,6 @@ namespace ClimbTogether.Game.Players
             catch (System.Exception e) { CtLog.Debug("[Players] borrow hand lamp: " + e.Message); return null; }
         }
 
-        /// <summary>Per frame: place at <paramref name="pos"/> facing <paramref name="aim"/>, apply the lamp state.</summary>
         public void Place(Vector3 pos, Quaternion aim, bool lampOn, float intensity, bool hideModel)
         {
             if (Root == null) return;
@@ -199,7 +177,6 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-        /// <summary>Very large world models (e.g. long tools) are scaled down to hand size once.</summary>
         private void FitSize()
         {
             _sized = true;

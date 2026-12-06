@@ -11,25 +11,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of the creatures pass (-ct-do): explosive roaches ("beetles"), roaches on the bazaar counter and the
-    /// Nest mother. Returns null for an action it does not know.
-    /// <list type="bullet">
-    /// <item><c>beetles [R]</c>: every DEN_Roach within R m (default 40): state, net role, counter distance.</item>
-    /// <item><c>beetleinfo</c>: the nearest roach's death effect (UT_Explosion settings) and the roach item prefabs.</item>
-    /// <item><c>beetlespawn [prefabFrag] [peer] [dist]</c> (host): spawn a roach prefab (default Roach_Explosive) dist m ("still": speed and run speed 0, so it stays where it was put)
-    /// (default 1.5) in front of that player's feet (default: the first remote player).</item>
-    /// <item><c>beetlepress [root]</c>: the local player presses the nearest explosive roach (its "Explode Sphere" button,
-    /// or the root button), like a click.</item>
-    /// <item><c>beetlehit</c>: the local player hits the nearest roach (like a hammer: Damage with the player as source).</item>
-    /// <item><c>tpbeetle [up]</c>: teleport onto the nearest roach (squish test).</item>
-    /// <item><c>veltrace S</c>: sample the local player's position / velocity every physics step for S s and log the peak.</item>
-    /// <item><c>beetleput [prefabFrag]</c>: take a roach item (spawned in hand; default the first roach item prefab) to the
-    /// nearest bazaar counter and drop it there through the vanilla hand drop.</item>
-    /// <item><c>beetletrack S [R]</c>: every 3 s for S s, the roaches within R m (default 6) of the counter.</item>
-    /// <item><c>mother</c>: DEN_Mother state (focus, trade, anger, hits, held item) and the I4 sequence objects.</item>
-    /// </list>
-    /// </summary>
     internal static class CreatureDev
     {
         private static float F(string[] parts, int i, float def) =>
@@ -184,7 +165,6 @@ namespace ClimbTogether.Dev
             if (who != null && who.TargetObject != null) { feet = who.Position - Vector3.up * 0.9f; fwd = who.TargetObject.transform.forward; }
             else { feet = local.transform.position - Vector3.up * 0.9f; fwd = local.transform.forward; }
             fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
-            // onto the floor in front of the player
             var pos = feet + fwd * dist + Vector3.up * 0.5f;
             if (Physics.Raycast(pos, Vector3.down, out var hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) pos = hit.point + Vector3.up * 0.02f;
             var spawned = UnityEngine.Object.Instantiate(prefab, pos, Quaternion.LookRotation(-fwd));
@@ -240,7 +220,6 @@ namespace ClimbTogether.Dev
             CtLog.Info($"[Dev] veltrace: peak speed {maxSpeed:0.00} ({maxVel.ToString("F2")}) peak vel.y {maxUp:0.00} max rise {maxRise:0.00} m from {start.ToString("F2")}; end {(p != null ? State(p) : "-")}; samples{samples}");
         }
 
-        // ---------------------------------------------------------------- bazaar counter
 
         internal static ENV_Barterer NearestCounter(Vector3 pos, float max)
         {
@@ -286,8 +265,8 @@ namespace ClimbTogether.Dev
         {
             if (io == null) { CtLog.Warn("[Dev] beetleput: item gone"); yield break; }
             var item = io.itemData;
-            Inventory.instance.AddItemToHand(item, p.hands[0]);   // same frame as the spawn: never announced as a world item
-            if (item.GetDropObject() != io) UnityEngine.Object.Destroy(io.gameObject);   // the hand made its own drop object
+            Inventory.instance.AddItemToHand(item, p.hands[0]);
+            if (item.GetDropObject() != io) UnityEngine.Object.Destroy(io.gameObject);
             yield return new WaitForSecondsRealtime(1.5f);
             if (item.inventory == null) { CtLog.Warn("[Dev] beetleput: pickup refused"); yield break; }
             int hand = Inventory.instance.itemHands[0].currentItem == item ? 0 : 1;

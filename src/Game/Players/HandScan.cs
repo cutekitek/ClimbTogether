@@ -7,19 +7,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Audit of the held-item view models on remote hands (dev actions <c>handscan</c>, <c>handcycle</c>).
-    ///
-    /// The owner sees the bare hand (handModel) and the item view model (under Inventory.playerInventoryRoot) through the
-    /// overlay "Inventory Camera"; <see cref="OwnerRatio"/> projects both, put exactly where the game puts them, through
-    /// that camera, so the remote rig (which draws both flat at the hand point) can be checked against what the owner
-    /// sees. Bug found with it (0.3.3): the item's ViewSway multiplies the view model's scale by its sway scale at Start
-    /// (0.32 for most) and many view models are authored at scale 1 (handgun, crossbow, roaches, slug grubs...), so remote
-    /// rigs that copied only the prefab scale drew them about 3x too large, gripping hand included.
-    /// </summary>
     internal static class HandScan
     {
-        /// <summary>Dev (handlegacy): build new item rigs like 0.3.3 did (without the ViewSway scale), for before/after shots.</summary>
         public static bool LegacySizing;
 
         public static IEnumerable<Item_Object> AllItemPrefabs()
@@ -40,7 +29,6 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-        /// <summary>The renderers that make up the picture: enabled, active, with a sprite, not transparent, not additive FX.</summary>
         public static bool Counts(SpriteRenderer r)
         {
             if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || r.sprite == null || r.color.a < 0.05f) return false;
@@ -54,7 +42,6 @@ namespace ClimbTogether.Game.Players
             return Camera.main;
         }
 
-        /// <summary>The four corners (world) of a sprite renderer's sprite rectangle.</summary>
         private static IEnumerable<Vector3> Corners(SpriteRenderer r)
         {
             var b = r.sprite.bounds;
@@ -66,7 +53,6 @@ namespace ClimbTogether.Game.Players
             yield return t.TransformPoint(new Vector3(b.max.x * fx, b.max.y * fy, 0f));
         }
 
-        /// <summary>Viewport height covered by the counted renderers under <paramref name="root"/> (0 = nothing visible).</summary>
         private static float Projected(GameObject root, Camera cam)
         {
             float min = float.MaxValue, max = float.MinValue;
@@ -83,7 +69,6 @@ namespace ClimbTogether.Game.Players
             return max > min ? max - min : 0f;
         }
 
-        /// <summary>Height of the counted renderers under <paramref name="root"/> in <paramref name="frame"/>'s local units (its y axis).</summary>
         public static float LocalHeight(GameObject root, Transform frame)
         {
             float min = float.MaxValue, max = float.MinValue;
@@ -99,11 +84,6 @@ namespace ClimbTogether.Game.Players
             return max > min ? max - min : 0f;
         }
 
-        /// <summary>
-        /// Item / bare-hand size ratio as the owner sees it, for this rig (cached per prefab). The rig is put exactly where
-        /// Item.InitializeInHand puts the view model on this machine's own player, and a bare rig at its hand model; both
-        /// are projected through the overlay camera. Returns false if the local player is not there to measure with.
-        /// </summary>
         public static bool OwnerRatio(HandRigs.ItemRig rig, HandRigs.BareRig bare, int hand, out float ratio)
         {
             ratio = 0f;
@@ -121,13 +101,11 @@ namespace ClimbTogether.Game.Players
             {
                 if (!itemActive) rig.Root.SetActive(true);
                 if (!bareActive) bare.Root.SetActive(true);
-                if (rig.Anim != null && rig.Anim.isActiveAndEnabled) rig.Anim.Update(0f); // the controller's default pose
-                // Item.InitializeInHand: under playerInventoryRoot, at handInventoryRoot.TransformPoint(up * -0.22)
+                if (rig.Anim != null && rig.Anim.isActiveAndEnabled) rig.Anim.Update(0f);
                 itemT.SetParent(inv.playerInventoryRoot, false);
                 itemT.localScale = Vector3.one;
                 var at = ph.inventoryHand?.handInventoryRoot != null ? ph.inventoryHand.handInventoryRoot.TransformPoint(Vector3.up * -0.22f) : inv.playerInventoryRoot.position;
                 itemT.SetPositionAndRotation(at, inv.playerInventoryRoot.rotation);
-                // the bare hand at its hand model (its sway rest scale and pose)
                 bareT.SetParent(ph.handModel, false);
                 bareT.localPosition = Vector3.zero; bareT.localRotation = Quaternion.identity; bareT.localScale = Vector3.one;
                 if (bare.Bg != null) bare.Bg.sprite = bare.Poses[0];
@@ -145,7 +123,6 @@ namespace ClimbTogether.Game.Players
             return ratio > 0f;
         }
 
-        /// <summary>Height of the gripping-hand sprites (Hand_SpriteController) of an item rig, in <paramref name="frame"/> units.</summary>
         private static float HandSpriteHeight(GameObject root, Transform frame)
         {
             float min = float.MaxValue, max = float.MinValue;
@@ -157,11 +134,6 @@ namespace ClimbTogether.Game.Players
             return max > min ? max - min : 0f;
         }
 
-        /// <summary>
-        /// Dev <c>handscan</c>: builds every item view model on a test remote hand, once as 0.3.3 did and once as now, and
-        /// compares each with the owner's on-screen size (item / bare hand) and the size of its gripping hand sprite to the
-        /// bare hand; writes ct-logs/handscan.txt.
-        /// </summary>
         public static string ScanAll(float tolerance)
         {
             var p = ENT_Player.playerObject;

@@ -9,17 +9,6 @@ using ClimbTogether.Networking.Session;
 
 namespace ClimbTogether.Networking.Transport
 {
-    /// <summary>
-    /// Direct-IP dev/LAN transport: TCP for reliable ordered data (length-prefixed frames), UDP for unreliable.
-    /// Socket IO runs on background threads; everything is handed to the main thread through a queue and raised
-    /// from <see cref="Poll"/>. <see cref="Simulation"/> (latency / jitter / loss) is applied to received data,
-    /// so each instance simulates its inbound direction.
-    ///
-    /// TCP frame: <c>length u32 (kind + payload) | kind u8 | payload</c>. Kinds: Data, Token (server → client,
-    /// u32 used to tag UDP datagrams), Close (reason, sent before a graceful close).
-    /// UDP datagram: <c>kind u8 | token u32 | payload</c>. Kinds: Data, Bind (client → server, repeated until
-    /// BindAck). Until the server knows a client's UDP endpoint, unreliable data to it travels over TCP.
-    /// </summary>
     public sealed class LocalTransport : ITransport, ITransportJoinInfo
     {
         private const byte TcpData = 0, TcpToken = 1, TcpClose = 2;
@@ -57,8 +46,6 @@ namespace ClimbTogether.Networking.Transport
 
         public NetworkSimulation Simulation;
 
-        /// <param name="defaultPort">Listen port (server) / port used when an address has none (client).</param>
-        /// <param name="bindAddress">Server bind address: "0.0.0.0" for LAN, "127.0.0.1" for same-PC only.</param>
         public LocalTransport(int defaultPort, NetworkSimulation simulation = null, string bindAddress = "0.0.0.0")
         {
             _defaultPort = defaultPort;
@@ -69,14 +56,12 @@ namespace ClimbTogether.Networking.Transport
         public string Name => "Local";
         public bool IsServer { get; private set; }
         public bool IsRunning => _running;
-        /// <summary>Actual listen port (useful with port 0).</summary>
         public int Port => _port;
 
         public event Action<int> Connected;
         public event Action<int, string> Disconnected;
         public event Action<int, ArraySegment<byte>> DataReceived;
 
-        // ───────────────────────── server ─────────────────────────
 
         public void StartServer(int maxClients)
         {
@@ -133,7 +118,6 @@ namespace ClimbTogether.Networking.Transport
 
         private readonly Random _rng = new Random();
 
-        // ───────────────────────── client ─────────────────────────
 
         public void Connect(string address)
         {
@@ -184,7 +168,6 @@ namespace ClimbTogether.Networking.Transport
             }
         }
 
-        // ───────────────────────── per-connection IO ─────────────────────────
 
         private void StartConnThreads(Conn c)
         {
@@ -273,7 +256,7 @@ namespace ClimbTogether.Networking.Transport
                 byte[] d;
                 IPEndPoint from = any;
                 try { d = _udp.Receive(ref from); }
-                catch (SocketException) { continue; } // e.g. ICMP port unreachable (WSAECONNRESET) after a peer left
+                catch (SocketException) { continue; }
                 catch { if (!_running) break; continue; }
                 if (d.Length < 5) continue;
                 byte kind = d[0];
@@ -315,7 +298,6 @@ namespace ClimbTogether.Networking.Transport
             try { udp.Send(d, d.Length, ep); } catch (Exception e) { CtLog.Debug("Local: UDP send failed: " + e.Message); }
         }
 
-        // ───────────────────────── ITransport ─────────────────────────
 
         public void Send(int connectionId, ArraySegment<byte> data, bool reliable)
         {
@@ -327,7 +309,7 @@ namespace ClimbTogether.Networking.Transport
                 return;
             }
             try { c.SendQueue.Add(Frame(TcpData, data.Array, data.Offset, data.Count)); }
-            catch (InvalidOperationException) { } // closing
+            catch (InvalidOperationException) { }
         }
 
         public void Disconnect(int connectionId, string reason)
@@ -373,7 +355,7 @@ namespace ClimbTogether.Networking.Transport
                 if (_conns.TryGetValue(id, out var c) && c.SendThread != null) threads.Add(c.SendThread);
                 Disconnect(id, "shutdown");
             }
-            foreach (var t in threads) t.Join(500); // let queued reliable data drain
+            foreach (var t in threads) t.Join(500);
             _running = false;
             try { _listener?.Stop(); } catch { }
             try { _udp?.Close(); } catch { }
@@ -385,7 +367,6 @@ namespace ClimbTogether.Networking.Transport
 
         public void Dispose() => Shutdown();
 
-        // ───────────────────────── join info ─────────────────────────
 
         public string JoinCode => IsServer && _running ? LanAddress() + ":" + _port : null;
 
@@ -403,7 +384,6 @@ namespace ClimbTogether.Networking.Transport
             return "127.0.0.1";
         }
 
-        // ───────────────────────── helpers ─────────────────────────
 
         private static byte[] Frame(byte kind, byte[] data, int offset, int count)
         {

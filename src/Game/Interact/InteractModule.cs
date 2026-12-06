@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Workstream F: handholds, items, props, clickables, devices, vehicles, world devices (ropes, traps,
-    /// electrifiers, lamps, radios, lockouts, fissures, computers, printers), doors and door trigger zones,
-    /// machine effects (recycler, barterer, vending), bazaar stock (economy and perks: EconomyModule).
-    /// </summary>
     public sealed class InteractModule : CtModule
     {
         public override string Name => "Interact";
@@ -94,13 +89,10 @@ namespace ClimbTogether.Game.Interact
 
         public override void OnSceneLoaded(string sceneName)
         {
-            // a scene reload rebuilds every level: drop all per-run state
             Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
             WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
             Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
             Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset(); Artifacts.Reset();
-            // levels can be built and indexed before this callback (the level tester, "-ct-autoplay levels:"): give
-            // the scan-based gates (door zones, hatches, seals, lifts) back their levels, or nothing would be gated there
             if (!Net.Active) return;
             foreach (var kv in LevelSpace.Levels)
             {
@@ -137,7 +129,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Debug surface (DevModule self-test, overlay).</summary>
     public static class InteractDebug
     {
         public static string Describe()

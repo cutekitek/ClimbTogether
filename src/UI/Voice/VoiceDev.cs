@@ -5,27 +5,6 @@ using ClimbTogether.Networking;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// Dev actions for voice chat (-ct-do / -ct-menu-do, dispatched from DevModule's default branch):
-    /// <list type="bullet">
-    /// <item><c>voicesynth tone [Hz] [amp] | beeps [Hz] [amp] | silence | off</c>: synthetic source instead of the microphone</item>
-    /// <item><c>voiceptt on|off|clear</c>: simulated push-to-talk key; <c>voicemode va|ptt|off</c>; <c>voicethreshold dB</c></item>
-    /// <item><c>voicemic mute|unmute</c>; <c>voicelocal on|off</c> (local [Voice] Enabled)</item>
-    /// <item><c>voicevol PEER PCT</c>, <c>voicemute PEER on|off</c>: the player list's slider / button (PEER = id or name)</item>
-    /// <item><c>voicehost on|off [range]</c>: the host's lobby setting; <c>voicerow</c> / <c>voicerowpress</c>: the lobby row</item>
-    /// <item><c>voicestats</c>: settings, capture, every speaker (frames, RMS, gaps, distance gain, AudioSource), host routes</item>
-    /// <item><c>voicepanel [show|hide]</c>: pause-menu list visibility and rows</item>
-    /// <item>audio settings page (<see cref="VoiceSettingsPage"/>): <c>voicesettings [audio|video]</c> (open Settings from
-    /// the pause menu in a run, else the main menu, and select the tab), <c>voicetab audio|video</c>, <c>voicetest on|off</c>
-    /// (mic test toggle), <c>voiceloop on|off</c> (Hear Myself), <c>voicegain PCT</c>, <c>voicethresholdui dB</c> (through the
-    /// page's sliders when it is visible, else the config), <c>voicedevice list|default|NAME</c>, <c>voicemeter</c> (meter
-    /// level, fill and measured marker position), <c>voicesetdump</c> (hierarchy), <c>voicebtn LABEL</c> (press any button)</item>
-    /// <item>loudness (<see cref="VoiceMixProbe"/>): <c>voicemixprobe [s] [windows]</c>, <c>voicemixsplit [s] [rounds]</c>,
-    /// <c>voicelevels</c>, <c>voicemixer none|ui|game</c>, <c>voiceagc on|off [targetDb] [maxBoostDb]</c>, <c>voiceboost dB</c>,
-    /// <c>voicerxgain on|off</c> (ADPCM frames carry the mic gain for the receiver, the Steam path)</item>
-    /// <item><c>voicereset</c>: restore the defaults the dev actions change</item>
-    /// </list>
-    /// </summary>
     internal static class VoiceDev
     {
         private static float F(string[] p, int i, float def) =>
@@ -38,7 +17,6 @@ namespace ClimbTogether.UI.Voice
             return null;
         }
 
-        /// <summary>Returns false when the action is not a voice action.</summary>
         internal static bool Run(string[] p)
         {
             string r;
@@ -95,7 +73,7 @@ namespace ClimbTogether.UI.Voice
                     if (p.Length > 2) VoiceConfig.HostRange.Value = VoiceSessionSettings.ClampRange(F(p, 2, 40f));
                     r = $"host voice {(VoiceConfig.HostEnabled.Value ? "on" : "off")} range {VoiceConfig.HostRangeValue:0}";
                     break;
-                case "voicepausebtn": // voicepausebtn LABEL: press a pause-menu button by its label (e.g. settings)
+                case "voicepausebtn":
                 {
                     var pause = CL_GameManager.gMan != null ? CL_GameManager.gMan.pauseMenu : null;
                     var b = pause != null ? VoiceUi.FindPauseButton(pause, p.Length > 1 ? p[1] : "settings") : null;
@@ -105,7 +83,6 @@ namespace ClimbTogether.UI.Voice
                     break;
                 }
                 case "voicesetdump": r = VoiceSettingsPage.Dump(); break;
-                // audio settings page: open it, mic test, loopback, gain, threshold, device, meter state
                 case "voicesettings": r = VoiceSettingsPage.Open(p.Length > 1 ? p[1] : "audio"); break;
                 case "voicetab": r = VoiceSettingsPage.SelectTab(p.Length > 1 ? p[1] : "audio"); break;
                 case "voicetest": r = VoiceSettingsPage.SetTest(!(p.Length > 1 && p[1] == "off")); break;
@@ -114,17 +91,16 @@ namespace ClimbTogether.UI.Voice
                 case "voicethresholdui": r = VoiceSettingsPage.SetThreshold(F(p, 1, VoiceMeter.DefaultThresholdDb)); break;
                 case "voicedevice": r = VoiceSettingsPage.Device(p.Length > 1 ? string.Join(" ", p, 1, p.Length - 1) : "list"); break;
                 case "voicemeter": r = VoiceSettingsPage.Describe(); break;
-                // loudness: mix probe, game levels, mixer route, receiver auto gain, receiver-applied gain
                 case "voicemixprobe":
                     r = VoiceMixProbe.Start(F(p, 1, 2f), (int)F(p, 2, 3f));
                     break;
-                case "voicemixsplit": r = VoiceMixProbe.StartSplit(F(p, 1, 2f), (int)F(p, 2, 1f)); break; // the game's sound by mixer part
+                case "voicemixsplit": r = VoiceMixProbe.StartSplit(F(p, 1, 2f), (int)F(p, 2, 1f)); break;
                 case "voicelevels": r = VoiceMixProbe.Levels(); break;
                 case "voicemixer":
                     VoiceConfig.OutputMixer.Value = p.Length > 1 && p[1] == "ui" ? VoiceOutputMixer.UI : p.Length > 1 && p[1] == "game" ? VoiceOutputMixer.Game : VoiceOutputMixer.None;
                     r = "output mixer " + VoiceConfig.OutputMixer.Value;
                     break;
-                case "voiceagc": // voiceagc on|off [targetDb] [maxBoostDb]
+                case "voiceagc":
                     VoiceConfig.AutoGain.Value = !(p.Length > 1 && p[1] == "off");
                     if (p.Length > 2) VoiceConfig.AutoGainTargetDb.Value = F(p, 2, -16f);
                     if (p.Length > 3) VoiceConfig.AutoGainMaxBoostDb.Value = F(p, 3, 18f);
@@ -134,11 +110,11 @@ namespace ClimbTogether.UI.Voice
                     VoiceConfig.PlaybackBoostDb.Value = F(p, 1, VoicePlayback.DefaultBoostDb);
                     r = $"playback boost {VoiceConfig.PlaybackBoostValue:0} dB";
                     break;
-                case "voicerxgain": // voicerxgain on|off: ADPCM frames carry the mic gain for the receiver (the Steam path)
+                case "voicerxgain":
                     VoiceChat.DevReceiverGain = !(p.Length > 1 && p[1] == "off");
                     r = "receiver-applied mic gain on ADPCM frames: " + VoiceChat.DevReceiverGain;
                     break;
-                case "voicebtn": // voicebtn LABEL: press any active uGUI button by its label (main menu / pause menu)
+                case "voicebtn":
                 {
                     var b = VoiceSettingsPage.FindButtonByLabel(p.Length > 1 ? string.Join(" ", p, 1, p.Length - 1) : "settings");
                     if (b == null) { r = "no such button"; break; }

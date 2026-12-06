@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Physics props (CL_Prop / CL_Prop_Grabbable): host-owned by default, grab → RequestAuthority, release + settle →
-    /// ReleaseAuthority (NetBody). Damage/kill are host-authoritative; clients forward them.
-    /// </summary>
     public static class Props
     {
         internal static readonly AccessTools.FieldRef<CL_Prop, Rigidbody> Rigid = AccessTools.FieldRefAccess<CL_Prop, Rigidbody>("rigid");
@@ -25,8 +21,6 @@ namespace ClimbTogether.Game.Interact
             SpawnRouting.Register(20, go =>
             {
                 if (go == null || go.GetComponent<CL_Prop>() == null || go.GetComponent<Item_Object>() != null) return false;
-                // AI entities that are also props (DEN_Turret carries its own CL_Prop) belong to the Entities module
-                // (order 50): as a plain prop the turret's AI ran unregistered (no shots, hits or kills replicated).
                 if (go.GetComponent<AIGameEntity>() != null) return false;
                 var nb = Items.EnsureBody(go);
                 return nb.IsRegistered || AnnounceProp(go, nb, NetConst.HostPeer, nb.Rigid != null ? nb.Rigid.linearVelocity : Vector3.zero);
@@ -37,7 +31,7 @@ namespace ClimbTogether.Game.Interact
         {
             var ge = go.GetComponent<GameEntity>();
             string prefab = ge != null ? ge.entityPrefabID : null;
-            if (string.IsNullOrEmpty(prefab)) return false;   // no asset id: cannot be recreated remotely (Entities may take it)
+            if (string.IsNullOrEmpty(prefab)) return false;
             ushort lvl = InteractScope.LevelFor(go.transform);
             if (lvl != LevelSpace.NoLevel && LevelSpace.TryGetLevel(lvl, out var lt)) vel = lt.InverseTransformVector(vel);
             NetSpawner.Announce(SpawnKinds.Prop, go, nb, w => { w.WriteString(prefab, 128); w.WriteHalfVector3(vel); }, authority);
@@ -64,9 +58,7 @@ namespace ClimbTogether.Game.Interact
             return go;
         }
 
-        // ---------------- damage / kill ----------------
 
-        /// <summary>CL_Prop.Damage prefix (client): forward to host instead of applying. True = run vanilla.</summary>
         internal static bool BeforeDamage(CL_Prop prop, Damageable.DamageInfo info, ref bool result)
         {
             if (!Net.IsClient || Net.Suppressed || prop.targetEntity != null || info == null) return true;
@@ -88,7 +80,6 @@ namespace ClimbTogether.Game.Interact
             catch (Exception e) { CtLog.Warn("[Props] damage: " + e.Message); }
         }
 
-        /// <summary>CL_Prop.Kill prefix: clients forward; true = run vanilla.</summary>
         internal static bool BeforeKill(CL_Prop prop)
         {
             if (!Net.IsClient || Net.Suppressed || prop.targetEntity != null) return true;
@@ -107,11 +98,6 @@ namespace ClimbTogether.Game.Interact
             Net.Send(new PropKilled { Id = nb.Id }, Target.Others);
         }
 
-        /// <summary>
-        /// CL_Prop.Kill delays the break by a random time unless health is already very low or the damage carries
-        /// "SkipPropDelayedKill" (decompiled). A replicated kill must break now: the host's despawn follows right
-        /// behind and would otherwise remove the copy before it explodes (seen: barrel exploded on the host only).
-        /// </summary>
         private static Damageable.DamageInfo NetKillInfo()
         {
             var info = Damageable.DamageInfo.CreateDamageInfo(9999f, "net");
@@ -128,13 +114,13 @@ namespace ClimbTogether.Game.Interact
             {
                 if (nb == null || nb.Prop == null || nb.Prop.dead) return;
                 if (!InteractScope.InRange(ctx.Sender, nb.transform.position, 80f)) return;
-                nb.Prop.Kill("", NetKillInfo());   // postfix broadcasts
+                nb.Prop.Kill("", NetKillInfo());
                 return;
             }
             if (!ctx.FromHost) return;
             CtLog.Debug($"[Props] host killed {m.Id}: local copy {(nb == null ? "missing" : nb.Prop == null ? "no prop" : nb.Prop.dead ? "already dead" : "alive -> killing")}");
             if (nb == null) { Ledger.ApplyLater(m.Id, LedgerKind.PropKilled); return; }
-            if (Items.IsInLocalInventory(nb.gameObject)) { Items.ResyncKept++; return; }   // an item prop we carry: not the world copy
+            if (Items.IsInLocalInventory(nb.gameObject)) { Items.ResyncKept++; return; }
             if (nb.Prop == null || nb.Prop.dead) return;
             using (Net.Suppress())
             {
@@ -143,7 +129,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ---------------- grab ----------------
 
         internal static void OnGrab(CL_Prop prop, Clickable.InteractionInfo info)
         {
@@ -161,14 +146,12 @@ namespace ClimbTogether.Game.Interact
             if (hh == null || hh.Count == 0) nb.OnLocalRelease();
         }
 
-        // ---------------- distance culling ----------------
 
-        /// <summary>CL_Prop.TickUpdate replacement while in a session: nearest player instead of the local one.</summary>
         internal static bool TickUpdate(CL_Prop prop)
         {
             if (!Net.Active) return true;
             var nb = prop.GetComponent<NetBody>();
-            if (nb != null && nb.IsRegistered && !nb.HasAuthority) return false;   // follower: NetBody owns kinematic
+            if (nb != null && nb.IsRegistered && !nb.HasAuthority) return false;
             float best = float.PositiveInfinity;
             Vector3 p = prop.transform.position;
             var all = PlayerRegistry.All;

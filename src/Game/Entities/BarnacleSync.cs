@@ -10,16 +10,6 @@ using TongueState = Barnacle_Tongue_Core.TongueState;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// DEN_Barnacle. The host runs the tongues (reach, latch, grab, pull, bite). Puppets skip DEN_Barnacle.LateUpdate
-    /// (so Barnacle_Tongue_Basic.Update never runs there) and are drawn entirely from replicated per-tongue state:
-    /// AI state, latched flag, tongue / visual object active flags, reach point (barnacle-local, so it never depends on
-    /// which level a floor hit lies in), grabbed player, slack and wiggle. Before the first state arrives (or for a
-    /// barnacle the host does not know) the tongues are drawn retracted instead of keeping the prefab's authored pose.
-    /// <para>When the replicated grab is the local player, the puppet barnacle is also registered as a grappler on the
-    /// real ENT_Player, so vanilla grapple info applies and vanilla self-release paths (ClearGrapple from teleports,
-    /// blink eye, spear shots, rewind...) reach DEN_Barnacle.ReleaseGrapple, which is forwarded to the host.</para>
-    /// </summary>
     public class BarnacleNet : EntityNet
     {
         internal static readonly AccessTools.FieldRef<Barnacle_Tongue_Basic, Vector3> ReachPoint = AccessTools.FieldRefAccess<Barnacle_Tongue_Basic, Vector3>("reachPoint");
@@ -46,7 +36,7 @@ namespace ClimbTogether.Game.Entities
         {
             public TongueState State;
             public bool TongueActive, VisualActive, Latched;
-            public Vector3 Reach; // barnacle-local
+            public Vector3 Reach;
             public byte Grab;
             public float Slack, Wiggle;
         }
@@ -56,12 +46,10 @@ namespace ClimbTogether.Game.Entities
         private int _repCount;
         private bool _hasRep;
 
-        /// <summary>Puppet side: this barnacle is registered as a grappler on the local ENT_Player.</summary>
         internal bool GrabbingLocal { get; private set; }
         private float _releaseRequestedUntil;
 
         public override float SendRateHz => 12f;
-        /// <summary>Tongues are long and visible from far away: keep them updated further out than walkers.</summary>
         public override float RelevanceRadius => 250f;
 
         internal DEN_Barnacle Barnacle => _barnacle;
@@ -86,11 +74,6 @@ namespace ClimbTogether.Game.Entities
             if (!puppet) SetLocalGrapple(false);
         }
 
-        /// <summary>
-        /// The tongue's damage parts. Vanilla fills tongueDamage in Barnacle_Tongue_Basic.Initialize (falling back to
-        /// the visual child's UT_Damage); on a puppet that never initialized the list can be empty, so resolve the
-        /// same fallback here.
-        /// </summary>
         internal static List<UT_Damage> Parts(Barnacle_Tongue_Basic t)
         {
             if (t == null) return null;
@@ -102,7 +85,6 @@ namespace ClimbTogether.Game.Entities
             return t.tongueDamage;
         }
 
-        /// <summary>(tongue index, damage part index) of a tongue UT_Damage of this barnacle.</summary>
         internal bool TryIndex(UT_Damage d, out int tongue, out int part)
         {
             tongue = part = -1;
@@ -119,7 +101,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        /// <summary>Host: does any tongue hold <paramref name="e"/>?</summary>
         internal bool Holds(GameEntity e)
         {
             if (_tongues == null || e == null) return false;
@@ -127,7 +108,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        // ---------------------------------------------------------------- authority
 
         protected override void WriteExtra(BitWriter w)
         {
@@ -155,7 +135,6 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
-        // ---------------------------------------------------------------- receiver
 
         protected override void ReadExtra(BitReader r, double time)
         {
@@ -234,7 +213,6 @@ namespace ClimbTogether.Game.Entities
                     mat.SetFloat(WiggleId, has ? rep.Wiggle : 0f);
                 }
 
-                // vanilla handhold rules: reaching = climbable; grabbing = no climbing/jumping past the barnacle
                 var hh = HandholdF(t);
                 if (hh != null)
                 {
@@ -255,7 +233,6 @@ namespace ClimbTogether.Game.Entities
 
         private static void SetActive(GameObject go, bool b) { if (go != null && go.activeSelf != b) go.SetActive(b); }
 
-        /// <summary>Puppet: (un)register this barnacle as a grappler of the local player.</summary>
         private void SetLocalGrapple(bool on)
         {
             if (on == GrabbingLocal) return;
@@ -270,7 +247,6 @@ namespace ClimbTogether.Game.Entities
             CtLog.Debug($"[Entities] barnacle {name}: local player {(on ? "grabbed" : "released")}");
         }
 
-        /// <summary>Puppet: the local player asked to be released (vanilla ClearGrapple). Forward to the authority.</summary>
         internal void RequestRelease()
         {
             if (!GrabbingLocal || !IsRegistered) return;
@@ -281,7 +257,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Tongue hits / releases across peers and the local grapple watchdog.</summary>
     public static class BarnacleSync
     {
         public static int HitsSent, HitsApplied, HitsRejected, ReleasesSent, ReleasesApplied, WatchdogClears;
@@ -292,7 +267,6 @@ namespace ClimbTogether.Game.Entities
 
         internal static void NoteLocalRelease() { _watchUntil = Time.time + 2f; }
 
-        /// <summary>Barnacle + tongue/part indices owning a tongue UT_Damage, or null.</summary>
         internal static BarnacleNet FindTongue(UT_Damage d, out int tongue, out int part)
         {
             tongue = part = -1;
@@ -305,10 +279,6 @@ namespace ClimbTogether.Game.Entities
             return null;
         }
 
-        /// <summary>
-        /// UT_Damage.Damage prefix body. On a puppet barnacle's tongue the local hit never applies (the tongue is drawn
-        /// from host state); the local player's hit is forwarded to the authority instead. True = run vanilla.
-        /// </summary>
         internal static bool OnTongueDamage(UT_Damage d, Damageable.DamageInfo info, ref bool result)
         {
             var net = FindTongue(d, out int ti, out int pi);
@@ -376,10 +346,6 @@ namespace ClimbTogether.Game.Entities
             catch (Exception e) { CtLog.Warn($"[Entities] barnacle release for #{ctx.Sender}: {e.Message}"); }
         }
 
-        /// <summary>
-        /// Client, every frame for 2 s after a barnacle let go of the local player: a TonguePull forwarded from the
-        /// host's proxy can arrive after the release and set ENT_Player.grappled again with no grappler behind it.
-        /// </summary>
         internal static void Tick()
         {
             if (!Net.IsClient || Time.time > _watchUntil) return;
@@ -399,7 +365,6 @@ namespace ClimbTogether.Game.Entities
     [HarmonyPatch]
     internal static class BarnaclePatches
     {
-        /// <summary>Tongue hits on puppets: forward instead of applying (all other UT_Damage: untouched).</summary>
         [HarmonyPatch(typeof(UT_Damage), nameof(UT_Damage.Damage), new[] { typeof(Damageable.DamageInfo) })]
         [HarmonyPrefix]
         private static bool TongueDamagePrefix(UT_Damage __instance, Damageable.DamageInfo __0, ref bool __result)
@@ -408,7 +373,6 @@ namespace ClimbTogether.Game.Entities
             return BarnacleSync.OnTongueDamage(__instance, __0, ref __result);
         }
 
-        /// <summary>ReleaseGrapple on a puppet (ClearGrapple on the grabbed local player): ask the authority.</summary>
         [HarmonyPatch(typeof(DEN_Barnacle), nameof(DEN_Barnacle.ReleaseGrapple))]
         [HarmonyPrefix]
         private static bool ReleasePrefix(DEN_Barnacle __instance)

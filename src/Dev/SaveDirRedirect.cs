@@ -4,11 +4,6 @@ using HarmonyLib;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev flag <c>-ct-save-dir DIR</c>: the game's save folder (ShipmatesIO.PersistentDataPath: wk_save.json, Sessions/,
-    /// Backups/) becomes DIR, so test instances never touch the real profile. On first use the real wk_save.json is
-    /// copied into DIR (read-only on the original) so the test starts from realistic data. Inert without the flag.
-    /// </summary>
     internal static class SaveDirRedirect
     {
         private static bool _parsed;
@@ -28,7 +23,7 @@ namespace ClimbTogether.Dev
                     if (string.Equals(args[i], "-ct-name", StringComparison.OrdinalIgnoreCase)) name = args[i + 1];
                 }
                 if (_dir == null) return null;
-                if (!string.IsNullOrEmpty(name)) _dir = Path.Combine(_dir, name); // launch-two: one folder per instance
+                if (!string.IsNullOrEmpty(name)) _dir = Path.Combine(_dir, name);
                 try
                 {
                     Directory.CreateDirectory(_dir);

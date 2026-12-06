@@ -6,12 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Vehicles. VEH_ControlSeat is a host-arbitrated mutex (one occupant). The occupant requests authority over the
-    /// seat's VEH_Driveable (NetBody: occupant simulates, everyone else follows) and releases it on exit.
-    /// VEH_Crane state (turn/reel input sums, angle, tether length) is host-authoritative (NetCrane), because the crane
-    /// is driven by hold buttons whose presses are already replicated to the host.
-    /// </summary>
     public static class Vehicles
     {
         private static readonly Dictionary<NetId, byte> _occupant = new Dictionary<NetId, byte>();
@@ -45,13 +39,12 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>VEH_ControlSeat.StartControl prefix. True = run vanilla.</summary>
         internal static bool BeforeStart(VEH_ControlSeat seat)
         {
             if (!Net.Active || ForceLocal) return true;
-            if (Net.Suppressed || InteractScope.LocalEffectsBlocked) return false;   // a remote press must not seat OUR player
+            if (Net.Suppressed || InteractScope.LocalEffectsBlocked) return false;
             if (!InteractScope.TryGetId(seat, out var id)) return true;
-            if (_occupant.TryGetValue(id, out var occ) && occ != Net.LocalPeer) return false;   // taken
+            if (_occupant.TryGetValue(id, out var occ) && occ != Net.LocalPeer) return false;
             _occupant[id] = Net.LocalPeer;
             Claims++;
             if (Net.IsHost) Net.Send(new SeatState { Id = id, Occupant = Net.LocalPeer }, Target.Others);
@@ -66,7 +59,6 @@ namespace ClimbTogether.Game.Interact
             if (nb != null) nb.OnLocalGrab();
         }
 
-        /// <summary>VEH_ControlSeat.EndControl prefix. True = run vanilla.</summary>
         internal static bool BeforeEnd(VEH_ControlSeat seat)
         {
             if (!Net.Active || ForceLocal) return true;
@@ -126,7 +118,6 @@ namespace ClimbTogether.Game.Interact
             if (nb != null) nb.OnLocalRelease();
         }
 
-        /// <summary>VEH_Driveable.FixedUpdate prefix: only the authority drives (and reads its own input).</summary>
         internal static bool DriveableMayRun(VEH_Driveable d)
         {
             if (!Net.Active) return true;
@@ -137,7 +128,6 @@ namespace ClimbTogether.Game.Interact
         public static string Describe() => $"seats occupied={_occupant.Count} claims={Claims} denials={Denials}";
     }
 
-    /// <summary>Host-authoritative crane state.</summary>
     public sealed class NetCrane : NetObject
     {
         private static readonly AccessTools.FieldRef<VEH_Crane, float> CurTurn = AccessTools.FieldRefAccess<VEH_Crane, float>("curTurn");

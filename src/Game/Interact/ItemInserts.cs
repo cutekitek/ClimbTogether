@@ -8,25 +8,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// "Use the held item on this" clickables, which were local only (interactables audit, docs/analysis/09):
-    /// <list type="bullet">
-    /// <item><b>UT_ItemInteractor</b> (187 in 101 level prefabs: battery / fuse / key sockets, lockers, the Mother):
-    /// interactEvent → UT_PlayEvents, GameObject.SetActive, CL_HoldLever.SetInteractable / SetLocked, sounds. A client's
-    /// insert enabled a lever only on that client, and the host then refused the lever pull (not interactable there).</item>
-    /// <item><b>UT_InsertableItem</b> (47 in 25): activeEvent → SetActive, UT_Timer.Play, UT_EventController.PlayEvent,
-    /// SetInteractable(false).</item>
-    /// <item><b>UT_ItemRecharger</b> (60 in 22, break-room rechargers): rechargeEvent is visual, but <c>currentUses</c> is a
-    /// shared limit that every machine counted separately.</item>
-    /// </list>
-    /// The inserting player's machine runs vanilla (its held item is consumed / dropped there; a dropped item is a world
-    /// item handled by Items). It reports the use; the host validates (object, range, still usable), runs the WORLD side
-    /// of the chain and relays it; other clients run the same world side. The world side is the event's persistent calls
-    /// with static arguments; calls that take the inserted Item as a dynamic argument (ENV_EquipmentLocker.StashItem,
-    /// DEN_Mother.GrabItem: per-player by design) are skipped on the other machines. On the inserting client the chain
-    /// runs as a mirror (InteractScope), like a button press.
-    /// Not covered: floppies (UT_InsertableFloppy / ATM payout, OS_FloppyReader → per-player computers), see doc 09.
-    /// </summary>
     public static class ItemInserts
     {
         public enum Kind : byte { Interactor = 0, Insertable = 1, Recharger = 2 }
@@ -37,13 +18,11 @@ namespace ClimbTogether.Game.Interact
 
         public static void Init() => Net.On<ItemInsertMsg>(OnMsg);
 
-        // ------------------------------------------------------------------ local use
 
-        /// <summary>Vanilla UT_ItemInteractor.Interact reaches interactEvent (not blocked, item droppable).</summary>
         internal static bool InteractorWouldFire(UT_ItemInteractor ii, Clickable.InteractionInfo info)
         {
             var hi = info?.hand?.GetHandItem();
-            if (hi == null) return false;            // vanilla throws there
+            if (hi == null) return false;
             var item = hi.item;
             if (item == null) return true;
             if (ii.allowBlockedInteraction)
@@ -54,7 +33,6 @@ namespace ClimbTogether.Game.Interact
             return hi.CanDrop();
         }
 
-        /// <summary>A local player's use ran here: report it (client → host) or broadcast it (host → clients).</summary>
         internal static void Report(Component c, Kind kind)
         {
             if (!Net.Active || Net.Suppressed || c == null) return;
@@ -64,7 +42,6 @@ namespace ClimbTogether.Game.Interact
             CtLog.Info($"[Inserts] local {kind} use of '{c.name}' ({id}) {(Net.IsHost ? "broadcast" : "sent to the host")}");
         }
 
-        // ------------------------------------------------------------------ remote use
 
         private static void OnMsg(ItemInsertMsg m, MessageContext ctx)
         {
@@ -108,7 +85,7 @@ namespace ClimbTogether.Game.Interact
                             if (ii.disableOnInteract) DisableObject?.Invoke(ii, null);
                             break;
                         case UT_InsertableItem ins:
-                            ins.Interact();     // activeEvent + interactEvent("") + hasBeenPressed: no item involved
+                            ins.Interact();
                             break;
                         case UT_ItemRecharger rc:
                             RechargerUses(rc)++;
@@ -120,14 +97,9 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ------------------------------------------------------------------ persistent calls with static arguments
 
         private static FieldInfo _fCalls, _fList, _fTarget, _fMethod, _fMode, _fArgs, _fState, _fObj, _fInt, _fFloat, _fString, _fBool;
 
-        /// <summary>
-        /// Invokes every enabled persistent call of <paramref name="ev"/> whose argument is static (void, object, int,
-        /// float, string, bool). Calls bound to the event's dynamic argument are skipped. Each call is isolated.
-        /// </summary>
         internal static void RunStaticCalls(UnityEventBase ev)
         {
             if (ev == null) return;
@@ -190,7 +162,6 @@ namespace ClimbTogether.Game.Interact
         public static string Describe() => $"inserts sent {Sent} applied {Applied} denied {Denied} calls {CallsRun} skipped {CallsSkipped}";
     }
 
-    /// <summary>Client → host (validated, applied, relayed); host → clients: a player used a held item on a static insert.</summary>
     [NetMessage(MsgIds.InteractBase + 62, RateLimit = 10)]
     public struct ItemInsertMsg : INetMessage
     {

@@ -5,18 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// The local player's physics while linked to other players (owned by the Players workstream: ENT_Player.*).
-    /// <list type="bullet">
-    /// <item><c>Movement</c>: applies the pending reaction from grabbers (supporter side) and, when the player hangs from
-    /// player bodies and does not stand, runs the step in the held bodies' frame and measures the holds' support
-    /// (grabber side, see <see cref="PlayerGrab"/>).</item>
-    /// <item><c>HandStamina</c>: a hanging hand's grip drain is multiplied by the weight hanging from the player.</item>
-    /// <item><c>Hang</c>: climbing input is scaled down by the weight while loaded.</item>
-    /// </list>
-    /// Everything falls through to vanilla when no session is active, for other ENT_Player instances, or when grabbing
-    /// is off.
-    /// </summary>
     internal static class PlayerGrabPatches
     {
         internal static readonly AccessTools.FieldRef<ENT_Player, Vector3> Vel = AccessTools.FieldRefAccess<ENT_Player, Vector3>("vel");
@@ -27,21 +15,19 @@ namespace ClimbTogether.Game.Players
         private static readonly AccessTools.FieldRef<ENT_Player, bool> IsGroundedField = AccessTools.FieldRefAccess<ENT_Player, bool>("isGrounded");
         private static readonly AccessTools.FieldRef<ENT_Player, float> TimeSinceGrounded = AccessTools.FieldRefAccess<ENT_Player, float>("timeSinceGrounded");
 
-        /// <summary>Dev (<c>movefor</c>): extra motion of the local player per second (m/s) until <see cref="DevMoveUntil"/>.</summary>
         internal static Vector3 DevMove;
         internal static float DevMoveUntil;
-        /// <summary>Dev (<c>climbfor</c>): the climb input is held until this time.</summary>
         internal static float DevClimbUntil;
 
         internal struct MoveState
         {
             public bool Active;
-            public Vector3 Frame;        // velocity units
-            public Vector3 VelBefore;    // velocity units, after the frame shift was undone (absolute)
-            public Vector3 GravityStep;  // velocity units
-            public int Holding;          // hands holding anything
-            public byte S0, S1;          // supporters (255 = none)
-            public int N0, N1;           // hands on each
+            public Vector3 Frame;
+            public Vector3 VelBefore;
+            public Vector3 GravityStep;
+            public int Holding;
+            public byte S0, S1;
+            public int N0, N1;
         }
 
         internal static bool IsLocalLive(ENT_Player p) =>
@@ -65,7 +51,6 @@ namespace ClimbTogether.Game.Players
             st.S0 = st.S1 = NetConst.InvalidPeer;
             if (!IsLocalLive(p)) { PlayerGrab.PendingImpulse = Vector3.zero; return; }
 
-            // supporter side: the grabbers' reaction (weight, jerks, shared jumps)
             var imp = PlayerGrab.PendingImpulse;
             if (imp != Vector3.zero)
             {
@@ -92,10 +77,8 @@ namespace ClimbTogether.Game.Players
                 else { st.S1 = s; st.N1++; }
             }
             if (onPlayers == 0) return;
-            // standing (with the vanilla hang carry's 0.1 s margin: cCon.isGrounded flickers while walking)
             bool grounded = IsGroundedField(p) || TimeSinceGrounded(p) < 0.15f;
-            if (grounded || p.IsSwimming()) return;    // the ground (or water) carries this player: no frame shift, no reaction
-            // wall hands count as a frame at rest: the average over all holding hands
+            if (grounded || p.IsSwimming()) return;
             st.Frame = frame / Mathf.Max(1, st.Holding) / PlayerGrab.VelScale;
             st.GravityStep = GravityStep(p);
             st.VelBefore = Vel(p);
@@ -143,7 +126,6 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Grip drain of a hanging hand × (1 + extra weight × PlayerGrabLoadDrain).</summary>
     [HarmonyPatch(typeof(ENT_Player), "HandStamina")]
     internal static class Patch_ENT_Player_HandStamina_Grab
     {
@@ -164,7 +146,6 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Climbing input scaled by 1/sqrt(weight) while the player carries others.</summary>
     [HarmonyPatch(typeof(ENT_Player), "Hang")]
     internal static class Patch_ENT_Player_Hang_Grab
     {
@@ -177,7 +158,7 @@ namespace ClimbTogether.Game.Players
             if (!dev && !slow) return;
             var a = PlayerGrabPatches.InputAxis(__instance);
             __state = a;
-            if (dev) a.y = 1f;   // dev "climbfor": hold the climb input
+            if (dev) a.y = 1f;
             if (slow) a *= ChainMath.ClimbFactor(PlayerGrab.LocalLoad);
             PlayerGrabPatches.InputAxis(__instance) = a;
         }

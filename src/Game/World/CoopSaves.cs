@@ -11,29 +11,9 @@ using UnityEngine.SceneManagement;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Co-op save and continue (host).
-    /// <list type="bullet">
-    /// <item>SAVE AND CLOSE in the pause menu (vanilla <c>UT_GameStateController.SaveRun</c>) on the host writes a co-op
-    /// save: the vanilla session save of the run (<c>CL_SaveManager.SaveSession</c> with saveToFile:false: level, level
-    /// list, flags, stats, score, roaches, death floor, the host's player) plus every player's record
-    /// (<see cref="Rejoin"/>: items, perks, buffs, health, alive) and the team's disk lives, to
-    /// <c>Sessions/ClimbTogether/coop-&lt;mode&gt;[-hardmode].ctsave</c>. The single-player
-    /// <c>Sessions/&lt;mode&gt;-save.session</c> is never written, read or deleted in a session.</item>
-    /// <item>Continue: in a session the gamemode screen's CONTINUE / "Continue: area" shows the co-op save of that mode
-    /// (host only) and loads it through the vanilla continue (loadSessionSaveOnLoad → LoadSession → LoadSave, with the
-    /// co-op save's session data instead of the file). Clients follow the host's run as usual; each gets its own record
-    /// back, next to the host (the world is rebuilt from the save level, so old level ids mean nothing).</item>
-    /// <item>Vanilla deletes the session save whenever a run ends or is thrown away (EndGameSequence on death with no
-    /// disk life or on a win, END RUN / RESTART, console restart, New Game): the host does the same with the co-op save
-    /// of that mode (moved to <c>.deleted.bak</c>).</item>
-    /// </list>
-    /// </summary>
     public static class CoopSaves
     {
-        /// <summary>Host: a co-op continue is loading (vanilla LoadSession / LoadSave allowed, fed from the co-op save).</summary>
         public static bool ContinueLoading { get; private set; }
-        /// <summary>Host: the vanilla SaveSession is running for a co-op save (saveToFile:false).</summary>
         internal static bool Writing;
         private static CoopSaveData _staged;
         private static bool _sessionLoaded;
@@ -57,9 +37,7 @@ namespace ClimbTogether.Game.World
 
         public static bool Exists(string modeName, bool hardmode) => File.Exists(PathFor(modeName, hardmode));
 
-        // ================================================================== save
 
-        /// <summary>Host: write the co-op save of the current run. Returns a status line (also logged).</summary>
         public static string SaveNow(string why)
         {
             if (!Net.IsHost) return "only the host saves the co-op run";
@@ -83,7 +61,6 @@ namespace ClimbTogether.Game.World
                 Hardmode = CL_GameManager.IsHardmode(),
                 SavedAtUtc = DateTime.UtcNow.ToString("o"),
                 HostKey = Rejoin.KeyOf(Net.LocalPeer),
-                // vanilla leaves saveName empty until a region sets it: name the host's level instead
                 Area = !string.IsNullOrEmpty(ss.saveName) ? ss.saveName
                     : Rejoin.Book.TryGet(Rejoin.KeyOf(Net.LocalPeer), out var hostRec) ? hostRec.LevelName : "",
                 SessionJson = JsonUtility.ToJson(ss),
@@ -118,9 +95,7 @@ namespace ClimbTogether.Game.World
             return CL_GameManager.gamemode != null ? CL_GameManager.gamemode.name : "";
         }
 
-        // ================================================================== continue
 
-        /// <summary>Host (menu): stage a co-op continue for the next scene load. False: no save of that mode.</summary>
         public static bool Stage(string modeName, bool hardmode)
         {
             var data = Load(modeName, hardmode);
@@ -134,7 +109,6 @@ namespace ClimbTogether.Game.World
             return true;
         }
 
-        /// <summary>Host: continue the co-op save of a gamemode asset from anywhere (dev / console).</summary>
         public static string ContinueFromMenu(string gamemodeAsset)
         {
             if (!Net.IsHost) return "host only";
@@ -158,7 +132,6 @@ namespace ClimbTogether.Game.World
             ContinueLoading = false; _staged = null; Rejoin.PendingContinueRecords = null; TeamRevive.PendingLives = null;
         }
 
-        /// <summary>LoadSessionFromFile during a co-op continue: the staged session instead of the single-player file.</summary>
         internal static CL_SaveManager.SessionSave StagedSession()
         {
             if (!ContinueLoading || _staged == null) return null;
@@ -186,22 +159,19 @@ namespace ClimbTogether.Game.World
             Continues++;
             var gm = CL_GameManager.gMan;
             int flags = 0;
-            // LoadSession replaced the flag list directly (no SetGameFlag): give the clients the host's flags
             if (gm?.sessionFlags != null)
                 foreach (var f in gm.sessionFlags)
                     if (f != null && !string.IsNullOrEmpty(f.name)) { FlagSync.HostBroadcast(f.name, f.state, f.data, false); flags++; }
             var p = ENT_Player.playerObject;
             if (p != null && _staged != null && Rejoin.Book.TryGet(Rejoin.KeyOf(Net.LocalPeer), out var mine) && mine.Health > 0f)
                 p.health = Mathf.Min(mine.Health, p.maxHealth);
-            Rejoin.ResendMass(); // vanilla LoadDelay placed the mass by transform (no SetHeight): send its height now
+            Rejoin.ResendMass();
             LastContinue = $"area '{_staged?.Area}', {_staged?.Players.Count ?? 0} records, roaches {CL_GameManager.GetRoaches()}";
             CtLog.Info($"[Saves] co-op continue loaded: {LastContinue}, {flags} flags re-sent, host {(p != null ? Rejoin.Summarize(p) : "-")}");
             _staged = null;
         }
 
-        // ================================================================== vanilla "delete the save" = delete the co-op save too
 
-        /// <summary>Host, in a session: vanilla wanted to delete the session save of a mode (run ended, END RUN, new game).</summary>
         internal static void OnVanillaDelete(string gamemode, bool hardmode)
         {
             if (!Net.IsHost || ContinueLoading) return;
@@ -227,9 +197,7 @@ namespace ClimbTogether.Game.World
 
     public static class CoopSavesDebug { public static string Describe() => CoopSaves.Describe() + " | " + TeamRevive.Describe(); }
 
-    // ====================================================================== patches
 
-    /// <summary>Pause menu SAVE AND CLOSE: in a session the host writes the co-op save; a client only leaves.</summary>
     [HarmonyPatch(typeof(UT_GameStateController), nameof(UT_GameStateController.SaveRun))]
     internal static class Patch_UT_GameStateController_SaveRun
     {
@@ -244,7 +212,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Gamemode screen in a session: "Continue" means the co-op save (host only; clients never continue).</summary>
     [HarmonyPatch(typeof(CL_SaveManager), nameof(CL_SaveManager.SessionFileExists))]
     internal static class Patch_CL_SaveManager_SessionFileExists
     {
@@ -274,7 +241,7 @@ namespace ClimbTogether.Game.World
         private static bool Prefix(ref CL_SaveManager.SessionSave __result)
         {
             if (!Net.Active) return true;
-            __result = CoopSaves.StagedSession(); // null outside a co-op continue: the single-player file is never read
+            __result = CoopSaves.StagedSession();
             return false;
         }
     }
@@ -285,7 +252,6 @@ namespace ClimbTogether.Game.World
         private static void Postfix() { if (Net.IsHost) CoopSaves.OnSessionLoaded(); }
     }
 
-    /// <summary>Host CONTINUE on the gamemode screen: stage the co-op save of that mode.</summary>
     [HarmonyPatch(typeof(UI_GamemodeScreen), nameof(UI_GamemodeScreen.LoadGamemodeSave))]
     internal static class Patch_UI_GamemodeScreen_LoadGamemodeSave_Coop
     {
@@ -298,7 +264,7 @@ namespace ClimbTogether.Game.World
             string name = mode != null ? mode.gamemodeName : "";
             bool hard = false;
             try { hard = mode != null && mode.IsHardMode(); } catch { }
-            if (CoopSaves.Stage(name, hard)) return true; // vanilla: loadSessionSaveOnLoad = true; LoadGamemode()
+            if (CoopSaves.Stage(name, hard)) return true;
             Toasts.Show("No co-op save for this mode");
             return false;
         }

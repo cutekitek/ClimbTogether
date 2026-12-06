@@ -4,10 +4,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>Replicator implementation, part 2: the per-frame tick and the sending side.</summary>
     public static partial class Replicator
     {
-        /// <summary>Estimated per-packet cost (message id/length, seq, time, blob length, transport header).</summary>
         private const int PacketOverhead = 24;
 
         private static double _lastNetTick, _lastHousekeeping;
@@ -99,7 +97,7 @@ namespace ClimbTogether.Networking
                 {
                     var p = ps[i];
                     if (p == null || p.IsLocal || p.Id == Net.LocalPeer) continue;
-                    if (!p.InGame && !_syncedPeers.Contains(p.Id)) continue; // world not built there yet
+                    if (!p.InGame && !_syncedPeers.Contains(p.Id)) continue;
                     _receivers.Add(GetChannel(p.Id));
                 }
             }
@@ -135,7 +133,7 @@ namespace ClimbTogether.Networking
                 if (obj.ReliableState)
                 {
                     if (own) SendReliableIfChanged(e, now, epoch, halfTick);
-                    continue; // client-owned reliable objects are relayed on receipt
+                    continue;
                 }
                 if (_receivers.Count == 0) continue;
 
@@ -171,7 +169,6 @@ namespace ClimbTogether.Networking
             return hz > 0.05f ? hz : 0.05f;
         }
 
-        /// <summary>Distance LOD factor of <paramref name="obj"/> for <paramref name="peer"/>'s player (1 when unknown).</summary>
         private static float Relevance(NetObject obj, byte peer)
         {
             try
@@ -201,7 +198,6 @@ namespace ClimbTogether.Networking
                 int size = EntrySize(id, c.Epoch, c.Data.Length);
                 if (size > ReplLimits.MaxSnapshotBody)
                 {
-                    // too big for one datagram: deliver reliably, the receiver then has it for sure
                     Net.Send(new ReplReliableState { Id = id, Epoch = c.Epoch, Time = c.Time, Data = c.Data }, TargetFor(ch.Peer), Delivery.Reliable);
                     ch.Delta.SetBaseline(id, c.Data);
                     ch.LastSend[id] = now;
@@ -257,7 +253,6 @@ namespace ClimbTogether.Networking
             _pending.Ttl = ReplConfig.PendingStateTtl;
             _pending.Expire(now);
 
-            // objects destroyed without NetObject.OnDestroy reaching Unregister (subclass forgot base.OnDestroy())
             List<NetId> dead = null;
             foreach (var kv in _entries) if (kv.Value.Obj == null) (dead ?? (dead = new List<NetId>())).Add(kv.Key);
             if (dead != null)
@@ -282,7 +277,6 @@ namespace ClimbTogether.Networking
             ReplStats.Update(now);
         }
 
-        // ---- encoding helpers ----
 
         private static uint OffsetMs(double now, double t)
         {
@@ -293,7 +287,6 @@ namespace ClimbTogether.Networking
 
         private static int VarSize(uint v) => v < (1u << 7) ? 1 : v < (1u << 14) ? 2 : v < (1u << 21) ? 3 : v < (1u << 28) ? 4 : 5;
 
-        /// <summary>Upper bound of an entry's encoded size (time offset counted as 3 bytes).</summary>
         private static int EntrySize(NetId id, ushort epoch, int len) => VarSize(id.Value) + VarSize(epoch) + 3 + VarSize((uint)len) + len;
     }
 }

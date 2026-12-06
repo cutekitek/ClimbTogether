@@ -10,24 +10,8 @@ using HarmonyLib;
 
 namespace ClimbTogether.Game.Events
 {
-    /// <summary>
-    /// Console integration.
-    /// <para><b>Routing</b>: every command callback in CommandConsole goes through ExecuteCommand; instead of re-lexing the
-    /// line, the callbacks of routed commands are wrapped (lazily, from the ExecuteCommand prefix while Net.Active), so
-    /// the game's own lexer, cheat gate (MayUseCommand) and argument handling stay vanilla. A wrapper calls the original
-    /// unless this is a client in a session:</para>
-    /// <list type="bullet">
-    /// <item><see cref="Forward"/> commands (world-affecting) are sent to the host, which executes them only if its config
-    ///   allows client cheats and its gamemode allows cheats. They run in the host's context (e.g. spawnentity spawns at
-    ///   the host's crosshair).</item>
-    /// <item><see cref="HostOnly"/> commands are refused on clients (world generation, scene, time).</item>
-    /// <item>Everything else (local player cheats, cosmetics, binds...) stays local.</item>
-    /// </list>
-    /// The host never executes anything on clients: there is no host→client command message.
-    /// </summary>
     public static class EventsConsole
     {
-        /// <summary>Toggled by <c>ct_netgraph</c>; read by the UI workstream.</summary>
         public static bool NetGraphRequested;
         public static event Action<bool> NetGraphToggled;
 
@@ -45,14 +29,12 @@ namespace ClimbTogether.Game.Events
 
         internal static ConfigEntry<bool> AllowClientCheats;
 
-        // client view of the host policy
         internal static bool HostAllowsClientCheats;
         internal static bool HostGamemodeAllowsCheats;
 
         private static bool _executingForRemote;
         private static object _registeredOn;
 
-        // ---------------------------------------------------------------- reflection on CommandConsole internals
         private static readonly FieldInfo F_states = EventsRuntime.Field(typeof(CommandConsole), "states");
         private static readonly Type T_Command = AccessTools.Inner(typeof(CommandConsole), "Command");
         private static readonly Type T_State = AccessTools.Inner(typeof(CommandConsole), "CommandLineState");
@@ -88,7 +70,6 @@ namespace ClimbTogether.Game.Events
             foreach (var c in list) yield return c;
         }
 
-        /// <summary>Wraps the callbacks of routed commands (idempotent; handles commands re-registered later).</summary>
         internal static void EnsureWrapped()
         {
             if (F_name == null || F_callback == null) return;
@@ -100,7 +81,6 @@ namespace ClimbTogether.Game.Events
                 if (_wrapped.TryGetValue(cmd, out var w))
                 {
                     if (cb == w.Wrapper) continue;
-                    // RegisterCommand combined a new callback onto our wrapper: fold it into the original.
                     var extra = cb == null ? null : (Action<string[]>)Delegate.Remove(cb, w.Wrapper);
                     w.Original = (Action<string[]>)Delegate.Combine(w.Original, extra);
                     F_callback.SetValue(cmd, w.Wrapper);
@@ -147,7 +127,6 @@ namespace ClimbTogether.Game.Events
             CommandConsole.Log($"[ClimbTogether] '{name}' sent to the host.");
         }
 
-        // ---------------------------------------------------------------- host: forwarded commands
         internal static void OnForward(EvConsoleForwardMsg m, MessageContext ctx)
         {
             if (!Net.IsHost || ctx.Sender == NetConst.HostPeer) return;
@@ -193,15 +172,13 @@ namespace ClimbTogether.Game.Events
 
         internal static EvCheatPolicyMsg CurrentPolicy() => new EvCheatPolicyMsg { AllowClientCheats = AllowClientCheats?.Value ?? false, GamemodeAllowsCheats = GamemodeAllowsCheats };
 
-        /// <summary>Strips rich-text tags from remote text before it reaches the console.</summary>
         internal static string Sanitize(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace('<', '‹').Replace('>', '›');
 
-        // ---------------------------------------------------------------- ct_* commands
         internal static void EnsureRegistered()
         {
             var inst = CommandConsole.instance;
             if (inst == null || ReferenceEquals(inst, _registeredOn)) return;
-            _registeredOn = inst; // RegisterCommand combines callbacks on re-registration: register once per instance
+            _registeredOn = inst;
             try
             {
                 CommandConsole.BuildCommand("ct_status", CmdStatus).NotCheat().Description("ClimbTogether: session status");
@@ -301,7 +278,6 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch(typeof(CommandConsole), nameof(CommandConsole.ExecuteCommand), typeof(string), typeof(bool), typeof(bool))]
     internal static class CommandConsole_ExecuteCommand_Patch
     {
-        // The single choke point of every console line (typed, binds, aliases, delay, PrintToConsole, UT_CustomCommand).
         private static void Prefix()
         {
             if (!Net.Active) return;

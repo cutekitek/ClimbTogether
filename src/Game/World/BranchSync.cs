@@ -9,39 +9,16 @@ using LevelInfo = WorldLoader.LevelInfo;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Host-driven side branches (secret shortcuts, teleport branches) in a session.
-    /// <para>Vanilla: a trigger in the level calls UT_BranchGenerator.Generate on the local machine, which generates a
-    /// branch (BranchInfo + levels) and 0.3 s later switches the world to it and, with deleteRootBranch, deletes the
-    /// main path. In a session that broke the world: only the triggering machine knew about the branch, a client
-    /// switched into an empty branch while waiting for a host chunk that never came (NRE in GetLevelIdsAfterRegion,
-    /// "No Rooms Left") and deleted the levels its teammates (and the death mass) were in.</para>
-    /// <para>Now:</para>
-    /// <list type="bullet">
-    /// <item>The host generates every branch (its own trigger or a client's BranchRequest) and announces it
-    /// (BranchCreated: generator static id, chosen branch, branch id). Every client creates the same BranchInfo and
-    /// builds its levels from the host chunk, so the branch exists on every machine.</item>
-    /// <item>Only the player who went through the trigger switches into the branch (teleport / ChangeBranch), after
-    /// its levels exist locally. Others keep their branch; vanilla LoadUnload switches the current branch of a machine
-    /// when its own player walks across.</item>
-    /// <item>DeleteOtherBranches never deletes a branch somebody is in.</item>
-    /// </list>
-    /// </summary>
     internal static class BranchSync
     {
         private static readonly AccessTools.FieldRef<UT_BranchGenerator, PcgRandom> BG_rng = SafeRef<UT_BranchGenerator, PcgRandom>("rng");
         private static readonly AccessTools.FieldRef<UT_BranchGenerator, M_GenerationBranch> BG_selected = SafeRef<UT_BranchGenerator, M_GenerationBranch>("selectedBranch");
         internal static readonly AccessTools.FieldRef<WorldLoader, WorldGenerator> WL_currentGenerator = SafeRef<WorldLoader, WorldGenerator>("currentGenerator");
 
-        /// <summary>Generator → branch id, for branches that exist (or are being built) on this machine.</summary>
         private static readonly Dictionary<NetId, string> _branchOf = new Dictionary<NetId, string>();
-        /// <summary>Client: generators this machine's player triggered while the host has not announced them yet.</summary>
         private static readonly HashSet<NetId> _pendingSwitch = new HashSet<NetId>();
-        /// <summary>Client: announcements whose generator is not resolvable yet (its level still building).</summary>
         private static readonly List<(BranchCreatedMsg msg, float time)> _stash = new List<(BranchCreatedMsg, float)>();
-        /// <summary>Host: the generator each branch was generated with (continuations keep using it).</summary>
         private static readonly Dictionary<BranchInfo, WorldGenerator> _generatorOf = new Dictionary<BranchInfo, WorldGenerator>();
-        /// <summary>Host: generations waiting for this machine to show its world again (see HostGenerate).</summary>
         private static readonly List<(UT_BranchGenerator g, NetId id, bool local)> _hostDeferred = new List<(UT_BranchGenerator, NetId, bool)>();
 
         private static bool WorldShown() { var wl = WorldLoader.instance; return wl != null && wl.gameObject.activeInHierarchy; }
@@ -65,19 +42,11 @@ namespace ClimbTogether.Game.World
             EndHold();
         }
 
-        // ------------------------------------------------------------------ hold (teleport branches)
 
         private static bool _holding;
         private static Vector3 _holdPos;
         private static float _holdUntil;
 
-        /// <summary>
-        /// A generator that teleports the player into its branch (Endless Abyss start fissure) fires while the player
-        /// jumps into a pit. Vanilla generates at once and locks the player while loading (CL_GameManager loading), then
-        /// teleports. In a session the branch can take seconds (client request → host generation → chunk → build), and
-        /// the player fell to their death meanwhile. The player is held (locked, kept at the trigger spot) until the
-        /// switch teleports them, as vanilla's loading lock does.
-        /// </summary>
         private static void BeginHold(UT_BranchGenerator g)
         {
             var p = ENT_Player.playerObject;
@@ -107,24 +76,18 @@ namespace ClimbTogether.Game.World
             if (p != null && !p.dead) p.UnLock();
         }
 
-        // ------------------------------------------------------------------ trigger
 
-        /// <summary>UT_BranchGenerator.Generate prefix. Returns false to skip the vanilla body.</summary>
         public static bool GeneratePrefix(UT_BranchGenerator g)
         {
             if (!Net.Active || g == null) return true;
             var wl = WorldLoader.instance;
             if (wl == null || g.branch == null || g.branch.Count == 0) return true;
-            // A group transit (GroupTransit: Hadal Diver exit) moves every player: each machine fires the generator for
-            // its own player, whoever is closest to it.
             bool group = GroupTransit.InGroupScope;
             if (group) GroupTransit.MarkGroupGenerator(g);
             bool local;
             if (group) local = true;
             else if (Interact.TriggerActor.TryGet(g.transform, out byte actor))
             {
-                // A trigger zone chain (Endless Abyss start fissure: "Lost Pier Trigger"): the zone knows who walked in.
-                // Zones also fire for teammates' proxies; that teammate's own machine fires the same zone for itself.
                 local = actor == Net.LocalPeer;
                 if (!local)
                 {
@@ -140,23 +103,17 @@ namespace ClimbTogether.Game.World
             else local = TriggeredByLocalPlayer(g);
             if (!group && local && ENT_Player.playerObject != null && ENT_Player.playerObject.dead)
             {
-                // A spectator's body follows its teammate around; it does not walk into side branches.
                 CtLog.Info($"[World] ignoring branch generator {g.name}: the local player is dead (spectating)");
                 return false;
             }
             if (!group && local && GroupTransit.Arriving)
             {
-                // Between a group exit and the arrival the player stands at the chamber exit spot for a moment, which can
-                // lie inside a just-built level of the new branch: no walk-in generator fires there.
                 CtLog.Info($"[World] ignoring branch generator {g.name}: the local player is on the way into a group branch");
                 return false;
             }
-            // Vanilla unparents such a generator at once (DelayedBranchSwitch's first step), so destroying its parent
-            // right after Generate (DEN_HadalDiver.ExitDiver) does not kill it; the prefix skips that body.
             if (g.unparentAndDestroyAfterSwitch && g.transform.parent != null) g.transform.parent = null;
             if (!StaticIds.TryGet(g, out var id))
             {
-                // Not indexed (should not happen for level content). The host may still generate for itself.
                 CtLog.Warn($"[World] branch generator '{g.name}' has no static id; {(Net.IsHost && local ? "generating for the host only" : "ignored")}");
                 if (Net.IsHost && local) HostGenerate(g, NetId.None, local: true);
                 return false;
@@ -177,7 +134,6 @@ namespace ClimbTogether.Game.World
             return false;
         }
 
-        /// <summary>The trigger fired for whoever is closest to the generator (triggers can also see remote proxies).</summary>
         private static bool TriggeredByLocalPlayer(UT_BranchGenerator g)
         {
             var pos = (g.startTransform != null ? g.startTransform : g.transform).position;
@@ -204,14 +160,11 @@ namespace ClimbTogether.Game.World
             HostGenerate(g, m.Generator, local: false);
         }
 
-        // ------------------------------------------------------------------ generation
 
         private static void HostGenerate(UT_BranchGenerator g, NetId id, bool local)
         {
             if (!WorldShown())
             {
-                // GenerateBranchFromLevel runs coroutines on the WorldLoader, which HideWorld (a chamber, e.g. the Hadal Diver
-                // domain) deactivated: generate once this machine shows the world again.
                 int i = _hostDeferred.FindIndex(x => x.g == g);
                 if (i >= 0) { if (local) _hostDeferred[i] = (g, id, true); }
                 else { _hostDeferred.Add((g, id, local)); CtLog.Info($"[World] world hidden here: branch from {g.name} is generated once it is shown"); }
@@ -234,11 +187,6 @@ namespace ClimbTogether.Game.World
             if (local) StartSwitch(g, sel.id);
         }
 
-        /// <summary>
-        /// GenerateBranchFromLevel with the generator level's branch as current branch for the call: vanilla reads
-        /// WorldLoader.currentBranch for the branch parent and (skipRegion branches) for the level list after the
-        /// region, synchronously inside the first step of GenerateLevels.
-        /// </summary>
         private static bool CreateBranch(UT_BranchGenerator g, M_GenerationBranch sel)
         {
             var wl = WorldLoader.instance;
@@ -270,7 +218,7 @@ namespace ClimbTogether.Game.World
         private static bool TryApplyCreated(BranchCreatedMsg m)
         {
             if (_branchOf.ContainsKey(m.Generator)) return true;
-            if (!WorldShown()) return false; // hidden by a chamber: GenerateBranchFromLevel could not start its coroutines
+            if (!WorldShown()) return false;
             if (!StaticIds.TryResolve(m.Generator, out var t) || t == null) return false;
             var g = t.GetComponent<UT_BranchGenerator>();
             if (g == null || g.branch == null || m.Index >= g.branch.Count)
@@ -287,7 +235,6 @@ namespace ClimbTogether.Game.World
             return true;
         }
 
-        /// <summary>Per frame (module Update): retry stashed announcements.</summary>
         public static void Update()
         {
             TickHold();
@@ -320,7 +267,6 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        /// <summary>Host GenerateLevels prefix: a branch keeps the generator it was created with.</summary>
         public static void HostResolveGenerator(WorldLoader wl, BranchInfo branch, ref WorldLoader.GenerationParameters p)
         {
             if (!Net.IsHost || branch == null) return;
@@ -329,18 +275,16 @@ namespace ClimbTogether.Game.World
             if (p.generator != null) { _generatorOf[branch] = p.generator; return; }
             if (_generatorOf.TryGetValue(branch, out var g) && g != null) p.generator = g;
             else if (branch.parentLevel == null && _generatorOf.Count > 0 && CL_GameManager.gamemode != null)
-                p.generator = CL_GameManager.gamemode; // main path after a side branch was generated elsewhere
+                p.generator = CL_GameManager.gamemode;
         }
 
-        // ------------------------------------------------------------------ switching
 
         private static void StartSwitch(UT_BranchGenerator g, string branchId)
         {
             var wl = WorldLoader.instance;
-            GroupTransit.StartRoutine(SwitchRoutine(g, branchId)); // not on WorldLoader: HideWorld (diver domain) deactivates it
+            GroupTransit.StartRoutine(SwitchRoutine(g, branchId));
         }
 
-        /// <summary>The vanilla DelayedBranchSwitch, for the local player only, once the branch levels exist here.</summary>
         private static IEnumerator SwitchRoutine(UT_BranchGenerator g, string branchId)
         {
             if (!GroupTransit.IsGroupGenerator(g)) BeginHold(g);
@@ -370,21 +314,20 @@ namespace ClimbTogether.Game.World
                 first.SetAsCurrentLevel();
                 var rot = first.GetSpawnPositionTransform().rotation;
                 var pos = first.GetSpawnPosition();
-                if (group) pos = GroupTransit.Spread(pos, rot);   // one spawn point for everybody: side by side
+                if (group) pos = GroupTransit.Spread(pos, rot);
                 EndHold();
                 ENT_Player.playerObject.Teleport(pos, rot);
             }
             EndHold();
             if (g.switchToBranchAfterGenerating)
             {
-                if (g.deleteRootBranch) wl.DeleteOtherBranches(b.id); // session-safe, see patch
+                if (g.deleteRootBranch) wl.DeleteOtherBranches(b.id);
                 wl.ChangeBranch(b);
             }
             if (g.deleteRootLevelAfterTeleporting && g.currentLevel != null)
             {
                 wl.DeleteOtherBranches();
                 if (first != null) first.SetAsCurrentLevel();
-                // vanilla DelayedBranchSwitch also drops the levels behind and the skyboxes (UT_Skybox) of the old path
                 try { wl.UnloadPreviousLevels(); } catch (Exception e) { CtLog.Warn("[World] UnloadPreviousLevels after branch switch: " + e.Message); }
                 WorldLoader.SkyboxManager.UnloadSkyboxes();
             }
@@ -399,9 +342,7 @@ namespace ClimbTogether.Game.World
             return null;
         }
 
-        // ------------------------------------------------------------------ deletion
 
-        /// <summary>True if any player (local, remote, dead or alive) is in a level of <paramref name="b"/>.</summary>
         internal static bool Occupied(WorldLoader wl, BranchInfo b)
         {
             if (b == null) return false;
@@ -416,7 +357,6 @@ namespace ClimbTogether.Game.World
             return false;
         }
 
-        /// <summary>DeleteOtherBranches in a session: only branches nobody is in.</summary>
         public static void SafeDeleteOthers(WorldLoader wl, Func<BranchInfo, bool> keep, bool ignoreCurrentLevel)
         {
             var list = GameAccess.WL_branches != null ? GameAccess.WL_branches(wl) : null;
@@ -461,7 +401,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Client → host: this client's player went through a branch generator the host has not generated yet.</summary>
     [NetMessage(MsgIds.WorldBase + 14, RateLimit = 4)]
     public struct BranchRequestMsg : INetMessage
     {
@@ -470,7 +409,6 @@ namespace ClimbTogether.Game.World
         public void Read(BitReader r) { RunId = r.ReadVarUInt(); Generator = NetId.Read(r); }
     }
 
-    /// <summary>Host → followers: a branch now exists (its levels follow as a chain chunk with this parent level).</summary>
     [NetMessage(MsgIds.WorldBase + 15, HostOnly = true)]
     public struct BranchCreatedMsg : INetMessage
     {
@@ -482,7 +420,6 @@ namespace ClimbTogether.Game.World
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>Read-only access for the Dev module.</summary>
     public static class DevWorldAccess
     {
         public static System.Collections.Generic.IEnumerable<WorldLoader.BranchInfo> Branches(WorldLoader wl) => GameAccess.Branches(wl);

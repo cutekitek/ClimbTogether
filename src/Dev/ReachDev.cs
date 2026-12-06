@@ -8,21 +8,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of the reach rule of player grabbing (reached through <see cref="PlayerGrabDev.Run"/>).
-    /// <list type="bullet">
-    /// <item><c>reach [0|1|both|off] [S] [away]</c>: hold the grab input of that hand (default both) for S s (default 8),
-    /// like a player holding the mouse button: the game's own input is pressed (vanilla open-hand pose, grab memory).
-    /// <c>down</c> first looks down past the feet, <c>away</c> turns around and looks up, so the held button does not
-    /// grab the wall in front. <c>virtual</c>: only the reach rule sees the held input (the game does not: no vanilla
-    /// grab memory), a stand-in for a hanging supporter who keeps the cursor off walls.</item>
-    /// <item><c>reachinfo</c>: the local hands (free, input, state, item) and the reach table.</item>
-    /// <item><c>grabat [legs|body|head] [0|1] [S]</c>: the real grab: aim at that part of the nearest remote body and hold
-    /// that hand's grab input for S s (default 2); the vanilla interact cast, the handhold rule and grab memory decide.
-    /// Logs where the hold point landed on the body.</item>
-    /// <item><c>tpgrabat [legs|body|head] [0|1] [S]</c>: stand 1 m behind the nearest remote player (same height) first.</item>
-    /// </list>
-    /// </summary>
     internal static class ReachDev
     {
         private static float F(string[] parts, int i, float def) =>
@@ -40,10 +25,9 @@ namespace ClimbTogether.Dev
                     bool virt = System.Array.IndexOf(parts, "virtual") > 0;
                     if (which != "1") { PlayerReach.DevHoldUntil[0] = until; PlayerReach.DevVirtual[0] = virt; }
                     if (which != "0") { PlayerReach.DevHoldUntil[1] = until; PlayerReach.DevVirtual[1] = virt; }
-                    if (System.Array.IndexOf(parts, "down") > 0 && p != null) GameAccess.SetCamY(p, 75f);   // look down past the feet
+                    if (System.Array.IndexOf(parts, "down") > 0 && p != null) GameAccess.SetCamY(p, 75f);
                     if (System.Array.IndexOf(parts, "away") > 0 && p != null)
                     {
-                        // look away from walls (the vanilla grab memory would grab whatever the cursor hovers)
                         p.SetPlayerRotation(new Vector3(0f, p.transform.eulerAngles.y + 180f, 0f));
                         GameAccess.SetCamY(p, -70f);
                     }
@@ -89,7 +73,6 @@ namespace ClimbTogether.Dev
             return best;
         }
 
-        /// <summary>Height fraction of a part on the body capsule (0 = feet, 1 = top).</summary>
         private static float PartHeight(string part) => part == "head" ? 0.9f : part == "body" ? 0.6f : 0.2f;
 
         private static Vector3 Target(PlayerGrabBody b, string part)
@@ -119,7 +102,6 @@ namespace ClimbTogether.Dev
                 RemotePlayers.All.TryGetValue(b.Peer, out var rp);
                 var fwd = rp?.Avatar != null ? rp.Avatar.Forward : Vector3.forward;
                 fwd.y = 0f; fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
-                // behind the supporter at the same height (standing next to a standing supporter), 1.0 m back
                 p.Teleport(b.transform.position - fwd * 1.0f + Vector3.up * 0.05f);
                 yield return null;
             }
@@ -142,7 +124,6 @@ namespace ClimbTogether.Dev
                 CtLog.Info($"[Dev] grabat: no grab after {seconds:0.0} s (the cursor never offered {PlayerGrab.NameOf(b.Peer)}): {Hands(p)}");
                 yield break;
             }
-            // keep the input held while hanging (vanilla lets go on button up); report where the hold landed
             PlayerReach.DevHoldUntil[hand] = Time.unscaledTime + 3600f;
             var hold = h.GetHoldWorldPosition();
             var c = b.Col;
@@ -152,10 +133,6 @@ namespace ClimbTogether.Dev
         }
     }
 
-    /// <summary>
-    /// Dev only: <c>reach</c> / <c>grabat</c> hold the game's own grab input of a hand (InputManager button "Pressed"),
-    /// so the vanilla interact code sees a held mouse button. Does nothing unless a dev hold is running.
-    /// </summary>
     [HarmonyPatch(typeof(InputManager), nameof(InputManager.UpdateInputs))]
     internal static class ReachDevInputPatch
     {
@@ -173,8 +150,8 @@ namespace ClimbTogether.Dev
                 InputManager.ButtonInput b = null;
                 try { b = InputManager.GetButton(p.hands[i].fireButton); } catch { }
                 if (b == null) continue;
-                if (on) b.Pressed = true;   // held, not a fresh click: the vanilla grab memory grabs what the cursor hovers
-                else b.Up = true;   // the hold ended: a button release, like letting go of the mouse
+                if (on) b.Pressed = true;
+                else b.Up = true;
                 _was[i] = on;
             }
         }

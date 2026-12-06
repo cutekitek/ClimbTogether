@@ -9,12 +9,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev-only: what chases the players in the Abyss (dev action <c>abyssscan</c>, writes ct-logs/abyssscan.txt).
-    /// Runtime: the death mass instance, every live DEN_Face and the local player's region. Static: every level prefab /
-    /// gamemode object that contains or references a DEN_Face (spawner prefab fields) or a UT_FaceController, every
-    /// UnityEvent call into UT_FaceController / DEN_Face, and every event wired on objects named "*Reformation*".
-    /// </summary>
     internal static class AbyssScan
     {
         public static string Runtime()
@@ -43,7 +37,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        /// <summary>Host: park the mass (inactive: no kill, no rise) at lerp(lowest, highest living player y, f).</summary>
         public static string MassBetween(float f)
         {
             var floor = DEN_DeathFloor.instance;
@@ -63,8 +56,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        /// <summary>Dev: stand on the first floor under the spawn point of the first loaded level matching the fragment
-        /// (Abyss level spawn points hang in the open air).</summary>
         public static string TpFloor(ENT_Player player, string frag)
         {
             foreach (var kv in LevelSpace.Levels)
@@ -74,7 +65,6 @@ namespace ClimbTogether.Dev
                 var spawn = ml.GetSpawnPosition();
                 int mask = 0, layer = player.gameObject.layer;
                 for (int i = 0; i < 32; i++) if (!Physics.GetIgnoreLayerCollision(layer, i) && i != layer) mask |= 1 << i;
-                // rings around the spawn point, each probed straight down (first walkable, clear floor within 60 m)
                 for (float r = 0f; r <= 90f; r += 6f)
                     for (int a = 0; a < (r == 0f ? 1 : 12); a++)
                     {
@@ -91,7 +81,6 @@ namespace ClimbTogether.Dev
             return $"no loaded level matching '{frag}'";
         }
 
-        /// <summary>Distances of every living player to every live face (for the logs).</summary>
         public static string FaceDistances()
         {
             var sb = new StringBuilder();
@@ -181,7 +170,7 @@ namespace ClimbTogether.Dev
         private static int Ref(StringBuilder sb, string ctx, string path, UnityEngine.Object o)
         {
             GameObject go = o as GameObject ?? (o as Component)?.gameObject;
-            if (go == null || go.scene.IsValid()) return 0;   // prefab references only (spawners)
+            if (go == null || go.scene.IsValid()) return 0;
             if (go.GetComponentInChildren<DEN_Face>(true) == null) return 0;
             sb.Append($"{ctx}: PREFAB REF {path} -> {go.name} (DEN_Face)\n");
             return 1;

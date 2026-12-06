@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>Player chat line (client→all is relayed by the host). Sender comes from the context, never the payload.</summary>
     [NetMessage(MsgIds.UiBase + 0, RateLimit = 4)]
     public struct ChatMsg : INetMessage
     {
@@ -14,7 +13,6 @@ namespace ClimbTogether.UI
         public void Read(BitReader r) => Text = r.ReadString(MaxBytes);
     }
 
-    /// <summary>Host-only notice shown as a system line on every peer (e.g. "everyone is dead").</summary>
     [NetMessage(MsgIds.UiBase + 1, HostOnly = true, RateLimit = 10)]
     public struct SystemNoticeMsg : INetMessage
     {
@@ -23,10 +21,6 @@ namespace ClimbTogether.UI
         public void Read(BitReader r) => Text = r.ReadString(ChatMsg.MaxBytes);
     }
 
-    /// <summary>
-    /// Chat log + one-line input. Other modules post local notices with <see cref="System"/> ("X died", "X respawned");
-    /// the host can post a notice to everyone with <see cref="BroadcastSystem"/>.
-    /// </summary>
     public static class ChatFeed
     {
         public const int MaxChars = 160;
@@ -43,10 +37,8 @@ namespace ClimbTogether.UI
 
         public static bool IsTyping => _typing;
 
-        /// <summary>Local system notice (not sent). Safe to call any time, from any module, offline too.</summary>
         public static void System(string text) => Add(null, text, true);
 
-        /// <summary>Host: show a system notice on every peer (including this one). Offline: shown locally.</summary>
         public static void BroadcastSystem(string text)
         {
             text = UiStyle.Sanitize(text, MaxChars * 2);
@@ -64,7 +56,7 @@ namespace ClimbTogether.UI
         private static void OnChat(ChatMsg m, MessageContext ctx)
         {
             var peer = Net.GetPeer(ctx.Sender);
-            if (peer == null && !ctx.IsLocal) return; // unknown sender: drop
+            if (peer == null && !ctx.IsLocal) return;
             string who = UiStyle.Sanitize(peer?.Name, 24);
             if (who.Length == 0) who = "Player " + ctx.Sender;
             Add(who, m.Text, false);
@@ -87,7 +79,6 @@ namespace ClimbTogether.UI
 
         internal static void Clear() => _lines.Clear();
 
-        // ---------------------------------------------------------------- input
 
         internal static void OpenInput()
         {
@@ -116,13 +107,12 @@ namespace ClimbTogether.UI
             else System("(not in a session) " + text);
         }
 
-        // ---------------------------------------------------------------- drawing
 
         internal static void Draw()
         {
             float w = Mathf.Min(620f, UiStyle.Width * 0.45f);
             float x = 18f;
-            float bottom = UiStyle.Height - 150f; // keep clear of the game's bottom-left HUD
+            float bottom = UiStyle.Height - 150f;
             float now = UnityEngine.Time.unscaledTime;
             float fade = UiConfig.ChatFadeValue;
             var style = UiStyle.ChatLine;
@@ -160,7 +150,6 @@ namespace ClimbTogether.UI
         private static void DrawInput(Rect r)
         {
             var e = Event.current;
-            // Swallow the character produced by the key that opened the chat (same frame).
             if (UnityEngine.Time.frameCount <= _openedFrame + 1 && e.type == EventType.KeyDown && e.character != '\0' && string.IsNullOrEmpty(_input))
             {
                 e.Use();

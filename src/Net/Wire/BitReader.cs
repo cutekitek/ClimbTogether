@@ -3,10 +3,6 @@ using System.Text;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// Reader matching <see cref="BitWriter"/>. Reading past the end does not throw: it sets <see cref="Overflow"/>
-    /// and returns zeros, so a malformed packet can be rejected after parsing (check Overflow before applying).
-    /// </summary>
     public sealed class BitReader
     {
         private byte[] _buf;
@@ -24,7 +20,7 @@ namespace ClimbTogether.Networking
         public bool Overflow { get; private set; }
         public int BitsRemaining => Math.Max(0, _bitEnd - _bitPos);
         public int BitPosition => _bitPos;
-        public bool AtEnd => _bitEnd - _bitPos < 8; // trailing padding bits are not data
+        public bool AtEnd => _bitEnd - _bitPos < 8;
 
         public uint ReadBits(int bits)
         {
@@ -99,7 +95,6 @@ namespace ClimbTogether.Networking
             return a;
         }
 
-        /// <summary>Varint length-prefixed blob (max 4 MiB).</summary>
         public byte[] ReadBlob(int maxBytes = 4 * 1024 * 1024)
         {
             uint len = ReadVarUInt();

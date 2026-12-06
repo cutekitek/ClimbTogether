@@ -5,22 +5,9 @@ using HarmonyLib;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Game flags (CL_GameManager.SetGameFlag) are host-authoritative.
-    /// <list type="bullet">
-    /// <item>Host: every local SetGameFlag is broadcast (FlagSet). This includes the random puzzle flags created by
-    /// SetupFlags (sinkcode, chutecode, diverfrequency, diveramplitude), which only the host rolls, and saved flags
-    /// such as <c>jackkill</c>.</item>
-    /// <item>Client: a local SetGameFlag is applied optimistically (never saved) and sent to the host as a request;
-    /// the host applies it and rebroadcasts. Remote flags are applied under Net.Suppress with save:false.</item>
-    /// <item>Clients do not read their own profile flags during a host run: HasActiveFlag only consults the session
-    /// dictionary (which the host fills through FlagSet and the "flags" JoinSync provider).</item>
-    /// </list>
-    /// </summary>
     internal static class FlagSync
     {
         private const int MaxName = 128, MaxData = 512;
-        // Client: flags received before CL_GameManager.Start ran (keyed by name, last write wins, order kept).
         private static readonly List<FlagSetMsg> _buffer = new List<FlagSetMsg>();
         public static int Applied, Requested, Broadcast;
 
@@ -35,7 +22,6 @@ namespace ClimbTogether.Game.World
 
         private static bool Valid(string name, string data) => !string.IsNullOrEmpty(name) && name.Length <= MaxName && (data == null || data.Length <= MaxData);
 
-        // ---------------------------------------------------------------- host
 
         internal static void HostBroadcast(string name, bool state, string data, bool presession)
         {
@@ -51,7 +37,6 @@ namespace ClimbTogether.Game.World
             HostBroadcast(m.Name, m.State, m.Data, m.Presession);
         }
 
-        // ---------------------------------------------------------------- client
 
         private static void OnFlagSet(FlagSetMsg m, MessageContext ctx)
         {
@@ -71,7 +56,6 @@ namespace ClimbTogether.Game.World
             using (Net.Suppress()) CL_GameManager.SetGameFlag(name, state, data ?? "", save: false, presession: presession);
         }
 
-        /// <summary>Client, after CL_GameManager.Start: drop flags loaded from this profile's save, apply host flags.</summary>
         internal static void ClientAfterStart()
         {
             var gm = CL_GameManager.gMan;
@@ -93,7 +77,6 @@ namespace ClimbTogether.Game.World
             _buffer.Clear();
         }
 
-        // ---------------------------------------------------------------- join sync
 
         private static void WriteSnapshot(BitWriter w)
         {
@@ -127,7 +110,7 @@ namespace ClimbTogether.Game.World
         private static void Prefix(string name, bool state, string data, ref bool save, bool presession)
         {
             if (!Net.Active || CL_GameManager.gMan == null) return;
-            if (Net.Suppressed) { save = false; return; } // remote-originated: never persisted locally
+            if (Net.Suppressed) { save = false; return; }
             if (Net.IsClient)
             {
                 save = false;
@@ -142,7 +125,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>The random per-run puzzle flags are rolled by the host only (clients receive them as flags).</summary>
     [CriticalPatch]
     [HarmonyPatch(typeof(CL_GameManager), "SetupFlags")]
     internal static class Patch_CL_GameManager_SetupFlags
@@ -150,7 +132,6 @@ namespace ClimbTogether.Game.World
         private static bool Prefix() => !Net.IsClient;
     }
 
-    /// <summary>Clients: no fallback to this profile's saved flags during a host run (the host's flags are synced).</summary>
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.HasActiveFlag))]
     internal static class Patch_CL_GameManager_HasActiveFlag
     {

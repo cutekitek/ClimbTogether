@@ -4,14 +4,10 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// The multiplayer window (F7 / injected MULTIPLAYER button): session state, host/join/leave, join code,
-    /// invite, player list and errors. Works offline; drives the session only through <see cref="SessionControl"/>.
-    /// </summary>
     internal static class MultiplayerMenu
     {
         private const int WindowId = 0x5C7A11;
-        private static Rect _rect = new Rect(0, 0, 820, 640); // wide enough for the host admin buttons in the player list
+        private static Rect _rect = new Rect(0, 0, 820, 640);
         private static bool _placed;
         private static string _address;
         private static string _steamCode = "";
@@ -23,7 +19,6 @@ namespace ClimbTogether.UI
 
         public static bool IsOpen { get; private set; }
 
-        // ---- tabs: SESSION (built in) first, then registered ones in registration order (KEY BINDINGS, UiModule.Init)
         private sealed class Tab { public string Id, Title; public Action Draw; }
         private static readonly System.Collections.Generic.List<Tab> _tabs = new System.Collections.Generic.List<Tab>
         {
@@ -31,17 +26,14 @@ namespace ClimbTogether.UI
         };
         private static int _tab;
 
-        /// <summary>Adds a tab to the window (once per id). <paramref name="draw"/> is called inside the window's layout.</summary>
         public static void RegisterTab(string id, string title, Action draw)
         {
             foreach (var t in _tabs) if (t.Id == id) return;
             _tabs.Add(new Tab { Id = id, Title = title, Draw = draw });
         }
 
-        /// <summary>Id of the selected tab.</summary>
         public static string CurrentTab => _tabs[Mathf.Clamp(_tab, 0, _tabs.Count - 1)].Id;
 
-        /// <summary>Selects a tab by id (false if there is none). A pending key capture is cancelled.</summary>
         public static bool SelectTab(string id)
         {
             for (int i = 0; i < _tabs.Count; i++)
@@ -107,7 +99,6 @@ namespace ClimbTogether.UI
             var state = SessionControl.State;
             bool offline = state == SessionState.Offline;
 
-            // ---- title bar
             GUILayout.BeginHorizontal();
             GUILayout.Label("CLIMBTOGETHER // MULTIPLAYER", UiStyle.Title);
             GUILayout.FlexibleSpace();
@@ -116,7 +107,6 @@ namespace ClimbTogether.UI
             GUILayout.EndHorizontal();
             GUILayout.Space(4);
 
-            // ---- tab row (selected tab in brackets, like the other selectors of this window)
             GUILayout.BeginHorizontal();
             for (int i = 0; i < _tabs.Count; i++)
             {
@@ -144,7 +134,6 @@ namespace ClimbTogether.UI
 
         private static void DrawSessionTab(SessionState state, bool offline)
         {
-            // ---- status line
             GUILayout.BeginHorizontal();
             UiStyle.ColorLabel("STATE  " + StateText(state), StateColor(state), UiStyle.Header);
             GUILayout.FlexibleSpace();
@@ -177,14 +166,12 @@ namespace ClimbTogether.UI
         {
             bool safe = PatchVerifier.MultiplayerSafe;
 
-            // Name
             GUILayout.BeginHorizontal();
             GUILayout.Label("Name", UiStyle.Label, GUILayout.Width(110));
             _name = GUILayout.TextField(_name ?? "", 24, UiStyle.Field, GUILayout.Width(260));
             GUILayout.Label(string.IsNullOrEmpty(_name) ? "(empty = Steam name)" : "", UiStyle.Small);
             GUILayout.EndHorizontal();
 
-            // Transport switch (config value; a command-line override wins and is shown)
             if (CtConfig.Transport != null)
             {
                 GUILayout.BeginHorizontal();
@@ -318,7 +305,6 @@ namespace ClimbTogether.UI
                     UiStyle.ColorLabel(status, statusColor, UiStyle.Label, GUILayout.Width(90));
                     if (Net.IsHost && !p.IsLocal && GUILayout.Button("Kick", UiStyle.Button, GUILayout.Width(60)))
                         Net.Kick(p.Id, "Kicked by host");
-                    // Host admin moves (Game/Players/AdminMoves; console ct_respawn / ct_tp / ct_tpto)
                     if (Net.IsHost && np != null && p.InGame)
                     {
                         if (!np.Alive && GUILayout.Button("Respawn", UiStyle.Button, GUILayout.Width(80)))

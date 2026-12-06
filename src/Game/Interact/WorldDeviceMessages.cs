@@ -3,26 +3,24 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    // ---------------- world devices (53..60) ----------------
 
-    /// <summary>Kinds of host-authoritative device state carried by <see cref="WorldStates"/>.</summary>
     public enum WorldStateKind : byte
     {
-        Electrifier = 0,   // value: 1 active / 0 inactive
-        Lamp = 1,          // value: fadeTarget * 1000
-        Radio = 2,         // value: -1 stopped, else track index + 1 (0 = playing, no station track)
-        Lockout = 3,       // value: 1 cleared
-        TrapDead = 4,      // value: 1 dead
-        Fissure = 5,       // value: ENV_WarpFissure.FissureState (1 peeked, 2 open)
-        PrinterCrafts = 6, // value: ENV_ItemPrinter.curCrafts
-        Door = 7,          // value: bit0 open, bit1 locked (UT_Door)
-        Hatch = 8,         // UT_SimpleAnimatorController door-like bool: (Animator.StringToHash(name) & ~1) | value; seal CL_Button: 1 sealed (Hatches)
-        Lift = 9,          // UT_PathMover lift progress: segment index | active<<8 | forward<<9 | (lerp*1000)<<10 (Lifts)
-        Breakable = 10,    // static UT_Damage: 1 destroyed (Breakables)
-        ButtonPresses = 11, // static CL_Button: presses the host ran and relayed (InteractReplay replays the missing ones)
-        LeverAngle = 12,   // static CL_HoldLever at rest: angle in whole degrees (InteractReplay)
-        HoldFinished = 13, // static CL_HoldButton: 1 finished (InteractReplay)
-        ZoneFires = 14,    // gated door zone: chain runs, enter | exit << 12 (Doors, caught up by InteractReplay)
+        Electrifier = 0,
+        Lamp = 1,
+        Radio = 2,
+        Lockout = 3,
+        TrapDead = 4,
+        Fissure = 5,
+        PrinterCrafts = 6,
+        Door = 7,
+        Hatch = 8,
+        Lift = 9,
+        Breakable = 10,
+        ButtonPresses = 11,
+        LeverAngle = 12,
+        HoldFinished = 13,
+        ZoneFires = 14,
     }
 
     public struct WorldStateEntry
@@ -30,7 +28,6 @@ namespace ClimbTogether.Game.Interact
         public NetId Id; public WorldStateKind Kind; public int Value;
     }
 
-    /// <summary>Host → clients: batch of device states (live changes, level requests, join).</summary>
     [NetMessage(MsgIds.InteractBase + 53, HostOnly = true)]
     public struct WorldStateBatch : INetMessage
     {
@@ -51,8 +48,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Rope grabbed (Held) / let go. Client → host; host → others with the holding <see cref="Peer"/>
-    /// (NetConst.InvalidPeer = nobody holds it any more).</summary>
     [NetMessage(MsgIds.InteractBase + 54, RateLimit = 20)]
     public struct RopeHold : INetMessage
     {
@@ -61,7 +56,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Held = r.ReadBool(); Peer = r.ReadByte(); }
     }
 
-    /// <summary>Rope end weight (target rigidbody) pose relative to the rope root, streamed by the holder ~15 Hz.</summary>
     [NetMessage(MsgIds.InteractBase + 55, RateLimit = 40)]
     public struct RopeSample : INetMessage
     {
@@ -72,8 +66,6 @@ namespace ClimbTogether.Game.Interact
 
     public enum TrapEventKind : byte { Grab = 0, Release = 1, Hit = 2, Kill = 3, Deny = 4 }
 
-    /// <summary>Bear trap event. Client → host (validated, applied, relayed), host → others.
-    /// <see cref="Peer"/>: the grabbed player (NetConst.InvalidPeer = a host-simulated entity).</summary>
     [NetMessage(MsgIds.InteractBase + 56, RateLimit = 30)]
     public struct TrapEvent : INetMessage
     {
@@ -84,7 +76,6 @@ namespace ClimbTogether.Game.Interact
 
     public enum FissureEventKind : byte { Peek = 0, Open = 1, Used = 2 }
 
-    /// <summary>Warp fissure: client → host report (peek/open are monotonic), host → others; Used names the peer.</summary>
     [NetMessage(MsgIds.InteractBase + 57, RateLimit = 10)]
     public struct FissureEvent : INetMessage
     {
@@ -93,8 +84,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Kind = (FissureEventKind)r.ReadByte(); Peer = r.ReadByte(); }
     }
 
-    /// <summary>A computer app played a world event on its OS_Computer_Interface event controller (e.g. "unlock").
-    /// Client → host (validated, applied, relayed), host → others.</summary>
     [NetMessage(MsgIds.InteractBase + 58, RateLimit = 10)]
     public struct ComputerEvent : INetMessage
     {
@@ -103,8 +92,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); EventName = r.ReadString(48); }
     }
 
-    /// <summary>Client → host: print item <see cref="Item"/> of recipe <see cref="Recipe"/> at item printer <see cref="Id"/>
-    /// (the client already paid through the roach pool; Item 0 also consumes one craft).</summary>
     [NetMessage(MsgIds.InteractBase + 59, RateLimit = 10)]
     public struct PrinterPrint : INetMessage
     {

@@ -4,12 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Integration
 {
-    /// <summary>
-    /// Phase 8 desync detector. Every <see cref="IntervalSeconds"/> the host sends a probe with digests of key shared
-    /// state; each client compares with its own view and reports. A client that disagrees on hard state (level chain
-    /// head, alive set, shared roach pool) in two consecutive probes gets a full resync (JoinSync.SendTo). Session-flag
-    /// differences are only logged (some flags are legitimately per player).
-    /// </summary>
     public sealed class DesyncMonitorModule : CtModule
     {
         public override string Name => "DesyncMonitor";
@@ -48,7 +42,7 @@ namespace ClimbTogether.Integration
         {
             var p = new DesyncProbe();
             ushort max = 0;
-            foreach (var id in LevelSpace.Levels.Keys) if (id > max && !Game.Interact.Chambers.IsChamberLevel(id)) max = id;   // chambers are not chain levels
+            foreach (var id in LevelSpace.Levels.Keys) if (id > max && !Game.Interact.Chambers.IsChamberLevel(id)) max = id;
             p.ChainHead = max;
             uint alive = 0;
             foreach (var pl in PlayerRegistry.All) if (pl.Alive && pl.Peer < 32) alive |= 1u << pl.Peer;
@@ -62,7 +56,7 @@ namespace ClimbTogether.Integration
                 foreach (var f in flags)
                 {
                     if (f == null || string.IsNullOrEmpty(f.name)) continue;
-                    if (f.name.StartsWith("hasvisited-") || f.name.StartsWith("hasgeneratedthisrun-")) continue; // per-player by design
+                    if (f.name.StartsWith("hasvisited-") || f.name.StartsWith("hasgeneratedthisrun-")) continue;
                     names.Add(f.name + "=" + f.state);
                 }
                 names.Sort(System.StringComparer.Ordinal);
@@ -77,7 +71,6 @@ namespace ClimbTogether.Integration
             if (!Net.IsClient || !ctx.FromHost || !NetScene.IsGameplay || !JoinSync.IsSynced) return;
             var mine = Capture();
             int diff = 0;
-            // The client can be a level or two behind the host's newest chunk while it builds; allow that.
             if (mine.ChainHead + 2 < m.ChainHead) diff |= Chain;
             if (mine.AliveMask != m.AliveMask) diff |= Alive;
             if (mine.Roaches != m.Roaches) diff |= Roaches;
@@ -124,7 +117,6 @@ namespace ClimbTogether.Integration
             $"probes {DesyncMonitorModule.ProbesSent} reports {DesyncMonitorModule.Reports} mismatches {DesyncMonitorModule.Mismatches} resyncs {DesyncMonitorModule.Resyncs} last {DesyncMonitorModule.LastMismatch}";
     }
 
-    /// <summary>Ids from the replication range's integrator reserve (ReplBase + 48..).</summary>
     [NetMessage(MsgIds.ReplBase + 48, HostOnly = true)]
     public struct DesyncProbe : INetMessage
     {

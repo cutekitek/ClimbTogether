@@ -4,17 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// Playback of one remote player: an AudioSource on its own GameObject that follows the player's RemoteAvatar head
-    /// (moved every LateUpdate, so the avatar code is untouched and the source survives the avatar being hidden), fed
-    /// on the audio thread by <see cref="VoiceFilter"/>.
-    /// <para>The source loops a constant 1.0 clip and the filter multiplies it by the voice signal, so Unity's own 3D
-    /// panning applies whether the filter runs before or after spatialization. Distance attenuation is ours
-    /// (<see cref="VoiceGain"/>, the source's rolloff curve is flat), together with the per-player volume (0-200 %,
-    /// soft-clipped), so it is exact and logged. The source ignores the listener pause (the shared session pause sets
-    /// AudioListener.pause) and goes through the game's UI mixer group; the game's master volume is
-    /// AudioListener.volume and applies to it.</para>
-    /// </summary>
     internal sealed class VoiceSpeaker
     {
         public readonly byte Peer;
@@ -26,21 +15,18 @@ namespace ClimbTogether.UI.Voice
         private readonly Func<float[], int, int> _pull;
         private float[] _mono = new float[2048];
 
-        // main thread → audio thread
         private volatile float _targetGain;
         private float _gain;
         public static volatile int OutputRate = 48000;
 
-        // statistics
         public long Frames, Undecodable;
         public float LastRms, LastDb = -120f, RawDb = -120f, RxGain = 1f;
-        /// <summary>Receiver auto gain + limiter for this speaker (main thread, before the jitter buffer).</summary>
         public readonly VoiceAgc Agc = new VoiceAgc();
         public double LastFrameTime = -10, LastAudibleTime = -10;
         public VoiceRoute Route = VoiceRoute.Spatial;
         public float Distance = -1f, DistanceGain, UserGain = 1f;
         public string Where = "";
-        private long _consumed; private double _outSq; private long _outN; // audio thread (approximate reads)
+        private long _consumed; private double _outSq; private long _outN;
         private double _actSq; private long _actN; private float _outPeak;
 
         private static AudioClip _dc;
@@ -74,7 +60,6 @@ namespace ClimbTogether.UI.Voice
 
         private VoiceOutputMixer _mixer = (VoiceOutputMixer)(-1);
 
-        /// <summary>The configured mixer group (null = straight to the listener).</summary>
         public static UnityEngine.Audio.AudioMixerGroup MixerGroup(VoiceOutputMixer m)
         {
             try
@@ -86,7 +71,6 @@ namespace ClimbTogether.UI.Voice
             catch { return null; }
         }
 
-        /// <summary>Applies [Voice] OutputMixer (called on creation and every LateUpdate; cheap when unchanged).</summary>
         public void UpdateMixer()
         {
             var m = VoiceConfig.OutputMixerValue;
@@ -131,7 +115,6 @@ namespace ClimbTogether.UI.Voice
 
         private int PullLocked(float[] buf, int n) => _jb.Read(buf, n);
 
-        /// <summary>Audio thread.</summary>
         internal void Render(float[] data, int channels)
         {
             if (channels <= 0) return;
@@ -143,7 +126,7 @@ namespace ClimbTogether.UI.Voice
             for (int f = 0; f < frames; f++)
             {
                 float g = g0 + (g1 - g0) * (f + 1) / frames;
-                float v = VoicePlayback.Shape(_mono[f] * g); // may exceed full scale: see VoicePlayback
+                float v = VoicePlayback.Shape(_mono[f] * g);
                 sq += v * v;
                 float a = Math.Abs(v);
                 if (a > _outPeak) _outPeak = a;
@@ -162,7 +145,6 @@ namespace ClimbTogether.UI.Voice
         }
     }
 
-    /// <summary>Audio-thread hook on the speaker's GameObject (after its AudioSource).</summary>
     internal sealed class VoiceFilter : MonoBehaviour
     {
         internal VoiceSpeaker Owner;

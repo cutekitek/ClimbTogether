@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>Wire ids of player grabbing (MsgIds.PlayersBase + 40..43 and + 46; +44/+45 are the rejoin records).</summary>
     internal static class GrabMsgIds
     {
         public const ushort Report = MsgIds.PlayersBase + 40;
@@ -46,16 +45,14 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Player → host, reliable, on change: what my hands hold (wall / a player / nothing) and whether I stand.</summary>
     [NetMessage(GrabMsgIds.Report, RateLimit = 30)]
     public struct GrabReportMsg : INetMessage
     {
-        public GrabLinks Links; // Links.Peer is ignored by the host (ctx.Sender)
+        public GrabLinks Links;
         public void Write(BitWriter w) => GrabWire.WriteLinks(w, in Links);
         public void Read(BitReader r) => Links = GrabWire.ReadLinks(r);
     }
 
-    /// <summary>Host → all, reliable, on change: the validated link table (every player's hands) and the host's toggle.</summary>
     [NetMessage(GrabMsgIds.Table, HostOnly = true, RateLimit = 60)]
     public struct GrabTableMsg : INetMessage
     {
@@ -79,36 +76,25 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Host → one player, reliable: let go of the player held by these hands (loop, dead target, disabled).</summary>
     [NetMessage(GrabMsgIds.Drop, HostOnly = true, RateLimit = 30)]
     public struct GrabDropMsg : INetMessage
     {
-        public byte HandMask; // bit 0 = hand 0, bit 1 = hand 1
-        public byte Reason;   // GrabDropReason
+        public byte HandMask;
+        public byte Reason;
         public void Write(BitWriter w) { w.WriteBits(HandMask, 2); w.WriteBits(Reason, 3); }
         public void Read(BitReader r) { HandMask = (byte)r.ReadBits(2); Reason = (byte)r.ReadBits(3); }
     }
 
     public enum GrabDropReason : byte { Loop = 1, TargetGone = 2, Disabled = 3, Self = 4, NotReaching = 5 }
 
-    /// <summary>
-    /// Player → everyone (relayed by the host, original sender kept), reliable, on change and every few seconds: which
-    /// of the sender's hands are free and reaching (empty, grab input held). Only such a player can be grabbed, and
-    /// holders let go when no reaching hand is left (see <see cref="GrabReach"/>).
-    /// </summary>
     [NetMessage(GrabMsgIds.Reach, RateLimit = 40)]
     public struct GrabReachMsg : INetMessage
     {
-        public byte Mask; // bit 0 = hand 0, bit 1 = hand 1
+        public byte Mask;
         public void Write(BitWriter w) => w.WriteBits(Mask, 2);
         public void Read(BitReader r) => Mask = (byte)r.ReadBits(2);
     }
 
-    /// <summary>
-    /// Grabber → host → supporter, reliable, ~20 Hz while linked: the reaction of the grabber's holds on the supporter
-    /// (player velocity units, summed over the physics steps since the last message). The host checks the link and
-    /// forwards it to the supporter's machine, which adds it to its own player's velocity.
-    /// </summary>
     [NetMessage(GrabMsgIds.Impulse, RateLimit = 150)]
     public struct GrabImpulseMsg : INetMessage
     {

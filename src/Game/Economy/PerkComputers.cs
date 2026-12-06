@@ -7,21 +7,6 @@ using HarmonyLib;
 
 namespace ClimbTogether.Game.Economy
 {
-    /// <summary>
-    /// Perk computers are individual: every player has their own perk offers, rerolls and pick at every breakroom
-    /// computer, and only the player who injects a perk gets it.
-    /// <para>Vanilla keeps that state in session flags keyed by the computer: "recieved-&lt;computerID&gt;-perk" (perk
-    /// taken: the page shows "out of perks", the injector shows plunged) and "rerolled-&lt;computerID&gt;-perk" (rerolls
-    /// used). Flags are host-synced (World FlagSync), which locked a computer for everyone once one player took a perk.</para>
-    /// <list type="bullet">
-    /// <item>App_PerkPage sets its "recieved" flag under Net.Suppress (transpiler): local only, never requested or
-    /// broadcast. Roach costs still go through the shared pool.</item>
-    /// <item>Clients read and write those flags under a per-player key (computerID + "~ct" + peer), so a host flag that
-    /// reaches them (join snapshot) never locks their computer. The host keeps the vanilla key.</item>
-    /// <item>Clients roll their own offers: the page's RNG is re-seeded from the computer seed and the peer id.</item>
-    /// <item>The computer's clickables (activate button, injector lever) are not replicated (Interact.Computers).</item>
-    /// </list>
-    /// </summary>
     public static class PerkComputers
     {
         internal static readonly AccessTools.FieldRef<App_PerkPage, OS_Manager> PageOs = AccessTools.FieldRefAccess<App_PerkPage, OS_Manager>("os");
@@ -37,8 +22,6 @@ namespace ClimbTogether.Game.Economy
             return os != null ? os.worldInterface : null;
         }
 
-        /// <summary>Client: switch the computer to the per-player key for the duration of a vanilla call. Returns the
-        /// original id to restore (null = nothing changed).</summary>
         internal static string SwapIn(OS_Computer_Interface pc)
         {
             if (!Net.IsClient || pc == null || string.IsNullOrEmpty(pc.computerID) || pc.computerID.Contains("~ct")) return null;
@@ -52,18 +35,15 @@ namespace ClimbTogether.Game.Economy
             if (orig != null && pc != null) pc.computerID = orig;
         }
 
-        /// <summary>Client: own offers. Called before the page generates cards (first time per page).</summary>
         internal static void Reseed(App_PerkPage page)
         {
             if (!Net.IsClient || page == null || !_reseeded.Add(page.GetInstanceID())) return;
             var pc = ComputerOf(page);
             int seed = pc != null ? unchecked((int)pc.rng.inc) : Environment.TickCount;
-            // App_PerkPage.rng is the game's PcgRandom struct (state 0 = seeded from inc on first Next()).
             PageRng(page) = new PcgRandom { inc = (uint)unchecked(seed * 31 + 7919 * (Net.LocalPeer + 1)) };
             Reseeded++;
         }
 
-        /// <summary>Replaces CL_GameManager.SetGameFlag inside App_PerkPage.PurchaseSelected: a perk pick is local.</summary>
         public static void LocalSetGameFlag(string name, bool state, string data, bool save, bool presession)
         {
             if (!Net.Active) { CL_GameManager.SetGameFlag(name, state, data, save, presession); return; }
@@ -74,7 +54,6 @@ namespace ClimbTogether.Game.Economy
         public static string Describe() => $"perkComputers localFlags={LocalFlags} reseeded={Reseeded}";
     }
 
-    // ======================= patches =======================
 
     [HarmonyPatch(typeof(App_PerkPage), "GenerateCards")]
     internal static class Patch_App_PerkPage_GenerateCards
@@ -94,7 +73,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>Per-player key around the other App_PerkPage methods that read/write the computer flags.</summary>
     [HarmonyPatch]
     internal static class Patch_App_PerkPage_Keys
     {
@@ -115,7 +93,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>The injector shows "used" at Start only for this player's own pick.</summary>
     [HarmonyPatch(typeof(OS_Computer_Interface), "Start")]
     internal static class Patch_OS_Computer_Interface_Start
     {
@@ -144,7 +121,7 @@ namespace ClimbTogether.Game.Economy
                 if (SetFlag != null && LocalFlag != null && ins.Calls(SetFlag))
                 {
                     n++;
-                    ins.opcode = OpCodes.Call;     // same signature, static: labels/blocks stay on the instruction
+                    ins.opcode = OpCodes.Call;
                     ins.operand = LocalFlag;
                 }
                 yield return ins;

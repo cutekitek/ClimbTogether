@@ -6,29 +6,12 @@ using UnityEngine.EventSystems;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// Input/cursor ownership for the mod's UI.
-    /// <list type="bullet">
-    /// <item><b>Keyboard/game input</b>: while <see cref="Capturing"/> is true, <see cref="InputBlockPatch"/> zeroes the game's
-    ///   per-frame input snapshot (InputManager.UpdateInputs postfix), so typing does not move, jump or pause the game.
-    ///   Grip buttons keep the state they had when capture began, so opening the menu never drops you off a wall.
-    ///   Capture lingers for two frames after release so the closing key (Escape/Enter) is not seen by the game.</item>
-    /// <item><b>Cursor</b> (<see cref="WantCursor"/>): the menu shows and unlocks the cursor through the game's own
-    ///   <c>CL_GameManager.showCursor</c> property and restores the previous state afterwards.</item>
-    /// <item><b>uGUI clicks</b>: while the cursor is ours, the scene EventSystem's input modules are disabled so clicks on
-    ///   the IMGUI window don't also press the game's menu buttons underneath; they are re-enabled on release. The
-    ///   EventSystem itself stays enabled: the game's menu scripts read <c>EventSystem.current</c> every frame and throw
-    ///   when it is null.</item>
-    /// </list>
-    /// No state is touched while nothing is open, so the game is unaffected when the UI is closed.
-    /// </summary>
     internal static class UiInput
     {
         private static bool _menuWantsCursor;
         private static bool _chatTyping;
         private static int _releaseFrame = -1;
 
-        // Cursor state saved when the menu took over.
         private static bool _cursorTaken;
         private static bool _savedShowCursor;
         private static CursorLockMode _savedLock;
@@ -37,11 +20,9 @@ namespace ClimbTogether.UI
         private static readonly List<BaseInputModule> _disabledModules = new List<BaseInputModule>();
         private static EventSystem _blockedEventSystem;
 
-        /// <summary>Grip buttons whose Pressed state is frozen during capture.</summary>
         internal static readonly Dictionary<string, bool> FrozenPressed = new Dictionary<string, bool>();
         internal static bool FreezeSnapshotPending;
 
-        /// <summary>True while the UI owns the keyboard (plus a 2-frame tail after release).</summary>
         public static bool Capturing => _menuWantsCursor || _chatTyping || Time.frameCount <= _releaseFrame;
 
         public static bool WantCursor => _menuWantsCursor;
@@ -70,14 +51,12 @@ namespace ClimbTogether.UI
             if (!now && wasCapturing) _releaseFrame = Time.frameCount + 2;
         }
 
-        /// <summary>Called every frame by the UI module: keeps the cursor free while the menu is open.</summary>
         public static void Tick()
         {
             if (!_menuWantsCursor) return;
             if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
             if (!Cursor.visible) Cursor.visible = true;
             try { if (!CL_GameManager.showCursor) CL_GameManager.showCursor = true; } catch { }
-            // A scene change may bring a new EventSystem; keep uGUI input off while our window is up.
             var es = EventSystem.current;
             if (es != null && es != _blockedEventSystem)
             {
@@ -104,8 +83,6 @@ namespace ClimbTogether.UI
             RestoreEventSystem();
             if (!_cursorTaken) return;
             _cursorTaken = false;
-            // If the game changed its pause state while we were open, its own Pause/UnPause decided the cursor:
-            // derive from the current state instead of restoring a stale one.
             bool paused = IsGamePaused();
             bool show = paused == _savedPaused ? _savedShowCursor : paused;
             CursorLockMode lockMode = paused == _savedPaused ? _savedLock : (paused ? CursorLockMode.None : CursorLockMode.Locked);
@@ -133,17 +110,12 @@ namespace ClimbTogether.UI
             return s != null && s.IndexOf("Menu", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
-        /// <summary>The game's own text consumers are open (console, in-world computer): hotkeys must stay quiet.</summary>
         public static bool GameTextInputActive()
         {
             try { return CommandConsole.IsConsoleVisible() || OS_Manager.inUse; } catch { return false; }
         }
     }
 
-    /// <summary>
-    /// UI-owned input gate (documented in docs: WS-H patches InputManager.UpdateInputs, which no other workstream owns).
-    /// Postfix only; returns immediately unless the mod's menu or chat input is open.
-    /// </summary>
     [HarmonyPatch(typeof(InputManager), nameof(InputManager.UpdateInputs))]
     internal static class InputBlockPatch
     {

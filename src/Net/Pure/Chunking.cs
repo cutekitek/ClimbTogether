@@ -3,12 +3,10 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>Splits a large blob into transfer chunks.</summary>
     public static class Chunker
     {
         public const int DefaultChunkSize = 16 * 1024;
 
-        /// <summary>Always returns at least one chunk (an empty blob gives one empty chunk).</summary>
         public static List<byte[]> Split(byte[] data, int chunkSize = DefaultChunkSize)
         {
             if (chunkSize <= 0) throw new ArgumentOutOfRangeException(nameof(chunkSize));
@@ -26,11 +24,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>
-    /// Reassembles one chunked transfer at a time. Tolerates out-of-order and duplicate chunks; a newer transfer id
-    /// supersedes an incomplete older one; chunks of older transfers are ignored. Validates every field (input
-    /// comes from the network).
-    /// </summary>
     public sealed class ChunkAssembler
     {
         public enum Result { Accepted, Complete, Duplicate, Stale, Rejected }
@@ -49,7 +42,6 @@ namespace ClimbTogether.Networking
         public int Received => _received;
         public int Expected => _parts?.Length ?? 0;
 
-        /// <summary>Forgets everything, including which transfer completed last (new session: ids may restart).</summary>
         public void Reset() { _active = false; _parts = null; _received = 0; _bytes = 0; _hasLast = false; }
 
         public Result Add(uint transferId, int index, int count, byte[] data, out byte[] complete)
@@ -63,7 +55,7 @@ namespace ClimbTogether.Networking
                 uint reference = _active ? _transfer : _lastTransfer;
                 if (_active || _hasLast)
                 {
-                    if (transferId == reference) return Result.Duplicate; // late chunk of the transfer we just completed
+                    if (transferId == reference) return Result.Duplicate;
                     if ((int)(transferId - reference) < 0) return Result.Stale;
                 }
                 _active = true; _transfer = transferId;

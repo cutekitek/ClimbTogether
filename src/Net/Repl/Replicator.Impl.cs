@@ -4,43 +4,29 @@ using UnityEngine;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// Replicator implementation, part 1: per-object bookkeeping, registration hooks, resets and authority.
-    /// Topology: the host is the hub. The host sends every object's state to every client (its own objects from
-    /// WriteState, client-owned objects from the latest relayed bytes); a client only sends the objects it has
-    /// authority over, to the host. Unreliable snapshots carry deltas against each receiver's acked baseline.
-    /// </summary>
     public static partial class Replicator
     {
-        /// <summary>Per registered object.</summary>
         internal sealed class Entry
         {
             public NetObject Obj;
             public NetId Id;
-            /// <summary>Last WriteState result (array is replaced, never mutated, when the state changes).</summary>
             public byte[] Current;
             public int CurrentTick = -1;
             public bool WriteFailedLogged, ReadFailedLogged;
-            /// <summary>ReliableState objects: last bytes sent reliably.</summary>
             public byte[] ReliableLast;
             public double ReliableLastSend = double.NegativeInfinity;
-            /// <summary>Host only: latest state received from the owning client, relayed to the other clients.</summary>
             public byte[] RelayData;
             public double RelayTime;
             public ushort RelayEpoch;
-            /// <summary>Sample time of the last applied remote state (drops reordered older states).</summary>
             public double LastApplied = double.NegativeInfinity;
         }
 
-        /// <summary>Everything about the link to one remote peer (client: only the host).</summary>
         internal sealed class PeerChannel
         {
             public readonly byte Peer;
-            /// <summary>Outgoing: baselines acked by that peer.</summary>
             public readonly DeltaChannel<NetId> Delta = new DeltaChannel<NetId>();
             public readonly SendScheduler<NetId, Cand> Scheduler;
             public readonly Dictionary<NetId, double> LastSend = new Dictionary<NetId, double>();
-            /// <summary>Incoming: snapshots received from that peer (acked back each tick).</summary>
             public readonly AckWindow Incoming = new AckWindow();
 
             public PeerChannel(byte peer)
@@ -69,19 +55,11 @@ namespace ClimbTogether.Networking
         private static uint _dynHighWater;
         private static int _tickId;
 
-        // ---- additive public API (see report) ----
 
-        /// <summary>Current authority epoch of an object (0 = never transferred).</summary>
         public static ushort AuthorityEpoch(NetId id) => _auth.EpochOf(id);
 
-        /// <summary>Number of states waiting for their object to be registered.</summary>
         public static int PendingCount => _pending.Count;
 
-        /// <summary>
-        /// Scene reload hook (called on Game-Main unload): drops destroyed objects and all transient replication state
-        /// (pending states, spawn queues, baselines, stale authority records) but keeps surviving registrations and
-        /// the dynamic id counter, so ids never repeat within a session.
-        /// </summary>
         public static void ResetScene()
         {
             var dead = new List<NetId>();
@@ -96,20 +74,19 @@ namespace ClimbTogether.Networking
             CtLog.Debug($"Replicator.ResetScene: dropped {dead.Count}, kept {_objects.Count}");
         }
 
-        // ---- partial hooks of the contract ----
 
         static partial void OnRegistered(NetObject obj)
         {
             var id = obj.Id;
             if (id.IsDynamic && id.DynamicOwner == Net.LocalPeer) NoteDynamicId(id);
-            if (_auth.TryGet(id, out var rec)) obj.Authority = rec.Peer; // a transfer arrived before the object existed
+            if (_auth.TryGet(id, out var rec)) obj.Authority = rec.Peer;
             else _auth.Ensure(id, obj.Authority);
 
             var e = new Entry { Obj = obj, Id = id };
             _entries[id] = e;
             _entryListDirty = true;
             if (!Net.Active) return;
-            if (_pending.Contains(id)) _applyQueue.Add(e);          // applied at the next Tick (after OnNetRegistered)
+            if (_pending.Contains(id)) _applyQueue.Add(e);
             else if (obj.Authority != Net.LocalPeer) RequestStateFor(id, obj.Authority);
         }
 
@@ -118,7 +95,7 @@ namespace ClimbTogether.Networking
             var id = obj.Id;
             if (_entries.TryGetValue(id, out var e) && (e.Obj == obj || e.Obj == null)) { _entries.Remove(id); _entryListDirty = true; }
             foreach (var ch in _channels.Values) { ch.Delta.Remove(id); ch.LastSend.Remove(id); ch.Scheduler.Forget(id); }
-            if (_auth.TryGet(id, out var r) && r.Epoch == 0) _auth.Remove(id); // transferred records survive (object may stream back in)
+            if (_auth.TryGet(id, out var r) && r.Epoch == 0) _auth.Remove(id);
         }
 
         static partial void OnReset()
@@ -126,7 +103,7 @@ namespace ClimbTogether.Networking
             _entries.Clear(); _entryList.Clear(); _entryListDirty = false;
             foreach (var ch in _channels.Values) ch.ResetBaselines();
             _auth.Clear(); _pending.Clear(); _applyQueue.Clear(); _needState.Clear();
-            if (Net.Active) { if (_dynCounter < _dynHighWater) _dynCounter = _dynHighWater; } // never reuse ids in a session
+            if (Net.Active) { if (_dynCounter < _dynHighWater) _dynCounter = _dynHighWater; }
             else _dynHighWater = 0;
             NetSpawner.ResetState();
         }
@@ -138,7 +115,6 @@ namespace ClimbTogether.Networking
             foreach (var ch in _channels.Values) ch.Forget(obj.Id);
         }
 
-        // ---- authority ----
 
         static partial void SetAuthorityImpl(NetId id, byte peer)
         {
@@ -178,15 +154,14 @@ namespace ClimbTogether.Networking
             catch (Exception ex) { CtLog.Error("CanTransferAuthority " + o.name, ex); return false; }
         }
 
-        /// <summary>Applies an authority change on this machine (table already updated).</summary>
         private static void ApplyAuthorityLocal(NetId id, byte peer)
         {
             if (_entries.TryGetValue(id, out var e))
             {
                 e.RelayData = null; e.ReliableLast = null; e.ReliableLastSend = double.NegativeInfinity;
-                if (_pending.Contains(id)) _applyQueue.Add(e); // state from the new owner that overtook this change
+                if (_pending.Contains(id)) _applyQueue.Add(e);
             }
-            foreach (var ch in _channels.Values) ch.Forget(id); // everyone gets a full state from the new owner
+            foreach (var ch in _channels.Values) ch.Forget(id);
             if (TryGet(id, out var o) && o.Authority != peer)
             {
                 byte old = o.Authority;
@@ -195,14 +170,12 @@ namespace ClimbTogether.Networking
             }
         }
 
-        /// <summary>Records authority carried by a spawn or join entry (before/without registration).</summary>
         internal static void ApplyAuthorityRecord(NetId id, byte peer, ushort epoch, bool force)
         {
             bool changed = force ? _auth.Set(id, peer, epoch) : _auth.Apply(id, peer, epoch);
             if (changed) ApplyAuthorityLocal(id, peer);
         }
 
-        // ---- session lifecycle (called by ReplicationModule) ----
 
         internal static void OnSessionStarted()
         {
@@ -228,7 +201,6 @@ namespace ClimbTogether.Networking
             foreach (var id in _auth.OwnedBy(peer)) SetAuthorityImpl(id, NetConst.HostPeer);
         }
 
-        // ---- helpers ----
 
         internal static void NoteDynamicId(NetId id)
         {
@@ -251,10 +223,8 @@ namespace ClimbTogether.Networking
             return ch;
         }
 
-        /// <summary>Host → that client; client → host (the hub).</summary>
         private static Target TargetFor(byte peer) => Net.IsHost ? Target.ToPeer(peer) : Target.Host;
 
-        /// <summary>Host: send to every connected client except <paramref name="except"/>.</summary>
         internal static void SendToClients<T>(in T msg, byte except, Delivery delivery) where T : struct, INetMessage
         {
             var ps = Net.Peers;
@@ -266,7 +236,6 @@ namespace ClimbTogether.Networking
             }
         }
 
-        /// <summary>Queue "I have no state for this object" towards whoever can resend it.</summary>
         private static void RequestStateFor(NetId id, byte authority)
         {
             if (Net.IsHost)
@@ -288,7 +257,6 @@ namespace ClimbTogether.Networking
             return _entryList;
         }
 
-        /// <summary>WriteState once per net tick; returns the same array while the bytes do not change.</summary>
         private static byte[] CurrentBytes(Entry e)
         {
             if (e.CurrentTick == _tickId) return e.Current;

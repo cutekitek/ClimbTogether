@@ -9,12 +9,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev-only static analysis for forced group transits (Hadal Diver): lists every level prefab with a branch generator,
-    /// teleporter, seamless teleporter, soft-parent zone, Hadal Diver / controller, and for levels matching a filter dumps
-    /// every component's UnityEvent wiring, animator clip events and the Hadal Diver's segment events.
-    /// Written to BepInEx/ct-logs/diverscan.txt (dev action <c>diverscan [filter]</c>).
-    /// </summary>
     internal static class DiverScan
     {
         private static FieldInfo _fGroup, _fCalls, _fTarget, _fMethod, _fArgs, _fMode;

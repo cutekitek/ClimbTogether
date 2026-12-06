@@ -3,13 +3,11 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>What one hand of a player holds (player grabbing, see Game/Players/PlayerGrab).</summary>
     public enum GrabTarget : byte { None = 0, World = 1, Player = 2 }
 
     public struct GrabHand
     {
         public GrabTarget Kind;
-        /// <summary>The held player's peer id when <see cref="Kind"/> is Player.</summary>
         public byte Peer;
 
         public static GrabHand None => default;
@@ -20,7 +18,6 @@ namespace ClimbTogether.Networking
         public override string ToString() => Kind == GrabTarget.Player ? "#" + Peer : Kind.ToString().ToLowerInvariant();
     }
 
-    /// <summary>The support state of one player: what each hand holds and whether the feet are on the ground.</summary>
     public struct GrabLinks
     {
         public byte Peer;
@@ -32,7 +29,6 @@ namespace ClimbTogether.Networking
         public bool HoldsAnyPlayer => H0.IsPlayer || H1.IsPlayer;
         public bool HoldsPlayer(byte peer) => HandsOn(peer) > 0;
 
-        /// <summary>Supports carrying this player's weight: every holding hand counts 1, the ground counts <see cref="ChainMath.GroundSupport"/>.</summary>
         public float SupportCount =>
             (H0.Kind != GrabTarget.None ? 1f : 0f) + (H1.Kind != GrabTarget.None ? 1f : 0f) + (Grounded ? ChainMath.GroundSupport : 0f);
 
@@ -40,7 +36,6 @@ namespace ClimbTogether.Networking
         public override string ToString() => $"#{Peer}[{H0},{H1}{(Grounded ? ",ground" : "")}]";
     }
 
-    /// <summary>Minimal Unity-free vector for the impulse math.</summary>
     public struct Vec3
     {
         public float X, Y, Z;
@@ -60,17 +55,9 @@ namespace ClimbTogether.Networking
         public override string ToString() => $"({X:0.0000},{Y:0.0000},{Z:0.0000})";
     }
 
-    /// <summary>
-    /// Pure math of player chains (player grabbing). Every player has unit mass. A player who hangs from other players
-    /// passes their weight (their own plus everything hanging from them) to their supports, split evenly between the
-    /// supports: each holding hand (wall or player) counts one, standing on the ground counts <see cref="GroundSupport"/>.
-    /// The links form a forest (the host refuses loops), so loads are a finite sum.
-    /// </summary>
     public static class ChainMath
     {
-        /// <summary>The ground carries this many hands' worth of a standing player's weight.</summary>
         public const float GroundSupport = 2f;
-        /// <summary>Recursion guard (at most 4 players; a bad table can never recurse forever).</summary>
         public const int MaxDepth = 8;
 
         public static bool TryGet(IReadOnlyList<GrabLinks> all, byte peer, out GrabLinks links)
@@ -82,17 +69,12 @@ namespace ClimbTogether.Networking
             return false;
         }
 
-        /// <summary>
-        /// True when <paramref name="grabber"/> grabbing <paramref name="target"/> would close a loop (or is a self grab):
-        /// the target already hangs, directly or through others, from the grabber.
-        /// </summary>
         public static bool WouldCycle(IReadOnlyList<GrabLinks> all, byte grabber, byte target)
         {
             if (grabber == target) return true;
             return Reaches(all, target, grabber, 0);
         }
 
-        /// <summary>Does <paramref name="from"/> hang (through player links) from <paramref name="to"/>?</summary>
         public static bool Reaches(IReadOnlyList<GrabLinks> all, byte from, byte to, int depth)
         {
             if (depth > MaxDepth || !TryGet(all, from, out var l)) return false;
@@ -106,7 +88,6 @@ namespace ClimbTogether.Networking
             return false;
         }
 
-        /// <summary>Any player link loop in the table (self grabs included)?</summary>
         public static bool HasCycle(IReadOnlyList<GrabLinks> all)
         {
             if (all == null) return false;
@@ -115,7 +96,6 @@ namespace ClimbTogether.Networking
             return false;
         }
 
-        /// <summary>Share of <paramref name="grabber"/>'s weight that rests on <paramref name="supporter"/> (0..1).</summary>
         public static float ShareOn(in GrabLinks grabber, byte supporter)
         {
             int n = grabber.HandsOn(supporter);
@@ -124,7 +104,6 @@ namespace ClimbTogether.Networking
             return s > 0f ? n / s : 0f;
         }
 
-        /// <summary>Effective mass carried by <paramref name="peer"/>: 1 (own body) + the weight of everything hanging from them.</summary>
         public static float Load(IReadOnlyList<GrabLinks> all, byte peer) => Load(all, peer, 0);
 
         private static float Load(IReadOnlyList<GrabLinks> all, byte peer, int depth)
@@ -141,7 +120,6 @@ namespace ClimbTogether.Networking
             return load;
         }
 
-        /// <summary>Total mass of the chain hanging from (and including) <paramref name="peer"/>, ignoring splits: player count.</summary>
         public static int ChainSize(IReadOnlyList<GrabLinks> all, byte peer) => ChainSize(all, peer, 0);
 
         private static int ChainSize(IReadOnlyList<GrabLinks> all, byte peer, int depth)
@@ -153,14 +131,12 @@ namespace ClimbTogether.Networking
             return n;
         }
 
-        /// <summary>Grip-stamina drain multiplier of a hanging player carrying <paramref name="load"/> (factor 1: drain ∝ load).</summary>
         public static float DrainMultiplier(float load, float factor)
         {
             if (!(load > 1f) || !(factor > 0f)) return 1f;
             return 1f + (load - 1f) * factor;
         }
 
-        /// <summary>Climbing speed multiplier for a loaded hanging player: 1/sqrt(load), at least <paramref name="min"/>.</summary>
         public static float ClimbFactor(float load, float min = 0.35f)
         {
             if (!(load > 1f)) return 1f;
@@ -168,17 +144,8 @@ namespace ClimbTogether.Networking
             return f < min ? min : f;
         }
 
-        /// <summary>
-        /// The velocity change a grabber's holds gave it during one physics step: the measured change minus what gravity
-        /// alone would have done. Positive up when the holds keep the grabber from falling.
-        /// </summary>
         public static Vec3 Support(Vec3 velBefore, Vec3 velAfter, Vec3 gravityStep) => velAfter - velBefore - gravityStep;
 
-        /// <summary>
-        /// Reaction on one supporter (Newton's third law, equal unit masses): minus the support, times the share of the
-        /// grabber's holding hands on that supporter, times <paramref name="gain"/> (&lt; 1 keeps the delayed network
-        /// loop stable; 1 would be exact momentum conservation).
-        /// </summary>
         public static Vec3 Reaction(Vec3 support, int handsOnSupporter, int holdingHands, float gain)
         {
             if (handsOnSupporter <= 0 || holdingHands <= 0 || !(gain > 0f)) return Vec3.Zero;

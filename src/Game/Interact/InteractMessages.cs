@@ -14,9 +14,7 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ---------------- items (0..9) ----------------
 
-    /// <summary>Client → host: I picked up world item <see cref="Id"/> (optimistically).</summary>
     [NetMessage(MsgIds.InteractBase + 0, RateLimit = 20)]
     public struct ItemPickupRequest : INetMessage
     {
@@ -25,7 +23,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) => Id = NetId.Read(r);
     }
 
-    /// <summary>Host → all: item <see cref="Id"/> now belongs to <see cref="Peer"/>'s inventory; remove the world copy.</summary>
     [NetMessage(MsgIds.InteractBase + 1, HostOnly = true)]
     public struct ItemTaken : INetMessage
     {
@@ -36,7 +33,6 @@ namespace ClimbTogether.Game.Interact
 
     public enum DenyReason : byte { Taken = 0, Gone = 1, NotAllowed = 2 }
 
-    /// <summary>Host → requester: pickup refused; undo it.</summary>
     [NetMessage(MsgIds.InteractBase + 2, HostOnly = true)]
     public struct ItemPickupDenied : INetMessage
     {
@@ -45,7 +41,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Reason = (DenyReason)r.ReadByte(); }
     }
 
-    /// <summary>World item destroyed (recycled, consumed by a machine...). Client → host (request), host → others.</summary>
     [NetMessage(MsgIds.InteractBase + 3, RateLimit = 30)]
     public struct ItemRemoved : INetMessage
     {
@@ -56,7 +51,6 @@ namespace ClimbTogether.Game.Interact
 
     public enum ItemUseKind : byte { Use = 0, StopUse = 1, Eat = 2 }
 
-    /// <summary>A player used / stopped using / ate the item in a hand (visual event for remote avatars).</summary>
     [NetMessage(MsgIds.InteractBase + 5, RateLimit = 30)]
     public struct ItemUseEvent : INetMessage
     {
@@ -65,11 +59,9 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Hand = (byte)r.ReadBits(1); Kind = (ItemUseKind)r.ReadBits(2); Prefab = r.ReadString(96); }
     }
 
-    // ---------------- handholds (10..19) ----------------
 
     public enum HandholdEventKind : byte { Break = 0, PitonBreak = 1 }
 
-    /// <summary>Handhold broke. Client → host (validated, applied, relayed), host → others.</summary>
     [NetMessage(MsgIds.InteractBase + 10, RateLimit = 20)]
     public struct HandholdEvent : INetMessage
     {
@@ -78,7 +70,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Kind = (HandholdEventKind)r.ReadByte(); }
     }
 
-    /// <summary>Piton hammered (Amount &gt; 0) or released after loosening (Amount = 0): resulting secure state.</summary>
     [NetMessage(MsgIds.InteractBase + 11, RateLimit = 20)]
     public struct HandholdHammer : INetMessage
     {
@@ -87,9 +78,7 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Amount = r.ReadHalf(); Secure = r.ReadBool(); SecureAmount = r.ReadHalf(); OffsetAmount = r.ReadHalf(); }
     }
 
-    // ---------------- clickables (20..29) ----------------
 
-    /// <summary>Button press. Client → host (request), host → others (apply). Toggle buttons carry the resulting state.</summary>
     [NetMessage(MsgIds.InteractBase + 20, RateLimit = 20)]
     public struct ButtonPress : INetMessage
     {
@@ -98,7 +87,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); HasToggle = r.ReadBool(); State = r.ReadBool(); }
     }
 
-    /// <summary>Hold button / lever grabbed (Start) or released. Client → host, host → others.</summary>
     [NetMessage(MsgIds.InteractBase + 21, RateLimit = 20)]
     public struct HoldChange : INetMessage
     {
@@ -107,7 +95,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Start = r.ReadBool(); Value = r.ReadFloat(); }
     }
 
-    /// <summary>Host → requester: someone else holds it; let go.</summary>
     [NetMessage(MsgIds.InteractBase + 22, HostOnly = true)]
     public struct HoldDenied : INetMessage
     {
@@ -116,7 +103,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) => Id = NetId.Read(r);
     }
 
-    /// <summary>Lever angle while held (holder → host → others), unreliable ~10 Hz.</summary>
     [NetMessage(MsgIds.InteractBase + 23, RateLimit = 40)]
     public struct LeverAngle : INetMessage
     {
@@ -125,9 +111,7 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Angle = r.ReadFloat(); }
     }
 
-    // ---------------- props (30..39) ----------------
 
-    /// <summary>Client → host: damage a host-owned prop.</summary>
     [NetMessage(MsgIds.InteractBase + 30, RateLimit = 60)]
     public struct PropDamage : INetMessage
     {
@@ -136,7 +120,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Amount = r.ReadFloat(); Type = r.ReadString(64); }
     }
 
-    /// <summary>Host → others: prop was killed (run onKill / hide). Client → host: kill request.</summary>
     [NetMessage(MsgIds.InteractBase + 31, RateLimit = 30)]
     public struct PropKilled : INetMessage
     {
@@ -145,11 +128,9 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) => Id = NetId.Read(r);
     }
 
-    // ---------------- devices (40..49) ----------------
 
     public enum DeviceKind : byte { Vending = 0, RationVendor = 1 }
 
-    /// <summary>Host → clients: device save-info (vendor stock, availability, dead).</summary>
     [NetMessage(MsgIds.InteractBase + 40, HostOnly = true)]
     public struct DeviceState : INetMessage
     {
@@ -158,7 +139,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Kind = (DeviceKind)r.ReadByte(); Json = r.ReadJson(); }
     }
 
-    /// <summary>Client → host: send me the device states of this level instance.</summary>
     [NetMessage(MsgIds.InteractBase + 41, RateLimit = 10)]
     public struct DeviceStateRequest : INetMessage
     {
@@ -169,7 +149,6 @@ namespace ClimbTogether.Game.Interact
 
     public enum DeviceActionKind : byte { VendBuy = 0, VendKill = 1 }
 
-    /// <summary>Client → host: perform an authoritative device action.</summary>
     [NetMessage(MsgIds.InteractBase + 42, RateLimit = 10)]
     public struct DeviceAction : INetMessage
     {
@@ -178,9 +157,7 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Kind = (DeviceActionKind)r.ReadByte(); Arg = r.ReadVarInt(); }
     }
 
-    // ---------------- vehicles (50..59) ----------------
 
-    /// <summary>Client → host: claim (true) or release (false) a control seat.</summary>
     [NetMessage(MsgIds.InteractBase + 50, RateLimit = 10)]
     public struct SeatClaim : INetMessage
     {
@@ -189,7 +166,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Claim = r.ReadBool(); }
     }
 
-    /// <summary>Host → all: seat occupant (NetConst.InvalidPeer = free).</summary>
     [NetMessage(MsgIds.InteractBase + 51, HostOnly = true)]
     public struct SeatState : INetMessage
     {
@@ -198,7 +174,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Occupant = r.ReadByte(); }
     }
 
-    /// <summary>Host → requester: seat taken, get out.</summary>
     [NetMessage(MsgIds.InteractBase + 52, HostOnly = true)]
     public struct SeatDenied : INetMessage
     {

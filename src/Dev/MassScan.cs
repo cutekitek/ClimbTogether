@@ -10,12 +10,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev-only static analysis of the loaded game data (level prefabs, regions, gamemodes): every UnityEvent persistent
-    /// call that touches the death mass (UT_GooController, DEN_DeathFloor, M_Level.SetMassSpeedMult, goo takeovers /
-    /// triggers, GameObject.SetActive on mass objects) and, for levels whose name matches a filter, every door / lever /
-    /// animator and the full wiring of their events. Written to BepInEx/ct-logs/massscan.txt (dev action <c>massscan</c>).
-    /// </summary>
     internal static class MassScan
     {
         private static FieldInfo _fGroup, _fCalls, _fTarget, _fMethod, _fArgs, _fMode;
@@ -75,7 +69,7 @@ namespace ClimbTogether.Dev
                 var seen = new HashSet<string>();
                 foreach (var lvl in Resources.FindObjectsOfTypeAll<M_Level>())
                 {
-                    if (lvl == null || lvl.gameObject.scene.IsValid()) continue;   // prefabs only
+                    if (lvl == null || lvl.gameObject.scene.IsValid()) continue;
                     if (!seen.Add(lvl.name)) continue;
                     bool detail = !string.IsNullOrEmpty(filter) && (lvl.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 ||
                                   (lvl.region != null && lvl.region.name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0) ||
@@ -98,7 +92,6 @@ namespace ClimbTogether.Dev
             return $"{massCalls} mass-related calls -> {file}";
         }
 
-        /// <summary>Scans every component under <paramref name="root"/>; returns the number of mass-related calls.</summary>
         private static int ScanObject(StringBuilder sb, string ctx, GameObject root, bool massOnly, bool detail)
         {
             int n = 0;
@@ -205,7 +198,6 @@ namespace ClimbTogether.Dev
             return n;
         }
 
-        /// <summary>A call that closes a door-like thing (what Doors' zone gating has to catch).</summary>
         private static bool IsDoorClose(UnityEngine.Object target, string method, string arg)
         {
             string s = arg != null ? arg.Trim('"') : "";
@@ -278,11 +270,6 @@ namespace ClimbTogether.Dev
             catch { return "?"; }
         }
 
-        /// <summary>
-        /// Dev: every player zone / radius in every level prefab whose chain closes a door, gated by Doors or not, and the
-        /// ones only the toggle / timer / nested-controller rules catch ("NEW"). Also door closes from per-player sources
-        /// the gate cannot see (non-run-once radii, M_Level.enterEvent). Written to ct-logs/doorgates.txt.
-        /// </summary>
         public static string DoorGates()
         {
             var sb = new StringBuilder();
@@ -320,7 +307,6 @@ namespace ClimbTogether.Dev
             return $"{gated} gated ({added} new), {loose} loose -> {file}";
         }
 
-        /// <summary>Dev: teleport the local player to the spawn point of the first loaded level whose name contains the fragment.</summary>
         public static string TeleportToLevel(ENT_Player player, string frag, float up)
         {
             var names = new StringBuilder();
@@ -337,7 +323,6 @@ namespace ClimbTogether.Dev
             return $"no loaded level matching '{frag}'; loaded: {names}";
         }
 
-        /// <summary>Dev: teleport next to the nearest component (any type) whose GameObject name contains the fragment.</summary>
         public static string TeleportToNamed(ENT_Player player, string frag, float dist)
         {
             Transform best = null; float bd = float.MaxValue;
@@ -353,7 +338,6 @@ namespace ClimbTogether.Dev
             return $"teleported near '{best.name}' at {best.position} (level {LevelSpace.LevelOf(best)})";
         }
 
-        /// <summary>Dev: press the nearest active CL_Button whose name contains the fragment, as the local player would.</summary>
         public static string Press(ENT_Player player, string frag)
         {
             CL_Button best = null; float bd = float.MaxValue;

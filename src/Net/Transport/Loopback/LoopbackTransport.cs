@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking.Transport
 {
-    /// <summary>
-    /// In-memory "network" for unit tests: servers register under an address string, transports connect to it.
-    /// All timing comes from <see cref="Clock"/> so tests can run on a deterministic manual clock.
-    /// </summary>
     public sealed class LoopbackNetwork
     {
         public readonly Func<double> Clock;
@@ -21,11 +17,6 @@ namespace ClimbTogether.Networking.Transport
         internal int NextSeed() => _seed++ * 7919;
     }
 
-    /// <summary>
-    /// Pure in-memory transport. <see cref="Simulation"/> applies to the packets this end SENDS, so asymmetric
-    /// links are modelled by giving the two ends different settings. Reliable data and disconnects are delivered
-    /// in order; unreliable data may be dropped or reordered by jitter.
-    /// </summary>
     public sealed class LoopbackTransport : ITransport
     {
         private sealed class Link { public LoopbackTransport Remote; public int RemoteConn; }
@@ -36,10 +27,8 @@ namespace ClimbTogether.Networking.Transport
         internal readonly DelayLine<TransportEvent> Inbound;
         private int _nextConn = 1, _maxClients;
 
-        /// <summary>Applied to outgoing packets (may be changed at any time).</summary>
         public NetworkSimulation Simulation;
 
-        /// <param name="address">Address this transport listens on when it is a server.</param>
         public LoopbackTransport(LoopbackNetwork net, string address = "loopback", NetworkSimulation simulation = null)
         {
             _net = net ?? throw new ArgumentNullException(nameof(net));
@@ -115,7 +104,6 @@ namespace ClimbTogether.Networking.Transport
                         if (_links.ContainsKey(ev.Connection)) Connected?.Invoke(ev.Connection);
                         break;
                     case TransportEvent.Kind.Disconnected:
-                        // Connection 1 without a link = failed connect attempt.
                         if (_links.Remove(ev.Connection) || (!IsServer && _links.Count == 0 && ev.Connection == 1))
                             Disconnected?.Invoke(ev.Connection, ev.Reason);
                         break;

@@ -2,14 +2,6 @@ using ClimbTogether.Networking;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>
-    /// Gamemode lobby: when the host opens a gamemode's setup page (Settings, Trinkets &amp; Bindings, PLAY / BACK),
-    /// every client in the main menu opens the same page. World settings and host-only bindings are the host's
-    /// (read-only on clients, live); each player picks their own trinkets and per-player bindings, which apply only
-    /// to them. Clients' PLAY is READY; the host's PLAY starts once everyone is ready (or on a second press).
-    /// Host: <see cref="LobbyHost"/>; client: <see cref="LobbyClient"/>; UI: <see cref="LobbyView"/>; patches:
-    /// LobbyPatches.cs; classification: <see cref="LoadoutRules"/>. Messages UiBase+2 / +3.
-    /// </summary>
     public sealed class LobbyModule : CtModule
     {
         public override string Name => "Lobby";

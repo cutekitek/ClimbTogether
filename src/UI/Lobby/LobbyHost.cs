@@ -5,11 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>
-    /// Host side of the gamemode lobby: watches the host's own gamemode screen (polled, no patches needed), keeps the
-    /// roster (ready / on the screen / loadout multiplier per client) and broadcasts <see cref="LobbyStateMsg"/>.
-    /// PLAY waits for every client to be ready; with players not ready the first press only warns.
-    /// </summary>
     internal static class LobbyHost
     {
         private sealed class Client
@@ -51,7 +46,6 @@ namespace ClimbTogether.UI.Lobby
                 if (GmScreen.InMenu) { screen = LobbyScreen.Starting; mode = GmScreen.FindGamemode(State.ModeAsset); }
                 else _starting = false;
             }
-            // In a run the lobby still carries the run's mode and host-only bindings (late joiners apply them).
             if (!GmScreen.InMenu) mode = CL_GameManager.gamemode;
             string asset = mode != null ? mode.name : "";
 
@@ -98,7 +92,6 @@ namespace ClimbTogether.UI.Lobby
             State.HostOnly = hostOnly;
         }
 
-        /// <summary>Gamemode setting ids active for the mode in the host's save (hardmode, ironknuckle, competitive...).</summary>
         internal static List<string> ActiveSettingIds(M_Gamemode mode)
         {
             var r = new List<string>();
@@ -181,7 +174,6 @@ namespace ClimbTogether.UI.Lobby
             return $"ready {r}/{n}";
         }
 
-        /// <summary>Host PLAY on the setup screen. False = blocked (warning shown, a second press starts anyway).</summary>
         internal static bool AllowPlay()
         {
             if (!Net.IsHost || State.Screen != LobbyScreen.Setup) return true;

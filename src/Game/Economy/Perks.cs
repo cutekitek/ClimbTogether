@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Economy
 {
-    /// <summary>Peer → others: the sender's current perks (id + stack). Sent on change.</summary>
     [NetMessage(MsgIds.EconomyBase + 2, RateLimit = 4)]
     public struct PerkList : INetMessage
     {
@@ -26,21 +25,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>
-    /// Perks are per player (ENT_Player.perks / curBuffs). World-affecting perk modules run once, on the host:
-    /// <list type="bullet">
-    /// <item>Clients skip PerkModule_MassController.Update, PerkModule_WorldEntityReplacer.Initialize/OnDestroy and
-    /// PerkModule_Hunted.Update.</item>
-    /// <item>Clients publish their perk list; the host keeps a proxy instance per remote perk and runs those world
-    /// modules for it (mass speed via <see cref="MassSpeed"/>, entity replacer scopes, a hunter spawned at the remote
-    /// player and announced through SpawnRouting) and sets the perk's flags with CL_GameManager.SetGameFlag (WS-C
-    /// replicates flags).</item>
-    /// <item>ENT_Player.AddPerk during a remote apply is skipped: a remotely triggered event never gives OUR player
-    /// a perk.</item>
-    /// </list>
-    /// PerkModule_ObjectSpawner stays on the owner's machine; its spawns are replicated by Interact's runtime-spawn
-    /// adoption (client-owned) when they are items/props.
-    /// </summary>
     public static class Perks
     {
         private sealed class RemotePerk
@@ -68,11 +52,9 @@ namespace ClimbTogether.Game.Economy
 
         public static string RemoteSummary(byte peer) => _remoteSummary.TryGetValue(peer, out var s) ? s : "";
 
-        // ---------------- publish own perks ----------------
 
         internal static void MarkDirty() => _nextPoll = 0f;
 
-        /// <summary>Resend the own perk list (a peer joined and has none of it yet).</summary>
         internal static void Republish() { _lastSentSig = ""; _nextPoll = 0f; }
 
         public static void Update()
@@ -104,7 +86,6 @@ namespace ClimbTogether.Game.Economy
             Net.Send(new PerkList { Ids = ids.ToArray(), Stacks = stacks.ToArray() }, Target.Others);
         }
 
-        // ---------------- host proxies ----------------
 
         private static void OnList(PerkList m, MessageContext ctx)
         {
@@ -131,7 +112,6 @@ namespace ClimbTogether.Game.Economy
             {
                 var asset = CL_AssetManager.GetPerkAsset(rp.Id);
                 if (asset == null) return;
-                // flags are world state: the host sets them once (flag sync replicates)
                 if (asset.flags != null) foreach (var f in asset.flags) CL_GameManager.SetGameFlag(f, true);
                 if (!HasWorldModule(asset)) return;
                 rp.Proxy = UnityEngine.Object.Instantiate(asset);
@@ -209,10 +189,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>
-    /// Death-mass speed multiplier sink. Default: the game's own per-frame multipliers (what PerkModule_MassController
-    /// does). WS-E may replace <see cref="Apply"/> to route through its MassControl service.
-    /// </summary>
     public static class MassSpeed
     {
         private static readonly System.Reflection.MethodInfo FaceGlobal = AccessTools.Method(typeof(DEN_Face), "SetGlobalUpdateSpeedMultiplier");
@@ -224,7 +200,6 @@ namespace ClimbTogether.Game.Economy
         };
     }
 
-    // ======================= patches =======================
 
     [HarmonyPatch(typeof(ENT_Player), nameof(ENT_Player.AddPerk))]
     internal static class Patch_ENT_Player_AddPerk
@@ -232,7 +207,7 @@ namespace ClimbTogether.Game.Economy
         private static bool Prefix(ref Perk __result)
         {
             if (!Net.Active || !ClimbTogether.Game.Interact.InteractScope.LocalEffectsBlocked) return true;
-            __result = null;       // re-running another player's interaction never grants OUR player a perk
+            __result = null;
             return false;
         }
 
@@ -242,7 +217,7 @@ namespace ClimbTogether.Game.Economy
     [HarmonyPatch(typeof(PerkModule_MassController), nameof(PerkModule_MassController.Update))]
     internal static class Patch_PerkModule_MassController_Update
     {
-        private static bool Prefix() => !Net.IsClient;   // the host simulates the mass (and applies remote mass perks)
+        private static bool Prefix() => !Net.IsClient;
     }
 
     [HarmonyPatch(typeof(PerkModule_WorldEntityReplacer), nameof(PerkModule_WorldEntityReplacer.Initialize))]
@@ -251,7 +226,7 @@ namespace ClimbTogether.Game.Economy
         private static bool Prefix(PerkModule_WorldEntityReplacer __instance, Perk p)
         {
             if (!Net.IsClient) return true;
-            Perks.ModulePerk(__instance) = p;   // keep base bookkeeping; replacement runs on the host proxy
+            Perks.ModulePerk(__instance) = p;
             return false;
         }
     }
@@ -265,6 +240,6 @@ namespace ClimbTogether.Game.Economy
     [HarmonyPatch(typeof(PerkModule_Hunted), nameof(PerkModule_Hunted.Update))]
     internal static class Patch_PerkModule_Hunted_Update
     {
-        private static bool Prefix() => !Net.IsClient;   // host spawns the hunter at this player's position
+        private static bool Prefix() => !Net.IsClient;
     }
 }

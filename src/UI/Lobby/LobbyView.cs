@@ -7,18 +7,6 @@ using UnityEngine.UI;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>
-    /// The lobby's additions to the vanilla setup page, in the game's own uGUI and fonts:
-    /// <list type="bullet">
-    /// <item>a status block in the PLAY / BACK row ("Tab Selection Hor"), right of BACK: "READY 1/2" and the player
-    /// names with their state, or the host's start-anyway warning. It is a child of the row's layout group, so it
-    /// scales with the page at every resolution;</item>
-    /// <item>clients: PLAY reads READY / UNREADY, the Settings tab title says the host sets them, the competitive
-    /// locker editor is not interactable;</item>
-    /// <item>host: PLAY reads START ANYWAY while the warning is armed.</item>
-    /// </list>
-    /// Everything is restored as soon as the lobby does not apply (single player, no other player, other screens).
-    /// </summary>
     internal static class LobbyView
     {
         private const string LabelName = "ClimbTogether.LobbyStatus";
@@ -82,7 +70,6 @@ namespace ClimbTogether.UI.Lobby
             }
         }
 
-        /// <summary>A small "HOST" tag on every host-only binding icon (the host's choice applies to every player).</summary>
         private static void TagHostOnly(UI_TrinketPicker picker)
         {
             foreach (var icon in picker.trinketIcons)
@@ -187,7 +174,6 @@ namespace ClimbTogether.UI.Lobby
             FitWidth(row);
         }
 
-        /// <summary>The row's layout group may not control child sizes: size the label to the space right of BACK.</summary>
         private static void FitWidth(RectTransform row)
         {
             var lg = row.GetComponent<HorizontalLayoutGroup>();
@@ -208,7 +194,6 @@ namespace ClimbTogether.UI.Lobby
             _label.margin = new Vector4(12f, 0f, 0f, 0f);
         }
 
-        /// <summary>The BACK button's label (Ticketing SDF GreyGlow), else any TMP text in the row.</summary>
         private static TMP_Text FindStyle(RectTransform row, Button play)
         {
             TMP_Text best = null;

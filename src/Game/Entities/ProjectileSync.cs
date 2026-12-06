@@ -6,27 +6,17 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>Marks a projectile that only exists for presentation on this machine (never applies damage).</summary>
     public sealed class ProjectileReplica : MonoBehaviour
     {
         public byte Owner;
         public uint Seq;
     }
 
-    /// <summary>Marks a projectile this machine fired and broadcast.</summary>
     public sealed class ProjectileOrigin : MonoBehaviour
     {
         public uint Seq;
     }
 
-    /// <summary>
-    /// Projectiles. <c>Projectile.Initialize</c> is the choke point: the shooter's machine (the local player's weapon,
-    /// or the authority of the shooting denizen) broadcasts <see cref="ProjectileMsg"/>; every other peer instantiates
-    /// the same prefab, marks it <see cref="ProjectileReplica"/> and lets it fly (ballistics are deterministic given
-    /// origin + velocity). Replicas skip <c>OnDamage</c>; the shooter's copy is the one whose hits count (entity hits
-    /// become DamageRequests when the shooter is a client; player hits go through the proxy forwarding of WS-D).
-    /// Velocity-multiplier changes (charged/held shots) and homing targets are sent as updates.
-    /// </summary>
     public static class ProjectileSync
     {
         private static readonly AccessTools.FieldRef<Projectile, GameEntity> SourceEntity = AccessTools.FieldRefAccess<Projectile, GameEntity>("sourceEntity");
@@ -48,7 +38,6 @@ namespace ClimbTogether.Game.Entities
             return (i >= 0 ? n.Substring(0, i) : n).Trim();
         }
 
-        /// <summary>Postfix of Projectile.Initialize on the shooter.</summary>
         internal static void OnInitialized(Projectile p)
         {
             if (!Net.Active || Net.Suppressed || p == null || p.GetComponent<ProjectileReplica>() != null) return;
@@ -60,8 +49,8 @@ namespace ClimbTogether.Game.Entities
             else
             {
                 var net = EntityNet.Of(src);
-                if (net == null || !net.IsRegistered) return;          // world traps etc. run locally everywhere
-                if (!net.HasAuthority) { p.gameObject.AddComponent<ProjectileReplica>(); return; } // should not happen
+                if (net == null || !net.IsRegistered) return;
+                if (!net.HasAuthority) { p.gameObject.AddComponent<ProjectileReplica>(); return; }
                 srcId = net.Id;
             }
 
@@ -159,8 +148,6 @@ namespace ClimbTogether.Game.Entities
                         p = UnityEngine.Object.Instantiate(prefab, pos, rot);
                         var rep = p.gameObject.AddComponent<ProjectileReplica>();
                         rep.Owner = ctx.Sender; rep.Seq = m.Seq;
-                        // steered kinds (boomerang scissors, return rebar, homing) follow the shooter's pose stream
-                        // instead of running their own steering against THIS machine's player
                         if (ProjectileSteering.IsSteered(p)) p.gameObject.AddComponent<ProjectileReplicaDriver>();
                         _replicas[key] = p;
                     }
@@ -176,7 +163,6 @@ namespace ClimbTogether.Game.Entities
             if (_replicas.Count > 256) Gc();
         }
 
-        /// <summary>Pose stream of a steered projectile (shooter → replicas).</summary>
         internal static void OnPose(ProjectilePoseMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
@@ -185,7 +171,6 @@ namespace ClimbTogether.Game.Entities
             if (d != null) d.Push(m);
         }
 
-        /// <summary>The shooter's steered projectile is gone: remove the replica.</summary>
         internal static void OnEnd(ProjectileEndMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
@@ -212,7 +197,7 @@ namespace ClimbTogether.Game.Entities
             _nextPrefabScan = Time.realtimeSinceStartup + 3f;
             foreach (var pr in Resources.FindObjectsOfTypeAll<Projectile>())
             {
-                if (pr == null || pr.gameObject.scene.IsValid()) continue; // assets only
+                if (pr == null || pr.gameObject.scene.IsValid()) continue;
                 _prefabs[pr.gameObject.name] = pr;
             }
             return _prefabs.TryGetValue(name, out p) ? p : null;
@@ -243,16 +228,6 @@ namespace ClimbTogether.Game.Entities
         private static readonly AccessTools.FieldRef<Projectile, List<Transform>> HasHitList =
             AccessTools.FieldRefAccess<Projectile, List<Transform>>("hasHit");
 
-        /// <summary>
-        /// Replicas (presentation copies of another peer's projectile) skip HitInteractions entirely: no forces on
-        /// local objects, no knock-off of the local player (the shooter's copy forwards it through the proxy), no
-        /// button presses / skewering on this machine. Only the hit tagger swap (entity tagger for hitboxes, which
-        /// picks the custom hit effect) and the hit sound are kept.
-        ///
-        /// Shooter's copy: HitInteractions treats anything tagged "Player" as ENT_Player for knock-off/grip damage; a
-        /// remote player's proxy has the tag but no ENT_Player, which would throw. Those two effects are disabled for
-        /// that one hit and forwarded to the owner instead (<see cref="GripHitMsg"/>).
-        /// </summary>
         [HarmonyPatch(typeof(Projectile), "HitInteractions")]
         [HarmonyPrefix]
         private static bool HitPrefix(Projectile __instance, ref RaycastHit __0, ref ObjectTagger __1, ref bool __2, ref bool __3,
@@ -313,7 +288,6 @@ namespace ClimbTogether.Game.Entities
             __instance.staminaDamage = __state.stamina;
         }
     }
-    /// <summary>Replicas are presentation only: Projectile.OnDamage (and every subclass override) applies nothing.</summary>
     [HarmonyPatch]
     internal static class ProjectileReplicaDamagePatch
     {

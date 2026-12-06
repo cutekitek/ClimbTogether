@@ -6,11 +6,10 @@ using ClimbTogether.UI;
 
 namespace ClimbTogether.Integration
 {
-    /// <summary>Integrator glue: plugs the session layer's NetStats into the UI overlay and console net graph.</summary>
     public sealed class StatsGlueModule : CtModule
     {
         public override string Name => "StatsGlue";
-        public override int Order => 110; // after UI
+        public override int Order => 110;
 
         public override void Init()
         {

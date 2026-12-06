@@ -10,31 +10,12 @@ using UnityEngine.SceneManagement;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Developer automation for unattended multi-instance tests. Inert unless one of these command-line flags is given:
-    /// <list type="bullet">
-    /// <item><c>-ct-autoplay [gamemode]</c>: from the main menu, start a run (default: GM_Campaign).
-    ///   In a session only the host autoplays; with <c>-ct-wait-peers N</c> it waits until N players are connected.</item>
-    /// <item><c>-ct-selftest</c>: log a one-line status (session, peers, players, levels, objects, module debug) every 5 s.</item>
-    /// <item><c>-ct-quit-after S</c>: quit the game after S seconds (realtime).</item>
-    /// <item><c>-ct-fps N</c> / <c>-ct-res WxH</c>: frame cap and windowed resolution for test instances (re-enforced over
-    /// the game's own settings; launch-two.ps1 passes 10 fps and 1280x720 by default).</item>
-    /// <item><c>-ct-quiet</c>: no sound and no input capture (cursor free, keyboard/mouse/gamepads disabled); the
-    ///   launch script adds it by default.</item>
-    /// <item><c>-ct-do "T:action;T:action"</c>: scripted actions, T = seconds after Game-Main loaded.
-    ///   Actions: <c>tp N</c> (teleport the local player to level instance N's spawn point), <c>tpbreak</c> (next breakroom above), <c>kill</c> (kill the local
-    ///   player), <c>up M</c> (teleport M metres straight up), <c>status</c>.</item>
-    /// <item><c>-ct-menu-do "T:action;T:action"</c>: same actions, T = seconds after the FIRST Main-Menu load (gamemode
-    ///   lobby tests: <c>gmopen [mode]</c>, <c>gmback</c>, <c>gmsetting id on|off</c>, <c>gmtrinket name</c>, <c>gmready</c>,
-    ///   <c>gmplay</c>, <c>gmstatus</c>, <c>gmdump</c>, <c>trinketscan</c>; in a run <c>gmperks</c>).</item>
-    /// </list>
-    /// </summary>
     public sealed class DevModule : CtModule
     {
         public override string Name => "Dev";
         public override int Order => 1000;
 
-        private string _autoplay;      // null = off, "" = default gamemode
+        private string _autoplay;
         private int _waitPeers = 1;
         private bool _selftest;
         private float _quitAfter = -1f;
@@ -137,7 +118,6 @@ namespace ClimbTogether.Dev
                 var player = ENT_Player.GetPlayer();
                 if ((parts[0] == "host" || parts[0] == "client") && parts.Length > 1)
                 {
-                    // "host <action>" / "client <action>": run only on that side
                     if ((parts[0] == "host") == Net.IsHost) RunAction(action.Substring(parts[0].Length + 1));
                     return;
                 }
@@ -155,7 +135,6 @@ namespace ClimbTogether.Dev
                     }
                     case "tpbreak":
                     {
-                        // next breakroom (M_Level.safeArea) above the local player's level
                         ushort cur = PlayerRegistry.Local != null ? PlayerRegistry.Local.Level : (ushort)0;
                         int best = int.MaxValue;
                         foreach (var kv in LevelSpace.Levels)
@@ -178,7 +157,6 @@ namespace ClimbTogether.Dev
                         break;
                     case "shot":
                     {
-                        // in-game screenshot to BepInEx/ct-logs/<name>.png (works with the window in the background)
                         string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
                         System.IO.Directory.CreateDirectory(dir);
                         string file = System.IO.Path.Combine(dir, (parts.Length > 1 ? parts[1] : "shot") + ".png");
@@ -188,7 +166,6 @@ namespace ClimbTogether.Dev
                     }
                     case "look":
                     {
-                        // turn the local camera toward the nearest remote player (for screenshots)
                         NetPlayer target = null; float best = float.MaxValue;
                         foreach (var np in PlayerRegistry.All)
                         {
@@ -218,7 +195,6 @@ namespace ClimbTogether.Dev
                     }
                     case "tpnear":
                     {
-                        // teleport next to the nearest AI entity whose type name contains the argument (e.g. Turret)
                         string want = parts.Length > 1 ? parts[1] : "Turret";
                         AIGameEntity best = null; float bd = float.MaxValue;
                         foreach (var e in UnityEngine.Object.FindObjectsByType<AIGameEntity>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -237,7 +213,6 @@ namespace ClimbTogether.Dev
                     case "spawnat":
                     {
                         bool atFeet = parts[0] == "spawnat";
-                        // host: spawn an AI entity prefab (name fragment) 6 m from a player (peer id, default: first remote)
                         string want = parts.Length > 1 ? parts[1] : "Crawler";
                         NetPlayer who = null;
                         if (parts.Length > 2 && byte.TryParse(parts[2], out byte peerId)) who = PlayerRegistry.Get(peerId);
@@ -268,7 +243,6 @@ namespace ClimbTogether.Dev
                     }
                     case "sync":
                     {
-                        // "sync <netTime> <action...>": run the action when the shared session clock reaches netTime
                         double at = double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
                         _atNetTime.Add((at, string.Join(" ", parts, 2, parts.Length - 2)));
                         CtLog.Info($"[Dev] scheduled '{string.Join(" ", parts, 2, parts.Length - 2)}' at net time {at} (now {Net.Time:F1})");
@@ -300,7 +274,6 @@ namespace ClimbTogether.Dev
                     }
                     case "tpitem":
                     {
-                        // teleport next to the nearest pickup-able world item (any distance, active levels only)
                         Item_Object best = null; float bd = float.MaxValue;
                         foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                         {
@@ -315,7 +288,6 @@ namespace ClimbTogether.Dev
                     }
                     case "vend":
                     {
-                        // press the nearest vending-machine slot (slot index argument optional) like the local player would
                         ENV_VendingMachine_Slot best = null; float bd = 8f * 8f;
                         foreach (var sl in UnityEngine.Object.FindObjectsByType<ENV_VendingMachine_Slot>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                         {
@@ -333,7 +305,6 @@ namespace ClimbTogether.Dev
                         break;
                     case "gantryshock":
                     {
-                        // host: put the nearest gantry turret 2 m above a remote player and fire its (patched) shock
                         DEN_GantryTurret g = null; float bd = float.MaxValue;
                         foreach (var t in UnityEngine.Object.FindObjectsByType<DEN_GantryTurret>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                         {
@@ -352,7 +323,6 @@ namespace ClimbTogether.Dev
                     }
                     case "vendbuy":
                     {
-                        // buy slot N from the nearest vending machine through ENV_VendingMachine.Buy (networked path)
                         ENV_VendingMachine m = null; float bd = 8f * 8f;
                         foreach (var vm in UnityEngine.Object.FindObjectsByType<ENV_VendingMachine>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                         {
@@ -396,7 +366,6 @@ namespace ClimbTogether.Dev
                     }
                     case "census":
                     {
-                        // where are the multiplayer-sensitive devices in the loaded world? (includes inactive levels)
                         string Count<T>() where T : Component
                         {
                             var found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -423,7 +392,6 @@ namespace ClimbTogether.Dev
                     case "grabrope":
                     case "ropehang":
                     {
-                        // ropehang: teleport to the nearest rope handhold anywhere and grab it in the same frame (no fall)
                         bool anywhere = parts[0] == "ropehang";
                         CL_Handhold_Rope best = null; float bd = anywhere ? float.MaxValue : 4f * 4f;
                         foreach (var r in UnityEngine.Object.FindObjectsByType<CL_Handhold_Rope>(anywhere ? FindObjectsInactive.Include : FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -447,12 +415,11 @@ namespace ClimbTogether.Dev
                         break;
                     case "branchgen":
                     {
-                        // teleport to the nearest side-branch generator (secret shortcut etc.) and fire it
                         UT_BranchGenerator best = null; float bd = float.MaxValue;
                         foreach (var g in UnityEngine.Object.FindObjectsByType<UT_BranchGenerator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                         {
                             if (g == null || g.branch == null || g.branch.Count == 0) continue;
-                            if (parts.Length > 1 && g.name.IndexOf(parts[1], StringComparison.OrdinalIgnoreCase) < 0) continue; // branchgen [NameFragment]
+                            if (parts.Length > 1 && g.name.IndexOf(parts[1], StringComparison.OrdinalIgnoreCase) < 0) continue;
                             float d = (g.transform.position - player.transform.position).sqrMagnitude;
                             if (d < bd) { bd = d; best = g; }
                         }
@@ -486,7 +453,6 @@ namespace ClimbTogether.Dev
                     }
                     case "killnear":
                     {
-                        // kill the nearest GameEntity whose name contains the fragment (within 30 m of any player)
                         string want = parts.Length > 1 ? parts[1] : "Barrel";
                         GameEntity best = null; float bd = 30f * 30f;
                         foreach (var ge in UnityEngine.Object.FindObjectsByType<GameEntity>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -516,14 +482,13 @@ namespace ClimbTogether.Dev
                     case "time":
                         CtLog.Info($"[Dev] time: timeScale={Time.timeScale} paused={CL_GameManager.gMan.isPaused} realtime={Time.realtimeSinceStartup:F1} gameTime={Time.time:F1}");
                         break;
-                    // ---- gamemode lobby (UI/Lobby): setup screen sync, per-player loadouts, ready/play
                     case "gmopen": UI.Lobby.LobbyDev.OpenSetup(parts.Length > 1 ? parts[1] : ""); break;
                     case "gmback": UI.Lobby.LobbyActions.Back(); break;
                     case "gmsetting": UI.Lobby.LobbyActions.SetSetting(parts.Length > 1 ? parts[1] : "hardmode", parts.Length < 3 || parts[2] != "off"); break;
                     case "gmtrinket": UI.Lobby.LobbyActions.ToggleTrinket(parts.Length > 1 ? parts[1] : ""); break;
                     case "gmready": UI.Lobby.LobbyActions.PressPlay(); break;
                     case "gmplay": UI.Lobby.LobbyActions.PressPlay(); break;
-                    case "uiclick": CtLog.Info("[Dev] uiclick " + UI.Lobby.UiClicks.Click(action.Length > 8 ? action.Substring(8) : "play")); break; // real EventSystem click: play | back | trinket NAME
+                    case "uiclick": CtLog.Info("[Dev] uiclick " + UI.Lobby.UiClicks.Click(action.Length > 8 ? action.Substring(8) : "play")); break;
                     case "gmstatus": CtLog.Info("[Dev] lobby: " + UI.Lobby.LobbyDebug.Describe()); break;
                     case "gmdump": UI.Lobby.LobbyDev.Dump(); break;
                     case "trinketscan": UI.Lobby.LobbyDev.TrinketScan(); break;
@@ -552,7 +517,6 @@ namespace ClimbTogether.Dev
                     case "cleargrapple":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.ClearGrapple(player));
                         break;
-                    // ---- play-test 3 (Entities): scissors projectile, movable turrets, vent thing (EntitiesDebugPlaytest3.cs)
                     case "scissorsinfo":
                         CtLog.Info("[Dev] scissors: " + Game.Entities.EntitiesDebug.ScissorsInfo());
                         break;
@@ -593,7 +557,6 @@ namespace ClimbTogether.Dev
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
                     case "hitvent":
-                        // "hitvent [amount] [grab]": grab = only if an arm is holding someone
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitVent(player,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1f,
                             parts.Length > 2 && parts[2] == "grab"));
@@ -602,7 +565,6 @@ namespace ClimbTogether.Dev
                     case "lookaway":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.LookAtVent(player, parts[0] == "lookaway"));
                         break;
-                    // play-test 5: interactable entities audit, moth riding, gantry aim (EntitiesDebugInteract.cs)
                     case "interactscan":
                         CtLog.Info("[Dev] interactscan: " + Game.Entities.EntitiesDebug.InteractScan());
                         break;
@@ -621,14 +583,13 @@ namespace ClimbTogether.Dev
                     case "grabprop":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabEntityProp(player));
                         break;
-                    // Core play-test pass (EntitiesDebugCore.cs)
                     case "proxyinfo":
                         CtLog.Info("[Dev] proxyinfo: " + Game.Entities.EntitiesDebug.ProxyInfo());
                         break;
                     case "walls":
                         CtLog.Info("[Dev] walls:" + Game.Entities.EntitiesDebug.Walls());
                         break;
-                    case "hitpart":    // hitpart ENTITY PART [amount]: local player's hit on an entity hitbox (puppets forward it)
+                    case "hitpart":
                         CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitPart(player, parts.Length > 1 ? parts[1] : "Turret", parts.Length > 2 ? parts[2] : "Gun",
                             parts.Length > 3 ? float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) : 3f));
                         break;
@@ -638,7 +599,7 @@ namespace ClimbTogether.Dev
                     case "turretstate":
                         CtLog.Info("[Dev] turretstate:" + Game.Entities.EntitiesDebug.TurretState());
                         break;
-                    case "encounters": // host: player trigger zones that start entity encounters, run for remote players too ("encounters off|on")
+                    case "encounters":
                         if (parts.Length > 1) Game.Entities.EncounterZones.Enabled = parts[1] != "off";
                         CtLog.Info("[Dev] encounters: " + Game.Entities.EntitiesDebug.Encounters());
                         break;
@@ -656,11 +617,8 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] aims:" + Game.Entities.EntitiesDebug.Aims(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 120f));
                         break;
-                    // ---- end play-test 3
                     case "tpobj":
                     {
-                        // teleport next to the nearest active component whose type name equals the argument
-                        // (e.g. UT_Door, UT_TriggerZone, ENV_RoachTrader, ENV_Barterer, ENV_Recycler, OS_Computer_Interface)
                         string want = parts.Length > 1 ? parts[1] : "UT_Door";
                         MonoBehaviour best = null; float bd = float.MaxValue;
                         foreach (var c in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -678,7 +636,6 @@ namespace ClimbTogether.Dev
                     }
                     case "doors":
                     {
-                        // door states within R m (default 40) + gate counters
                         float r = parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 40f;
                         var sb = new StringBuilder();
                         foreach (var d in UnityEngine.Object.FindObjectsByType<UT_Door>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -692,7 +649,6 @@ namespace ClimbTogether.Dev
                     }
                     case "bazaar":
                     {
-                        // sale items ("unpurchased") within 40 m and their replication ids
                         var sb = new StringBuilder();
                         int n = 0;
                         foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -709,7 +665,6 @@ namespace ClimbTogether.Dev
                     case "status":
                         CtLog.Info("[SelfTest] " + Status());
                         break;
-                    // ---- per-player artifact altar (Game/Interact/ArtifactAltar.cs) ----
                     case "altars":
                         CtLog.Info("[Dev] altars:" + Game.Interact.ArtifactAltar.Describe(player.transform.position));
                         break;
@@ -719,7 +674,6 @@ namespace ClimbTogether.Dev
                     case "takeartifact":
                         CtLog.Info("[Dev] " + Game.Interact.ArtifactAltar.Take(player, parts.Length > 1 && int.TryParse(parts[1], out int ai) ? ai : 0));
                         break;
-                    // ---- per-player guaranteed items (Game/Interact/PerPlayerItems*.cs) ----
                     case "itemscan":
                         CtLog.Info("[Dev] itemscan: " + Game.Interact.PerPlayerItemsScan.Run(parts.Length > 1 ? parts[1] : null));
                         break;
@@ -729,7 +683,6 @@ namespace ClimbTogether.Dev
                         break;
                     case "tpppitem":
                     {
-                        // "tpppitem [prefab fragment]": stand next to the nearest active per-player item (original or copy) and look at it
                         Item_Object best = null; float bd = float.MaxValue;
                         foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                         {
@@ -739,7 +692,6 @@ namespace ClimbTogether.Dev
                             if (d < bd) { bd = d; best = io; }
                         }
                         if (best == null) { CtLog.Warn("[Dev] no per-player item in active levels"); return; }
-                        // stand ~1.6 m away on the side with a clear line of sight and look down at the item (screenshots)
                         var target = best.transform.position;
                         var stand = target + Vector3.up * 0.8f;
                         for (int k = 0; k < 8; k++)
@@ -759,7 +711,6 @@ namespace ClimbTogether.Dev
                     }
                     case "tptag":
                     {
-                        // "tptag tag": stand on the nearest world item carrying that item tag (e.g. artifact), any distance
                         string tag = parts.Length > 1 ? parts[1] : "artifact";
                         Item_Object best = null; float bd = float.MaxValue;
                         foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -774,13 +725,11 @@ namespace ClimbTogether.Dev
                         break;
                     }
                     case "itemorigin":
-                        // "itemorigin [fragment] [R]": hierarchy path (with component types) of active world items near the player
                         CtLog.Info("[Dev] itemorigin: " + Game.Interact.PerPlayerItemsScan.Origins(player.transform.position,
                             parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 60f));
                         break;
                     case "chamber":
                     {
-                        // "chamber enter|leave|status": the nearest bazaar hatch's UT_ChamberLoader (Interact/Chambers.cs)
                         string what = parts.Length > 1 ? parts[1] : "status";
                         var l = Game.Interact.Chambers.NearestLoader(player.transform.position);
                         if (what == "enter" && l != null) l.EnterChamber();
@@ -795,7 +744,6 @@ namespace ClimbTogether.Dev
                         break;
                     case "compscan":
                     {
-                        // "compscan Type": level / chamber prefabs containing that component (writes ct-logs/compscan.txt)
                         string res = Game.Interact.PerPlayerItemsScan.Components(parts.Length > 1 ? parts[1] : "ENV_RoachTrader");
                         string file = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs", "compscan.txt");
                         System.IO.File.AppendAllText(file, $"== {(parts.Length > 1 ? parts[1] : "ENV_RoachTrader")}{res}\n");
@@ -804,7 +752,6 @@ namespace ClimbTogether.Dev
                     }
                     case "replacers":
                     {
-                        // CL_GameManager.replacementScopes (perks/trinkets/events that swap spawned entities, e.g. food bar → beans)
                         var sb = new StringBuilder();
                         var gm = CL_GameManager.gMan;
                         if (gm?.replacementScopes != null)
@@ -829,8 +776,6 @@ namespace ClimbTogether.Dev
                     }
                     case "pickupall":
                     {
-                        // "pickupall [all] [R]": pick up every per-player item (or every item) within R m (default 8) into the
-                        // bag, like a greedy player (tests that copies are real world items and the reservation)
                         int n = 0;
                         bool any = parts.Length > 1 && parts[1] == "all";
                         float pr = parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 8f;
@@ -842,15 +787,13 @@ namespace ClimbTogether.Dev
                             var ni = io.GetComponent<NetObject>();
                             CtLog.Info($"[Dev] pickupall: {io.itemData.prefabName} id={(ni != null ? ni.Id.ToString() : "-")}");
                             Inventory.instance.AddItemToHand(io.itemData, player.hands[n % 2]);
-                            if (io.itemData.inventory != null) { io.gameObject.SetActive(false); n++; }   // like ENT_Player.Interact
+                            if (io.itemData.inventory != null) { io.gameObject.SetActive(false); n++; }
                         }
                         CtLog.Info($"[Dev] pickupall: {n} item(s) | {Game.Interact.Items.Describe()}");
                         break;
                     }
                     case "spawnitem":
                     {
-                        // "spawnitem Prefab|fragment": drop a fresh item 1 m in front of the player (replicated by the item
-                        // adoption); then "pickup". Default: the first flashlight (Item_Object_Flashlight) in the asset database.
                         string pf = parts.Length > 1 ? parts[1] : "";
                         Item_Object asset = pf.Length > 0 ? CL_AssetManager.GetItemObjectPrefab(pf) : null;
                         var names = new StringBuilder();
@@ -878,7 +821,6 @@ namespace ClimbTogether.Dev
                     }
                     case "swaphands":
                     {
-                        // the vanilla "Hand-Swap" key (Inventory.SwapHands): moves the held item to the other hand
                         AccessTools.Method(typeof(Inventory), "SwapHands")?.Invoke(Inventory.instance, null);
                         var h = Inventory.instance.itemHands;
                         CtLog.Info($"[Dev] swaphands -> L={h[0].currentItem?.prefabName ?? "-"} R={h[1].currentItem?.prefabName ?? "-"} | {Game.Interact.Items.Describe()}");
@@ -886,7 +828,6 @@ namespace ClimbTogether.Dev
                     }
                     case "held":
                     {
-                        // replicated held items of every remote player (prefab, lamp on, intensity), hands + body lamp
                         var sb = new StringBuilder();
                         foreach (var rp in Game.Players.RemotePlayers.All.Values)
                         {
@@ -899,83 +840,81 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] held: " + (sb.Length == 0 ? "no remote players" : sb.ToString()));
                         break;
                     }
-                    // ---- sprite hands on remote avatars (Players/RemoteHands, HandSprites*) ----
-                    case "handsinfo":   // dump the local hand rig (renderers, materials, layers, animator, cosmetics) -> ct-logs/handsinfo.txt
+                    case "handsinfo":
                         CtLog.Info("[Dev] handsinfo: " + Game.Players.HandSpritesDebug.DumpLocalRig(parts.Length > 1 ? parts[1] : ""));
                         break;
-                    case "hands":       // remote sprite hands (style, skins, shown, sprite / item + animator state); "hands dump [suffix]" -> ct-logs/remotehands*.txt
+                    case "hands":
                         CtLog.Info("[Dev] hands: " + (parts.Length > 1 && parts[1] == "dump"
                             ? Game.Players.HandSpritesDebug.DumpRemote(parts.Length > 2 ? parts[2] : "")
                             : Game.Players.HandSpritesDebug.Describe()));
                         break;
-                    case "useitem":     // useitem [hand 0/1] [hold s]: use the item in that hand (fire down, up after hold s; default 0, 0.1)
+                    case "useitem":
                         CtLog.Info("[Dev] useitem: " + Game.Players.HandSpritesDebug.UseItem(parts.Length > 1 ? int.Parse(parts[1]) : 0,
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0.1f));
                         break;
-                    case "grabhold":    // grabhold [0|1|both]: grab the nearest handhold (not a rope) within 3.5 m
+                    case "grabhold":
                         CtLog.Info("[Dev] grabhold: " + Game.Players.HandSpritesDebug.GrabHold(parts.Length > 1 && parts[1] != "both" ? int.Parse(parts[1]) : -1));
                         break;
-                    case "tphold":      // tphold [radius] [up]: stand below/in front of the nearest wall handhold (radius m, default 25; searched from up m above the feet)
+                    case "tphold":
                         CtLog.Info("[Dev] tphold: " + Game.Players.HandSpritesDebug.TpHold(
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 25f,
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 1.5f));
                         break;
-                    case "tpbehind":    // tpbehind [dist] [side]: dist m behind the nearest remote player (default 2.5), side m to their right, facing their way
+                    case "tpbehind":
                         CtLog.Info("[Dev] tpbehind: " + Game.Players.HandSpritesDebug.TpBehind(
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 2.5f,
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
-                    case "handskinsend": // handskinsend <id|off>: replicate that hand cosmetic id instead of the real one (observer fallback test)
+                    case "handskinsend":
                         Game.Players.HandLook.DebugSkinOverride = parts.Length > 1 && parts[1] != "off" ? parts[1] : null;
                         CtLog.Info("[Dev] handskinsend: " + (Game.Players.HandLook.DebugSkinOverride ?? "off"));
                         break;
-                    case "handscan":    // handscan [tolerance]: every item view model, remote size vs the owner's on-screen size -> ct-logs/handscan.txt
+                    case "handscan":
                         CtLog.Info("[Dev] handscan: " + Game.Players.HandScan.ScanAll(parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1.3f));
                         break;
-                    case "handforce":   // handforce <prefab|off> [hand]: draw that item in the nearest remote player's hand (default hand 1)
+                    case "handforce":
                         CtLog.Info("[Dev] handforce: " + Game.Players.HandSpritesDebug.ForceItem(parts.Length > 1 ? parts[1] : "off", parts.Length > 2 ? int.Parse(parts[2]) : 1));
                         break;
-                    case "handlegacy":  // handlegacy on|off: size newly built item rigs like 0.3.3 (before/after comparisons)
+                    case "handlegacy":
                         Game.Players.HandScan.LegacySizing = parts.Length > 1 && parts[1] == "on";
                         CtLog.Info("[Dev] handlegacy: " + Game.Players.HandScan.LegacySizing);
                         break;
-                    case "triggerkill": // kill the local player from inside a physics trigger callback (like a kill volume)
+                    case "triggerkill":
                         CtLog.Info("[Dev] triggerkill: " + Game.Players.TriggerKiller.Spawn());
                         break;
-                    case "leave":       // leave the session (the other side sees the player leave)
+                    case "leave":
                         CtLog.Info("[Dev] leave: leaving the session");
                         SessionControl.Leave();
                         break;
-                    case "handdefer":   // handdefer on|off: off = build the killcam corpse hands immediately (0.3.3 bug repro)
+                    case "handdefer":
                         Game.Players.RemoteHand.DeferStatic = !(parts.Length > 1 && parts[1] == "off");
                         CtLog.Info("[Dev] handdefer: " + Game.Players.RemoteHand.DeferStatic);
                         break;
-                    case "handcycle":   // handcycle [interval s] [hand]: every item view model in turn in the nearest remote hand -> ct-logs/handcycle.txt
+                    case "handcycle":
                         CtLog.Info("[Dev] handcycle: " + Game.Players.HandSpritesDebug.CycleItems(
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0.25f, parts.Length > 2 ? int.Parse(parts[2]) : 1));
                         break;
-                    case "lookhands":   // aim the camera (yaw + pitch) at the nearest remote player's hands; "lookhands head" at the head
+                    case "lookhands":
                         CtLog.Info("[Dev] lookhands: " + Game.Players.HandSpritesDebug.LookAtRemote(parts.Length > 1 && parts[1] == "head"));
                         break;
-                    case "handskins":   // hand cosmetics known here: id(palette count)
+                    case "handskins":
                         CtLog.Info("[Dev] handskins: " + Game.Players.HandSpritesDebug.ListSkins());
                         break;
-                    case "handskin":    // handskin <id|none> [palette] [hand 0/1]: put a hand cosmetic on the local hands (not saved)
+                    case "handskin":
                         CtLog.Info("[Dev] handskin: " + Game.Players.HandSpritesDebug.SetLocalSkin(parts.Length > 1 ? parts[1] : "none",
                             parts.Length > 2 ? int.Parse(parts[2]) : -1, parts.Length > 3 ? int.Parse(parts[3]) : -1));
                         break;
-                    // ---- death mass life cycle / hatches (MassProgression, Hatches) ----
                     case "massscan":
                         CtLog.Info("[Dev] massscan: " + MassScan.Run(parts.Length > 1 ? parts[1] : ""));
                         break;
-                    case "doorgates": // every gated / missed door-closing player zone in all level prefabs -> ct-logs/doorgates.txt
+                    case "doorgates":
                         CtLog.Info("[Dev] doorgates: " + MassScan.DoorGates());
                         break;
-                    case "tplevel":   // tplevel NameFragment [up]: spawn point of the first loaded level matching
+                    case "tplevel":
                         CtLog.Info("[Dev] " + MassScan.TeleportToLevel(player, parts.Length > 1 ? parts[1] : "Interlude",
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
-                    case "tpname":    // tpname Name Fragment With Spaces [dist]: next to the nearest active object whose name matches
+                    case "tpname":
                     {
                         float dist = 2f;
                         int last = parts.Length;
@@ -984,62 +923,60 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] " + MassScan.TeleportToNamed(player, frag, dist));
                         break;
                     }
-                    case "press":     // press NameFragment: press the nearest CL_Button whose name matches (as the local player)
+                    case "press":
                         CtLog.Info("[Dev] " + MassScan.Press(player, parts.Length > 1 ? parts[1] : "Prop_Button_02_Switch"));
                         break;
-                    case "mass":      // mass flags + session / per-peer world-script state (MassGate)
+                    case "mass":
                         CtLog.Info("[Dev] mass: " + Game.Entities.MassGate.DescribeState() + " | " + Game.Entities.MassLevels.Describe());
                         break;
-                    case "tpseal":    // tpseal [dist]: in front of the first active seal button (Silos→Pipeworks large hatch)
+                    case "tpseal":
                         CtLog.Info("[Dev] " + Game.Interact.Hatches.DevGoSeal(player, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1.2f));
                         break;
-                    case "pressseal": // press the first active seal button as the local player
+                    case "pressseal":
                         CtLog.Info("[Dev] " + Game.Interact.Hatches.DevPressSeal(player));
                         break;
-                    case "tphatch":   // tphatch [dy]: into (or dy m above) the nearest animator-hatch close trigger
+                    case "tphatch":
                         CtLog.Info("[Dev] " + Game.Interact.Hatches.DevGoHatchTrigger(player, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
-                    case "tplift":    // tplift [m]: into the nearest lift cabin, or m metres beside it
+                    case "tplift":
                         CtLog.Info("[Dev] " + Game.Interact.Lifts.DevGoLift(player, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
-                    case "presslift": // press the nearest lift's start button as the local player
+                    case "presslift":
                         CtLog.Info("[Dev] " + Game.Interact.Lifts.DevPressLift(player));
                         break;
-                    case "lifts":     // lift state (segment, lerp, who is outside) + counters
+                    case "lifts":
                         CtLog.Info("[Dev] lifts: " + Game.Interact.Lifts.Dump(player.transform.position) + " | " + Game.Interact.Lifts.Describe());
                         break;
-                    case "hatches":   // hatches [R]: seal buttons + door-like animator bools within R m (default 60)
+                    case "hatches":
                         CtLog.Info("[Dev] hatches: " + Game.Interact.Hatches.Dump(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f) + " | " + Game.Interact.Hatches.Describe() + " | " + Game.Interact.Doors.Describe());
                         break;
-                    // ---- admin moves / run-end saves (Game/Players/AdminMoves.cs, World/ProgressionGuards.cs) ----
-                    case "cmd":       // cmd <console line>: run a game console line, e.g. "cmd ct_respawn all" ("-ct-do" splits on ';')
+                    case "cmd":
                         if (CommandConsole.instance == null) { CtLog.Warn("[Dev] no console"); break; }
                         CommandConsole.instance.ExecuteCommand(action.Substring(4), false);
                         break;
-                    case "saves":     // run-end save state: runHasEnded, allowed, saves written, save folder
+                    case "saves":
                         CtLog.Info($"[Dev] saves: runHasEnded={CL_GameManager.runHasEnded} allowed={Game.World.ProgressionGuards.RunEndSaveAllowed} written={Game.World.ProgressionGuards.RunEndSaves} folder={ShipmatesIO.PersistentDataPath}");
                         break;
-                    // ---- group transits: Hadal Diver dive / teleport (Game/World/GroupTransit*.cs, Dev/DiverScan.cs) ----
-                    case "diverscan": // diverscan [levelFilter]: branch generators / teleporters / diver wiring -> ct-logs/diverscan.txt
+                    case "diverscan":
                         CtLog.Info("[Dev] diverscan: " + DiverScan.Run(parts.Length > 1 ? parts[1] : ""));
                         break;
-                    case "diver":       // group transit state (diver, local / host stages, branches)
+                    case "diver":
                         CtLog.Info("[Dev] diver: " + Game.World.GroupTransit.Describe());
                         break;
-                    case "diversummon": // what the lever's timer does: HadalDiver_Root.SetActive(true) on this machine
+                    case "diversummon":
                         CtLog.Info("[Dev] " + Game.World.GroupTransit.DevSummon());
                         break;
-                    case "diverboard":  // jump into the pull zone (the vanilla trigger fires by physics)
+                    case "diverboard":
                         CtLog.Info("[Dev] " + Game.World.GroupTransit.DevBoard(player));
                         break;
-                    case "diverdomain": // run the EnterDomain chain as the local player's own trigger
+                    case "diverdomain":
                         CtLog.Info("[Dev] " + Game.World.GroupTransit.DevDomain(player));
                         break;
-                    case "diverexit":   // climb to the head's teleport trigger ("Trigger - Exit" + head target radius)
+                    case "diverexit":
                         CtLog.Info("[Dev] " + Game.World.GroupTransit.DevExit(player));
                         break;
-                    case "massstop":    // host: death mass inactive and 200 m down (session-wide write), for level-tester runs
+                    case "massstop":
                     {
                         var f = DEN_DeathFloor.instance;
                         if (f == null) { CtLog.Warn("[Dev] no death mass"); break; }
@@ -1048,110 +985,103 @@ namespace ClimbTogether.Dev
                         CtLog.Info($"[Dev] mass stopped at y {f.transform.position.y:F1} active={f.IsActive()}");
                         break;
                     }
-                    // ---- breakroom respawn rule + Abyss nearest-player mass chase (logic in Dev/AbyssScan.cs,
-                    //      Game/Players/RespawnRule.cs, Game/Entities/MassAbyss.cs) ----
-                    case "abyssscan":   // what chases in the Abyss: mass / DEN_Face prefabs, spawners, face controllers -> ct-logs/abyssscan.txt
+                    case "abyssscan":
                         CtLog.Info("[Dev] " + AbyssScan.Run());
                         break;
-                    case "abyss":       // runtime: mass, live faces, local region, chase rule
+                    case "abyss":
                         CtLog.Info("[Dev] abyss: " + AbyssScan.Runtime());
                         break;
-                    case "massrel":     // host: "massrel DY [off]" mass active (or parked), DY metres relative to the local player (rubber band off, speed ~0)
+                    case "massrel":
                     {
                         var f = DEN_DeathFloor.instance;
                         if (f == null) { CtLog.Warn("[Dev] no death mass"); break; }
                         float dy = parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : -30f;
                         f.SetHeight(player.transform.position.y + dy);
-                        f.SetActive(!(parts.Length > 2 && parts[2] == "off"));   // "off": parked (no kill), players may be below it
+                        f.SetActive(!(parts.Length > 2 && parts[2] == "off"));
                         f.SetSpeedMultiplier(0.02f);
                         f.SetRubberbandActive(false);
                         CtLog.Info($"[Dev] mass at y {f.transform.position.y:F1} (me {player.transform.position.y:F1}) active={f.IsActive()}");
                         break;
                     }
-                    case "massbetween": // host: "massbetween F" park the mass (inactive) at lerp(lowest, highest player y, F)
+                    case "massbetween":
                         CtLog.Info("[Dev] " + AbyssScan.MassBetween(parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0.7f));
                         break;
-                    case "tpfloor":     // "tpfloor NameFragment": the floor under that loaded level's spawn point
+                    case "tpfloor":
                         CtLog.Info("[Dev] tpfloor: " + AbyssScan.TpFloor(player, parts.Length > 1 ? parts[1] : "Intro"));
                         break;
-                    case "faces":       // distance of every living player to every active DEN_Face
+                    case "faces":
                         CtLog.Info("[Dev] faces: " + AbyssScan.FaceDistances());
                         break;
-                    case "tpspot":      // "tpspot NameFragment": the breakroom respawn spot of that loaded level
+                    case "tpspot":
                         CtLog.Info("[Dev] " + Game.Players.RespawnRule.DevTeleport(player, parts.Length > 1 ? parts[1] : "Shaft_Intro"));
                         break;
                     case "respawnstate":
                         CtLog.Info("[Dev] respawn: " + Game.Players.RespawnRule.Describe());
                         break;
-                    // ---- scripted world effects + interactables audit (Game/Interact/WorldFx*.cs, Dev/LevelProbe.cs, Dev/InteractAudit.cs) ----
-                    case "findtext":  // findtext FRAG: level objects / strings / UnityEvent args containing FRAG -> ct-logs/findtext.txt
+                    case "findtext":
                         CtLog.Info("[Dev] findtext: " + LevelProbe.FindText(action.Length > 9 ? action.Substring(9) : ""));
                         break;
-                    case "leveldump": // leveldump LEVEL [PATH]: hierarchy + components + event wiring -> ct-logs/leveldump-LEVEL.txt
+                    case "leveldump":
                         CtLog.Info("[Dev] leveldump: " + LevelProbe.Dump(parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : ""));
                         break;
-                    case "assetdump": // assetdump FRAG: fields of ScriptableObjects (regions, subregions...) -> ct-logs/assetdump.txt
+                    case "assetdump":
                         CtLog.Info("[Dev] assetdump: " + LevelProbe.AssetDump(parts.Length > 1 ? parts[1] : ""));
                         break;
-                    case "interactaudit": // every interactive type + where it occurs -> ct-logs/interactaudit.tsv
+                    case "interactaudit":
                         CtLog.Info("[Dev] interactaudit: " + InteractAudit.Run());
                         break;
-                    case "eventtargets": // eventtargets TypeA,TypeB: aggregated UnityEvent targets of those components in all levels
+                    case "eventtargets":
                         CtLog.Info("[Dev] eventtargets: " + InteractAudit.EventTargets(parts.Length > 1 ? parts[1] : "UT_ItemInteractor"));
                         break;
-                    case "insertuse": // insertuse [pathFrag]: use the held item on the nearest UT_ItemInteractor / UT_InsertableItem
+                    case "insertuse":
                         CtLog.Info("[Dev] insertuse: " + InteractAuditDev.InsertUse(player, action.Length > 10 ? action.Substring(10) : ""));
                         break;
-                    case "recharge":  // recharge the held item at the nearest UT_ItemRecharger
+                    case "recharge":
                         CtLog.Info("[Dev] recharge: " + InteractAuditDev.RechargeHeld(player));
                         break;
-                    case "objpos":    // objpos NameFrag: level-local positions (moving geometry comparisons between peers)
+                    case "objpos":
                         CtLog.Info("[Dev] objpos: " + InteractAuditDev.ObjPos(action.Length > 7 ? action.Substring(7) : ""));
                         break;
-                    case "objstate":  // objstate PathFrag: active / insert / door / lever state of matching objects
+                    case "objstate":
                         CtLog.Info("[Dev] objstate: " + InteractAuditDev.ObjState(action.Length > 9 ? action.Substring(9) : ""));
                         break;
-                    case "objenable": // objenable PathFrag: activate the first inactive object matching (seed-gated props)
+                    case "objenable":
                         CtLog.Info("[Dev] objenable: " + InteractAuditDev.ObjEnable(action.Length > 10 ? action.Substring(10) : ""));
                         break;
-                    case "syncstats": // counters of the audit fixes (world FX replay, item inserts, mover phase)
+                    case "syncstats":
                         CtLog.Info($"[Dev] syncstats: {Game.Interact.WorldFxSpawns.Describe()} | {Game.Interact.ItemInserts.Describe()} | {Game.Interact.MoverPhase.Describe()}");
                         break;
-                    case "moverkick": // moverkick NameFrag: desync this machine's looping path movers (phase sync check)
+                    case "moverkick":
                         CtLog.Info("[Dev] moverkick:" + InteractAuditDev.MoverKick(parts.Length > 1 ? parts[1] : "Crusher"));
                         break;
-                    case "firezone":  // firezone Zone Name [peer]: that player's body (local or proxy) enters the nearest matching UT_TriggerZone
+                    case "firezone":
                         CtLog.Info("[Dev] firezone: " + WorldFxDev.FireZone(player, parts));
                         break;
-                    case "fxstate":   // fxstate [cloneName]: world FX replay counters, live session events, active vignettes
+                    case "fxstate":
                         CtLog.Info("[Dev] fxstate: " + WorldFxDev.FxState(parts.Length > 1 ? parts[1] : ""));
                         break;
-                    case "prefabdump": // prefabdump Name: hierarchy + wiring of a root prefab -> ct-logs/prefabdump-Name.txt
+                    case "prefabdump":
                         CtLog.Info("[Dev] prefabdump: " + WorldFxDev.PrefabDump(parts.Length > 1 ? parts[1] : ""));
                         break;
-                    // ---- Core: breakables + zone relay (Dev/CoreDev.cs) ----
-                    case "hitbreak":      // hitbreak NameFrag [amount]: the local player hits the nearest active UT_Damage whose name matches (like a hammer swing)
+                    case "hitbreak":
                         CtLog.Info("[Dev] hitbreak: " + CoreDev.HitBreak(player, parts.Length > 1 ? parts[1] : "ElectricalBox", parts.Length > 2 && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ha) ? ha : 1f));
                         break;
-                    case "zonerelayscan": // zonerelayscan [levelFilter]: player zones relayed / blocked / gated in all level prefabs -> ct-logs/zonerelay.txt
+                    case "zonerelayscan":
                         CtLog.Info("[Dev] zonerelayscan: " + Game.Interact.ZoneRelay.Scan(parts.Length > 1 ? parts[1] : ""));
                         break;
-                    case "boxstate":      // boxstate [NameFrag]: live UT_Damage health / dead, toggle, closed bollards of the controller it drives
+                    case "boxstate":
                         CtLog.Info("[Dev] boxstate: " + CoreDev.BoxState(parts.Length > 1 ? parts[1] : "ElectricalBox"));
                         break;
-                    case "hitglass":      // hitglass [amount]: the local player hits the nearest FX_Glass pane at its centre
+                    case "hitglass":
                         CtLog.Info("[Dev] hitglass: " + CoreDev.HitGlass(player, parts.Length > 1 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ga) ? ga : 5f));
                         break;
-                    case "glassstate":    // shattered regions of the glass panes within 40 m
+                    case "glassstate":
                         CtLog.Info("[Dev] glassstate: " + CoreDev.GlassStates(player));
                         break;
-                    case "zwalls":        // deathwalls: started, point index, level-local position
+                    case "zwalls":
                         CtLog.Info("[Dev] walls: " + CoreDev.Walls());
                         break;
-                    // ---- end Core
-                    // ---- end scripted world effects + interactables audit
-                    // ---- Endless Abyss: door closers, start, skyboxes (Dev/AbyssDev.cs, Dev/DoorCloserScan.cs) ----
-                    case "tpzone":      // tpzone NameFragment [fwd]: onto the floor of the nearest active trigger zone with that name
+                    case "tpzone":
                     {
                         float fz = 0f;
                         int last = parts.Length;
@@ -1159,41 +1089,40 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] " + AbyssDev.TeleportIntoZone(player, parts.Length > 1 ? string.Join(" ", parts, 1, last - 1) : "Trigger", fz));
                         break;
                     }
-                    case "zones":       // zones [R]: active player trigger zones nearby (bounds, run-once, gated)
+                    case "zones":
                         CtLog.Info("[Dev] zones:" + AbyssDev.Zones(player.transform.position, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f));
                         break;
-                    case "doorclosers": // every door / hatch / level closer behind the players in all level prefabs -> ct-logs/doorclosers.txt
+                    case "doorclosers":
                         CtLog.Info("[Dev] doorclosers: " + DoorCloserScan.Run());
                         break;
-                    case "tpentry":     // tpentry LevelFragment [m]: to that level's entrance, m metres toward its exit
+                    case "tpentry":
                         CtLog.Info("[Dev] " + AbyssDev.TeleportToEntrance(player, parts.Length > 1 ? parts[1] : "Breakroom", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 2f));
                         break;
-                    case "lookname":    // lookname Fragment: turn toward the nearest object with that name (remembered for lookback)
+                    case "lookname":
                         CtLog.Info("[Dev] " + AbyssDev.LookAtNamed(player, parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : "Skybox"));
                         break;
-                    case "comps":       // comps TypeName: live components of that type (position, root, level)
+                    case "comps":
                         CtLog.Info("[Dev] comps: " + AbyssDev.Components(parts.Length > 1 ? parts[1] : "DEN_PathSteerer"));
                         break;
-                    case "lookback":    // turn toward the spot of the last lookname
+                    case "lookback":
                         CtLog.Info("[Dev] " + AbyssDev.LookBack(player));
                         break;
-                    case "fissures":    // warp fissures: state, open amount, cheat flag
+                    case "fissures":
                         CtLog.Info("[Dev] fissures: " + AbyssDev.Fissures());
                         break;
-                    case "skyboxes":    // WorldLoader skyboxes (the Endless Abyss nest)
+                    case "skyboxes":
                         CtLog.Info("[Dev] skyboxes: " + AbyssDev.Skyboxes());
                         break;
-                    // ---- pings + death notices (UI/Pings.cs, UI/DeathNotices.cs) ----
-                    case "ping":        // ping where the camera looks (same path as the ping key, minus the input gates)
+                    case "ping":
                         CtLog.Info("[Dev] ping: " + UI.Pings.PingFromCamera());
                         break;
-                    case "pingat":      // pingat X Y Z: ping at a world position (this machine's world space)
+                    case "pingat":
                         CtLog.Info("[Dev] pingat: " + UI.Pings.RequestAt(new Vector3(
                             float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
                             float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture),
                             float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture))));
                         break;
-                    case "pingrel":     // pingrel FWD UP [RIGHT]: ping relative to the local player (metres along its yaw)
+                    case "pingrel":
                     {
                         var f = player.transform.forward; f.y = 0f; f.Normalize();
                         var rgt = Vector3.Cross(Vector3.up, f);
@@ -1203,21 +1132,21 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] pingrel: " + UI.Pings.RequestAt(player.transform.position + f * pf + Vector3.up * pu + rgt * pr));
                         break;
                     }
-                    case "pings":       // active pings with their screen placement (on-screen / edge arrow) and distance
+                    case "pings":
                         CtLog.Info("[Dev] pings: " + UI.Pings.Describe());
                         break;
-                    case "pitch":       // pitch D: look D degrees down (negative = up), keeping the yaw
+                    case "pitch":
                         player.SetPlayerRotation(new Vector3(float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), player.transform.eulerAngles.y, 0f));
                         break;
-                    case "adminrespawn": // host: admin-respawn peer N (default 1) next to the default anchor (same as ct_respawn)
+                    case "adminrespawn":
                         CtLog.Info("[Dev] adminrespawn: " + Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KRespawn,
                             new[] { parts.Length > 1 ? byte.Parse(parts[1]) : (byte)1 }, Game.Players.AdminMoves.DefaultAnchor()));
                         break;
-                    case "pinggate":    // would the ping key be accepted right now?
+                    case "pinggate":
                         CtLog.Info("[Dev] pinggate: " + (UI.Pings.InputAllowed(out var why) ? "allowed" : "blocked: " + why) + " key=" + UI.UiConfig.PingKeyValue);
                         break;
-                    case "mousebinds":  // Rewired mouse map of player 0: which element is bound to which action (is MMB free?)
-                    case "keybinds":    // same for the keyboard map
+                    case "mousebinds":
+                    case "keybinds":
                     {
                         var sb = new StringBuilder();
                         var rp = Rewired.ReInput.isReady ? Rewired.ReInput.players.GetPlayer(0) : null;
@@ -1233,28 +1162,26 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] " + parts[0] + ":" + sb);
                         break;
                     }
-                    case "killas":      // killas TYPE: kill the local player with that death type (death notice wording)
+                    case "killas":
                         player.Kill(parts.Length > 1 ? parts[1] : "", null);
                         break;
                     default:
-                        // player grabbing (Dev/PlayerGrabDev.cs)
                         string grab = player != null ? PlayerGrabDev.Run(parts, player) : null;
                         if (grab != null) { CtLog.Info("[Dev] " + parts[0] + ": " + grab); break; }
-                        // item pickups / thrown objects (Dev/ItemsDev.cs)
                         string itemDev = player != null ? ItemsDev.Run(parts, player) : null;
                         if (itemDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + itemDev); break; }
-                        string flow = WorldFlowDev.Run(parts, player); // lift gate / restart avatars (Dev/WorldFlowDev.cs)
+                        string flow = WorldFlowDev.Run(parts, player);
                         if (flow != null) { CtLog.Info("[Dev] " + parts[0] + ": " + flow); break; }
-                        string creature = player != null ? CreatureDev.Run(parts, player) : null;   // Dev/CreatureDev.cs
+                        string creature = player != null ? CreatureDev.Run(parts, player) : null;
                         if (creature != null) { CtLog.Info("[Dev] " + parts[0] + ": " + creature); break; }
-                        string eco = EconomyDev.Run(parts, player); if (eco != null) { CtLog.Info("[Dev] " + parts[0] + ": " + eco); break; } // Dev/EconomyDev.cs
-                        string hitKeys = ImpactDev.Run(parts, player) ?? UI.KeyBindsDev.Run(parts); if (hitKeys != null) { CtLog.Info("[Dev] " + parts[0] + ": " + hitKeys); break; } // Dev/ImpactDev.cs, UI/KeyBindsDev.cs
-                        string split = SplitDev.Run(parts, player); if (split != null) { CtLog.Info("[Dev] " + parts[0] + ": " + split); break; } // Dev/SplitDev.cs
-                        string massDev = MassDev.Run(parts, player); if (massDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + massDev); break; } // Dev/MassDev.cs
-                        string doorSw = DoorSwitchDev.Run(parts, player); if (doorSw != null) { CtLog.Info("[Dev] " + parts[0] + ": " + doorSw); break; } // Dev/DoorSwitchDev.cs
-                        string rejoin = RejoinDev.Run(parts, player); if (rejoin != null) { CtLog.Info("[Dev] " + parts[0] + ": " + rejoin); break; } // Dev/RejoinDev.cs
-                        string ride = RideDev.Run(parts, player); if (ride != null) { CtLog.Info("[Dev] " + parts[0] + ": " + ride); break; } // Dev/RideDev.cs
-                        if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action); // voice actions: UI/Voice/VoiceDev.cs
+                        string eco = EconomyDev.Run(parts, player); if (eco != null) { CtLog.Info("[Dev] " + parts[0] + ": " + eco); break; }
+                        string hitKeys = ImpactDev.Run(parts, player) ?? UI.KeyBindsDev.Run(parts); if (hitKeys != null) { CtLog.Info("[Dev] " + parts[0] + ": " + hitKeys); break; }
+                        string split = SplitDev.Run(parts, player); if (split != null) { CtLog.Info("[Dev] " + parts[0] + ": " + split); break; }
+                        string massDev = MassDev.Run(parts, player); if (massDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + massDev); break; }
+                        string doorSw = DoorSwitchDev.Run(parts, player); if (doorSw != null) { CtLog.Info("[Dev] " + parts[0] + ": " + doorSw); break; }
+                        string rejoin = RejoinDev.Run(parts, player); if (rejoin != null) { CtLog.Info("[Dev] " + parts[0] + ": " + rejoin); break; }
+                        string ride = RideDev.Run(parts, player); if (ride != null) { CtLog.Info("[Dev] " + parts[0] + ": " + ride); break; }
+                        if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action);
                         break;
                 }
             }
@@ -1263,14 +1190,12 @@ namespace ClimbTogether.Dev
 
         private void TryAutoplay()
         {
-            if (Net.Active && !Net.IsHost) { _autoplayDone = true; return; } // clients follow the host
+            if (Net.Active && !Net.IsHost) { _autoplayDone = true; return; }
             if (Net.Active && Net.PlayerCount < _waitPeers) return;
-            if (!Net.Active && _waitPeers > 1) return; // waiting for -ct-host to come up
-            // "-ct-autoplay levels:LevelA,LevelB": the vanilla level tester (console "loadlevels") with that playlist,
-            // e.g. a campaign interlude that is otherwise hours of climbing away (per-player items testing)
+            if (!Net.Active && _waitPeers > 1) return;
             bool levels = _autoplay.StartsWith("levels:", StringComparison.OrdinalIgnoreCase);
             var gm = FindGamemode(levels ? "GM_Level_Tester" : _autoplay);
-            if (gm == null) return; // databases not ready yet
+            if (gm == null) return;
             if (levels && AccessTools.Field(typeof(CL_GameManager), "gamemodeArgs")?.GetValue(null) is System.Collections.Generic.List<string> gmArgs)
             {
                 gmArgs.Clear();
@@ -1310,7 +1235,6 @@ namespace ClimbTogether.Dev
             return null;
         }
 
-        /// <summary>One-line state summary, also usable from the console/overlay.</summary>
         public static string Status()
         {
             var sb = new StringBuilder();
@@ -1327,7 +1251,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        /// <summary>Every static <c>Describe()</c> returning string on a type whose name ends with "Debug" (module debug surfaces).</summary>
         private static readonly Lazy<(string Name, Func<string> Invoke)[]> DebugDescribers = new Lazy<(string, Func<string>)[]>(() =>
             typeof(DevModule).Assembly.GetTypes()
                 .Where(t => t.Name.EndsWith("Debug") && t.Namespace != null && t.Namespace.StartsWith("ClimbTogether"))

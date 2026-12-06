@@ -7,16 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Artifact altar (ENV_ArtifactDevice, the Rho device in M3_Habitation_Lab_Ending before the Abyss and the Endless
-    /// Abyss start): every player gets their own pair of artifacts to choose from.
-    /// <para>Vanilla Start rolls one artifact per spawner from the level-seeded rng (perk / Iron Knuckle dependent) and
-    /// the first pickup zaps the others. In a session every machine now runs that roll itself for its own player and
-    /// the rolled artifacts stay local to that machine: they are never announced, so each player only sees their own
-    /// pair on the altar and picking one only zaps their own other choice. The host keeps the vanilla seed (same pair
-    /// as single player); peers 1-3 use their own rng stream, so each player gets their own pair. Once picked up the
-    /// artifact is an ordinary item: dropping it announces it like any other item.</para>
-    /// </summary>
     public static class ArtifactAltar
     {
         [ThreadStatic] private static int _rolling;
@@ -25,13 +15,11 @@ namespace ClimbTogether.Game.Interact
 
         public static int Rolled;
 
-        /// <summary>True for an artifact rolled on this machine that is still lying on the altar (never replicated).</summary>
         internal static bool IsLocalOnly(GameObject go) => go != null && go.GetComponent<LocalAltarItem>() != null;
 
         internal static void BeginRoll() { if (Net.Active) _rolling++; }
         internal static void EndRoll() { if (_rolling > 0) _rolling--; }
 
-        /// <summary>CL_GameManager.GetSeededRandom postfix: the altar's rng gets a per-peer stream on clients.</summary>
         internal static void AdjustSeed(ref PcgRandom rng)
         {
             if (_rolling <= 0 || !Net.Active) return;
@@ -51,7 +39,6 @@ namespace ClimbTogether.Game.Interact
             {
                 if (io == null) continue;
                 if (io.GetComponent<LocalAltarItem>() == null) io.gameObject.AddComponent<LocalAltarItem>();
-                // picked up: it becomes an ordinary item of this player (dropping it later announces it)
                 io.onFirstPickup = (Action<Item_Object>)Delegate.Combine(io.onFirstPickup, new Action<Item_Object>(o =>
                 {
                     var m = o != null ? o.GetComponent<LocalAltarItem>() : null;
@@ -79,7 +66,6 @@ namespace ClimbTogether.Game.Interact
             return sb.Length == 0 ? " none" : sb.ToString();
         }
 
-        /// <summary>Dev: teleport next to the nearest altar.</summary>
         public static string TeleportTo(ENT_Player player)
         {
             ENV_ArtifactDevice best = null; float bd = float.MaxValue;
@@ -89,7 +75,6 @@ namespace ClimbTogether.Game.Interact
                 if (d < bd) { bd = d; best = dev; }
             }
             if (best == null) return "no altar loaded";
-            // stand on the floor in front of the first artifact spawner
             var anchor = best.artifactSpawners != null && best.artifactSpawners.Count > 0 && best.artifactSpawners[0] != null ? best.artifactSpawners[0] : best.transform;
             var pos = anchor.position;
             foreach (var dir in new[] { best.transform.forward, -best.transform.forward, best.transform.right, -best.transform.right })
@@ -102,7 +87,6 @@ namespace ClimbTogether.Game.Interact
             return $"teleported to {best.name} ({bd:0} m)";
         }
 
-        /// <summary>Dev: pick the artifact on spawner <paramref name="index"/> of the nearest altar into the local hand.</summary>
         public static string Take(ENT_Player player, int index)
         {
             ENV_ArtifactDevice best = null; float bd = float.MaxValue;
@@ -122,13 +106,11 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Marker: an artifact rolled locally on the altar (not replicated while it lies there).</summary>
     public sealed class LocalAltarItem : MonoBehaviour { }
 
     [HarmonyPatch(typeof(ENV_ArtifactDevice), "Start")]
     internal static class Patch_ENV_ArtifactDevice_Start
     {
-        // every machine rolls its own player's artifacts (replaces the old "host rolls and replicates")
         private static void Prefix() => ArtifactAltar.BeginRoll();
 
         private static void Postfix(ENV_ArtifactDevice __instance)

@@ -3,7 +3,6 @@ using UnityEngine.SceneManagement;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>Wires the replication layer into the session lifecycle. Inert in single player (Tick returns early).</summary>
     public sealed class ReplicationModule : CtModule
     {
         public override string Name => "Replication";
@@ -23,7 +22,6 @@ namespace ClimbTogether.Networking
                 NetSpawner.DropQueuedForLevel(level);
                 Replicator.DropPendingForLevel(level);
             };
-            // Game-Main is reloaded on restart: everything from the old run is gone, drop transient state with it.
             SceneManager.sceneUnloaded += scene =>
             {
                 try { if (scene.name == "Game-Main") Replicator.ResetScene(); }

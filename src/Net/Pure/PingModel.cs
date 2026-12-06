@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>One active ping: owner peer, host-assigned sequence, payload (position etc.), born / expiry time.</summary>
     public sealed class PingEntry<T>
     {
         public byte Owner;
@@ -13,10 +12,6 @@ namespace ClimbTogether.Networking
         public double Expires;
     }
 
-    /// <summary>
-    /// The list of active pings every peer keeps (Unity-free, unit-tested). Each owner has at most
-    /// <see cref="MaxPerOwner"/> pings: a new one replaces that owner's oldest. Pings expire after their lifetime.
-    /// </summary>
     public sealed class PingBoard<T>
     {
         private readonly List<PingEntry<T>> _items = new List<PingEntry<T>>();
@@ -25,14 +20,12 @@ namespace ClimbTogether.Networking
         public IReadOnlyList<PingEntry<T>> Items => _items;
         public int Count => _items.Count;
 
-        /// <summary>Adds a ping (a duplicate owner+seq refreshes the existing one). Returns the stored entry.</summary>
         public PingEntry<T> Add(byte owner, ushort seq, T payload, double now, double lifetime)
         {
             if (lifetime <= 0) lifetime = 0.1;
             int max = Math.Max(1, MaxPerOwner);
             foreach (var e in _items)
                 if (e.Owner == owner && e.Seq == seq) { e.Payload = payload; e.Born = now; e.Expires = now + lifetime; return e; }
-            // replace the owner's oldest ping(s) when at the cap (list order = arrival order)
             while (CountOf(owner) >= max)
             {
                 int idx = _items.FindIndex(x => x.Owner == owner);
@@ -51,7 +44,6 @@ namespace ClimbTogether.Networking
             return c;
         }
 
-        /// <summary>Drops expired pings. Returns how many were removed.</summary>
         public int Prune(double now) => _items.RemoveAll(e => now >= e.Expires);
 
         public int RemoveOwner(byte owner) => _items.RemoveAll(e => e.Owner == owner);
@@ -59,10 +51,6 @@ namespace ClimbTogether.Networking
         public void Clear() => _items.Clear();
     }
 
-    /// <summary>
-    /// Host-side request gate: per peer, a token bucket (burst <see cref="Burst"/>, refill one token every
-    /// <see cref="Interval"/> seconds) so a spamming client can't flood the others with pings.
-    /// </summary>
     public sealed class PingRateGate
     {
         public double Interval = 0.35;
@@ -85,18 +73,8 @@ namespace ClimbTogether.Networking
         public void Clear() => _state.Clear();
     }
 
-    /// <summary>
-    /// Screen math for ping markers (Unity-free). Screen coordinates are GUI-style: origin top-left, y down.
-    /// </summary>
     public static class PingScreen
     {
-        /// <summary>
-        /// Where to draw a ping marker. Input: the projected point (x, y in GUI space, y down) and whether the target
-        /// is behind the camera (Unity's WorldToScreenPoint z &lt; 0: x/y are then mirrored through the centre).
-        /// Returns true when the point is on screen inside the margin (draw the icon at x, y); false when an edge
-        /// arrow is needed: (ex, ey) is the clamped point on the inset rectangle and <paramref name="angleDeg"/> the
-        /// arrow direction (0 = right, 90 = down, clockwise as in GUI space).
-        /// </summary>
         public static bool Place(float x, float y, bool behind, float width, float height, float margin,
                                  out float ex, out float ey, out float angleDeg)
         {
@@ -104,9 +82,7 @@ namespace ClimbTogether.Networking
             float dx = x - cx, dy = y - cy;
             if (behind)
             {
-                // Behind the camera the projection is mirrored: flip it so the arrow points the way to turn.
                 dx = -dx; dy = -dy;
-                // Straight behind (projection near the centre): push it to the bottom edge.
                 if (Math.Abs(dx) < 1e-3f && Math.Abs(dy) < 1e-3f) dy = 1f;
             }
             float hw = Math.Max(1f, cx - margin), hh = Math.Max(1f, cy - margin);
@@ -116,7 +92,6 @@ namespace ClimbTogether.Networking
                 return true;
             }
             if (Math.Abs(dx) < 1e-6f && Math.Abs(dy) < 1e-6f) dy = 1f;
-            // Scale the direction so it touches the inset rectangle.
             float sx = Math.Abs(dx) > 1e-6f ? hw / Math.Abs(dx) : float.MaxValue;
             float sy = Math.Abs(dy) > 1e-6f ? hh / Math.Abs(dy) : float.MaxValue;
             float s = Math.Min(sx, sy);
@@ -126,7 +101,6 @@ namespace ClimbTogether.Networking
             return false;
         }
 
-        /// <summary>"7 m", "142 m", "1.2 km".</summary>
         public static string Distance(float metres)
         {
             if (float.IsNaN(metres) || float.IsInfinity(metres) || metres < 0f) return "? m";
@@ -134,7 +108,6 @@ namespace ClimbTogether.Networking
             return ((int)Math.Round(metres)).ToString(System.Globalization.CultureInfo.InvariantCulture) + " m";
         }
 
-        /// <summary>Alpha of a ping: a quick fade-in, full, then a fade-out over the last <paramref name="fadeOut"/> seconds.</summary>
         public static float Alpha(double now, double born, double expires, double fadeIn = 0.12, double fadeOut = 1.0)
         {
             if (now >= expires) return 0f;
@@ -145,10 +118,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>
-    /// Readable one-line death notice from the game's death type (lowercase, e.g. "falling", "deathfloor") and an
-    /// optional killer name (the dying peer's killcam). Unity-free so the wording is unit-tested.
-    /// </summary>
     public static class DeathText
     {
         private static readonly Dictionary<string, string> Phrases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -183,7 +152,6 @@ namespace ClimbTogether.Networking
 
         private const string YouMarker = "#YOU#";
 
-        /// <summary>"Alex fell to their death", "Alex was killed by Spitter", "Alex died"; who = null gives "You ...".</summary>
         public static string Compose(string who, string type, string killer)
         {
             if (who == null)

@@ -5,29 +5,17 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>One door / hatch / shutter / gate a switch's chain closes.</summary>
     internal sealed class CloseTarget
     {
-        /// <summary>UT_Door, UT_SimpleAnimatorController or Animator.</summary>
         public Component Door;
-        /// <summary>The closing call, e.g. "Close()", "SetAnimatorBool(Open:false)", "SetTrigger(Close)".</summary>
         public string Call;
         public string Arg;
-        /// <summary>Reached through a timer / delayed group: the close happens seconds after the press.</summary>
         public bool Delayed;
-        /// <summary>Longest delay on the way (s), for the close guard window.</summary>
         public float DelaySeconds;
 
         public string Describe() => $"{Door.GetType().Name}@{(Door != null ? Door.name : "?")}.{Call}{(Delayed ? $" after {DelaySeconds:0.#}s" : "")}";
     }
 
-    /// <summary>
-    /// The objects a UnityEvent chain closes (same rules as <see cref="CloserRules"/>, which only answers yes / no):
-    /// UT_Door Close / Deactivate / Toggle / ToggleActivated / SetOpenAmount / AddOpenAmount; door-like animator bools
-    /// ("Open:false", "close:true"); Animator triggers / bools named close / shut; UT_ActivatableController switches on groups
-    /// holding doors (or toggles / controllers that close one). Relays are followed through <see cref="CloserRules.Relayed"/>
-    /// (event controllers, toggles, timers, counters, gates, chances...). Level unloads are not closers.
-    /// </summary>
     internal static class DoorSwitchTargets
     {
         private static readonly HashSet<string> DoorClose = new HashSet<string> { "Close", "Deactivate", "Toggle", "ToggleActivated", "SetOpenAmount", "AddOpenAmount" };
@@ -71,12 +59,10 @@ namespace ClimbTogether.Game.Interact
                     }
                     case UT_ActivatableController ac when ControllerClose.Contains(m):
                         Groups(ac, depth, delayed, delay, into, seen);
-                        break;   // its own activate / deactivate events are followed below as relays
+                        break;
                 }
                 if (target is UT_Timer tmr && m == "Play")
                 {
-                    // endEvent fires `time` (+ startDelay on the first run) after Play; each intermediate event at its own
-                    // threshold (seconds before the end, or since the start with isStartingTime): one at ~0 s is immediate
                     float full = Mathf.Max(0f, tmr.time) + Mathf.Max(0f, tmr.startDelay);
                     Walk(tmr.endEvent, depth + 1, delayed || full > 0.5f, delay + full, into, seen);
                     if (tmr.otherEvents != null)
@@ -122,13 +108,10 @@ namespace ClimbTogether.Game.Interact
 
         private static void Add(List<CloseTarget> into, Component door, string call, string arg, bool delayed, float delay)
         {
-            // deploy ladders / handhold rigs (an "Open" animator bool) and the Core's climbing bollards (a UT_Door that
-            // slides a climbing block out of the wall) are climbing gear, not doors
             if (door == null || NotADoor(door.name)) return;
             foreach (var t in into)
                 if (t.Door == door)
                 {
-                    // the same door reached twice: keep the earliest (an immediate close beats a delayed one)
                     if (t.Delayed && !delayed) { t.Delayed = false; t.Call = call; t.Arg = arg; }
                     if (delayed) t.DelaySeconds = Mathf.Max(t.DelaySeconds, delay);
                     return;
@@ -136,10 +119,6 @@ namespace ClimbTogether.Game.Interact
             into.Add(new CloseTarget { Door = door, Call = call, Arg = arg, Delayed = delayed, DelaySeconds = delayed ? delay : 0f });
         }
 
-        /// <summary>
-        /// Would firing this target close something right now? A door that is already closed, or an animator bool
-        /// already in the closed position, is not closed again (pressing such a switch opens or does nothing: never gated).
-        /// </summary>
         public static bool WouldClose(CloseTarget t)
         {
             switch (t.Door)
@@ -157,7 +136,7 @@ namespace ClimbTogether.Game.Interact
                     return true;
                 }
                 default:
-                    return true;   // animator trigger: no readable state, assume it closes
+                    return true;
             }
         }
     }

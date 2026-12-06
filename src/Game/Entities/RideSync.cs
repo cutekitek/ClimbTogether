@@ -5,18 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Rideable denizens: a CL_Handhold on the entity carrying a HandholdModule_FlierSteering (the Abyss moths). While
-    /// a player hangs on it, the module's LateUpdate steers the flier (SetTargetPosition / SetLookVector from the
-    /// rider's camera and Move input) and the flier's AI movement carries the rider.
-    /// <para>Play-test bug: on a client the moth is a puppet: no AI movement runs, the module's steering goes nowhere
-    /// and the body follows the host's snapshots, so the client hangs on a moth that never moves ("stuck, like the
-    /// turrets").</para>
-    /// <para>Fix: like attached ticks, the rider's machine becomes the entity's authority while riding: the local
-    /// player grabbing the steering handhold requests authority (granted by the host when the moth is host-owned), the
-    /// client then runs the vanilla AI + steering and replicates the pose to everyone; 1.5 s after the last hand let
-    /// go the authority goes back to the host. A host rider is vanilla.</para>
-    /// </summary>
     public sealed class RideAuthority : MonoBehaviour
     {
         public static int Requests, Granted, Released;
@@ -47,7 +35,7 @@ namespace ClimbTogether.Game.Entities
             for (int i = 0; i < _holds.Count; i++)
             {
                 var h = _holds[i];
-                if (h != null && h.GetHolding()) return true;   // CL_Handhold.hands only ever holds this machine's hands
+                if (h != null && h.GetHolding()) return true;
             }
             return false;
         }
@@ -71,13 +59,12 @@ namespace ClimbTogether.Game.Entities
             else if (_riding) CtLog.Info($"[Entities] stopped riding {_net.name}");
             _riding = riding;
 
-            // a client that simulates the moth gives it back to the host shortly after the ride
             if (Net.IsClient && _net.HasAuthority && now - _lastRide > 1.5f)
             {
                 Released++;
                 CtLog.Info($"[Entities] {_net.name}: ride over, simulation back to the host");
                 Replicator.ReleaseAuthority(_net.Id);
-                _lastRide = now;   // do not spam while the release is in flight
+                _lastRide = now;
             }
         }
 

@@ -4,12 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Economy
 {
-    /// <summary>
-    /// Session economy rules: roach income scaled by the player count (<see cref="RoachIncome"/>), perks and trinkets
-    /// not offered in a session (<see cref="SessionBans"/>), host-run perk effects decided from every player's perks
-    /// (<see cref="SharedPerkEffects"/>) and respawning teammates from break-room computers (<see cref="RespawnComputer"/>).
-    /// The host broadcasts the rules in force (<see cref="EconomyStateMsg"/>) on change and to joining peers.
-    /// </summary>
     public sealed class EconomyRulesModule : CtModule
     {
         public override string Name => "EconomyRules";

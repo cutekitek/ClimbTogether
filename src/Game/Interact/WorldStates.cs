@@ -6,21 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Host-authoritative state of event-driven world devices that have no SaveableObject format: electrifiers
-    /// (power), lamps (fade target), radios (playing / track), denizen security lockouts (cleared), bear traps (dead),
-    /// warp fissures (peeked / open), item printers (crafts left), doors (UT_Door open / locked, see <see cref="Doors"/>)
-    /// and static breakables (UT_Damage destroyed, see <see cref="Breakables"/>).
-    /// <list type="bullet">
-    /// <item>Every peer still runs the device's own UnityEvent chain from replicated inputs (buttons, levers), so
-    /// changes show without latency; the host's value wins.</item>
-    /// <item>Host: patches call <see cref="Record"/>; changed values are batched once per frame to the others.</item>
-    /// <item>Client: applies host values under <see cref="InteractScope.Apply"/>. Electrifiers changed locally (local
-    /// trigger zones, timers) are reconciled to the last host value after <see cref="ReconcileDelay"/> s.</item>
-    /// <item>Join / late levels: host values of every object changed since its level was indexed are sent in the join
-    /// ledger and answered on <see cref="DeviceStateRequest"/>; unresolvable ids wait for their level.</item>
-    /// </list>
-    /// </summary>
     public static class WorldStates
     {
         public const float ReconcileDelay = 3f;
@@ -29,9 +14,7 @@ namespace ClimbTogether.Game.Interact
         internal static readonly AccessTools.FieldRef<ENV_Radio, ENV_RadioStation.RadioTrack> RadioTrack = AccessTools.FieldRefAccess<ENV_Radio, ENV_RadioStation.RadioTrack>("currentTrack");
         internal static readonly AccessTools.FieldRef<ENV_ItemPrinter, int> PrinterCrafts = AccessTools.FieldRefAccess<ENV_ItemPrinter, int>("curCrafts");
 
-        /// <summary>Host: authoritative value (baseline at index + changes). Client: last value known from the host.</summary>
         private static readonly Dictionary<NetId, (WorldStateKind kind, int value)> _known = new Dictionary<NetId, (WorldStateKind, int)>();
-        /// <summary>Host: ids changed since their level was indexed (what joiners / late levels need).</summary>
         private static readonly HashSet<NetId> _changed = new HashSet<NetId>();
         private static readonly HashSet<NetId> _dirty = new HashSet<NetId>();
         private static readonly Dictionary<NetId, (WorldStateKind kind, int value)> _pending = new Dictionary<NetId, (WorldStateKind, int)>();
@@ -47,12 +30,10 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() { _known.Clear(); _changed.Clear(); _dirty.Clear(); _pending.Clear(); _reconcile.Clear(); }
 
-        // ---------------- level lifecycle ----------------
 
         public static void OnLevelIndexed(ushort level, Transform root)
         {
             if (!Net.Active || root == null) return;
-            // baseline: identical on every peer (same level prefab), so it is never sent
             foreach (var e in root.GetComponentsInChildren<ENV_Electrifier>(true))
                 if (StaticIds.TryGet(e.transform, out var id) && !_known.ContainsKey(id)) _known[id] = (WorldStateKind.Electrifier, e.active ? 1 : 0);
             ApplyPending();
@@ -72,15 +53,12 @@ namespace ClimbTogether.Game.Interact
             if (rm != null) foreach (var id in rm) remove(id);
         }
 
-        /// <summary>Every peer, at level index: the prefab value of a device (never sent; changes are compared to it).</summary>
         public static void Baseline(NetId id, WorldStateKind kind, int value)
         {
             if (id.IsStatic && !_known.ContainsKey(id)) _known[id] = (kind, value);
         }
 
-        // ---------------- host ----------------
 
-        /// <summary>Host: a device's authoritative value is now <paramref name="value"/>.</summary>
         public static void Record(Component c, WorldStateKind kind, int value)
         {
             if (!Net.IsHost || c == null || !StaticIds.TryGet(c.transform, out var id) || !id.IsStatic) return;
@@ -137,7 +115,6 @@ namespace ClimbTogether.Game.Interact
             ApplyPending();
         }
 
-        // ---------------- client ----------------
 
         private static void OnBatch(WorldStateBatch m, MessageContext ctx)
         {
@@ -162,11 +139,6 @@ namespace ClimbTogether.Game.Interact
             if (done != null) foreach (var id in done) _pending.Remove(id);
         }
 
-        /// <summary>
-        /// Client: re-apply the host's door / hatch / electrifier values of these levels now and again after
-        /// <paramref name="again"/> s. Used after replayed interactions (InteractReplay): a replayed chain may reopen a
-        /// door that the host closed afterwards; the host's value is the end state.
-        /// </summary>
         internal static int Reassert(ICollection<ushort> levelKeys, float again)
         {
             if (Net.IsHost || levelKeys == null || levelKeys.Count == 0) return 0;
@@ -183,7 +155,6 @@ namespace ClimbTogether.Game.Interact
             return n;
         }
 
-        /// <summary>Client: an electrifier changed locally outside a host apply; check it against the host later.</summary>
         internal static void ScheduleReconcile(Component c)
         {
             if (!Net.IsClient || Net.Suppressed || c == null || !StaticIds.TryGet(c.transform, out var id)) return;
@@ -205,7 +176,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Applies a host value. True if something changed.</summary>
         private static bool Apply(Transform t, WorldStateKind kind, int value)
         {
             using (InteractScope.Apply())
@@ -274,9 +244,7 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        // ---------------- radio ----------------
 
-        /// <summary>-1 stopped; otherwise 1 + index of the current track in its station (0 = plain clip / unknown).</summary>
         internal static int RadioValue(ENV_Radio r, bool playing)
         {
             if (!playing) return -1;

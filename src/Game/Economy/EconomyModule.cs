@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Economy
 {
-    /// <summary>Client → host: change the shared run-roach pool by Delta (sequence-numbered for acks).</summary>
     [NetMessage(MsgIds.EconomyBase + 0, RateLimit = 60)]
     public struct RoachDelta : INetMessage
     {
@@ -16,7 +15,6 @@ namespace ClimbTogether.Game.Economy
         public void Read(BitReader r) { Seq = r.ReadUShort(); Delta = r.ReadVarInt(); }
     }
 
-    /// <summary>Host → all: authoritative run-roach balance + the last processed RoachDelta seq per peer.</summary>
     [NetMessage(MsgIds.EconomyBase + 1, HostOnly = true)]
     public struct RoachBalance : INetMessage
     {
@@ -26,23 +24,14 @@ namespace ClimbTogether.Game.Economy
         public ushort AckFor(byte peer) => peer == 0 ? Ack0 : peer == 1 ? Ack1 : peer == 2 ? Ack2 : peer == 3 ? Ack3 : (ushort)0;
     }
 
-    /// <summary>
-    /// Run roaches (CL_GameManager.runRoaches) are ONE shared, host-authoritative pool. Host: vanilla AddRoaches, the
-    /// balance is polled and broadcast on change (catches every mutation path incl. SetRoaches). Client: AddRoaches
-    /// from its own gameplay (slot deposits, roach banker...) becomes a RoachDelta request and is shown optimistically
-    /// (host balance + unacknowledged deltas); AddRoaches inside remote/mirrored interactions is dropped (the host
-    /// runs those authoritatively). Global roaches (the per-save bank) are never touched.
-    /// </summary>
     public sealed class EconomyModule : CtModule
     {
         public override string Name => "Economy";
         public override int Order => 40;
 
-        // host
         private static readonly ushort[] _acks = new ushort[NetConst.MaxPlayers];
         private static int _lastSent = int.MinValue;
         private static bool _dirty;
-        // client
         private static int _hostRun;
         private static bool _haveHost;
         private static ushort _seq;
@@ -91,12 +80,11 @@ namespace ClimbTogether.Game.Economy
             Perks.Update();
         }
 
-        /// <summary>CL_GameManager.AddRoaches prefix. True = run vanilla.</summary>
         internal static bool BeforeAddRoaches(ref int i, bool global)
         {
-            if (Net.IsHost) RoachIncome.HostScale(ref i, global);   // income x player count, applied once, on the host
+            if (Net.IsHost) RoachIncome.HostScale(ref i, global);
             if (!Net.Active || global || Net.IsHost) return true;
-            if (InteractScope.ClientWorldEffectsBlocked) return false;    // the host performs this change itself
+            if (InteractScope.ClientWorldEffectsBlocked) return false;
             if (i == 0) return false;
             i = Mathf.Clamp(i, -999, 999);
             _seq++;
@@ -112,7 +100,7 @@ namespace ClimbTogether.Game.Economy
             if (!Net.IsHost || ctx.IsLocal || ctx.Sender >= NetConst.MaxPlayers) return;
             int d = Mathf.Clamp(m.Delta, -999, 999);
             int run = CL_GameManager.runRoaches;
-            if (d < 0 && run + d < 0) Denied++;                           // cannot afford: refuse, the ack corrects the client
+            if (d < 0 && run + d < 0) Denied++;
             else CL_GameManager.AddRoaches(d);
             _acks[ctx.Sender] = m.Seq;
             _dirty = true;
@@ -127,7 +115,6 @@ namespace ClimbTogether.Game.Economy
             Enforce();
         }
 
-        /// <summary>Client: displayed balance = host balance + pending own changes; overrides any local mutation.</summary>
         private static void Enforce()
         {
             if (!_haveHost) return;

@@ -7,11 +7,6 @@ using UnityEngine.SceneManagement;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>
-    /// Access to the vanilla gamemode screen. <c>UI_GamemodeScreen</c> (singleton, main menu only) hosts one
-    /// <c>UI_GamemodeScreen_Panel</c> per gamemode; the panel's <c>gamemodeInfoPanel</c> is the overview page and its
-    /// <c>newGameSettingsPanel</c> is the setup page (Settings, Trinkets &amp; Bindings, PLAY / BACK).
-    /// </summary>
     internal static class GmScreen
     {
         public const string MenuScene = "Main-Menu";
@@ -36,7 +31,6 @@ namespace ClimbTogether.UI.Lobby
             return s != null ? _baseGamemode(s) : null;
         }
 
-        /// <summary>The gamemode window is open (Initialize shows it; CloseWindow makes it non-interactable and hides it).</summary>
         internal static bool IsOpen()
         {
             var s = UI_GamemodeScreen.instance;
@@ -45,12 +39,6 @@ namespace ClimbTogether.UI.Lobby
             return g == null || g.interactable;
         }
 
-        /// <summary>
-        /// The gamemode screen lives inside a main-menu page (UI_MenuScreen, the "Play" page) whose CanvasGroup is only
-        /// interactable after its UI_MenuButton opened it. A client mirroring the host from another page (e.g. the main
-        /// menu root) would show the setup screen without any clickable control, so open that page the vanilla way
-        /// first. Returns true when it had to open it.
-        /// </summary>
         internal static bool EnsureMenuPageOpen()
         {
             var s = UI_GamemodeScreen.instance;
@@ -66,7 +54,6 @@ namespace ClimbTogether.UI.Lobby
             return true;
         }
 
-        /// <summary>Ancestors whose CanvasGroup blocks input to <paramref name="t"/> (diagnostics; empty when clickable).</summary>
         internal static string BlockingGroups(Transform t)
         {
             var sb = new System.Text.StringBuilder();
@@ -83,7 +70,6 @@ namespace ClimbTogether.UI.Lobby
         internal static bool SetupPageShown(UI_GamemodeScreen_Panel panel) =>
             panel != null && panel.newGameSettingsPanel != null && panel.newGameSettingsPanel.activeSelf;
 
-        /// <summary>What the local gamemode screen shows right now.</summary>
         internal static Networking.LobbyScreen LocalScreen(out M_Gamemode mode)
         {
             mode = null;
@@ -104,12 +90,10 @@ namespace ClimbTogether.UI.Lobby
             try { _updateActivation?.Invoke(picker, null); } catch (Exception e) { CtLog.Debug("[Lobby] picker refresh: " + e.Message); }
         }
 
-        // ------------------------------------------------------------------ asset lookup
 
         private static Dictionary<string, Trinket> _trinkets;
         private static Dictionary<string, M_Gamemode> _modes;
 
-        /// <summary>Exact asset-name lookup (CL_AssetManager.GetTrinketAsset matches substrings).</summary>
         internal static Trinket FindTrinket(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
@@ -138,7 +122,6 @@ namespace ClimbTogether.UI.Lobby
             catch { return false; }
         }
 
-        /// <summary>True when the trinket is offered by this gamemode (its TrinketList).</summary>
         internal static bool Offered(M_Gamemode mode, Trinket t)
         {
             var list = mode != null ? mode.availableTrinkets : null;
@@ -146,7 +129,6 @@ namespace ClimbTogether.UI.Lobby
             return (t.isBinding ? list.bindings : list.trinkets)?.Contains(t) == true;
         }
 
-        /// <summary>The score multiplier the setup screen shows for a loadout: (1 + bindings) × (1 + trinkets).</summary>
         internal static float Multiplier(IEnumerable<Trinket> loadout)
         {
             var list = new List<Trinket>();

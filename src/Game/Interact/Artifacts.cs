@@ -10,31 +10,6 @@ using Object = UnityEngine.Object;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Artifacts whose world effect vanilla only creates on the user's machine.
-    /// <list type="bullet">
-    /// <item><b>Remote</b> (Item_Artifact_Remote, HandItem_Spawner): StopUse instantiates
-    /// <c>Item_Artifact_Remote_Handhold</c> (a secure CL_Handhold that destroys itself after 30 s) under the current
-    /// level root. It existed for the user only, so nobody else could grab the marker. The new child is announced like
-    /// a placed piton (spawn kind <see cref="SpawnKinds.ArtifactHold"/>, id-only <see cref="NetAnchor"/>, authority =
-    /// the user); receivers instantiate the same spawn asset, whose own timer removes it.</item>
-    /// <item><b>Amalgamator</b> (Item_Artifact_CraftCube, HandItem_Crafter):
-    /// <list type="bullet">
-    /// <item>Pull: the crafter drives the rigidbodies of the items it holds, but on a client those are host-owned
-    /// replicated bodies (forced kinematic, following the host): they never moved. Every held body now asks for
-    /// authority like a hand grab (<see cref="NetBody.OnLocalGrab"/>) and is released when the crafter lets go.</item>
-    /// <item>Inputs: <c>Craft_Base.CraftObjectFromItems</c> → <c>Item.Destroy</c>. Replicated world items are already
-    /// reported (ItemRemoved); level-placed denizen items (roaches, grubs) are entity-replicated only and are now
-    /// reported as taken (<see cref="EntityPickups.OnLocalConsumed"/>).</item>
-    /// <item>Outputs: items (denizen items too) are adopted by <see cref="Items"/> on the next frame. Denizens that
-    /// are not items (explosive roach / hopper, grub sister) were never announced: the host queues them for
-    /// SpawnRouting, a client asks the host to spawn them (NetSpawner.RequestSpawn, Entity kind) and drops its own
-    /// copy.</item>
-    /// </list></item>
-    /// </list>
-    /// Rho Stone (HandItem_Buff), Scissors (melee + boomerang throw) and Cryogun (replicated projectile, ice handholds
-    /// created by every copy) need nothing here: buffs / projectiles / damage go through their generic paths.
-    /// </summary>
     public static class Artifacts
     {
         public static int RemoteHoldsPlaced, RemoteHoldsReceived, CraftPulls, CraftedEntitiesAnnounced, CraftedEntitiesRequested;
@@ -55,7 +30,6 @@ namespace ClimbTogether.Game.Interact
         public static string Describe() =>
             $"artifacts remote holds placed {RemoteHoldsPlaced} received {RemoteHoldsReceived} | crafter pulls {CraftPulls} crafted denizens announced {CraftedEntitiesAnnounced} requested {CraftedEntitiesRequested}";
 
-        // ================================================================ Remote
 
         internal struct SpawnerState { public Transform Root; public int Count; }
 
@@ -71,7 +45,6 @@ namespace ClimbTogether.Game.Interact
         internal static void AfterSpawnerStop(HandItem_Spawner s, SpawnerState st)
         {
             if (!Net.Active || Net.Suppressed || st.Root == null || st.Root.childCount <= st.Count) return;
-            // vanilla: Instantiate(spawnAssets[random], ...).transform.parent = root → the newest child
             var go = st.Root.GetChild(st.Root.childCount - 1).gameObject;
             if (go.GetComponent<NetObject>() != null) return;
             int index = IndexOfAsset(s.spawnAssets, go.name);
@@ -119,7 +92,6 @@ namespace ClimbTogether.Game.Interact
             return go;
         }
 
-        // ================================================================ Amalgamator: pull
 
         private static readonly AccessTools.FieldRef<HandItem_Crafter, List<GameEntity>> Picked =
             AccessTools.FieldRefAccess<HandItem_Crafter, List<GameEntity>>("pickedupEntities");
@@ -128,7 +100,6 @@ namespace ClimbTogether.Game.Interact
         private static readonly HashSet<NetBody> _seen = new HashSet<NetBody>();
         private static readonly List<NetBody> _drop = new List<NetBody>();
 
-        /// <summary>HandItem_Crafter.Update / StopUse postfix: held bodies are grabbed, the others released.</summary>
         internal static void CrafterTick(HandItem_Crafter c)
         {
             if (!Net.Active || c == null) return;
@@ -159,7 +130,6 @@ namespace ClimbTogether.Game.Interact
 
         private static readonly List<HandItem_Crafter> _goneCrafters = new List<HandItem_Crafter>();
 
-        /// <summary>A crafter destroyed while holding (dropped, run end): release what it held.</summary>
         private static void SweepGoneCrafters()
         {
             _goneCrafters.Clear();
@@ -171,12 +141,9 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ================================================================ Amalgamator: outputs
 
-        /// <summary>Client: crafted denizens the host spawns instead; the local copies go at the end of TryCraft.</summary>
         private static readonly List<GameObject> _craftedHere = new List<GameObject>();
 
-        /// <summary>Replaces <c>Object.Instantiate&lt;T&gt;(prefab, pos, rot, parent)</c> in HandItem_Crafter.TryCraft.</summary>
         public static T CraftInstantiate<T>(T prefab, Vector3 pos, Quaternion rot, Transform parent) where T : Object
         {
             var spawned = Object.Instantiate(prefab, pos, rot, parent);
@@ -191,12 +158,12 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active || Net.Suppressed) return;
             var go = GoOf(spawned);
-            if (go == null || go.GetComponent<Item_Object>() != null) return;   // items (denizen items too): Items adoption
+            if (go == null || go.GetComponent<Item_Object>() != null) return;
             var ge = go.GetComponent<GameEntity>();
             if (ge == null || !EntityFamilies.IsReplicated(EntityFamilies.Of(ge))) return;
             if (Net.IsHost)
             {
-                SpawnCapture.Queue(go);   // announced at the end of the frame (after TryCraft's scale tween setup)
+                SpawnCapture.Queue(go);
                 CraftedEntitiesAnnounced++;
                 CtLog.Info($"[Artifacts] crafted denizen {go.name}: announced");
                 return;
@@ -220,7 +187,6 @@ namespace ClimbTogether.Game.Interact
             CtLog.Info($"[Artifacts] crafted denizen {pname}: the host spawns it (level {level})");
         }
 
-        /// <summary>HandItem_Crafter.TryCraft postfix: drop the local copies of host-spawned crafts.</summary>
         internal static void AfterTryCraft()
         {
             if (_craftedHere.Count == 0) return;
@@ -256,7 +222,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ------------------------------------------------------------------------ patches
 
     [HarmonyPatch(typeof(HandItem_Spawner), nameof(HandItem_Spawner.StopUse))]
     internal static class Patch_HandItem_Spawner_StopUse

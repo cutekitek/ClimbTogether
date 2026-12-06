@@ -9,46 +9,23 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Switches that close doors (play test: "All triggers linked to switches that close doors need to be synchronized.
-    /// These switches should only be toggleable once all players have cleared the doorway area").
-    /// <para>A <b>door switch</b> is a static CL_Button / CL_ToggleButton whose press chain, or a static CL_HoldLever whose
-    /// snap point (onEntered) or angle output, closes a door-sized UT_Door, door-like animator bool or "close" animator
-    /// trigger (<see cref="DoorSwitchTargets"/>, geometry <see cref="DoorwayGeometry"/>). Seal buttons (Hatches), lift
-    /// buttons (Lifts), per-player computer buttons and entity parts keep their own handling.</para>
-    /// <list type="bullet">
-    /// <item><b>One run, on the host.</b> Clients never mirror a door-switch button (click or hit): they ask the host,
-    /// which runs it and relays it to everybody (presser included, like seal and lift buttons), so the toggle state, the
-    /// timers and the whole chain run once per machine from the host's decision. Door states stay host world state
-    /// (Door / Hatch kinds), presses are counted (ButtonPresses) for joiners and peers that were loading.</item>
-    /// <item><b>Gate.</b> A press that would close at least one open door is refused until every living player has
-    /// cleared that door's doorway and nobody is on the far side of it from the presser (<see cref="DoorwayRule"/>). The
-    /// presser sees why. Presses that open or close nothing are never gated.</item>
-    /// <item><b>Levers.</b> The host evaluates the same rule for the lever's holder and sends a permit; while not
-    /// permitted, every machine keeps the lever out of its closing snap points (and keeps an angle-output lever from
-    /// turning further in the closing direction), and the holder gets the refusal text.</item>
-    /// <item><b>Timers a switch starts.</b> A close that comes after a timer / delayed group of an accepted press is held
-    /// by the host while a living player stands in that doorway, and runs as soon as it is clear.</item>
-    /// </list>
-    /// </summary>
     public static class DoorSwitches
     {
         internal sealed class Switch
         {
             public NetId Id;
             public ushort Level;
-            public Component Source;                         // CL_Button or CL_HoldLever
+            public Component Source;
             public string Path;
             public List<CloseTarget> Press = new List<CloseTarget>(), On = new List<CloseTarget>(), Off = new List<CloseTarget>();
             public Dictionary<int, List<CloseTarget>> Snaps = new Dictionary<int, List<CloseTarget>>();
             public List<CloseTarget> AngleOut = new List<CloseTarget>();
-            // lever gate
-            public bool Permit;                              // host: computed; client: last host value (default: not permitted)
+            public bool Permit;
             public string Text = "";
             public float HoldAngle = float.NaN;
             public float NextSend, LastToast;
             public bool Sent;
-            public int ActiveSnaps;                          // host: snap points active at the last tick (bit per index)
+            public int ActiveSnaps;
             public string Name => Source != null ? Source.name : "?";
             public bool IsLever => Source is CL_HoldLever;
 
@@ -65,9 +42,7 @@ namespace ClimbTogether.Game.Interact
         private static readonly Dictionary<int, Switch> _byInstance = new Dictionary<int, Switch>();
         private static readonly Dictionary<NetId, Switch> _byId = new Dictionary<NetId, Switch>();
 
-        /// <summary>Host: doors whose close is guarded after an accepted press (timer chains): door instance → (target, until).</summary>
         private static readonly Dictionary<int, (CloseTarget t, float until, string sw)> _guards = new Dictionary<int, (CloseTarget, float, string)>();
-        /// <summary>Host: guarded closes held while somebody is in the doorway.</summary>
         private static readonly Dictionary<int, (CloseTarget t, string arg, float since, string sw)> _held = new Dictionary<int, (CloseTarget, string, float, string)>();
         [ThreadStatic] private static int _releasing;
         private static float _nextTick;
@@ -88,7 +63,6 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() { _byInstance.Clear(); _byId.Clear(); _guards.Clear(); _held.Clear(); }
 
-        // ======================= index =======================
 
         internal static void OnLevelIndexed(ushort level, Transform root)
         {
@@ -99,7 +73,7 @@ namespace ClimbTogether.Game.Interact
                 foreach (var b in root.GetComponentsInChildren<CL_Button>(true))
                 {
                     if (b == null || !Eligible(b, out var id)) continue;
-                    if (Hatches.IsSeal(b) || Lifts.IsLiftButton(b)) continue;   // their own gates
+                    if (Hatches.IsSeal(b) || Lifts.IsLiftButton(b)) continue;
                     var s = new Switch { Id = id, Level = level, Source = b, Path = PathOf(b.transform, root) };
                     s.Press = Doorish(DoorSwitchTargets.Collect(b.activeEvent));
                     if (b is CL_ToggleButton tb) { s.On = Doorish(DoorSwitchTargets.Collect(tb.onEvent)); s.Off = Doorish(DoorSwitchTargets.Collect(tb.offEvent)); }
@@ -138,7 +112,6 @@ namespace ClimbTogether.Game.Interact
             return true;
         }
 
-        /// <summary>Only door-sized targets: a switch's own handle animated by a UT_Door is not a doorway.</summary>
         private static List<CloseTarget> Doorish(List<CloseTarget> l)
         {
             l.RemoveAll(t => !DoorwayGeometry.DoorSized(t.Door, out _));
@@ -165,7 +138,6 @@ namespace ClimbTogether.Game.Interact
                 }
         }
 
-        /// <summary>Scene load: the levels indexed before it (level tester) get their switches back.</summary>
         internal static void Reindex()
         {
             Reset();
@@ -203,28 +175,22 @@ namespace ClimbTogether.Game.Interact
             return string.Join("/", parts);
         }
 
-        // ======================= the rule =======================
 
-        /// <summary>The targets a press of this button fires now (a toggle fires on / off by its new state, then activeEvent).</summary>
         private static List<CloseTarget> PressTargets(Switch s)
         {
             var l = new List<CloseTarget>(s.Press);
-            if (s.Source is CL_ToggleButton tb) l.AddRange(tb.state ? s.Off : s.On);   // the press flips the state first
+            if (s.Source is CL_ToggleButton tb) l.AddRange(tb.state ? s.Off : s.On);
             return l;
         }
 
         internal struct Verdict
         {
-            public string Text;                       // null = may close
-            public int Closing;                       // targets that would close now
+            public string Text;
+            public int Closing;
             public List<string> InDoorway, FarSide;
             public string Detail;
         }
 
-        /// <summary>
-        /// Host: may <paramref name="presser"/> fire these targets now? Only targets that would close something count;
-        /// each one's doorway is checked against every player (<see cref="DoorwayRule"/>).
-        /// </summary>
         internal static Verdict Evaluate(IEnumerable<CloseTarget> targets, byte presser, Vector3? switchPos, bool doorwayOnly = false)
         {
             var v = new Verdict { InDoorway = new List<string>(), FarSide = new List<string>() };
@@ -243,7 +209,7 @@ namespace ClimbTogether.Game.Interact
                     : DoorwayRule.Blockers(d, players, presserPos, sw);
                 if (doorwayOnly) blockers.RemoveAll(b => b.Value != DoorwayBlock.InDoorway);
                 detail.Append($"{t.Door.name}: {d} presserSide={(doorwayOnly ? 0 : DoorwayRule.PresserSide(d, presserPos, sw))}");
-                foreach (var p in players)   // where each player is, for the log (side -1/0/+1 of the door plane)
+                foreach (var p in players)
                     detail.Append($" [{(names.TryGetValue(p.Peer, out var pn) ? pn : "#" + p.Peer)}@({p.Pos.X:0.0},{p.Pos.Y:0.0},{p.Pos.Z:0.0}) side={DoorwayRule.SideOf(d, p.Pos)}{(p.Alive ? "" : " dead")}{(p.Known ? "" : " unknown")}]");
                 foreach (var b in blockers)
                 {
@@ -274,16 +240,13 @@ namespace ClimbTogether.Game.Interact
             return list;
         }
 
-        // ======================= buttons =======================
 
-        /// <summary>CL_Button.Interact(info) prefix and the host's own hit (ImpactPresses), after Hatches / Lifts. True = run vanilla.</summary>
         internal static bool BeforePress(CL_Button b)
         {
             if (!Net.Active || b == null || !_byInstance.TryGetValue(b.GetInstanceID(), out var s)) return true;
-            if (Net.Suppressed) return true;   // host-accepted press relayed here / catch-up
+            if (Net.Suppressed) return true;
             if (Net.IsClient)
             {
-                // never mirrored: the host decides and relays the press to everybody (presser included)
                 Requests++;
                 Net.Send(new ButtonPress { Id = s.Id }, Target.Host);
                 Note($"'{s.Name}' {s.Id}: press sent to the host (door switch, not mirrored)");
@@ -292,7 +255,6 @@ namespace ClimbTogether.Game.Interact
             return Decide(s, b, Net.LocalPeer);
         }
 
-        /// <summary>Host, Clickables.HostPress for a client's press (click or hit). False = refused (the presser is told).</summary>
         internal static bool HostMayPress(CL_Button b, byte sender)
         {
             if (b == null || !_byInstance.TryGetValue(b.GetInstanceID(), out var s)) return true;
@@ -342,7 +304,6 @@ namespace ClimbTogether.Game.Interact
             CtLog.Info("[DoorSwitch] " + s);
         }
 
-        // ======================= delayed closes (timers a switch starts) =======================
 
         private static void ArmGuards(Switch s, List<CloseTarget> targets)
         {
@@ -355,10 +316,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>
-        /// Host, UT_Door.Close / closing SetAnimatorBool prefix: hold a guarded (timer-delayed) close while somebody stands
-        /// in the doorway. True = held (skip vanilla now; it runs once the doorway is clear).
-        /// </summary>
         internal static bool HoldClose(Component door, string arg)
         {
             if (!Net.IsHost || _releasing > 0 || door == null || _guards.Count == 0) return false;
@@ -411,7 +368,6 @@ namespace ClimbTogether.Game.Interact
             TickLeverPermits();
         }
 
-        // ======================= levers =======================
 
         private static void TickLeverPermits()
         {
@@ -419,8 +375,6 @@ namespace ClimbTogether.Game.Interact
             {
                 if (!s.IsLever || !(s.Source is CL_HoldLever lv) || lv == null || !lv.isActiveAndEnabled) continue;
                 if (!AnyoneNear(lv.transform.position, 40f)) continue;
-                // the side to keep is the holder's; with nobody on it, the lever's own side (not a past holder's,
-                // who may have walked through since)
                 byte holder = Clickables.HolderOf(s.Id, out var h) ? h : (byte)255;
                 var targets = new List<CloseTarget>(s.AngleOut);
                 foreach (var kv in s.Snaps)
@@ -431,7 +385,6 @@ namespace ClimbTogether.Game.Interact
                 if (changed)
                     Note($"lever '{s.Name}' {s.Id} (holder #{(holder == 255 ? "-" : holder.ToString())}): {(permit ? "may close" : "held back: " + v.Text)} [{v.Detail}]");
                 s.Permit = permit; s.Text = v.Text ?? "";
-                // a closing snap the lever just entered (with the host's permit): guard its delayed closes like a press
                 int active = 0;
                 if (lv.snapPoints != null)
                     for (int i = 0; i < lv.snapPoints.Length && i < 31; i++) if (lv.snapPoints[i] != null && lv.snapPoints[i].isActive) active |= 1 << i;
@@ -470,8 +423,6 @@ namespace ClimbTogether.Game.Interact
         private static readonly AccessTools.FieldRef<CL_HoldLever, float> LastAngle = AccessTools.FieldRefAccess<CL_HoldLever, float>("lastAngle");
         public const float SnapGuard = 1.5f;
 
-        /// <summary>CL_HoldLever.ResolveSnapping prefix (every machine): keep a lever that may not close out of its closing
-        /// snap points and from turning its angle output further shut.</summary>
         internal static void BeforeSnapping(CL_HoldLever lv)
         {
             if (!Net.Active || lv == null || !_byInstance.TryGetValue(lv.GetInstanceID(), out var s)) return;
@@ -494,7 +445,7 @@ namespace ClimbTogether.Game.Interact
             if (s.AngleOut.Count > 0)
             {
                 if (float.IsNaN(s.HoldAngle)) s.HoldAngle = cur;
-                float dir = lv.angleOutputHigh >= lv.angleOutputLow ? -1f : 1f;   // the angle direction that lowers the output
+                float dir = lv.angleOutputHigh >= lv.angleOutputLow ? -1f : 1f;
                 if ((cur - s.HoldAngle) * dir > 0.01f) { cur = s.HoldAngle; clamped = true; }
                 if ((tgt - s.HoldAngle) * dir > 0.01f) { tgt = s.HoldAngle; clamped = true; }
             }
@@ -513,13 +464,11 @@ namespace ClimbTogether.Game.Interact
         private static bool LocalHolds(Switch s) =>
             Net.IsHost ? Clickables.HolderOf(s.Id, out var h) && h == Net.LocalPeer : Clickables.IsHeld(s.Id);
 
-        // ======================= dev =======================
 
         internal static IEnumerable<Switch> AllSwitches => _byId.Values;
 
         internal static bool TryGet(Component c, out Switch s) { s = null; return c != null && _byInstance.TryGetValue(c.GetInstanceID(), out s); }
 
-        /// <summary>Dev: the verdict a press / pull by <paramref name="presser"/> would get now (host).</summary>
         internal static Verdict DevVerdict(Switch s, byte presser)
         {
             if (s.Source is CL_Button b) return Evaluate(PressTargets(s), presser, b.transform.position);
@@ -532,7 +481,6 @@ namespace ClimbTogether.Game.Interact
             $"door switches={_byId.Count} accepted={Accepted} refused={Refused} requests={Requests} leverClamps={LeverClamps} held={ClosesHeld}/{ClosesReleased} guards={_guards.Count} permits={PermitsSent}";
     }
 
-    /// <summary>Host → presser (or everybody for a held close): why a door switch did not run.</summary>
     [NetMessage(MsgIds.InteractBase + 35, HostOnly = true, RateLimit = 20)]
     public struct DoorWaitMsg : INetMessage
     {
@@ -541,7 +489,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) => Text = r.ReadString(200);
     }
 
-    /// <summary>Host → others: may this door-closing lever close its door now (and if not, why)?</summary>
     [NetMessage(MsgIds.InteractBase + 36, HostOnly = true, RateLimit = 60)]
     public struct LeverPermitMsg : INetMessage
     {
@@ -553,7 +500,7 @@ namespace ClimbTogether.Game.Interact
     public sealed class DoorSwitchModule : CtModule
     {
         public override string Name => "DoorSwitches";
-        public override int Order => 39;   // after Interact (30): seals / lifts are indexed first
+        public override int Order => 39;
         public override void Init() => DoorSwitches.Init();
         public override void Update() { if (Net.IsHost) DoorSwitches.TickHost(); }
         public override void OnSessionStarted() => DoorSwitches.Reset();
@@ -561,7 +508,6 @@ namespace ClimbTogether.Game.Interact
         public override void OnSceneLoaded(string sceneName) => DoorSwitches.Reindex();
     }
 
-    // ======================= patches =======================
 
     [HarmonyPatch(typeof(CL_HoldLever), "ResolveSnapping")]
     internal static class Patch_CL_HoldLever_ResolveSnapping_DoorGate

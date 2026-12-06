@@ -2,10 +2,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Dev (<c>triggerkill</c>): kills the local player from inside a physics trigger callback, like falling into a kill
-    /// volume does (the path where Unity refuses DestroyImmediate).
-    /// </summary>
     internal sealed class TriggerKiller : MonoBehaviour
     {
         private bool _done;

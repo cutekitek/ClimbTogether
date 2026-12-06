@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>Dev actions for the interactables audit live checks: <c>insertuse</c>, <c>recharge</c>, <c>objpos</c>, <c>objstate</c>.</summary>
     internal static class InteractAuditDev
     {
         private static T Nearest<T>(ENT_Player player, string frag, bool includeInactive = false) where T : Component
@@ -22,10 +21,6 @@ namespace ClimbTogether.Dev
             return best;
         }
 
-        /// <summary>
-        /// insertuse [frag]: the local player uses the held item (hand 0, else 1) on the nearest UT_ItemInteractor /
-        /// UT_InsertableItem whose path contains frag, through the same entry points as vanilla.
-        /// </summary>
         public static string InsertUse(ENT_Player player, string frag)
         {
             var ii = Nearest<UT_ItemInteractor>(player, frag);
@@ -36,7 +31,7 @@ namespace ClimbTogether.Dev
             if (ins != null && dn <= di)
             {
                 bool was = ins.active;
-                ins.Interact();   // what Item_InteractionModule_Floppy does after destroying the held item
+                ins.Interact();
                 return $"InsertableItem '{Path(ins.transform)}' active {was}->{ins.active} hasBeenPressed={ins.hasBeenPressed}";
             }
             var hand = player.hands[0].GetHandItem() != null ? player.hands[0] : player.hands[1];
@@ -48,7 +43,6 @@ namespace ClimbTogether.Dev
         private static readonly System.Reflection.MethodInfo Recharge = AccessTools.Method(typeof(UT_ItemRecharger), "Recharge");
         private static readonly AccessTools.FieldRef<UT_ItemRecharger, int> Uses = AccessTools.FieldRefAccess<UT_ItemRecharger, int>("currentUses");
 
-        /// <summary>recharge: recharge the held item at the nearest UT_ItemRecharger (as the item module does).</summary>
         public static string RechargeHeld(ENT_Player player)
         {
             var rc = Nearest<UT_ItemRecharger>(player, "");
@@ -60,7 +54,6 @@ namespace ClimbTogether.Dev
             return $"recharger '{Path(rc.transform)}' uses {before}->{Uses(rc)} (max {rc.maxUses})";
         }
 
-        /// <summary>objpos Frag: level-local position of every active object whose path contains Frag (max 6).</summary>
         public static string ObjPos(string frag)
         {
             var sb = new StringBuilder();
@@ -75,7 +68,6 @@ namespace ClimbTogether.Dev
             return $"net {Net.Time:F2}{sb}";
         }
 
-        /// <summary>objstate Frag: active flags of objects (including inactive) whose path contains Frag, plus insert/lever/door state.</summary>
         public static string ObjState(string frag)
         {
             var sb = new StringBuilder();
@@ -98,8 +90,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        /// <summary>objenable PathFrag: activate the first inactive scene object whose path contains PathFrag (e.g. a
-        /// card reader that UT_SpawnChance switched off in this seed), on this machine.</summary>
         public static string ObjEnable(string frag)
         {
             foreach (var t in Resources.FindObjectsOfTypeAll<Transform>())
@@ -111,8 +101,6 @@ namespace ClimbTogether.Dev
             return "no inactive object matching " + frag;
         }
 
-        /// <summary>moverkick Frag: put this machine's looping UT_PathMover(s) matching Frag out of phase (next segment,
-        /// half way) to check that the host's phase broadcast brings them back.</summary>
         public static string MoverKick(string frag)
         {
             var sb = new StringBuilder();

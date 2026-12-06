@@ -6,12 +6,11 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>One hand cosmetic as the owner applies it (Cosmetic_HandItem id + the per-player settings it carries).</summary>
     public struct HandSkinEntry
     {
         public string Id;
-        public byte Palette;          // Cosmetic_HandItem.currentPaletteId
-        public Vector3 Hsv;           // cosmeticData.hsv (the "setting-hsv" sliders)
+        public byte Palette;
+        public Vector3 Hsv;
         public float AccessoryOpacity;
 
         public void Write(BitWriter w)
@@ -37,12 +36,11 @@ namespace ClimbTogether.Game.Players
         public bool Same(in HandSkinEntry o) => Id == o.Id && Palette == o.Palette && (Hsv - o.Hsv).sqrMagnitude < 1e-4f && Mathf.Abs(AccessoryOpacity - o.AccessoryOpacity) < 0.01f;
     }
 
-    /// <summary>The cosmetics on both hands of one player (ENT_Player.Hand.currentCosmetics, usually one each).</summary>
     public sealed class HandSkin
     {
         public const int MaxPerHand = 3;
         public readonly HandSkinEntry[][] Hands = { new HandSkinEntry[0], new HandSkinEntry[0] };
-        public int Version; // bumped on every change (observer re-resolves)
+        public int Version;
 
         public void Write(BitWriter w)
         {
@@ -91,23 +89,19 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>
-    /// Animator + renderer state of the item one hand holds (the HandItem view model: sprites animated by its Animator,
-    /// whose parameters the item scripts set). Observers run the same controller on a visual copy and only follow this.
-    /// </summary>
     public sealed class HandAnimState
     {
         public const int MaxLayers = 4, MaxParams = 31, MaxRenderers = 64;
         public struct Layer { public int Hash; public byte Entry; public float Time; public float Length; }
 
-        public string Prefab = "";                 // Item.prefabName ("" = no item); must match HeldItems
-        public string[] ItemCosmetics = new string[0]; // Cosmetic_Item ids on the HandItem (item skins: hammer → wrench...)
+        public string Prefab = "";
+        public string[] ItemCosmetics = new string[0];
         public Layer[] Layers = new Layer[0];
-        public byte[] ParamTypes = new byte[0];    // 0 float, 1 int, 2 bool (triggers are not sent)
+        public byte[] ParamTypes = new byte[0];
         public float[] Params = new float[0];
         public int RendererCount;
-        public ulong Visible;                      // per SpriteRenderer (hierarchy order): enabled and active
-        public double Stamp;                       // receive side: sender's session time
+        public ulong Visible;
+        public double Stamp;
         public int Version;
 
         public void Write(BitWriter w)
@@ -183,7 +177,6 @@ namespace ClimbTogether.Game.Players
         public void Clear() { Prefab = ""; ItemCosmetics = new string[0]; Layers = new Layer[0]; ParamTypes = new byte[0]; Params = new float[0]; RendererCount = 0; Visible = 0; Version++; }
     }
 
-    /// <summary>Owner → others, reliable, on change + 10 s refresh: the hand cosmetics of the sender.</summary>
     [NetMessage(PlayerMsgIds.HandSkin, RateLimit = 20)]
     public struct HandSkinMsg : INetMessage
     {
@@ -192,7 +185,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Skin = new HandSkin(); Skin.Read(r); }
     }
 
-    /// <summary>Owner → others, reliable, on change: animator / renderer state of the item in one hand.</summary>
     [NetMessage(PlayerMsgIds.HandAnim, RateLimit = 90)]
     public struct HandAnimMsg : INetMessage
     {
@@ -202,17 +194,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Hand = (byte)r.ReadBits(1); State = new HandAnimState(); State.Read(r); }
     }
 
-    /// <summary>
-    /// Sprite-hand replication, owner side + receive + join sync.
-    /// <list type="bullet">
-    /// <item>Pose stream (PoseState.HandPose): pose sprite id, interact state, grip, hold point, on-screen direction,
-    /// hidden flag, non-pose sprite hashes, buff tint (piggybacked, ~5 bytes per sample).</item>
-    /// <item><see cref="HandSkinMsg"/>: the hand cosmetics (id, palette, hsv, accessory opacity) on change.</item>
-    /// <item><see cref="HandAnimMsg"/>: per hand, the held item's Animator (target state per layer with an entry counter,
-    /// normalized time, non-trigger parameters) and its SpriteRenderer visibility mask, on change. One-shot
-    /// animations (swing, shot, eat, reload...) are state entries, so they are never lost (reliable).</item>
-    /// </list>
-    /// </summary>
     internal static class HandLook
     {
         private const float SkinRefresh = 10f, MaskOnlyInterval = 0.1f, ParamFloatEps = 0.04f;
@@ -228,10 +209,8 @@ namespace ClimbTogether.Game.Players
         private static readonly HandItem[] _lastItem = new HandItem[2];
         private static readonly List<SpriteRenderer>[] _itemRenderers = { new List<SpriteRenderer>(), new List<SpriteRenderer>() };
 
-        /// <summary>Dev (handskinsend): replicate this cosmetic id instead of the real one (tests the observer fallback).</summary>
         public static string DebugSkinOverride;
 
-        /// <summary>Messages sent (debug counters).</summary>
         public static int SkinSent, AnimSent;
 
         public static void ForceResend()
@@ -240,7 +219,6 @@ namespace ClimbTogether.Game.Players
             _animSent[0] = _animSent[1] = false;
         }
 
-        // ---------------- pose piggyback ----------------
 
         public static void SampleView(ENT_Player p, ENT_Player.Hand h, ref HandPose hp)
         {
@@ -266,7 +244,6 @@ namespace ClimbTogether.Game.Players
             catch (Exception e) { CtLog.Debug("[Hands] view sample: " + e.Message); }
         }
 
-        // ---------------- local sampling + send (LateUpdate) ----------------
 
         public static void TickSend(ENT_Player p)
         {
@@ -323,10 +300,6 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-        /// <summary>
-        /// Samples the held item's animator. Returns false when nothing needs sending. <paramref name="stateChange"/>:
-        /// item, state entry or parameter changed (send now); <paramref name="maskOnly"/>: only renderer visibility or float parameters drifted (throttled).
-        /// </summary>
         private static bool SampleAnim(ENT_Player.Hand hand, int i, HandAnimState st, out bool stateChange, out bool maskOnly)
         {
             stateChange = maskOnly = false;
@@ -402,7 +375,7 @@ namespace ClimbTogether.Game.Players
                     bool diff = type == 0 ? Mathf.Abs(v - st.Params[k]) > ParamFloatEps : v != st.Params[k];
                     if (diff || st.ParamTypes[k] != type)
                     {
-                        if (type == 0 && st.ParamTypes[k] == 0) softChange = true; else stateChange = true; // float drift: throttled like the mask
+                        if (type == 0 && st.ParamTypes[k] == 0) softChange = true; else stateChange = true;
                         st.Params[k] = v; st.ParamTypes[k] = type;
                     }
                     k++;
@@ -424,7 +397,6 @@ namespace ClimbTogether.Game.Players
             return stateChange || maskOnly || !_animSent[i];
         }
 
-        // ---------------- receive ----------------
 
         public static void OnSkin(HandSkinMsg m, MessageContext ctx)
         {
@@ -444,7 +416,6 @@ namespace ClimbTogether.Game.Players
             rp.Anim[m.Hand].CopyFrom(m.State);
         }
 
-        // ---------------- join sync (appended to the "players" blob after HeldItems) ----------------
 
         public static void WriteJoin(BitWriter w)
         {

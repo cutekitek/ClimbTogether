@@ -8,33 +8,14 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// "Does this UnityEvent close something behind the players?" Shared by the Doors gate and the dev scanner
-    /// (<c>doorclosers</c>, docs/analysis/08-door-closers.md) so both always agree.
-    /// <para>A chain closes something when it reaches, directly or through relays:</para>
-    /// <list type="bullet">
-    /// <item>UT_Door Close / Deactivate / Toggle / ToggleActivated / SetOpenAmount / AddOpenAmount, SetLocked(true);</item>
-    /// <item>an animator hatch (UT_SimpleAnimatorController.SetAnimatorBool("Open:false" / "close:true")) or an Animator
-    /// trigger / bool whose name says close / shut;</item>
-    /// <item>a UT_ActivatableController group switch on a group holding a door (or a toggle / controller closing one);</item>
-    /// </list>
-    /// Level unloads (UT_WorldLoaderController.UnloadPreviousLevels / DeleteOtherBranches) are not closers: gating them
-    /// would hold shortcut generators that share their zone until teammates who took the main path arrive. Streaming
-    /// protects the levels players stand in, and a gated chain lets them unload like vanilla (World/ScriptedUnload.cs).
-    /// Relays followed: UT_EventController, UT_ActivatableController events, UT_Toggle, UT_Timer, UT_RandomTimer,
-    /// UT_Counter, UT_Gate_And, UT_EventChance, UT_SpawnChance, UT_PlayEvents, UT_CheckFlag, UT_StatChecker,
-    /// UT_ItemDetector, UT_InventoryChecker, ENV_WarpFissure.OnBlinkTeleport.
-    /// </summary>
     internal static class CloserRules
     {
-        /// <summary>Rule sets: before 0.3.4 (no toggles / timers), 0.3.4 (this file's predecessor in Doors), current.</summary>
         internal enum Rules { Legacy, V034, Current }
 
         private static readonly HashSet<string> DoorClose = new HashSet<string> { "Close", "Deactivate", "Toggle", "ToggleActivated", "SetOpenAmount", "AddOpenAmount" };
         private static readonly HashSet<string> ControllerClose = new HashSet<string>
             { "Deactivate", "DeactivateGroups", "DeactivateAllGroups", "SoloActivateGroups", "ToggleGroup", "ToggleAllGroups", "ToggleActivated", "SetGroupState", "SetGroupStates" };
 
-        /// <summary>Relay method → the UnityEvent fields (on the target) that the call can fire. Field "a.b" = list a, element field b.</summary>
         private static readonly Dictionary<string, Dictionary<string, string[]>> Relays = new Dictionary<string, Dictionary<string, string[]>>
         {
             ["UT_RandomTimer"] = new Dictionary<string, string[]> { ["Play"] = new[] { "runEvent" } },
@@ -57,7 +38,6 @@ namespace ClimbTogether.Game.Interact
             catch (Exception e) { CtLog.Debug("[Doors] event scan: " + e.Message); return false; }
         }
 
-        /// <summary>Every closing call reachable from the event, as "Type@object.Method(arg)" (dev scanner).</summary>
         public static List<string> Trace(UnityEventBase ev, Rules r)
         {
             var hits = new List<string>();
@@ -93,7 +73,6 @@ namespace ClimbTogether.Game.Interact
         private static string Describe(UnityEngine.Object target, string m, string arg)
             => $"{target.GetType().Name}@{target.name}.{m}({arg})";
 
-        /// <summary>The call itself closes / locks something: its description, else null.</summary>
         private static string DirectCloser(UnityEventBase ev, int i, UnityEngine.Object target, string m, Rules r, int depth)
         {
             switch (target)
@@ -119,7 +98,6 @@ namespace ClimbTogether.Game.Interact
             return null;
         }
 
-        /// <summary>The UnityEvents a relay call can fire.</summary>
         internal static IEnumerable<UnityEventBase> Relayed(UnityEventBase ev, int i, UnityEngine.Object target, string m, Rules r)
         {
             switch (target)
@@ -161,7 +139,6 @@ namespace ClimbTogether.Game.Interact
                     yield return e;
         }
 
-        /// <summary>UnityEvent field "name", or "list.field" for every element of a list field.</summary>
         internal static IEnumerable<UnityEventBase> EventsAt(object target, string path)
         {
             int dot = path.IndexOf('.');
@@ -187,7 +164,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>Does a group of this controller hold a door, or a toggle / nested controller that closes one?</summary>
         private static bool ControllerHasDoor(UT_ActivatableController ac, Rules r, int depth)
         {
             if (ac.activatableGroups == null || depth > 6) return false;

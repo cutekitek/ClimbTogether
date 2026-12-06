@@ -10,21 +10,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Brains that pick "the player" once and never look again (host-dead audit).
-    /// <list type="bullet">
-    /// <item><c>DEN_Pseudopod.Start</c> (<c>SetTarget(GetPlayer().transform)</c>) and <c>DEN_SimpleChaseKiller.Start</c>
-    /// (DEN_Tracker...; <c>target = playerObject.transform</c>) bind the target once. In a session that is whoever was
-    /// nearest at spawn, typically the host; once that player died the creature kept chasing the dead body (a dead host's
-    /// body follows the spectated teammate with its collider off, so sight checks fail and it never reaches anybody).
-    /// Like DEN_Hunter (<see cref="HunterTargetPatch"/>), the authority now re-picks the nearest living player every
-    /// <see cref="Targeting.RetargetInterval"/> s: always when the current target is dead or gone, otherwise only when
-    /// another player is clearly closer.</item>
-    /// <item><c>DEN_Tracker.UpdateFulfilled</c> strikes <c>ENT_Player.GetPlayer()</c> (an ENT_Player local, kept vanilla by
-    /// the AIPlayer rewriter) after stalking its <c>target</c>: with a remote target it hit the host (or nobody, the host
-    /// being dead) and then ran away. The strike now lands on the stalked player.</item>
-    /// </list>
-    /// </summary>
     [HarmonyPatch]
     internal static class OneShotTargetPatch
     {
@@ -52,7 +37,7 @@ namespace ClimbTogether.Game.Entities
         {
             var curT = ai.target;
             var cur = AIPlayer.ForTransform(curT);
-            if (cur == null && curT != null) return; // hunting something that is not a player
+            if (cur == null && curT != null) return;
             bool lost = cur == null || !cur.Alive || cur.TargetObject == null;
             if (!lost && !Targeting.Due(ai)) return;
             var pos = ai.transform.position;
@@ -65,7 +50,6 @@ namespace ClimbTogether.Game.Entities
             CtLog.Debug($"[Entities] {ai.name} now targets {n} (was {(cur != null ? cur.ToString() : "nobody")})");
         }
 
-        /// <summary>DEN_SimpleChaseKiller follows a queue of the old target's positions: start fresh.</summary>
         private static void ClearTrack(AIGameEntity ai)
         {
             var t = ai.GetType();
@@ -79,7 +63,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>DEN_Tracker.UpdateFulfilled: the strike goes to the stalked player (see <see cref="OneShotTargetPatch"/>).</summary>
     [HarmonyPatch(typeof(DEN_Tracker), "UpdateFulfilled")]
     internal static class TrackerStrikePatch
     {
@@ -95,7 +78,6 @@ namespace ClimbTogether.Game.Entities
                     m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Damageable.DamageInfo) &&
                     typeof(GameEntity).IsAssignableFrom(m.DeclaringType))
                 {
-                    // stack: victim, info -> victim, info, this -> Strike(victim, info, this)
                     list[i] = new CodeInstruction(OpCodes.Call, helper);
                     var self = new CodeInstruction(OpCodes.Ldarg_0);
                     self.MoveLabelsFrom(ci); self.MoveBlocksFrom(ci);

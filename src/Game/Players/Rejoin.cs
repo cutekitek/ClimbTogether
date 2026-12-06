@@ -9,12 +9,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    // ====================================================================== wire
 
-    /// <summary>
-    /// A chunk of a player-state transfer. Kind 0: a peer's report of its own state to the host. Kind 1: the host's
-    /// restore for a (re)joining peer. Payloads are <see cref="PlayerRecord"/>s (state JSON gzip'd) split into 12 KB chunks.
-    /// </summary>
     [NetMessage(MsgIds.PlayersBase + 44, RateLimit = 120)]
     public struct PlayerStateChunkMsg : INetMessage
     {
@@ -23,7 +18,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Kind = r.ReadByte(); Transfer = r.ReadVarUInt(); Index = (ushort)r.ReadVarUInt(); Count = (ushort)r.ReadVarUInt(); Data = r.ReadBlob(Chunker.DefaultChunkSize); }
     }
 
-    /// <summary>Peer → host: the restore (or fresh start) was applied; the host unfreezes the record and accepts reports.</summary>
     [NetMessage(MsgIds.PlayersBase + 45, RateLimit = 10)]
     public struct PlayerRestoredMsg : INetMessage
     {
@@ -32,23 +26,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { RunId = r.ReadVarUInt(); Mode = r.ReadByte(); Applied = r.ReadBool(); Note = r.ReadString(200); }
     }
 
-    // ====================================================================== module
 
-    /// <summary>
-    /// Per-player state for the whole run, kept by the host (rejoin after a crash, co-op save and continue).
-    /// <list type="bullet">
-    /// <item>Every machine captures its own player (vanilla <c>ENT_Player.SaveData</c>: bag, hands, pouches, pockets,
-    /// perks with stacks and module data, buffs, extra jumps; plus position as level + level-local point, health,
-    /// alive) and reports it to the host on change (0.5 s debounce, at most 1/s; position/health every 3 s, the full
-    /// state at least every 20 s). The host keys the record by a stable identity (Steam id, else name).</item>
-    /// <item>Deaths and respawns update the record from the host's own DiedMsg / RespawnedMsg (place of death).</item>
-    /// <item>When a peer's world is ready (WorldReady, after the join sync) the host freezes that identity's record and
-    /// sends it back (restore) or says "fresh" (no record). The peer applies it once its world is built, the join sync is
-    /// done and the record's level is active: same items in the same slots, perks, buffs, health, the same place, dead
-    /// again if it was dead. Only then does it start reporting, so its own new-game loadout never overwrites the record.</item>
-    /// <item>A newcomer joining a running run (no record) is moved next to a living teammate instead of the start pad.</item>
-    /// </list>
-    /// </summary>
     public sealed class RejoinModule : CtModule
     {
         public override string Name => "Rejoin";
@@ -80,23 +58,19 @@ namespace ClimbTogether.Game.Players
         private static ConfigEntry<bool> _enabled, _newcomersJoinTeam;
         public static bool Enabled => _enabled == null || _enabled.Value;
 
-        // host
         public static readonly PlayerRecordBook Book = new PlayerRecordBook();
         private static uint _bookRun = uint.MaxValue;
         private static readonly Dictionary<byte, ChunkAssembler> _hostAsm = new Dictionary<byte, ChunkAssembler>();
         private static readonly Dictionary<byte, byte> _sentMode = new Dictionary<byte, byte>();
         private static uint _hostSelfSeq;
-        /// <summary>Host: records loaded from a co-op save, installed when the continued run starts (CoopSaves).</summary>
         internal static List<PlayerRecord> PendingContinueRecords;
         public static int RestoresSent, ReportsAccepted, ReportsFrozen;
 
-        // every machine: own reports
         private static uint _transfer, _reportSeq;
         private static bool _reporting;
         private static string _lastSig = "";
         private static float _nextCheck, _lastFullAt = -100f, _lastHeaderAt = -100f, _dirtySince = -1f;
 
-        // client: restore
         private static readonly ChunkAssembler _clientAsm = new ChunkAssembler { MaxChunkSize = Chunker.DefaultChunkSize };
         private static PlayerRecord _pending;
         private static byte _pendingMode;
@@ -104,7 +78,6 @@ namespace ClimbTogether.Game.Players
         private static float _pendingSince;
         public static string LastRestore = "-";
 
-        // guard after a restore: nothing else may move the player away
         private static float _guardUntil;
         private static Vector3 _guardPos;
         private static Quaternion _guardRot;
@@ -137,16 +110,12 @@ namespace ClimbTogether.Game.Players
 
         internal static void OnSceneLoaded(string sceneName)
         {
-            // a new scene is a new run (or the menu): this machine waits for the host's word again before reporting
             ResetLocal();
             _sentMode.Clear();
-            // A client entering a run first stands on the start pad, which the mass may have passed long ago: it must
-            // not die there before the host's word (its record, or a fresh start next to the team) has been applied.
             _shieldWaiting = Net.IsClient && Enabled && RunLifecycle.ClientConfig != null && sceneName != RunLifecycle.MenuScene;
             _shieldSince = Time.unscaledTime; _shieldUntil = 0f; _shieldBlocks = 0;
         }
 
-        // client: no death between the scene load and the applied restore (+ a short grace for the placement)
         private static bool _shieldWaiting;
         private static float _shieldSince, _shieldUntil;
         private static int _shieldBlocks;
@@ -163,7 +132,6 @@ namespace ClimbTogether.Game.Players
             CtLog.Info($"[Rejoin] join shield ends in {grace:0.#} s ({_shieldBlocks} deaths blocked while the player was being placed)");
         }
 
-        /// <summary>ENT_Player.Kill prefix: false = the kill is dropped (the local player is still being placed).</summary>
         internal static bool AllowKill(string type)
         {
             if (!Shielded) return true;
@@ -171,11 +139,9 @@ namespace ClimbTogether.Game.Players
             return false;
         }
 
-        // ================================================================== host
 
         private static uint HostRun => RunLifecycle.RunId;
 
-        /// <summary>Host: a new run started. Records belong to one run; a continued run starts from the save's records.</summary>
         private static void HostCheckRun()
         {
             if (_bookRun == HostRun) return;
@@ -205,7 +171,7 @@ namespace ClimbTogether.Game.Players
             var w = new BitWriter(1024);
             w.WriteVarUInt(HostRun);
             w.WriteByte(mode);
-            w.WriteBool(StartGate.Holding); // run still starting: everybody starts together, no newcomer move
+            w.WriteBool(StartGate.Holding);
             w.WriteBool(rec != null);
             if (rec != null) rec.Write(w);
             SendChunks(KindRestore, w.ToArray(), Target.ToPeer(ctx.Sender));
@@ -224,7 +190,6 @@ namespace ClimbTogether.Game.Players
             Book.EndRestore(key);
             _hostAsm.Remove(ctx.Sender);
             CtLog.Info($"[Rejoin] {info?.Name ?? "#" + ctx.Sender} [{key}] {(m.Applied ? "applied its restore" : "started fresh")} (mode {m.Mode}): {m.Note}");
-            // a parked mass sends no state changes: the placed player must get the host's height now, not keep its own
             ResendMass();
             if (m.Mode == ModeFresh && !m.Applied && m.RunId == HostRun && (_newcomersJoinTeam == null || _newcomersJoinTeam.Value)
                 && m.Note != null && m.Note.StartsWith("running"))
@@ -244,7 +209,7 @@ namespace ClimbTogether.Game.Players
         internal static void OnDied(DiedMsg m, MessageContext ctx)
         {
             if (!Net.IsHost) return;
-            if (!ctx.IsLocal && Net.GetPeer(ctx.Sender) is NetPeerInfo info && !info.InGame) return; // ignored by DeathFlow too
+            if (!ctx.IsLocal && Net.GetPeer(ctx.Sender) is NetPeerInfo info && !info.InGame) return;
             HostCheckRun();
             string key = KeyOf(ctx.Sender);
             if (!Book.TryGet(key, out var rec)) return;
@@ -282,7 +247,7 @@ namespace ClimbTogether.Game.Players
             if (info == null) return;
             HostCheckRun();
             if (rec.RunId != HostRun) { CtLog.Debug($"[Rejoin] report of #{peer} for run {rec.RunId} ignored (run {HostRun})"); return; }
-            rec.Key = KeyOf(info); // never the client's own claim
+            rec.Key = KeyOf(info);
             rec.Name = info.Name;
             rec.RunId = HostRun;
             var res = Book.Accept(rec, seq);
@@ -291,7 +256,6 @@ namespace ClimbTogether.Game.Players
             if (!string.IsNullOrEmpty(rec.StateJson)) CtLog.Debug($"[Rejoin] report #{peer} seq {seq}: {res} {rec.Summary}");
         }
 
-        // ================================================================== every machine: capture + report
 
         internal static void Tick()
         {
@@ -299,7 +263,6 @@ namespace ClimbTogether.Game.Players
             if (Net.IsHost)
             {
                 if (RunLifecycle.HostRunActive) HostCheckRun();
-                // the host never waits for a restore of its own (a continue restores it through the vanilla load)
                 if (RunLifecycle.HostRunActive && !_reporting && WorldLoader.isLoaded && ENT_Player.playerObject != null && !CoopSaves.ContinueLoading) _reporting = true;
             }
             else TickClientRestore();
@@ -327,7 +290,6 @@ namespace ClimbTogether.Game.Players
             SendReport(rec);
         }
 
-        /// <summary>Report the local state now (full), e.g. right before a co-op save.</summary>
         internal static void ReportNow()
         {
             var p = ENT_Player.playerObject;
@@ -394,7 +356,7 @@ namespace ClimbTogether.Game.Players
                 {
                     var sd = new ENT_Player.SaveData();
                     sd.SaveDataIntoClass(p);
-                    rec.StateJson = JsonUtility.ToJson(sd); // serialised at once: SaveData holds live buff containers
+                    rec.StateJson = JsonUtility.ToJson(sd);
                     rec.Summary = Summarize(p);
                 }
                 catch (Exception e) { CtLog.Warn("[Rejoin] capture: " + e.Message); rec.StateJson = ""; }
@@ -402,7 +364,6 @@ namespace ClimbTogether.Game.Players
             return rec;
         }
 
-        /// <summary>Cheap change detector: carried items (+ their data strings), hands, pouches, perks with stacks.</summary>
         internal static string Signature(ENT_Player p)
         {
             var sb = new StringBuilder(256);
@@ -458,7 +419,6 @@ namespace ClimbTogether.Game.Players
             return n.Replace("(Clone)", "");
         }
 
-        // ================================================================== client: apply the restore
 
         private static void ClientOnRestore(byte[] blob)
         {
@@ -472,11 +432,10 @@ namespace ClimbTogether.Game.Players
             if (RunLifecycle.ClientConfig == null || run != RunLifecycle.ClientConfig.RunId) { CtLog.Info($"[Rejoin] restore for run {run} ignored (following {RunLifecycle.ClientConfig?.RunId.ToString() ?? "none"})"); return; }
             if (rec == null)
             {
-                // fresh start: nothing to apply; the host may move a newcomer to the team (running run)
                 LastRestore = $"fresh (run {run})";
                 CtLog.Info($"[Rejoin] the host has no record of this player in run {run}: fresh start");
                 Net.Send(new PlayerRestoredMsg { RunId = run, Mode = ModeFresh, Applied = false, Note = starting ? "starting" : "running" }, Target.Host);
-                EndShield(starting ? 0f : 8f); // a newcomer to a running run is moved to the team by the host first
+                EndShield(starting ? 0f : 8f);
                 _reporting = true; _nextCheck = Time.unscaledTime + 1f;
                 return;
             }
@@ -499,7 +458,6 @@ namespace ClimbTogether.Game.Players
             {
                 spot = w; where = $"its place in level {rec.Level} {rec.LevelName}";
             }
-            // A crash inside a per-player Rho chamber: that chamber is gone on the rejoined machine, place next to the team now.
             else if (rec.Level == 0 || rec.Level >= AreaRules.ChamberMin || waited > 20f)
             {
                 var anchor = AnchorPlayer();
@@ -539,7 +497,7 @@ namespace ClimbTogether.Game.Players
                 if (!string.IsNullOrEmpty(rec.StateJson))
                 {
                     var sd = JsonUtility.FromJson<ENT_Player.SaveData>(rec.StateJson);
-                    if (sd != null) { sd.LoadDataIntoPlayer(p, true, true, true); applied = true; } // clears the new-game kit first, revives
+                    if (sd != null) { sd.LoadDataIntoPlayer(p, true, true, true); applied = true; }
                 }
                 if (rec.Health > 0f && p.maxHealth > 0f) p.health = Mathf.Min(rec.Health, p.maxHealth);
                 var rot = Quaternion.Euler(0f, rec.Yaw, 0f);
@@ -581,7 +539,6 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-        /// <summary>A teleport while the guard is on: log who did it (the reported "moved to the start point").</summary>
         internal static void OnTeleport(Vector3 to)
         {
             if (_guardUntil <= 0f || Restoring) return;
@@ -608,7 +565,6 @@ namespace ClimbTogether.Game.Players
 
     public static class RejoinDebug { public static string Describe() => Rejoin.Describe(); }
 
-    /// <summary>Join shield: a client being placed (restore or fresh start pending) cannot die on the start pad.</summary>
     [HarmonyPatch(typeof(ENT_Player), nameof(ENT_Player.Kill), new[] { typeof(string), typeof(Damageable.DamageInfo) })]
     internal static class Patch_ENT_Player_Kill_JoinShield
     {

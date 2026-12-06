@@ -9,22 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of the respawn-button pass (reached through <see cref="EconomyDev"/>, so DevModule is unchanged).
-    /// <list type="bullet">
-    /// <item><c>terminalscan</c>: every OS_Computer_Interface in every level / chamber prefab of the level database, with
-    ///   its level, safeArea, region, computer id, desktop files (auto-opened apps marked) and whether it showed the
-    ///   RESPAWN icon in 0.3.12 and now -> <c>ct-logs/terminalscan.txt</c>.</item>
-    /// <item><c>terminals</c>: the live computers here (distance, level, terminal or not, OS initialised, icon present).</item>
-    /// <item><c>respawnall</c>: press "Respawn all" at the computer in use (or the nearest one within 8 m).</item>
-    /// <item><c>usecomputerany [id]</c>: teleport to the nearest live terminal of any kind (not only break rooms; with an
-    ///   id: whose computerID contains it) and use it.</item>
-    /// <item><c>leavecomputer</c>: leave the computer in use (DeactivateComputer).</item>
-    /// <item><c>respawntitle</c>: click the title bar "Respawn" of the computer in use (its Button.onClick).</item>
-    /// <item><c>osdump</c>: the computer in use: OS_Manager fields and UI hierarchy -> <c>ct-logs/osdump-ID.txt</c>.</item>
-    /// <item><c>respawnrule</c>: the respawn method in force and the automatic paths it allows.</item>
-    /// </list>
-    /// </summary>
     internal static class RespawnDev
     {
         public static string Run(string[] parts, ENT_Player p)
@@ -51,7 +35,6 @@ namespace ClimbTogether.Dev
             return null;
         }
 
-        /// <summary>The active computer's OS object: OS_Manager fields and the UI hierarchy (components, rects, texts).</summary>
         private static string OsDump()
         {
             var os = OS_Manager.activeComputer;
@@ -108,7 +91,7 @@ namespace ClimbTogether.Dev
                     if (pc == null) continue;
                     total++;
                     var lvl = pc.GetComponentInParent<M_Level>(true) ?? ml;
-                    bool old = lvl != null && lvl.safeArea;           // 0.3.12 rule: M_Level.safeArea only
+                    bool old = lvl != null && lvl.safeArea;
                     bool nw = RespawnTerminals.ShowsButtonPrefab(pc, lvl, ch, out string why);
                     if (old) before++;
                     if (nw) now++;

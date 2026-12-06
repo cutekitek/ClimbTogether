@@ -7,21 +7,11 @@ using UnityEngine;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>
-    /// Client side of the gamemode lobby. Mirrors the host's gamemode screen (a reconciler polled at 10 Hz, so it copes
-    /// with any arrival order and with the menu still loading), shows the host's settings read-only (through
-    /// <see cref="ConfigOverride.MenuOverride"/>, never written to the save), and sends READY with its own loadout.
-    /// At run start the loadout the client readied with (or its saved one) is used, with host-only bindings replaced by
-    /// the host's choice.
-    /// </summary>
     internal static class LobbyClient
     {
-        /// <summary>Last lobby snapshot from the host (null outside a session).</summary>
         internal static LobbyState Remote;
         internal static bool Ready;
-        /// <summary>Set while the mod itself drives the vanilla screen (user-input hooks ignore it).</summary>
         internal static bool Programmatic;
-        /// <summary>Set while M_Gamemode.StartFreshGamemode runs on this client.</summary>
         internal static bool InFreshStart;
         internal static M_Gamemode FreshMode;
 
@@ -38,11 +28,9 @@ namespace ClimbTogether.UI.Lobby
 
         internal static M_Gamemode HostMode => Remote != null ? GmScreen.FindGamemode(Remote.ModeAsset) : null;
 
-        /// <summary>The client lobby rules apply to screens of this gamemode (the host is on its screen).</summary>
         internal static bool Governs(M_Gamemode mode) =>
             Net.IsClient && Remote != null && Remote.Screen != LobbyScreen.None && mode != null && mode.name == Remote.ModeAsset;
 
-        /// <summary>The local player is on the setup page of the host's gamemode.</summary>
         internal static bool OnHostSetup()
         {
             if (Remote == null) return false;
@@ -65,7 +53,6 @@ namespace ClimbTogether.UI.Lobby
             }
             else if (Ready && s.Screen != LobbyScreen.Setup && s.Screen != LobbyScreen.Starting)
             {
-                // After Starting the host is loading the run: keep the readied loadout for this client's run start.
                 if (prev != null && prev.Screen == LobbyScreen.Starting) Ready = false; else Unready();
             }
             if (s.Screen == LobbyScreen.Starting && (prev == null || prev.Screen != LobbyScreen.Starting)) LockCurrentSelection();
@@ -76,7 +63,6 @@ namespace ClimbTogether.UI.Lobby
             if (newEpoch || newRev) _forceSend = true;
             UpdateOverride();
 
-            // The host refused our READY (validation): the roster keeps us not ready.
             var me = s.Member(Net.LocalPeer);
             if (Ready && _sentReady && me.HasValue && !me.Value.Ready && _readySentAt > 0f && Time.unscaledTime - _readySentAt > 2f)
             {
@@ -161,12 +147,11 @@ namespace ClimbTogether.UI.Lobby
             var panel = GmScreen.CurrentPanel();
             if (panel != null && !GmScreen.SetupPageShown(panel))
             {
-                Drive(() => panel.StartNewGame(), "showing the setup page"); // DeleteGamemodeSave is skipped on clients
+                Drive(() => panel.StartNewGame(), "showing the setup page");
                 _uiDirty = true;
             }
         }
 
-        /// <summary>Rebuilds the settings rows and reloads the trinket grids from the host's settings.</summary>
         private static void RefreshUi()
         {
             var panel = GmScreen.CurrentPanel();
@@ -176,9 +161,9 @@ namespace ClimbTogether.UI.Lobby
             _settingsDirty = false;
             Drive(() =>
             {
-                if (settings) panel.FillSettings(); // rebuild the rows only when the host's settings changed
+                if (settings) panel.FillSettings();
                 screen.RefreshCurrentGamemode();
-                SettingsManager.RefreshSettings(); // raises _OnRefreshAllSettings: an enabled picker reloads (patched)
+                SettingsManager.RefreshSettings();
                 var picker = GmScreen.Picker(panel);
                 if (picker != null) PickerRules.ApplyHostOnly(picker);
             }, "applying the host's settings to the setup screen");
@@ -198,9 +183,7 @@ namespace ClimbTogether.UI.Lobby
             }, Target.Host);
         }
 
-        // ------------------------------------------------------------------ user input (patched vanilla buttons)
 
-        /// <summary>The client's PLAY button: READY / UNREADY.</summary>
         internal static void ToggleReady()
         {
             if (Remote == null || Remote.Screen != LobbyScreen.Setup || !OnHostSetup())
@@ -228,7 +211,6 @@ namespace ClimbTogether.UI.Lobby
             _nextTick = 0f;
         }
 
-        /// <summary>The local player left the setup page (BACK, Escape, another gamemode): unready, stop mirroring.</summary>
         internal static void OnUserLeft(string how)
         {
             if (Programmatic || Remote == null || Remote.Screen == LobbyScreen.None) return;
@@ -244,7 +226,6 @@ namespace ClimbTogether.UI.Lobby
             _nextTick = 0f;
         }
 
-        /// <summary>"New game" on the overview page. Clients only enter the setup page of the host's gamemode.</summary>
         internal static bool AllowStartNewGame(M_Gamemode mode)
         {
             if (Programmatic) return true;
@@ -258,7 +239,7 @@ namespace ClimbTogether.UI.Lobby
                 Toasts.Show($"The host chose {Remote.ModeName}");
                 return false;
             }
-            _dismissed = false; // back into the lobby
+            _dismissed = false;
             return true;
         }
 
@@ -270,7 +251,6 @@ namespace ClimbTogether.UI.Lobby
             _nextTick = 0f;
         }
 
-        /// <summary>Persists this player's own picks like vanilla PLAY (host settings are never written: override only).</summary>
         private static void SaveChoices()
         {
             if (StatManager.instance == null) return;
@@ -280,7 +260,6 @@ namespace ClimbTogether.UI.Lobby
             finally { ProgressionGuards.MenuChoicesSave = false; }
         }
 
-        /// <summary>The run starts: a player who did not press READY plays with what the setup screen shows.</summary>
         private static void LockCurrentSelection()
         {
             if (Ready || !OnHostSetup()) return;
@@ -291,22 +270,15 @@ namespace ClimbTogether.UI.Lobby
             CtLog.Info($"[Lobby] the host started without our READY: using the selection on screen [{string.Join(",", _locked)}]");
         }
 
-        /// <summary>Not ready any more: the readied loadout no longer applies (the saved one does).</summary>
         private static void Unready()
         {
             Ready = false;
             _locked = null;
         }
 
-        // ------------------------------------------------------------------ run start
 
-        /// <summary>
-        /// The loadout this client's StartFreshGamemode applies: the one it readied with (else its saved one), without
-        /// host-only bindings, plus the host's host-only bindings.
-        /// </summary>
         internal static List<string> EffectiveLoadout(List<string> saved, M_Gamemode mode)
         {
-            // the main menu is a gamemode too (GM_MainMenu, scene Main-Menu)
             if (mode == null || mode.name == "GM_MainMenu" || mode.gamemodeScene == GmScreen.MenuScene) return saved;
             string asset = mode.name;
             var basis = _locked != null && _lockedMode == asset ? _locked : (saved ?? new List<string>());
@@ -319,7 +291,7 @@ namespace ClimbTogether.UI.Lobby
 
         internal static void SceneLoaded(string scene)
         {
-            Ready = false; // the readied loadout (_locked) is kept for this run's StartFreshGamemode
+            Ready = false;
             _uiDirty = true;
             _settingsDirty = true;
             _forceSend = true;

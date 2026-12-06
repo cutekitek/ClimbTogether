@@ -10,32 +10,6 @@ namespace ClimbTogether.Game.Entities
 {
     internal enum MassCmd : byte { SetSpeed, SetSpeedMult, SetActive, SetRubberband, SetVisual, SetIncrease, AdjustSpeed, Raise, SetHeight, MoveToHeight, ResetAffectors, SetObjectActive }
 
-    /// <summary>
-    /// World-script control of the death mass in a session (UT_GooController / DEN_DeathFloor setters called from
-    /// level UnityEvents, goo speed zones, takeovers). See docs/analysis/07-death-mass-lifecycle.md for the vanilla rules.
-    /// <para>Every call is classified by WHERE it comes from:</para>
-    /// <list type="bullet">
-    /// <item><b>Location calls</b> run inside a chain fired by one player's position (UT_TriggerZone / UT_PlayerTriggerRadius,
-    /// UT_ChamberLoader enter/leave, M_Level.OnEnter): breakroom slow zones, secret-room freezes, region-start "room
-    /// enter" triggers. They belong to the issuing peer (a client forwards them as <see cref="MassCommandMsg"/>; a host
-    /// trigger fired by a remote player's proxy is ignored, its owner reports it). They drive the mass only while the
-    /// issuer is the chased (lowest living) player; their stateful part (active, speed multiplier, rubber band, object
-    /// active) is recorded per peer and used whenever that peer is chased.</item>
-    /// <item><b>Session calls</b> run on the host outside any player-location chain: replicated button / lever chains
-    /// (e.g. the Silos→Pipeworks pressure seal that stops the mass), M_Level load states, UT_GooTrigger outputs (mass
-    /// height), vending raises, timers, animation events, gated door zones. They are progression events and apply to
-    /// the whole session at once, whoever is chased. Clients forward their own copies as location calls of their player
-    /// (same values, harmless) so chains that only ever run on a client (client-started timers) still reach the host.</item>
-    /// </list>
-    /// <para>Effective state (host, enforced every frame): for active / speed multiplier / rubber band / object active
-    /// the most recent write among the session writes and the chased player's location writes wins (vanilla is "last
-    /// call wins" too); fields nobody wrote keep the DEN_DeathFloor defaults. Previously switching the chased player
-    /// re-applied that player's recorded values or the defaults, which undid the session-wide stop at the Silos hatch
-    /// as soon as the lowest player changed.</para>
-    /// <para>SetGooObjectActive / DestroyMass never disable or destroy the mass object (that killed replication and
-    /// every client's kill check): they set the "object active" slot, which stops the mass (active=false) and hides its
-    /// visual root on every machine (replicated by <see cref="MassNet"/>).</para>
-    /// </summary>
     public static class MassGate
     {
         private struct Slot { public bool Set; public long Seq; public float Value; }
@@ -52,20 +26,15 @@ namespace ClimbTogether.Game.Entities
         [ThreadStatic] internal static bool InZone;
         [ThreadStatic] private static bool _applying;
 
-        /// <summary>Effective "object active" (false = SetGooObjectActive(false) / DestroyMass): hidden + stopped.</summary>
         public static bool ObjectActive { get; private set; } = true;
-        /// <summary>Last effective values (host), for logging changes.</summary>
         private static bool _effActive = true, _effRubber = true, _effObject = true;
         private static float _effSpeedMult = 1f;
         private static bool _haveEff;
 
-        // ------------------------------------------------------------ location scope
 
         private static readonly byte[] _scope = new byte[16];
         private static int _scopeDepth;
 
-        /// <summary>A player-location chain (trigger zone, chamber, level enter) of <paramref name="peer"/> starts.
-        /// Returns false (and enters nothing) for InvalidPeer; pair every true with <see cref="ExitLocation"/>.</summary>
         public static bool EnterLocation(byte peer)
         {
             if (!Net.Active || peer == NetConst.InvalidPeer) return false;
@@ -76,11 +45,9 @@ namespace ClimbTogether.Game.Entities
 
         public static void ExitLocation() { if (_scopeDepth > 0) _scopeDepth--; }
 
-        /// <summary>Inside a player-location chain; <see cref="LocationPeer"/> is the player it belongs to.</summary>
         public static bool InLocation => _scopeDepth > 0;
         public static byte LocationPeer => _scopeDepth > 0 ? _scope[Math.Min(_scopeDepth, _scope.Length) - 1] : NetConst.InvalidPeer;
 
-        /// <summary>Player a trigger collider belongs to: the local player, a remote player's proxy, or InvalidPeer.</summary>
         public static byte PeerOf(Collider other)
         {
             if (other == null) return NetConst.InvalidPeer;
@@ -89,7 +56,6 @@ namespace ClimbTogether.Game.Entities
             return proxy != null ? proxy.OwnerPeer : NetConst.InvalidPeer;
         }
 
-        // ------------------------------------------------------------ lifecycle
 
         internal static void Clear()
         {
@@ -100,37 +66,29 @@ namespace ClimbTogether.Game.Entities
 
         internal static void ForgetPeer(byte peer) => _loc.Remove(peer);
 
-        /// <summary>Kept for MassControl: nothing to capture any more (defaults are the DEN_DeathFloor field initialisers).</summary>
         internal static void CaptureBaseline(DEN_DeathFloor f) { }
 
-        // ------------------------------------------------------------ entry points
 
-        /// <summary>Patch helper for a world-script call into the mass. True = run vanilla.</summary>
         internal static bool Local(MassCmd cmd, float v)
         {
             if (!Net.Active || _applying) return true;
             bool objectCmd = cmd == MassCmd.SetObjectActive;
             if (Net.IsClient)
             {
-                // host values and host-fired chains replayed here: the client copy is overwritten by replication,
-                // except object toggles, which must never disable the client's mass object
                 if (Net.Suppressed) return !objectCmd;
                 if (InLocation ? LocationPeer != Net.LocalPeer
                                : ClimbTogether.Game.Interact.InteractScope.Mirroring || GooTriggerDepth > 0)
                 {
-                    // a teammate's proxy fired a trigger here (that player reports it), or the host runs this chain
-                    // itself (mirrored button / lever chain, UT_GooTrigger evaluated on the host's real mass)
                     ClientDropped++;
                     return false;
                 }
                 Net.Send(new MassCommandMsg { Cmd = (byte)cmd, Value = v }, Target.Host, Delivery.Reliable);
-                return false;   // the host's replicated state is authoritative; never change the local copy
+                return false;
             }
             if (InLocation)
             {
                 if (LocationPeer != Net.LocalPeer)
                 {
-                    // a remote player's proxy fired a trigger on the host: that player's own machine reports it
                     ProxyIgnored++;
                     CtLog.Debug($"[Entities] mass {cmd}({v:0.##}) from a proxy trigger of #{LocationPeer} ignored (owner reports it)");
                     return false;
@@ -150,7 +108,6 @@ namespace ClimbTogether.Game.Entities
 
         private static bool Stateful(MassCmd c) => c == MassCmd.SetActive || c == MassCmd.SetSpeedMult || c == MassCmd.SetRubberband || c == MassCmd.SetObjectActive;
 
-        /// <summary>Host: a world script called a mass setter. <paramref name="session"/> = progression (applies to everybody).</summary>
         internal static void Issue(byte peer, MassCmd cmd, float v, bool session)
         {
             var f = DEN_DeathFloor.instance;
@@ -216,7 +173,6 @@ namespace ClimbTogether.Game.Entities
             return g.Set ? g.Value : def;
         }
 
-        /// <summary>Host: make the floor's flags match session writes + the chased player's location writes.</summary>
         internal static void Enforce(DEN_DeathFloor f, NetPlayer chased, string why)
         {
             if (f == null) return;
@@ -231,7 +187,6 @@ namespace ClimbTogether.Game.Entities
             _applying = true;
             try
             {
-                // never fight OffsetEntity's 1 s "WaitToHarm" (it restores its own copy of the flag afterwards)
                 if (MassNet.Active(f) != flag && !Recentering(f)) f.SetActive(flag);
                 if (!Mathf.Approximately(MassNet.SpeedMult(f), smult)) f.SetSpeedMultiplier(smult);
                 if (MassNet.Rubberband(f) != rubber) f.SetRubberbandActive(rubber);
@@ -268,7 +223,6 @@ namespace ClimbTogether.Game.Entities
             finally { _applying = false; }
         }
 
-        /// <summary>Host, every frame (MassControl.HostUpdate).</summary>
         internal static void OnChasedChanged(NetPlayer chased) => Enforce(DEN_DeathFloor.instance, chased, null);
 
         public static string Describe() => $"gate session {AppliedSession} local {AppliedLocal} recorded {Recorded} ignored {Ignored} proxyIgnored {ProxyIgnored} clientDropped {ClientDropped} peers {_loc.Count} {MassScopes.Describe()}";
@@ -293,7 +247,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>World-script entry points into the mass (all mass-specific; vanilla when !Net.Active).</summary>
     [HarmonyPatch]
     internal static class MassGatePatches
     {
@@ -324,7 +277,6 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPrefix]
         private static bool SetRelP(float __0, Transform __1) => __1 == null || MassGate.Local(MassCmd.SetHeight, OffsetFree(__1.position.y + __0));
 
-        // ---- UT_GooController calls that bypass the DEN_DeathFloor setters ----
 
         [HarmonyPatch(typeof(UT_GooController), nameof(UT_GooController.SetGooObjectActive))]
         [HarmonyPrefix]
@@ -338,7 +290,6 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPrefix]
         private static bool ResetP() => MassGate.Local(MassCmd.ResetAffectors, 0f);
 
-        // ---- player-location chains that are not trigger zones (zones: Interact/DoorPatches) ----
 
         [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.EnterChamber))]
         [HarmonyPrefix] private static void ChamberEnterP(out bool __state) => __state = MassGate.EnterLocation(Net.LocalPeer);
@@ -349,14 +300,12 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.LeaveChamber))]
         [HarmonyFinalizer] private static Exception ChamberLeaveF(bool __state, Exception __exception) { if (__state) MassGate.ExitLocation(); return __exception; }
 
-        // ---- UT_GooTrigger: fires on the mass height; clients see only the replicated height, the host runs it ----
 
         [HarmonyPatch(typeof(UT_GooTrigger), nameof(UT_GooTrigger.Check))]
         [HarmonyPrefix] private static void GooTriggerP() { if (Net.Active) MassGate.GooTriggerDepth++; }
         [HarmonyPatch(typeof(UT_GooTrigger), nameof(UT_GooTrigger.Check))]
         [HarmonyFinalizer] private static Exception GooTriggerF(Exception __exception) { if (MassGate.GooTriggerDepth > 0) MassGate.GooTriggerDepth--; return __exception; }
 
-        // ---- goo speed zones: location-based, so they only count for the chased player ----
 
         [HarmonyPatch(typeof(UT_GooSpeedZone), "Update")]
         [HarmonyPrefix]
@@ -375,20 +324,19 @@ namespace ClimbTogether.Game.Entities
             {
                 if (Net.IsClient) { if (__instance.gameObject.activeInHierarchy) MassControl.CaptureClientZoneMult(__0); return true; }
                 var chased = MassControl.ChaseTarget();
-                return chased == null || chased.IsLocal; // host's own zone: only while the host is the chased player
+                return chased == null || chased.IsLocal;
             }
             if (Net.IsClient && __instance.gameObject.activeInHierarchy) MassControl.CaptureClientFrameMult(__0);
             return true;
         }
 
-        // ---- takeovers (mass pinned to a scripted transform) ----
 
         [HarmonyPatch(typeof(UT_GooTakeover), "Update")]
         [HarmonyPrefix]
         private static bool TakeoverPrefix(UT_GooTakeover __instance)
         {
             if (!Net.Active || __instance == null || !__instance.active) return true;
-            if (Net.IsClient) return false; // height is replicated
+            if (Net.IsClient) return false;
             var chased = MassControl.ChaseTarget();
             if (chased == null || chased.IsLocal) return true;
             ushort lvl = LevelSpace.LevelOf(__instance.transform);

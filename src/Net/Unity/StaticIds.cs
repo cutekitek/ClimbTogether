@@ -3,14 +3,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// Deterministic ids for objects that are part of a level prefab (handholds, props, machines, buttons, placed
-    /// denizens...). The World module calls <see cref="IndexLevel"/> once per level instance, at a point where the
-    /// level hierarchy is identical on every machine (after generation + HandholdManager.LoadHandholds, before
-    /// gameplay can reparent/destroy anything). The walk is depth-first over ALL children (active or not) in sibling
-    /// order; each Transform gets the next index. Other modules then look up ids by Transform.
-    /// Objects created later at runtime are NOT indexed: they must use dynamic ids (NetSpawner).
-    /// </summary>
     public static class StaticIds
     {
         private static readonly Dictionary<Transform, NetId> _byTransform = new Dictionary<Transform, NetId>();
@@ -18,12 +10,9 @@ namespace ClimbTogether.Networking
         private static readonly Dictionary<ushort, List<Transform>> _perLevel = new Dictionary<ushort, List<Transform>>();
         private static readonly Dictionary<ushort, uint> _levelHash = new Dictionary<ushort, uint>();
 
-        /// <summary>Raised after a level was indexed (modules attach their NetObjects to static objects here).</summary>
         public static event System.Action<ushort, Transform> LevelIndexed;
-        /// <summary>Raised before a level's ids are dropped (level destroyed).</summary>
         public static event System.Action<ushort> LevelForgotten;
 
-        /// <summary>Index a level hierarchy. Returns a structure hash (count + names) to verify against the host.</summary>
         public static uint IndexLevel(ushort levelInstance, Transform root)
         {
             Forget(levelInstance);
@@ -72,24 +61,17 @@ namespace ClimbTogether.Networking
         public static bool TryGetHash(ushort levelInstance, out uint hash) => _levelHash.TryGetValue(levelInstance, out hash);
     }
 
-    /// <summary>
-    /// Routes "the game just spawned this object at runtime" to whichever module replicates that kind of object.
-    /// Spawner patches (host side) call <see cref="Announce"/>; modules register a handler that returns true if it
-    /// took ownership (e.g. Entities for GameEntity, Interact for Item_Object/CL_Prop).
-    /// </summary>
     public static class SpawnRouting
     {
         public delegate bool Handler(GameObject spawned);
         private static readonly List<(int order, Handler h)> _handlers = new List<(int, Handler)>();
 
-        /// <summary>Lower order is asked first (more specific handlers first).</summary>
         public static void Register(int order, Handler handler)
         {
             _handlers.Add((order, handler));
             _handlers.Sort((a, b) => a.order.CompareTo(b.order));
         }
 
-        /// <summary>Host: announce a runtime spawn. Returns true if some module replicated it.</summary>
         public static bool Announce(GameObject spawned)
         {
             if (spawned == null || !Net.IsHost || !NetScene.IsGameplay) return false;

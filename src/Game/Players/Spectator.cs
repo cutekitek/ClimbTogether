@@ -3,20 +3,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Spectator mode for a dead local player in a session.
-    /// - Phase 1, killcam (<see cref="Killcam"/>, ~3.5 s): the camera frames the death spot and the killer. The body
-    ///   stays where it died; a pending respawn and a game over wait until it is over. Space / mouse / Q / E skip it.
-    /// - Phase 2, follow cam: third-person camera on a living teammate's avatar.
-    /// - The real ENT_Player stays dead and Lock()ed (no movement, look or interaction; re-locked if the game unlocks it).
-    /// - Its overlay camera (first-person hand sprites) is disabled.
-    /// - The dead body follows the spectated teammate (cCon is disabled by Kill), so vanilla level streaming / level
-    ///   tracking on this machine follows what the spectator is looking at; this is what lets the breakroom above the
-    ///   death point get generated/loaded locally.
-    /// - The main camera is placed behind the spectated teammate every LateUpdate (CL_CameraControl.LateUpdate, which
-    ///   writes shake into the camera transform, is skipped while spectating; see PlayerPatches).
-    /// Keys (<see cref="SpectateKeys"/>, defaults): left mouse / E / ']' = next teammate, right mouse / Q / '[' = previous. Mouse X orbits.
-    /// </summary>
     internal static class Spectator
     {
         public static bool Active { get; private set; }
@@ -43,8 +29,6 @@ namespace ClimbTogether.Game.Players
             _deathSpot = p.transform.position;
             try { p.GetSoftParent()?.Unparent(); } catch { }
             p.Lock();
-            // The body is parked on the spectated teammate: its colliders must not block AI sight rays / projectiles
-            // aimed at that teammate's proxy (cCon is already disabled by Kill and re-enabled by Revive).
             _disabledColliders.Clear();
             foreach (var c in p.GetComponentsInChildren<Collider>(false))
             {
@@ -59,7 +43,6 @@ namespace ClimbTogether.Game.Players
                 _camLocalPos = _camT.localPosition;
                 _camLocalRot = _camT.localRotation;
             }
-            // Full health while spectating keeps the vanilla "hurt"/dying screen FX (health-driven) off; `dead` stays true.
             p.health = p.maxHealth;
             _orbitYaw = p.transform.eulerAngles.y;
             Target = null;
@@ -69,7 +52,6 @@ namespace ClimbTogether.Game.Players
             catch (System.Exception e) { CtLog.Error("[Players] killcam", e); Killcam.End(); }
         }
 
-        /// <summary>Restores the camera rig. The caller revives (or ends the run).</summary>
         public static void End()
         {
             if (!Active) return;
@@ -84,7 +66,6 @@ namespace ClimbTogether.Game.Players
             _player = null;
         }
 
-        /// <summary>Scene unloaded: everything is gone, just forget.</summary>
         public static void Reset() { Killcam.End(); Active = false; Target = null; _camT = null; _player = null; _disabledColliders.Clear(); }
 
         public static string TargetName => Target?.Name;
@@ -107,11 +88,10 @@ namespace ClimbTogether.Game.Players
             if (p == null || p != _player) { Reset(); return; }
             if (!p.IsMoveLocked() || !p.IsLocked()) p.Lock();
 
-            bool next = SpectateKeys.NextDown();   // bindable: [Spectator] keys, F7 KEY BINDINGS tab
+            bool next = SpectateKeys.NextDown();
             bool prev = SpectateKeys.PrevDown();
             if (Killcam.Active)
             {
-                // Any of these just ends the killcam (no target cycling on the same press).
                 if (next || prev || SpectateKeys.SkipDown()) Killcam.Finish();
             }
             else if (next) PickTarget(+1);
@@ -123,10 +103,7 @@ namespace ClimbTogether.Game.Players
                 PickTarget(0);
             }
 
-            // The dead body follows the spectated teammate so local streaming follows the camera; once a respawn
-            // breakroom is assigned it is parked there instead, so that room streams in on this machine (and, via
-            // our pose, stays active on the host) before we respawn into it.
-            if (Killcam.Active) return; // the body stays on the death spot while the killcam frames it
+            if (Killcam.Active) return;
             if (DeathFlow.TryGetPendingWorld(out var pendingWorld))
                 p.transform.position = pendingWorld;
             else if (Target != null && Target.Resolved)
@@ -141,7 +118,7 @@ namespace ClimbTogether.Game.Players
             {
                 int ignore = _player != null ? _player.gameObject.layer : -1;
                 if (Killcam.UpdateCamera(_camT, ignore)) return;
-                _camVel = Vector3.zero; // killcam just ended: glide over to the follow camera
+                _camVel = Vector3.zero;
             }
             float dt = Time.unscaledDeltaTime;
             Vector3 focus;
@@ -179,7 +156,7 @@ namespace ClimbTogether.Game.Players
                     desired = focus + dir / dist * Mathf.Max(0.3f, hit.distance - 0.1f);
             }
             Vector3 pos = Vector3.SmoothDamp(_camT.position, desired, ref _camVel, 0.08f, Mathf.Infinity, dt);
-            if ((pos - desired).sqrMagnitude > 25f) pos = desired; // target switched / teleported
+            if ((pos - desired).sqrMagnitude > 25f) pos = desired;
             _camT.SetPositionAndRotation(pos, Quaternion.LookRotation((focus - pos).sqrMagnitude > 1e-4f ? focus - pos : rot * Vector3.forward));
         }
     }

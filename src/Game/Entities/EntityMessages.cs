@@ -4,26 +4,21 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    // Wire ids: MsgIds.EntitiesBase + 0..63 (this file uses +0..+11 and +32..+33).
 
-    /// <summary>Authority → all: an entity died. Receivers run the real Kill (death anim, gibs, drops) as presentation.</summary>
     [NetMessage(MsgIds.EntitiesBase + 0, RateLimit = 60)]
     public struct EntityKilledMsg : INetMessage
     {
         public NetId Id;
         public string Type;
-        /// <summary>Peer whose player landed the killing blow (255 = not a player).</summary>
         public byte Killer;
         public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteString(Type, 64); w.WriteByte(Killer); }
         public void Read(BitReader r) { Id = r.ReadNetId(); Type = r.ReadString(64); Killer = r.ReadByte(); }
     }
 
-    /// <summary>Non-authority → entity authority: "my player hit this entity" (DamageInfo subset).</summary>
     [NetMessage(MsgIds.EntitiesBase + 1, RateLimit = 40)]
     public struct DamageRequestMsg : INetMessage
     {
         public NetId Id;
-        /// <summary>Index into the entity's ENT_Hitbox list (-1 = the entity itself).</summary>
         public short Hitbox;
         public float Amount;
         public string Type;
@@ -58,7 +53,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Authority → others: an attack started (animator trigger + sound on puppets).</summary>
     [NetMessage(MsgIds.EntitiesBase + 2, RateLimit = 60)]
     public struct EntityAttackMsg : INetMessage
     {
@@ -67,7 +61,6 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Id = r.ReadNetId(); Attack = r.ReadByte(); }
     }
 
-    /// <summary>Authority → others: the entity was hurt (hurt animation + sound on puppets).</summary>
     [NetMessage(MsgIds.EntitiesBase + 3, RateLimit = 60)]
     public struct EntityHurtMsg : INetMessage
     {
@@ -76,7 +69,6 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Id = r.ReadNetId(); }
     }
 
-    /// <summary>Authority → others: a turret fired (sound + tracer on puppets; damage stays on the authority).</summary>
     [NetMessage(MsgIds.EntitiesBase + 4, RateLimit = 60)]
     public struct TurretShotMsg : INetMessage
     {
@@ -85,7 +77,6 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Id = r.ReadNetId(); }
     }
 
-    /// <summary>Shooter → others: a projectile was initialized / changed. Receivers simulate a damage-less replica.</summary>
     [NetMessage(MsgIds.EntitiesBase + 5, RateLimit = 120)]
     public struct ProjectileMsg : INetMessage
     {
@@ -98,11 +89,8 @@ namespace ClimbTogether.Game.Entities
         public Quaternion LocalRot;
         public Vector3 LocalVelocity;
         public float VelMult;
-        /// <summary>Shooting entity (denizen) or None.</summary>
         public NetId Source;
-        /// <summary>Shooting player peer (255 = not a player).</summary>
         public byte SourcePeer;
-        /// <summary>Homing target: entity id, or player peer.</summary>
         public NetId TargetEntity;
         public byte TargetPeer;
 
@@ -131,15 +119,12 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Client → host (~4 Hz): what this player contributes to the death mass simulation.</summary>
     [NetMessage(MsgIds.EntitiesBase + 6, RateLimit = 12)]
     public struct MassReportMsg : INetMessage
     {
         public float TravelDistance;
         public float MassResist, MassSpeedMult, MassSlow, LimitMassDistance;
-        /// <summary>Product of SetUpdateSpeedMultiplier calls made on this client during the last frame (perks), goo zones excluded.</summary>
         public float FrameMult;
-        /// <summary>Product of the UT_GooSpeedZone multipliers this client's player stood in (only used while this player is chased).</summary>
         public float ZoneMult;
         public void Write(BitWriter w)
         {
@@ -153,7 +138,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Client → host: apply a timed speed multiplier to the mass (MassControl.ApplyHostEffect).</summary>
     [NetMessage(MsgIds.EntitiesBase + 7, RateLimit = 10)]
     public struct MassEffectMsg : INetMessage
     {
@@ -162,7 +146,6 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Key = r.ReadString(48); Mult = r.ReadFloat(); Duration = r.ReadFloat(); }
     }
 
-    /// <summary>Client → host: a world script on the client called a DEN_DeathFloor setter.</summary>
     [NetMessage(MsgIds.EntitiesBase + 8, RateLimit = 20)]
     public struct MassCommandMsg : INetMessage
     {
@@ -171,7 +154,6 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Cmd = r.ReadByte(); Value = r.ReadFloat(); }
     }
 
-    /// <summary>Host → victim: a tick leapt onto your proxy; attach it to your local player (authority moves to you).</summary>
     [NetMessage(MsgIds.EntitiesBase + 9, HostOnly = true)]
     public struct TickAttachMsg : INetMessage
     {
@@ -180,21 +162,12 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Id = r.ReadNetId(); }
     }
 
-    /// <summary>
-    /// Any peer → owner of a player: a denizen melee/charge hit, projectile or tongue landed on your proxy with a
-    /// knock-off and/or grip damage component (vanilla only applies those to a real ENT_Player). The owner replays
-    /// the same DropHang / DropHangWithThreshold / DamageGripStrength calls on its own player.
-    /// </summary>
     [NetMessage(MsgIds.EntitiesBase + 10, RateLimit = 30)]
     public struct GripHitMsg : INetMessage
     {
-        /// <summary>Call DropHang.</summary>
         public const byte FlagDrop = 1;
-        /// <summary>Use DropHangWithThreshold(Threshold) instead of DropHang.</summary>
         public const byte FlagWithThreshold = 2;
-        /// <summary>DropHang only if the average grip of hanging hands is below Threshold (melee rule).</summary>
         public const byte FlagGate = 4;
-        /// <summary>Grip damage only to hands that are hanging.</summary>
         public const byte FlagOnlyHanging = 8;
         public const byte FlagCanResist = 16;
 
@@ -206,10 +179,6 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Flags = r.ReadByte(); Cooldown = r.ReadHalf(); Threshold = r.ReadHalf(); Stamina = r.ReadHalf(); }
     }
 
-    /// <summary>
-    /// ENV_TickEggSack (static objects only). Client → host: Kind 0 = "I hit this sack". Host → others: Kind 1 = the
-    /// sack was damaged (replay onDamageEvent), Kind 2 = the proximity burst started (replay onSpawnStartEvent).
-    /// </summary>
     [NetMessage(MsgIds.EntitiesBase + 11, RateLimit = 20)]
     public struct EggSackMsg : INetMessage
     {
@@ -219,25 +188,15 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Id = r.ReadNetId(); Kind = r.ReadByte(); }
     }
 
-    /// <summary>
-    /// Non-authority → barnacle authority: "my player hit tongue <see cref="Tongue"/>'s damage part <see cref="Part"/>"
-    /// (a Barnacle_Tongue_Basic UT_Damage). The authority replays UT_Damage.Damage on its own copy, so the vanilla
-    /// tongue health → KillTongue → Retract (release) runs where the grab is simulated.
-    /// </summary>
     [NetMessage(MsgIds.EntitiesBase + 32, RateLimit = 40)]
     public struct TongueHitMsg : INetMessage
     {
         public byte Tongue, Part;
-        /// <summary>Hit payload; <c>Hit.Id</c> is the barnacle, <c>Hit.Hitbox</c> is unused (-1).</summary>
         public DamageRequestMsg Hit;
         public void Write(BitWriter w) { w.WriteByte(Tongue); w.WriteByte(Part); Hit.Write(w); }
         public void Read(BitReader r) { Tongue = r.ReadByte(); Part = r.ReadByte(); Hit = default; Hit.Read(r); }
     }
 
-    /// <summary>
-    /// Grabbed client → barnacle authority: my player called ClearGrapple (teleport, blink eye, spear shot, rewind,
-    /// rapier pogo...) while held by this barnacle; run the vanilla DEN_Barnacle.ReleaseGrapple there.
-    /// </summary>
     [NetMessage(MsgIds.EntitiesBase + 33, RateLimit = 10)]
     public struct TongueReleaseMsg : INetMessage
     {

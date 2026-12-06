@@ -4,24 +4,18 @@ namespace ClimbTogether.Networking
 {
     public enum SessionState { Offline, Starting, Hosting, Connecting, Connected, Disconnecting }
 
-    /// <summary>Session control surface used by the UI. Implemented by the session layer (Net/Session).</summary>
     public interface ISessionControl
     {
         SessionState State { get; }
-        /// <summary>Human-readable reason for the last failure/disconnect (null if none).</summary>
         string LastError { get; }
-        /// <summary>What another player needs to join: Steam lobby id / "ip:port".</summary>
         string JoinCode { get; }
         string TransportName { get; }
         void Host();
-        /// <summary>Join by address (Local: "ip:port"; Steam: lobby id or SteamID64). Null/empty = default from config.</summary>
         void Join(string address);
         void Leave();
-        /// <summary>Steam: open the friends invite overlay. Local: no-op.</summary>
         void InviteFriends();
     }
 
-    /// <summary>Static facade so the UI compiles without the session implementation.</summary>
     public static class SessionControl
     {
         public static ISessionControl Impl;

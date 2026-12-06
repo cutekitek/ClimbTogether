@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// Byte budget (token bucket that may go into debt). Sending is allowed while <see cref="Available"/> is positive,
-    /// so an item bigger than the burst still goes out and the long-run rate equals <see cref="RatePerSec"/>.
-    /// </summary>
     public sealed class TokenBucket
     {
         public float RatePerSec;
@@ -25,12 +21,6 @@ namespace ClimbTogether.Networking
         public void Spend(int bytes) => Available -= bytes;
     }
 
-    /// <summary>
-    /// Per-receiver priority accumulator + budget scheduler. Each tick the caller <see cref="Offer"/>s every object
-    /// that is due and changed, with a weight (relevance: near = high). An object's priority grows by its weight
-    /// each tick it waits and resets when sent, so low-weight objects are delayed but never starved.
-    /// <see cref="Select"/> returns the highest priorities that fit the byte budget.
-    /// </summary>
     public sealed class SendScheduler<TKey, TPayload>
     {
         private struct Candidate { public TKey Key; public TPayload Payload; public int Size; public float Priority; public int Order; }
@@ -51,7 +41,6 @@ namespace ClimbTogether.Networking
 
         public float PriorityOf(TKey key) => _acc.TryGetValue(key, out var p) ? p : 0f;
 
-        /// <summary>Adds a candidate for this tick. <paramref name="sizeBytes"/> is what sending it costs.</summary>
         public void Offer(TKey key, float weight, int sizeBytes, TPayload payload)
         {
             _acc.TryGetValue(key, out float p);
@@ -60,16 +49,10 @@ namespace ClimbTogether.Networking
             _cands.Add(new Candidate { Key = key, Payload = payload, Size = sizeBytes, Priority = p, Order = _cands.Count });
         }
 
-        /// <summary>Object is up to date or gone: drop its accumulated priority.</summary>
         public void Forget(TKey key) => _acc.Remove(key);
 
         public void Clear() { _acc.Clear(); _cands.Clear(); }
 
-        /// <summary>
-        /// Picks candidates in priority order while the budget lasts (spending their size), resets their priority and
-        /// appends them to <paramref name="output"/>. Unpicked candidates keep their priority for the next tick.
-        /// Returns the number deferred.
-        /// </summary>
         public int Select(List<KeyValuePair<TKey, TPayload>> output)
         {
             if (_cands.Count == 0) return 0;
@@ -89,13 +72,8 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Distance-based relevance level of detail.</summary>
     public static class RelevanceLod
     {
-        /// <summary>
-        /// Send-rate factor for a receiver at <paramref name="distance"/>: 1 up to <paramref name="fullFraction"/> of
-        /// the radius, then linearly down to <paramref name="minFactor"/> at the radius, 0 beyond it.
-        /// </summary>
         public static float Factor(float distance, float radius, float fullFraction = 0.4f, float minFactor = 0.25f)
         {
             if (radius <= 0f || float.IsNaN(distance)) return 1f;

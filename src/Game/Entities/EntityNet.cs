@@ -7,14 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Replicated denizen. The authority (host, or the victim of an attached tick) runs the real AI and writes state;
-    /// everybody else runs the same prefab as a puppet: decision logic skipped (<see cref="PuppetPatches"/>), rigidbody
-    /// kinematic, transform interpolated from snapshots, animator fed from replicated walking/grounded flags.
-    ///
-    /// State (base): level-local pose, velocity, walking/grounded/dead flags, AI state index, target peer, health,
-    /// then family extras (<see cref="WriteExtra"/>).
-    /// </summary>
     public partial class EntityNet : NetObject
     {
         private static readonly Dictionary<GameEntity, EntityNet> _byEntity = new Dictionary<GameEntity, EntityNet>();
@@ -23,7 +15,6 @@ namespace ClimbTogether.Game.Entities
 
         public static EntityNet Of(GameEntity e) => e != null && _byEntity.TryGetValue(e, out var n) && n != null ? n : null;
 
-        /// <summary>True if <paramref name="e"/> is replicated and this machine only renders it.</summary>
         public static bool IsPuppet(GameEntity e)
         {
             if (!Net.Active || e == null) return false;
@@ -41,10 +32,8 @@ namespace ClimbTogether.Game.Entities
         public Rigidbody Body { get; private set; }
         public EntityFamily Family { get; private set; }
 
-        /// <summary>Replicated animation inputs (puppet side), read by the movement-module postfix.</summary>
         internal bool RepWalking, RepGrounded;
         internal bool KillSent;
-        /// <summary>Set when the level owning this entity is being torn down locally (no despawn broadcast).</summary>
         internal bool LevelDying;
         internal ushort SpawnLevel;
 
@@ -79,20 +68,11 @@ namespace ClimbTogether.Game.Entities
 
         public bool IsPuppetNow => Net.Active && !HasAuthority;
 
-        /// <summary>
-        /// A denizen that is also an item (slug grub, rat, roach...) which the local player picked up while it was a
-        /// puppet here: it is the local player's item now (hand, bag, or dropped back into the world by them). Its puppet
-        /// pose must never be applied again: the snapshot buffer keeps returning the host's last pose (the pickup spot),
-        /// and in the bag the world object is the bag visual, so it was drawn at the pickup spot by the inventory view.
-        /// </summary>
         public bool TakenLocally;
 
-        /// <summary>Aiming parts driven by a DenizenMovementModule_Turret (gantry turret head...), replicated for every family.</summary>
         internal readonly AimSegments Aim = new AimSegments();
 
-        // ---------------------------------------------------------------- attach
 
-        /// <summary>Adds (or returns) the family-specific NetObject for <paramref name="e"/>. Null for excluded types.</summary>
         public static EntityNet AttachFor(GameEntity e)
         {
             if (e == null) return null;
@@ -138,12 +118,10 @@ namespace ClimbTogether.Game.Entities
 
         protected virtual void OnBind() { }
 
-        // ---------------------------------------------------------------- replication settings
 
         public override float SendRateHz => 15f;
         public override float RelevanceRadius => 120f;
 
-        // ---------------------------------------------------------------- authority side
 
         public override void WriteState(BitWriter w)
         {
@@ -189,7 +167,6 @@ namespace ClimbTogether.Game.Entities
         protected static Vector3 Quantize(Vector3 v, float q) =>
             new Vector3(Mathf.Round(v.x / q) * q, Mathf.Round(v.y / q) * q, Mathf.Round(v.z / q) * q);
 
-        // ---------------------------------------------------------------- receiver side
 
         public override void ReadState(BitReader r, double time)
         {
@@ -216,8 +193,6 @@ namespace ClimbTogether.Game.Entities
             bool hurt = float.IsNaN(_repHealth) ? health < Entity.maxHealth : health < _repHealth;
             _repHealth = health;
             Entity.health = health;
-            // health-threshold presentation (sparks / fire at low health...) runs in GameEntity.Damage, i.e. only on the
-            // authority: replay the thresholds the replicated health has crossed
             var hse = Entity.healthStateEvents;
             if (hurt && hse != null && hse.Count > 0 && !Entity.dead)
             {
@@ -241,7 +216,7 @@ namespace ClimbTogether.Game.Entities
             try
             {
                 using (Net.Suppress()) AI.ChangeState(st.name);
-                if (CurrentState(AI) != st) CurrentState(AI) = st; // CanEnterState refused: force (presentation only)
+                if (CurrentState(AI) != st) CurrentState(AI) = st;
             }
             catch (Exception e) { CtLog.Debug($"[Entities] puppet state {st?.name} on {name}: {e.Message}"); }
         }
@@ -260,15 +235,12 @@ namespace ClimbTogether.Game.Entities
             t.SetPositionAndRotation(wp, LevelSpace.RotToWorld(s.Level, s.Rot));
         }
 
-        /// <summary>Interpolated velocity (world) of the puppet, for families that animate from it.</summary>
         protected Vector3 PuppetVelocity { get; private set; }
 
-        // ---------------------------------------------------------------- denizen items (grubs, roaches, rats...)
 
         private Interact.NetItem _item;
         private bool _itemLooked;
 
-        /// <summary>The replicated world item this denizen also is (null if none, unregistered, or in an inventory).</summary>
         public Interact.NetItem BoundItem
         {
             get
@@ -281,13 +253,10 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
-        /// <summary>Has a network identity every peer shares: its own registration, or the world item it is.</summary>
         public bool IsWired => BoundItem != null || IsRegistered;
-        /// <summary>Id the peers address it by: the world item's when it is one (a dropped or runtime denizen item).</summary>
         public NetId WireId => BoundItem?.Id ?? Id;
         public byte WireAuthority => BoundItem?.Authority ?? Authority;
 
-        /// <summary>The denizen behind an id: an entity, or the entity on a replicated world item.</summary>
         public static EntityNet Resolve(NetId id)
         {
             if (!Replicator.TryGet(id, out var o) || o == null) return null;
@@ -298,20 +267,12 @@ namespace ClimbTogether.Game.Entities
 
         public static int ItemBindings, ItemRegistrationsDropped;
 
-        /// <summary>
-        /// A denizen that is a replicated world item (spawned at runtime: its spawn went through the item route; or
-        /// dropped by a player: the drop is announced as an item) is simulated where the ITEM is: its authority follows
-        /// the item's, so the item's authority runs the AI and takes the hits, the others are puppets that follow the
-        /// item pose and forward their hits / kills under the item's id. A stale entity registration (a level-placed
-        /// denizen picked up and dropped back) is dropped here: the item is its identity now.
-        /// </summary>
         private void SyncItemBinding()
         {
             if (!Net.Active) return;
             var ni = BoundItem;
             if (ni == null)
             {
-                // an unregistered denizen item in the local inventory (bag visual, hand) is the local player's own
                 if (!IsRegistered && _item != null && _item.ItemObject != null && _item.ItemObject.itemData != null
                     && _item.ItemObject.itemData.inventory != null && Authority != Net.LocalPeer) Authority = Net.LocalPeer;
                 return;
@@ -349,16 +310,10 @@ namespace ClimbTogether.Game.Entities
             catch (Exception e) { CtLog.Debug($"[Entities] puppet update {name}: {e.Message}"); }
         }
 
-        /// <summary>
-        /// Puppet: this machine drives the root pose itself for now (e.g. the local player carries a turret), so
-        /// snapshots are buffered but not applied.
-        /// </summary>
         protected virtual bool PoseOverridden => CarryOverride;
 
-        /// <summary>Drops buffered snapshots (after a local pose override, so stale samples never pull it back).</summary>
         protected void ClearSnapshots() { _buf.Clear(); _hasSnap = false; }
 
-        /// <summary>Per-frame presentation on puppets (after the pose was applied).</summary>
         protected virtual void PuppetUpdate()
         {
             if (Basic != null && !Basic.dead) Basic.AnimationUpdate();
@@ -368,7 +323,7 @@ namespace ClimbTogether.Game.Entities
         private void ApplyPuppetMode(bool puppet)
         {
             _puppetApplied = puppet;
-            if (Body != null && GetComponent<Interact.NetItem>() == null)   // a world item's rigidbody belongs to its NetItem
+            if (Body != null && GetComponent<Interact.NetItem>() == null)
             {
                 if (puppet) { _savedKinematic = Body.isKinematic; Body.isKinematic = true; }
                 else Body.isKinematic = _savedKinematic;
@@ -411,7 +366,6 @@ namespace ClimbTogether.Game.Entities
 
         internal static void ClearAll() => _byEntity.Clear();
 
-        /// <summary>Removes dead dictionary keys (destroyed without OnDestroy, e.g. scene unload edge cases).</summary>
         internal static void Gc()
         {
             List<GameEntity> dead = null;
@@ -420,19 +374,15 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    // ------------------------------------------------------------------------ simple families
 
-    /// <summary>Ground creatures: 15 Hz, 120 m relevance.</summary>
     public class WalkerNet : EntityNet { }
 
-    /// <summary>Fliers: slightly higher rate (fast movers).</summary>
     public class FlierNet : EntityNet
     {
         public override float SendRateHz => 20f;
         public override float RelevanceRadius => 150f;
     }
 
-    /// <summary>DEN_Teeth / DEN_Face: global stalkers, always relevant.</summary>
     public class SingletonNet : EntityNet
     {
         public override bool AlwaysRelevant => true;

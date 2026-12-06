@@ -6,24 +6,15 @@ using HarmonyLib;
 
 namespace ClimbTogether
 {
-    /// <summary>
-    /// Marks a patch class whose failure makes multiplayer unsafe (hosting/joining is then refused with a message).
-    /// Patches without it are optional: failure only disables that feature.
-    /// </summary>
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class CriticalPatchAttribute : Attribute { }
 
-    /// <summary>
-    /// Applies every [HarmonyPatch] class in the assembly individually so one broken anchor (after a game update)
-    /// doesn't take the whole mod down, and reports exactly which anchors failed.
-    /// </summary>
     public static class PatchVerifier
     {
         public static readonly List<string> Failed = new List<string>();
         public static readonly List<string> FailedCritical = new List<string>();
         public static int Applied { get; private set; }
 
-        /// <summary>False if any [CriticalPatch] failed → hosting/joining is refused.</summary>
         public static bool MultiplayerSafe => FailedCritical.Count == 0;
 
         public static void PatchAll(Harmony harmony, Assembly asm)

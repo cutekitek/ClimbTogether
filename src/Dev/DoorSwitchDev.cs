@@ -12,24 +12,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions for door-closing switches (<see cref="DoorSwitches"/>), reached from DevModule's default branch:
-    /// <list type="bullet">
-    /// <item><c>doorswitches [levelFilter]</c>: every level / chamber prefab: every switch-like component (buttons,
-    /// toggle buttons, hold buttons, levers, item interactors, floppy readers, hand triggers) whose event chain closes a
-    /// door, hatch, shutter or gate, with the targets, door sizes and how it is handled in a session →
-    /// ct-logs/doorswitches.txt.</item>
-    /// <item><c>switches</c>: the door switches of the loaded levels, with the verdict a press by the local player would
-    /// get now (host) or the lever permit (client).</item>
-    /// <item><c>tpswitch NameFrag [dist]</c>: teleport dist m (default 1.5) in front of the nearest matching door switch.</item>
-    /// <item><c>tpdoorway NameFrag [offset] [lateral]</c>: teleport into the doorway of the first door the switch closes;
-    /// offset m along the door normal, positive = the switch's side, negative = the far side.</item>
-    /// <item><c>pressswitch NameFrag</c>: press the nearest matching door switch as the local player (a click).</item>
-    /// <item><c>leverhold NameFrag ANGLE [S]</c>: hold the lever for S s (default 4) and turn it toward ANGLE (as a
-    /// client: HoldChange + LeverAngle stream like a real hold).</item>
-    /// <item><c>doorstate NameFrag</c>: open / bool state of every door the switch closes; <c>switchstats</c>.</item>
-    /// </list>
-    /// </summary>
     internal static class DoorSwitchDev
     {
         public static string Run(string[] parts, ENT_Player p)
@@ -57,19 +39,18 @@ namespace ClimbTogether.Dev
                     var target = s.All().FirstOrDefault(x => x.Door != null && DoorwayGeometry.TryGet(x.Door, out _));
                     if (target == null || !DoorwayGeometry.TryGet(target.Door, out var d)) return $"'{s.Name}': no door geometry";
                     float off = F(parts, 2, 0f), lat = F(parts, 3, 0f);
-                    // the switch side = where a presser stands (tpswitch: 1.5 m in front of the switch)
                     var st = s.Source.transform;
                     int side = DoorwayRule.SideOf(d, DoorwayGeometry.V(st.position + st.forward * 1.5f));
                     if (side == 0) side = DoorwayRule.SideOf(d, DoorwayGeometry.V(st.position));
                     if (side == 0) side = 1;
                     var n = DoorwayGeometry.U(d.Axis(d.Thin));
-                    int up = 0;   // the door axis closest to world up
+                    int up = 0;
                     for (int i = 1; i < 3; i++) if (Mathf.Abs(d.Axis(i).Y) > Mathf.Abs(d.Axis(up).Y)) up = i;
                     int w = 3 - d.Thin - up;
                     var c = DoorwayGeometry.U(d.Center);
                     var dest = c + n * (off * side);
                     if (w >= 0 && w < 3 && w != d.Thin && w != up) dest += DoorwayGeometry.U(d.Axis(w)) * lat;
-                    if (up != d.Thin) dest.y = c.y - d.HalfOf(up) * Mathf.Abs(d.Axis(up).Y) + 1f;   // on the threshold
+                    if (up != d.Thin) dest.y = c.y - d.HalfOf(up) * Mathf.Abs(d.Axis(up).Y) + 1f;
                     p.Teleport(dest);
                     return $"teleported to the doorway of '{target.Door.name}' ({d}) offset {off:0.#} m ({(off == 0 ? "in it" : off > 0 ? "switch side" : "far side")}) -> {dest}; in doorway={DoorwayRule.InDoorway(d, DoorwayGeometry.V(dest))}";
                 }
@@ -81,7 +62,7 @@ namespace ClimbTogether.Dev
                     b.Interact(Clickable.InteractionInfo.CreateNewInfo(p));
                     return $"pressed '{s.Name}' {s.Id} (presses here {before} -> {Clickables.Presses(b)}{(b is CL_ToggleButton tb ? ", state " + tb.state : "")}); last: {DoorSwitches.Last}";
                 }
-                case "ensureopen":   // press the switch once if none of its doors is open (an opening press is never gated)
+                case "ensureopen":
                 {
                     var s = Nearest(p, arg);
                     if (p == null || s == null || !(s.Source is CL_Button b)) return "no player / no door switch button matching '" + arg + "'";
@@ -95,7 +76,6 @@ namespace ClimbTogether.Dev
                     var s = Nearest(p, arg, levers: true);
                     if (p == null || s == null || !(s.Source is CL_HoldLever lv)) return "no player / no door lever matching '" + arg + "'";
                     float angle = F(parts, 2, 0f), secs = F(parts, 3, 4f);
-                    // "snapN": the angle of snap point N
                     if (parts.Length > 2 && parts[2].StartsWith("snap") && int.TryParse(parts[2].Substring(4), out int si) && lv.snapPoints != null && si >= 0 && si < lv.snapPoints.Length)
                         angle = lv.snapPoints[si].angle;
                     p.StartCoroutine(Hold(lv, s.Id, angle, secs));
@@ -124,7 +104,7 @@ namespace ClimbTogether.Dev
             CtLog.Info($"[Dev] leverhold '{lv.name}': start at {CurAngle(lv):0.0}");
             while (Time.time < end && lv != null)
             {
-                lv.ForceAngle(Mathf.MoveTowards(CurAngle(lv), angle, 40f));   // like a remote holder's stream (Clickables.OnLever); the snap clamp still applies
+                lv.ForceAngle(Mathf.MoveTowards(CurAngle(lv), angle, 40f));
                 if (Net.IsClient) Net.Send(new LeverAngle { Id = id, Angle = CurAngle(lv) }, Target.Host, Delivery.Unreliable);
                 yield return new WaitForSeconds(0.1f);
             }
@@ -200,7 +180,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        // ------------------------------------------------------------------ prefab scan
 
         private static readonly string[] SwitchTypes =
             { "CL_Button", "CL_ToggleButton", "CL_HoldButton", "CL_HoldLever", "UT_ItemInteractor", "UT_InsertableItem", "UT_InsertableFloppy", "OS_FloppyReader", "UT_HandTrigger", "UT_ItemRecharger" };

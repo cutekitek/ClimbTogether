@@ -3,12 +3,6 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking.Transport
 {
-    /// <summary>
-    /// Applies <see cref="NetworkSimulation"/> to a stream of transport events (pure, single threaded).
-    /// Unreliable items are delayed by latency ± jitter and dropped with LossPercent. Reliable items are delayed
-    /// the same way but never dropped: a "lost" reliable item is delivered one simulated retransmit later, and
-    /// reliable items never overtake each other (ordered delivery is preserved).
-    /// </summary>
     public sealed class DelayLine<T>
     {
         private struct Item { public double At; public long Seq; public T Value; }
@@ -22,7 +16,6 @@ namespace ClimbTogether.Networking.Transport
 
         public int Count => _items.Count;
 
-        /// <summary>Returns false if the item was dropped by simulated loss.</summary>
         public bool Enqueue(T value, bool reliable, double now, NetworkSimulation sim)
         {
             double at = now;
@@ -35,7 +28,7 @@ namespace ClimbTogether.Networking.Transport
                 if (sim.LossPercent > 0 && _rng.NextDouble() * 100.0 < sim.LossPercent)
                 {
                     if (!reliable) return false;
-                    at += (2.0 * sim.LatencyMs + 30.0) / 1000.0; // retransmit
+                    at += (2.0 * sim.LatencyMs + 30.0) / 1000.0;
                 }
             }
             if (reliable)
@@ -47,7 +40,6 @@ namespace ClimbTogether.Networking.Transport
             return true;
         }
 
-        /// <summary>Removes the earliest item due at <paramref name="now"/> (ties: enqueue order).</summary>
         public bool TryDequeue(double now, out T value)
         {
             int best = -1;
@@ -66,7 +58,6 @@ namespace ClimbTogether.Networking.Transport
         public void Clear() { _items.Clear(); _lastReliableAt = double.MinValue; }
     }
 
-    /// <summary>A queued transport event (used by the dev transports).</summary>
     public struct TransportEvent
     {
         public enum Kind : byte { Connected, Disconnected, Data }

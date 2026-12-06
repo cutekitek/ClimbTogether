@@ -7,17 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Shatterable glass panes (<c>FX_Glass</c>, a Damageable whose regions break where they are hit; 86 panes with a
-    /// shatterEvent in the Core interrupt levels and the Nest→Core safe area). Vanilla breaks a region only on the
-    /// machine whose player hit it, so the pane stayed whole for everybody else (its shatterEvent switches the layer
-    /// and tags of the shattered pane).
-    /// <para>A player's own hit (own source, or an explosion that player owns) is replayed on every other machine:
-    /// client → host (validated: static pane, sender alive and within <see cref="MaxHitDistance"/>), the host applies it and
-    /// relays it to the other clients; a host hit goes to every client. Each machine runs the vanilla
-    /// <c>FX_Glass.Damage</c> with the same level-local hit point, so the same region breaks. Collisions (thrown props)
-    /// stay local, as before.</para>
-    /// </summary>
     public static class GlassHits
     {
         public const float MaxHitDistance = 60f;
@@ -40,7 +29,6 @@ namespace ClimbTogether.Game.Interact
             return id.IsStatic;
         }
 
-        /// <summary>FX_Glass.Damage prefix: share the local player's own hit.</summary>
         internal static void BeforeDamage(FX_Glass g, Damageable.DamageInfo info)
         {
             if (!Net.Active || Breakables.Disabled || Net.Suppressed || g == null || info == null) return;
@@ -65,7 +53,7 @@ namespace ClimbTogether.Game.Interact
                 if (p == null || !p.Alive || !(m.Hit.Amount >= 0f) || m.Hit.Amount > 500f
                     || Vector3.Distance(p.Position, g.transform.position) > MaxHitDistance) { Rejected++; return; }
                 m.Peer = ctx.Sender;
-                Net.Send(m, Target.AllExcept(ctx.Sender), Delivery.Reliable);   // the other clients (the host ignores its own copy)
+                Net.Send(m, Target.AllExcept(ctx.Sender), Delivery.Reliable);
             }
             else if (!ctx.FromHost) return;
             var info = DamageWire.ToInfo(m.Hit, p?.Entity);
@@ -80,8 +68,6 @@ namespace ClimbTogether.Game.Interact
         public static string Describe() => $"glass hits sent={Sent} applied={Applied} rejected={Rejected}";
     }
 
-    /// <summary>A player's own hit on static glass pane <c>Hit.Id</c>. Client → host; host → other clients with the
-    /// hitting <see cref="Peer"/>.</summary>
     [NetMessage(MsgIds.InteractBase + 7, RateLimit = 40)]
     public struct GlassHitMsg : INetMessage
     {

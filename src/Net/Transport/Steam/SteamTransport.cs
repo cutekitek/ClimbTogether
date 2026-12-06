@@ -8,31 +8,15 @@ using Steamworks.Data;
 
 namespace ClimbTogether.Networking.Transport
 {
-    /// <summary>
-    /// Release transport: Steam Networking Sockets over Valve's relay network (SDR) plus a friends-only Steam lobby
-    /// for invites. Uses the game's own Facepunch.Steamworks; never calls SteamClient.Init or RunCallbacks
-    /// (the game's SteamManager does both every frame).
-    ///
-    /// Host: <c>CreateRelaySocket(VirtualPort)</c> + lobby (data: ct_version, ct_protocol, ct_host).
-    /// Client: address is a lobby id (joins the lobby, reads ct_host, then <c>ConnectRelay</c>) or a host
-    /// SteamID64 (connects directly). "+connect_lobby &lt;id&gt;" is accepted too.
-    ///
-    /// Steam limits a single message to 512 KB and the send buffer to ~512 KB, so every message carries a one-byte
-    /// fragment header, reliable messages are split into 64 KB fragments, and fragments that do not fit in the
-    /// send buffer (Result.LimitExceeded) wait in a per-connection queue that is retried every Poll.
-    /// Status callbacks (from the game's RunCallbacks) and received data (from Receive() in Poll) are queued and
-    /// raised from <see cref="Poll"/>.
-    /// </summary>
     public sealed class SteamTransport : ITransport, ITransportJoinInfo
     {
         public const int VirtualPort = 27791;
         private const byte FragWhole = 0, FragFirst = 1, FragMore = 2;
         private const int FragmentSize = 64 * 1024;
         private const int MaxReassembly = 64 * 1024 * 1024;
-        private const int CloseReasonApp = 1000; // k_ESteamNetConnectionEnd_App_Min
+        private const int CloseReasonApp = 1000;
         private const int HostConnection = 1;
 
-        /// <summary>Raised when the user accepts a Steam invite / clicks "Join game" (address = lobby id or SteamID64).</summary>
         public static event Action<string> JoinRequested;
 
         private sealed class Peer
@@ -71,7 +55,6 @@ namespace ClimbTogether.Networking.Transport
         public event Action<int, string> Disconnected;
         public event Action<int, ArraySegment<byte>> DataReceived;
 
-        // ───────────────────────── host ─────────────────────────
 
         public void StartServer(int maxClients)
         {
@@ -146,7 +129,6 @@ namespace ClimbTogether.Networking.Transport
             }
         }
 
-        // ───────────────────────── client ─────────────────────────
 
         public void Connect(string address)
         {
@@ -222,7 +204,6 @@ namespace ClimbTogether.Networking.Transport
             public void OnMessage(IntPtr data, int size, long messageNum, long recvTime, int channel) => _t.Incoming(HostConnection, data, size);
         }
 
-        // ───────────────────────── data ─────────────────────────
 
         private void Incoming(int id, IntPtr data, int size)
         {
@@ -306,7 +287,7 @@ namespace ClimbTogether.Networking.Transport
             {
                 var d = p.Pending.Peek();
                 var r = p.Conn.SendMessage(d, 0, d.Length, SendType.Reliable | SendType.NoNagle);
-                if (r == Result.LimitExceeded) return; // send buffer full: retry next Poll, order preserved
+                if (r == Result.LimitExceeded) return;
                 p.Pending.Dequeue();
                 if (r != Result.OK) CtLog.Warn("Steam: reliable send failed: " + r);
             }
@@ -319,7 +300,7 @@ namespace ClimbTogether.Networking.Transport
             if (p.Pending.Count > 0) CtLog.Warn($"Steam: closing #{connectionId} with {p.Pending.Count} unsent fragments");
             _peers.Remove(connectionId);
             _byConnection.Remove(p.Conn.Id);
-            p.Conn.Close(true, CloseReasonApp, string.IsNullOrEmpty(reason) ? "closed" : reason); // linger: flush reliable data
+            p.Conn.Close(true, CloseReasonApp, string.IsNullOrEmpty(reason) ? "closed" : reason);
         }
 
         public void Poll()
@@ -370,7 +351,6 @@ namespace ClimbTogether.Networking.Transport
 
         public void Dispose() => Shutdown();
 
-        // ───────────────────────── join info ─────────────────────────
 
         public string JoinCode => IsServer ? (_lobby.HasValue ? _lobby.Value.Id.Value.ToString() : SteamClient.SteamId.Value.ToString()) : null;
 
@@ -380,11 +360,9 @@ namespace ClimbTogether.Networking.Transport
             else CtLog.Warn("Steam: no lobby yet; share your SteamID64 instead: " + SteamClient.SteamId.Value);
         }
 
-        // ───────────────────────── helpers ─────────────────────────
 
         private static string DescribeEnd(ConnectionInfo info) => "Steam connection ended (" + info.EndReason + ")";
 
-        /// <summary>Accepts "123", "+connect_lobby 123", "steam:123".</summary>
         public static bool TryParseSteamAddress(string address, out ulong id)
         {
             id = 0;
@@ -395,14 +373,11 @@ namespace ClimbTogether.Networking.Transport
             return ulong.TryParse(s.Substring(i), out id) && id != 0;
         }
 
-        /// <summary>SteamID64 account type (bits 52..55): 1 = individual, 8 = chat (lobbies).</summary>
         public static bool IsLobbyId(ulong id) => ((id >> 52) & 0xF) == 8;
 
-        // ───────────────────────── Steam join requests (static, hooked once) ─────────────────────────
 
         private static bool _hooked;
 
-        /// <summary>Subscribes to overlay invite / "Join game" callbacks. Call once Steam is valid.</summary>
         public static void HookJoinRequests()
         {
             if (_hooked) return;

@@ -17,38 +17,20 @@ namespace ClimbTogether.Game.Players
         Locked = 1 << 7,
     }
 
-    /// <summary>Per-hand replicated state.</summary>
     public struct HandPose
     {
-        /// <summary>ENT_Player.InteractType as byte (none, press, grab, hold, hanging).</summary>
         public byte State;
-        /// <summary>Index into <see cref="GameAccess.PoseNames"/>.</summary>
         public byte Pose;
-        /// <summary>Grip strength 0..1.</summary>
         public float Grip;
-        /// <summary>Hand (hold) position relative to the body, in the body's level frame.</summary>
         public Vector3 RelPos;
-        /// <summary>
-        /// Where the owner sees this hand on screen: the visible hand (or held item) point in the owner's camera space,
-        /// projected (x/z, y/z). Observers place a free hand along that ray at arm's length (RemoteHands).
-        /// </summary>
         public Vector2 View;
-        /// <summary>The hand (bare sprite or held item) is not drawn on the owner's screen.</summary>
         public bool Hidden;
-        /// <summary>
-        /// The bare hand shows a sprite that is not one of the five vanilla poses (special handholds, computers,
-        /// Hand_Takeover...): <see cref="BgHash"/> / <see cref="FgHash"/> are FNV-1a hashes of the sprite names (0 = none).
-        /// </summary>
         public bool CustomSprite;
         public uint BgHash, FgHash;
 
         public bool IsGripping => State == (byte)ENT_Player.InteractType.hanging || State == (byte)ENT_Player.InteractType.hold || State == (byte)ENT_Player.InteractType.grab;
     }
 
-    /// <summary>
-    /// One player pose sample. Positions are level-local (<see cref="Level"/> frame); yaw and velocity are world values
-    /// (levels have identical rotations on every machine, only the floating-origin translation differs).
-    /// </summary>
     public struct PoseState
     {
         public ushort Level;
@@ -57,11 +39,10 @@ namespace ClimbTogether.Game.Players
         public float Pitch;
         public Vector3 Vel;
         public PoseFlags Flags;
-        public float Health;     // 0..1
-        public float Visibility; // 0..1 (GameEntity.GetVisibility of the real player, for AI sight on the proxy)
-        public float Ascent;     // world-offset-free max height
+        public float Health;
+        public float Visibility;
+        public float Ascent;
         public HandPose H0, H1;
-        /// <summary>Hand sprite tint (vanilla buff colours: grab-anything yellow, pilled / boosted pulses); alpha 0 or white = none.</summary>
         public Color32 Tint;
 
         public bool Has(PoseFlags f) => (Flags & f) != 0;
@@ -98,7 +79,7 @@ namespace ClimbTogether.Game.Players
             H0 = ReadHand(r);
             H1 = ReadHand(r);
             if (r.ReadBool()) Tint = new Color32((byte)(r.ReadBits(6) << 2 | 3), (byte)(r.ReadBits(6) << 2 | 3), (byte)(r.ReadBits(6) << 2 | 3), 255);
-            else Tint = default; // alpha 0 = no tint
+            else Tint = default;
             Sanitize();
         }
 
@@ -115,7 +96,6 @@ namespace ClimbTogether.Game.Players
             if (h.CustomSprite) { w.WriteUInt(h.BgHash); w.WriteUInt(h.FgHash); }
         }
 
-        /// <summary>Range of the projected view coordinates (about ±56° off the view axis).</summary>
         public const float ViewRange = 1.5f;
 
         private static HandPose ReadHand(BitReader r)
@@ -137,7 +117,6 @@ namespace ClimbTogether.Game.Players
             return h;
         }
 
-        /// <summary>Never trust a remote sample: clamp NaN/huge values.</summary>
         private void Sanitize()
         {
             if (!Valid(Pos)) Pos = Vector3.zero;
@@ -149,7 +128,6 @@ namespace ClimbTogether.Game.Players
             !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z))
             && Mathf.Abs(v.x) < 1e6f && Mathf.Abs(v.y) < 1e6f && Mathf.Abs(v.z) < 1e6f;
 
-        /// <summary>SnapshotBuffer lerp (t may exceed 1 for extrapolation). Different levels: no blending, pick the nearer sample.</summary>
         public static PoseState Lerp(in PoseState a, in PoseState b, float t)
         {
             if (a.Level != b.Level) return t < 0.5f ? a : b;
@@ -172,13 +150,11 @@ namespace ClimbTogether.Game.Players
         {
             var o = t < 0.5f ? a : b;
             o.Grip = Mathf.Lerp(a.Grip, b.Grip, t);
-            // While gripping the same thing the anchor is fixed; otherwise blend.
             o.RelPos = Vector3.Lerp(a.RelPos, b.RelPos, t);
             o.View = Vector2.Lerp(a.View, b.View, t);
             return o;
         }
 
-        /// <summary>Byte-exact comparison helper for change detection (quantized encoding).</summary>
         public static bool SameEncoding(BitWriter scratchA, BitWriter scratchB, in PoseState a, in PoseState b)
         {
             scratchA.Reset(); scratchB.Reset();

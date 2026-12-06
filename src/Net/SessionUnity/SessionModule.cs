@@ -6,12 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Networking.SessionUnity
 {
-    /// <summary>
-    /// Unity glue for the session layer: owns the <see cref="NetSession"/>, installs it as <see cref="Net.Backend"/>
-    /// and <see cref="SessionControl.Impl"/>, picks the transport from config, polls it every frame (Update) and
-    /// flushes outgoing packets after all modules ran (LateUpdate), handles -ct-host / -ct-join / +connect_lobby
-    /// and Steam invites, and leaves cleanly when the game quits.
-    /// </summary>
     public sealed class SessionModule : CtModule
     {
         public override string Name => "Session";
@@ -21,12 +15,11 @@ namespace ClimbTogether.Networking.SessionUnity
         public static NetSession Session { get; private set; }
 
         private bool _steamHooked, _autoDone, _prevRunInBackground;
-        private string _pendingJoin; // from +connect_lobby or a Steam invite while Steam was not ready
+        private string _pendingJoin;
         private float _autoDeadline = -1f;
 
         private static bool SteamMode => CtConfig.EffectiveTransport == TransportKind.Steam && !CtConfig.NoSteam;
 
-        /// <summary>Steam persona name, or null when Steam is unavailable / disabled.</summary>
         public static string PersonaName => SteamMode ? SteamGlue.PersonaName() : null;
 
         public override void Init()
@@ -53,7 +46,7 @@ namespace ClimbTogether.Networking.SessionUnity
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i + 1 < args.Length; i++)
                 if (args[i].Equals("+connect_lobby", StringComparison.OrdinalIgnoreCase)) _pendingJoin = args[i + 1];
-            if (CtConfig.AutoStart != null) _autoDeadline = 2f; // give the game a moment to settle (and Steam to init)
+            if (CtConfig.AutoStart != null) _autoDeadline = 2f;
             CtLog.Info($"Session: transport {opt.TransportName}, name '{ResolveName()}'");
         }
 
@@ -124,7 +117,6 @@ namespace ClimbTogether.Networking.SessionUnity
 
         private void OnStarted()
         {
-            // A host that alt-tabs must keep simulating and pumping the network.
             _prevRunInBackground = Application.runInBackground;
             Application.runInBackground = true;
         }
@@ -136,17 +128,12 @@ namespace ClimbTogether.Networking.SessionUnity
             try { Session?.Leave(); } catch (Exception e) { CtLog.Warn("Leave on quit: " + e.Message); }
         }
 
-        /// <summary>Called before the game shuts Steam down: close sockets and leave the lobby first.</summary>
         internal static void OnSteamShutdown()
         {
             if (SteamMode && Session != null && Session.State != SessionState.Offline) Session.Leave();
         }
     }
 
-    /// <summary>
-    /// All Facepunch calls live here so that the Local transport / -ct-nosteam path never JIT-compiles a method
-    /// that references Steamworks types.
-    /// </summary>
     internal static class SteamGlue
     {
         public static bool Valid()
@@ -180,7 +167,6 @@ namespace ClimbTogether.Networking.SessionUnity
         public static void SetGroupSize(int n) => SteamPresence.SetGroupSize(n);
     }
 
-    /// <summary>Leave the session (close relay sockets, leave the lobby) before the game shuts Steam down.</summary>
     [HarmonyPatch(typeof(SteamManager), nameof(SteamManager.Shutdown))]
     internal static class SteamShutdownPatch
     {

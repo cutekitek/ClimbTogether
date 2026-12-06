@@ -9,7 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Economy
 {
-    /// <summary>Host → all: the union of every player's perk ids (the "team perks" that host-run effects read).</summary>
     [NetMessage(MsgIds.EconomyBase + 11, HostOnly = true, RateLimit = 10)]
     public struct TeamPerksMsg : INetMessage
     {
@@ -28,40 +27,8 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>
-    /// Perk effects that change the shared world are decided from the perks EVERY player owns, the same on every peer.
-    /// What the three play-tested perks do (decompiled code + the perk assets, dev action <c>perkdump</c>):
-    /// <list type="bullet">
-    /// <item><b>Funniest Timeline</b> (<c>Perk_U_T4_FunniestTimeline</c>): no module and no buff. It only exists as
-    ///   <c>SSM_PerkChecker</c> spawn-setting modules in the roach spawn table <c>SPT_Roaches</c> (entries x0.35, x2 and
-    ///   x110) and in the roach trader's barks.</item>
-    /// <item><b>Pheromone Glands</b> (<c>Perk_PheromoneGlands</c>): flags <c>pacifyroaches</c> + <c>roachlover</c>
-    ///   (roaches, hoppers and tick egg sacks ignore players; trader prices x0.8), player tag <c>Roach-Ignore</c>,
-    ///   <c>SSM_PerkChecker</c>s in <c>SPT_Roaches</c> (an entry that only spawns with the perk, x1.2, and one x3), and
-    ///   the roach trader (with Pitons And Beans every item is free).</item>
-    /// <item><b>Employee Motivator</b> (<c>Perk_U_T1_EmployeeMotivator</c>): a buff, +0.75 climb and
-    ///   <c>massSpeedMult</c> +0.25 per stack.</item>
-    /// </list>
-    /// Vanilla reads all of these from the LOCAL player (<c>ENT_Player.GetPlayer()</c>): on the host, which runs the
-    /// mass and the spawns, a client's perks did not count, and spawn rolls that run on a client used the client's own.
-    /// Rules (closest to single-player balance, where the one player's perk shapes the whole world):
-    /// <list type="bullet">
-    /// <item>Spawn chances (<c>SSM_PerkChecker.Check</c>, every peer): the perk counts when ANY player in the session owns
-    ///   it, once (vanilla ignores stacks there, so owners do not stack). Every peer evaluates the host's team perk set
-    ///   (<see cref="TeamPerksMsg"/>), so all peers roll the same table.</item>
-    /// <item>Perk flags (host): a flag is on while any player owns a perk that sets it, and is cleared when the last owner
-    ///   loses it (before, a remote owner's flag stayed on forever).</item>
-    /// <item>Roach trader (<c>RoachTradeGroup.Spawn</c>, <c>ENV_RoachTrader.Update</c>): HasPerk of the team perks
-    ///   (Pheromone Glands, Funniest Timeline) reads the team.</item>
-    /// <item>Mass buffs (<c>massSpeedMult</c>, <c>massSlow</c>, <c>massResist</c>): the STRONGEST value among living
-    ///   players (Entities' <see cref="MassControl.BuffFor"/>, already used by the death floor and the deathwalls), now
-    ///   also for the Abyss Face, the Hunter, the Pseudopod and the Face's stalk state, which read only the host's own
-    ///   buffs. Strongest, not stacking: four players with Employee Motivator x1 make the mass +25 %, not +100 %.</item>
-    /// </list>
-    /// </summary>
     internal static class SharedPerkEffects
     {
-        /// <summary>Perk ids whose ENT_Player.HasPerk reads the team inside the roach trader.</summary>
         internal static readonly string[] TraderTeamPerks = { "Perk_PheromoneGlands", "Perk_U_T4_FunniestTimeline" };
 
         private static SortedSet<string> _team = new SortedSet<string>(StringComparer.Ordinal);
@@ -82,7 +49,6 @@ namespace ClimbTogether.Game.Economy
             _managedFlags.Clear(); _lastCheck.Clear(); TeamScope = 0;
         }
 
-        /// <summary>The team perk set this peer uses: the host's (clients, once received), else computed here.</summary>
         internal static ICollection<string> Team
         {
             get
@@ -114,7 +80,6 @@ namespace ClimbTogether.Game.Economy
             return EconomyMath.TeamPerks(lists);
         }
 
-        /// <summary>Host, every frame: recompute the team set (1 Hz), broadcast changes, keep the perk flags.</summary>
         public static void TickHost()
         {
             if (Time.unscaledTime < _nextTick) return;
@@ -131,7 +96,6 @@ namespace ClimbTogether.Game.Economy
             SyncFlags();
         }
 
-        /// <summary>A peer joined: send it the set (and make every peer republish its own perk list).</summary>
         internal static void OnPeerJoined()
         {
             _lastSentSig = "";
@@ -158,7 +122,6 @@ namespace ClimbTogether.Game.Economy
             return _assets.TryGetValue(id, out var a) ? a : null;
         }
 
-        /// <summary>Host: perk flags are on while any player owns a perk with that flag (re-asserted at 1 Hz).</summary>
         private static void SyncFlags()
         {
             if (CL_GameManager.gMan == null) return;
@@ -181,7 +144,6 @@ namespace ClimbTogether.Game.Economy
             foreach (var f in wanted) _managedFlags.Add(f);
         }
 
-        /// <summary>SSM_PerkChecker.Check in a session: the team rule. Logs each perk's value when it changes.</summary>
         internal static float SpawnCheck(SSM_PerkChecker c)
         {
             string id = c.perk != null ? c.perk.id : c.perkID;
@@ -199,7 +161,6 @@ namespace ClimbTogether.Game.Economy
             return v;
         }
 
-        /// <summary>ENT_Player.HasPerk postfix inside the roach trader: team perks count for every player.</summary>
         internal static bool TraderHasPerk(ENT_Player p, string id)
         {
             if (TeamScope <= 0 || !Net.Active || p == null || p != ENT_Player.GetPlayer() || Array.IndexOf(TraderTeamPerks, id) < 0 || !TeamHas(id)) return false;
@@ -207,7 +168,6 @@ namespace ClimbTogether.Game.Economy
             return true;
         }
 
-        /// <summary>Host: team value of a mass buff for creatures that read only the local player's buffs.</summary>
         public static float TeamMassBuff(float vanilla, string key)
         {
             if (!Net.IsHost) return vanilla;
@@ -221,7 +181,6 @@ namespace ClimbTogether.Game.Economy
 
         public static void OnState(string effects) { }
 
-        /// <summary>Dev: the death floor's speed and the team mass buffs.</summary>
         public static string MassProbe()
         {
             var f = DEN_DeathFloor.instance;
@@ -240,7 +199,6 @@ namespace ClimbTogether.Game.Economy
         }
 
         private static float _probeY, _probeT;
-        /// <summary>The last massSpeedMult the host's DEN_DeathFloor.Update used (MassControl.BuffFor inside it).</summary>
         internal static float FloorReadSpeedMult;
         internal static int FloorReadFrame;
         internal static bool InFloorUpdate;
@@ -249,7 +207,6 @@ namespace ClimbTogether.Game.Economy
             => $"team perks {(Net.IsClient ? (_haveHostSet ? "host" : "local") : "host")} [{string.Join(",", Team ?? new string[0])}] flags [{string.Join(",", _managedFlags)}] checks={Checks} teamHits={TeamHits} traderHits={TraderHits}";
     }
 
-    // ======================= patches =======================
 
     [HarmonyPatch(typeof(SSM_PerkChecker), nameof(SSM_PerkChecker.Check))]
     internal static class Patch_SSM_PerkChecker_Check
@@ -262,7 +219,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>The roach trader's HasPerk reads of the team perks (prices, free items, barks) see the whole team.</summary>
     [HarmonyPatch]
     internal static class Patch_RoachTrader_TeamScope
     {
@@ -288,7 +244,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>Host: the Abyss Face, Hunter, Pseudopod and the Face's stalk state read the team's mass buffs.</summary>
     [HarmonyPatch]
     internal static class Patch_CreatureMassBuffs
     {
@@ -326,7 +281,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>Evidence: the massSpeedMult value the host's death floor actually used this frame.</summary>
     [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.Update))]
     internal static class Patch_DeathFloor_UpdateScope
     {

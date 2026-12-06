@@ -4,14 +4,8 @@ using ClimbTogether.Networking;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>
-    /// Trinket/binding loadouts. Vanilla keeps them in the save, per gamemode variant
-    /// (<c>StatManager.saveData.GetGamemodeTrinkets(mode.GetGamemodeName())</c>, e.g. "Campaign-HM"), as asset names;
-    /// <c>M_Gamemode.StartFreshGamemode</c> reads that list at run start and activates every trinket on the local player.
-    /// </summary>
     internal static class Loadouts
     {
-        /// <summary>The local save's loadout for the mode's current variant (a copy).</summary>
         internal static List<string> Saved(M_Gamemode mode)
         {
             var save = StatManager.saveData;
@@ -22,7 +16,6 @@ namespace ClimbTogether.UI.Lobby
 
         internal static bool IsHostOnly(string name) => LoadoutRules.IsHostOnly(GmScreen.FindTrinket(name));
 
-        /// <summary>Host-only bindings in a loadout (unlocked, known assets), in order, without duplicates.</summary>
         internal static List<string> HostOnlyOf(IEnumerable<string> names, M_Gamemode mode)
         {
             var r = new List<string>();
@@ -43,11 +36,6 @@ namespace ClimbTogether.UI.Lobby
             return r;
         }
 
-        /// <summary>
-        /// Host check of a client's READY loadout: known assets offered by the mode, unlocked as far as the host can
-        /// tell is not checked (progression is per player), no host-only binding, no trinket in Iron Knuckle, settings
-        /// blacklist respected, within the vanilla budget (host-only bindings count for the client too).
-        /// </summary>
         internal static bool Validate(M_Gamemode mode, List<string> names, List<string> hostOnly, bool ironKnuckle,
             out List<string> clean, out float mult, out string why)
         {

@@ -7,17 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Rewrites DEN_DeathFloor.Update for the host (each helper returns the vanilla value off-host):
-    /// the 2 speed reads of playerDistance → <see cref="MassControl.SpeedDistance"/>; the 4 player-position reads of the
-    /// masshuntplayer / limitMassDistance clamps → <see cref="MassControl.RefPosition"/>; mass buff reads →
-    /// <see cref="MassControl.BuffFor"/>; GetPlayerTravelDistance → <see cref="MassControl.TravelDistance"/>; the 3
-    /// LevelInfo.GetLevel() calls (level / subregion massSpeedMult) → <see cref="MassControl.LevelForMass"/>; the local
-    /// kill → <see cref="MassControl.MassKill"/> (skipped for a dead / spectating body, every machine); the 2 Endless-tier
-    /// reads of GetPlayerBestTravelDistance → <see cref="MassRun.BestTravelDistance"/> (the team's best this run).
-    /// The non-finite reset, playerDistance itself (sounds/shake) and the x/z follow keep the local player.
-    /// Each group is applied only if its anchor count matches.
-    /// </summary>
     internal static class MassTranspiler
     {
         internal static readonly string[] BuffKeys = { "massResist", "massSpeedMult", "massSlow", "limitMassDistance" };
@@ -33,7 +22,6 @@ namespace ClimbTogether.Game.Entities
             var getPosition = AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.position));
             var travelM = AccessTools.Method(typeof(CL_GameManager), nameof(CL_GameManager.GetPlayerTravelDistance));
 
-            // 1) rubber band + far boost
             var speedSites = new List<int>();
             for (int i = 0; i < list.Count - 1; i++)
                 if (list[i].opcode == OpCodes.Ldfld && Equals(list[i].operand, pdF) && list[i + 1].opcode == OpCodes.Ldc_R4 &&
@@ -43,7 +31,6 @@ namespace ClimbTogether.Game.Entities
             if (speedOk)
                 foreach (int i in speedSites) { list[i].opcode = OpCodes.Call; list[i].operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.SpeedDistance)); }
 
-            // 2) clamps after "masshuntplayer"
             int anchor = list.FindIndex(x => x.opcode == OpCodes.Ldstr && (x.operand as string) == "masshuntplayer");
             var clampSites = new List<int>();
             if (anchor >= 0)
@@ -59,15 +46,12 @@ namespace ClimbTogether.Game.Entities
                     list[i + 2].opcode = OpCodes.Nop; list[i + 2].operand = null;
                 }
 
-            // 3) buffs
             int buffs = InsertBuffHelpers(list);
 
-            // 4) travel distance
             int travel = 0;
             foreach (var ci in list)
                 if (ci.opcode == OpCodes.Call && Equals(ci.operand, travelM)) { ci.operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.TravelDistance)); travel++; }
 
-            // 5) level / subregion massSpeedMult: the chased player's level, not the host's current level
             var getLevelM = AccessTools.Method(typeof(WorldLoader.LevelInfo), nameof(WorldLoader.LevelInfo.GetLevel), Type.EmptyTypes);
             var levelSites = new List<int>();
             for (int i = 0; i < list.Count; i++)
@@ -77,16 +61,13 @@ namespace ClimbTogether.Game.Entities
             if (levelOk)
                 foreach (int i in levelSites) { list[i].opcode = OpCodes.Call; list[i].operand = AccessTools.Method(typeof(MassControl), nameof(MassControl.LevelForMass)); }
 
-            // 5b) M_Level.massSpeedMult: the chased player's own value for that level (MassLevels, location scripts)
             var lvlMultF = AccessTools.Field(typeof(M_Level), nameof(M_Level.massSpeedMult));
             int lvlMult = 0;
             foreach (var ci in list)
                 if (ci.opcode == OpCodes.Ldfld && Equals(ci.operand, lvlMultF)) { ci.opcode = OpCodes.Call; ci.operand = AccessTools.Method(typeof(MassLevels), nameof(MassLevels.For)); lvlMult++; }
 
-            // 5c) Endless speed tiers (best travel distance > 5000 / 10000 m): the team's best, not the host's (MassRun)
             int best = MassRun.RewriteBestReads(list);
 
-            // 6) the local kill: skipped for a dead / spectating local body
             var killSites = new List<int>();
             for (int i = 0; i < list.Count; i++)
                 if ((list[i].opcode == OpCodes.Callvirt || list[i].opcode == OpCodes.Call) && list[i].operand is MethodInfo km && km.Name == nameof(GameEntity.Kill) &&
@@ -95,7 +76,6 @@ namespace ClimbTogether.Game.Entities
             bool killOk = killSites.Count == 1;
             if (killOk)
             {
-                // vanilla calls GameEntity.Kill(string) (one argument); the two-argument overload is handled too
                 bool one = ((MethodInfo)list[killSites[0]].operand).GetParameters().Length == 1;
                 list[killSites[0]].opcode = OpCodes.Call;
                 list[killSites[0]].operand = AccessTools.Method(typeof(MassControl), one ? nameof(MassControl.MassKill1) : nameof(MassControl.MassKill));
@@ -108,7 +88,6 @@ namespace ClimbTogether.Game.Entities
             return list;
         }
 
-        /// <summary>After each <c>ldstr key; callvirt GetBuff</c> insert <c>ldstr key; call BuffFor</c>.</summary>
         internal static int InsertBuffHelpers(List<CodeInstruction> list)
         {
             int n = 0;

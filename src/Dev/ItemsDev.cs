@@ -12,30 +12,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of the item pickup / thrown-object fixes (-ct-do). Returns null for an action it does not know.
-    /// <list type="bullet">
-    /// <item><c>ipick [ent] [far] [pocket]</c>: pick up the nearest synchronised world item within 11 m (<c>ent</c>: a denizen
-    /// item replicated as an entity, e.g. a slug grub, within 16 m) exactly like ENT_Player.Interact (CL_Prop.Pickup,
-    /// AddItemToHand into an empty hand, hide the world object); <c>far</c>: the nearest one more than 13 m away (the host
-    /// refuses it: out of range); <c>pocket</c>: put it into the bag in the same frame (vanilla pocket key,
-    /// Inventory.TryPocketItemInHand), i.e. before the host answered. The pickup spot is remembered for <c>itemtrace</c>.</item>
-    /// <item><c>pocket [hand]</c>: the vanilla pocket key for that hand (default: the first hand holding an item).</item>
-    /// <item><c>invshow</c> / <c>invhide</c>: open / close the inventory (bag) screen.</item>
-    /// <item><c>itemtrace S [dt]</c>: log every dt s (0.5) for S s the picked items: in inventory / bag, net state, active,
-    /// parent, layer, distance to the camera and to the pickup spot, local position (1.6 = on the bag sphere).</item>
-    /// <item><c>refusenext [N]</c> (host): refuse the next N client pickups (NotAllowed, like out of range / reserved).</item>
-    /// <item><c>spawnentitem [Fragment] [peer]</c> (host): a denizen item (default the slug grub) 3 m in front of a player,
-    /// replicated as an entity like the level-placed ones.</item>
-    /// <item><c>itemfix on|off</c>: the 0.3.9 item / thrown-object fixes (off = 0.3.8 behaviour, for before/after runs).</item>
-    /// <item><c>throwscan</c>: every projectile an item shoots or throws: type, hit type, destroy-on-hit, item as hit
-    /// effect, whether its hit mask contains the player layer / the grab-body layer.</item>
-    /// <item><c>throwat [ItemOrProjectile] [high]</c>: aim at the nearest remote player's body centre and fire that
-    /// projectile (default Item_Rebar's Projectile_Rebar) like its hand item (Projectile.CreateAndShootProjectile).</item>
-    /// <item><c>stuckscan [clear]</c>: thrown things attached to a player (UT_SoftParent parent / transform parent under the
-    /// local player, a proxy or a grab body; <c>clear</c> destroys them), projectiles near players, bounce counters.</item>
-    /// </list>
-    /// </summary>
     internal static class ItemsDev
     {
         private static readonly List<(GameObject go, Vector3 spot, string name)> _tracked = new List<(GameObject, Vector3, string)>();
@@ -58,7 +34,6 @@ namespace ClimbTogether.Dev
                 case "invlist": return InvList();
                 case "tpmatch":
                 {
-                    // tpmatch Fragment: stand next to the nearest active, synchronised world item whose prefab / name matches
                     string frag = parts.Length > 1 ? parts[1] : "Beans";
                     Item_Object best = null; float bd = float.MaxValue;
                     foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
@@ -75,7 +50,6 @@ namespace ClimbTogether.Dev
                 }
                 case "resync":
                 {
-                    // the console command ct_resync (host): the full join sync again to every client
                     if (!Net.IsHost) return "host only";
                     int n = 0;
                     foreach (var pi in Net.Peers) if (!pi.IsLocal && !pi.IsHost) { JoinSync.SendTo(pi.Id); n++; }
@@ -115,9 +89,7 @@ namespace ClimbTogether.Dev
             return -1;
         }
 
-        // ------------------------------------------------------------------ pickup
 
-        /// <summary>The vanilla drop key (hand item) or, with <c>bag</c>, a bag item dropped into the world.</summary>
         private static string Drop(ENT_Player p, bool bag)
         {
             var inv = Inventory.instance;
@@ -148,7 +120,6 @@ namespace ClimbTogether.Dev
             return $"dropped hand {h} {item.prefabName} ok={ok} -> {(n != null && n.IsRegistered ? n.Id.ToString() : "unregistered")} level {(drop != null ? LevelSpace.LevelOf(drop.transform) : LevelSpace.NoLevel)} | {Items.Describe()}";
         }
 
-        /// <summary>Every world item (active or not) within R m: id, active, in-inventory flag, level.</summary>
         private static string WorldItems(ENT_Player p, float r)
         {
             var sb = new StringBuilder();
@@ -157,7 +128,7 @@ namespace ClimbTogether.Dev
             {
                 if (io == null || !io.gameObject.scene.IsValid() || io.itemData == null) continue;
                 var root = Inventory.instance != null ? Inventory.instance.itemRoot : null;
-                if (root != null && io.transform.IsChildOf(root)) continue;   // a bag visual
+                if (root != null && io.transform.IsChildOf(root)) continue;
                 float d = Vector3.Distance(io.transform.position, p.transform.position);
                 if (d > r) continue;
                 var no = io.GetComponent<NetObject>();
@@ -184,7 +155,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        // ipick filters (parsed by Run): match=Fragment (prefab / name), copy (host: a per-player copy), newest (highest id)
         private static string _match;
         private static bool _copy, _newest;
 
@@ -202,13 +172,13 @@ namespace ClimbTogether.Dev
             foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (io == null || io.itemData == null || io.itemData.inventory != null || !io.CanPickup()) continue;
-                if ((io.itemData.prefabName ?? io.name).IndexOf("Trinket", StringComparison.OrdinalIgnoreCase) >= 0) continue;   // pouches are used up on pocketing
-                bool isEnt = EntityNet.Of(io.GetComponent<GameEntity>()) != null;   // a denizen replicated as an entity (CL_Prop items are GameEntities too)
+                if ((io.itemData.prefabName ?? io.name).IndexOf("Trinket", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                bool isEnt = EntityNet.Of(io.GetComponent<GameEntity>()) != null;
                 if (ent != isEnt) continue;
                 var no = io.GetComponent<NetObject>();
                 if (no == null || !no.IsRegistered) continue;
-                if (dyn && !(no.Id.IsDynamic && no.Id.DynamicOwner != Net.LocalPeer)) continue;   // an item another peer dropped
-                if (stat && !no.Id.IsStatic) continue;   // a level-placed item
+                if (dyn && !(no.Id.IsDynamic && no.Id.DynamicOwner != Net.LocalPeer)) continue;
+                if (stat && !no.Id.IsStatic) continue;
                 if (match != null && (io.itemData.prefabName ?? "").IndexOf(match, StringComparison.OrdinalIgnoreCase) < 0 && io.name.IndexOf(match, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 if (copy && io.name.IndexOf("per-player", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 float d = Vector3.Distance(io.transform.position, p.transform.position);
@@ -220,7 +190,6 @@ namespace ClimbTogether.Dev
             var item = best.itemData;
             var netObj = best.GetComponent<NetObject>();
             Vector3 spot = best.transform.position;
-            // ENT_Player.Interact: Prop → CL_Prop.Pickup, AddItemToHand, hide the hit object
             var tagger = best.GetComponent<ObjectTagger>();
             if (tagger != null && tagger.HasTag("Prop")) best.GetComponent<CL_Prop>()?.Pickup();
             inv.AddItemToHand(item, p.hands[hand]);
@@ -236,10 +205,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        /// <summary>
-        /// Host: spawn a denizen that is also an item (default the slug grub) 3 m in front of a player and replicate it as
-        /// an ENTITY (EntityNet, like the level-placed ones) instead of the item route runtime spawns take.
-        /// </summary>
         private static string SpawnEntityItem(ENT_Player p, string frag, byte peer)
         {
             if (!Net.IsHost) return "host only";
@@ -311,7 +276,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        // ------------------------------------------------------------------ thrown objects
 
         internal static IEnumerable<Item_Object> ItemPrefabs()
         {
@@ -336,7 +300,6 @@ namespace ClimbTogether.Dev
             return string.Join(",", l);
         }
 
-        /// <summary>Projectiles an item's hand item creates: (kind, projectile prefab, hand item prefab).</summary>
         internal static IEnumerable<(string kind, Projectile pr, HandItem hi)> ProjectilesOf(Item_Object io)
         {
             var ha = io.itemData != null ? io.itemData.handItemAsset : null;
@@ -395,7 +358,6 @@ namespace ClimbTogether.Dev
             }
             if (proj == null) return "no projectile item matching '" + frag + "'";
 
-            // aim: yaw at the target, pitch at its body centre (or its head with "high")
             var col = target.TargetObject.GetComponent<CapsuleCollider>();
             Vector3 aimAt = target.TargetObject.transform.position + (col != null ? col.center : Vector3.zero) + (high ? Vector3.up * 0.6f : Vector3.zero);
             var cam = Camera.main.transform;
@@ -407,13 +369,9 @@ namespace ClimbTogether.Dev
             return $"aiming {prefab.name} ({proj.name}) at {target.Name} ({Mathf.Sqrt(bd):0.0} m, pitch {pitch:0})";
         }
 
-        /// <summary>
-        /// Like the hand item: Projectile.CreateAndShootProjectile from the camera toward the target, the local player
-        /// ignored, the item as hit item / source item, fired by the local player.
-        /// </summary>
         private static IEnumerator ThrowNextFrame(ENT_Player p, Item_Object prefab, Projectile proj, HandItem hand, NetPlayer target, Vector3 aimAt)
         {
-            yield return null;   // the camera follows the new yaw / pitch
+            yield return null;
             yield return null;
             string result;
             try
@@ -430,7 +388,7 @@ namespace ClimbTogether.Dev
                     speedMult = speed,
                     ignore = p.gameObject,
                     damageTags = new List<string> { "player" },
-                    hitItem = hand is HandItem_Shoot hs && hs.useSelfItemAsProjectileHitEffect ? item : null,   // like CreateProjectile
+                    hitItem = hand is HandItem_Shoot hs && hs.useSelfItemAsProjectileHitEffect ? item : null,
                 });
                 result = $"threw {prefab.name} -> {(pr != null ? pr.name : "null")} from {cam.position} dir {dir} speed {speed:0.0} at {target.Name} {aimAt}";
             }
@@ -438,7 +396,6 @@ namespace ClimbTogether.Dev
             CtLog.Info("[Dev] throwat: " + result);
         }
 
-        /// <summary>Which player a transform belongs to ("" = none).</summary>
         private static string PlayerOf(Transform t)
         {
             if (t == null) return "";

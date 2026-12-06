@@ -10,32 +10,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Animator rides: scripted vehicles whose whole trip is one Animator clip started by a level chain. Vanilla (level
-    /// dumps, docs/STATUS.md "Nest elevator and Abyss tram"):
-    /// <list type="bullet">
-    /// <item><b>Nest elevator</b> (<c>Campaign_Interlude_Abyss_To_Nest_01_SafeArea</c>, the Nest waiting room):
-    /// <c>Prop_Button_03</c> opens the cab doors; a hit on the cable (<c>DamageTrigger</c>, a UT_Damage whose
-    /// DamageEvent plays a 1 s UT_Timer) runs <c>Habitation_Elevator_Blue_01</c> "elevator-drop" → Animator
-    /// <c>SetTrigger("Drop")</c>; 3 s later "elevator-crash" (mass hands, lights off, cable hidden). With the Pitons
-    /// and Beans binding the call button also damages the cable 4 s later. Only the machine whose player hit the
-    /// cable dropped (the host heard of a client's hit through Breakables, but nobody heard of the host's).</item>
-    /// <item><b>Abyss tram</b> (<c>Campaign_Interlude_Habitation_To_Abyss_01</c>, save id TRAM, the waiting room before
-    /// the Abyss): <c>Trigger Button Enabler</c> makes <c>Prop_Button_03.01</c> interactable only while the LOCAL
-    /// player stands in the tram; the press (walls on, achievement) plays a 1 s UT_Timer → Animator
-    /// <c>M4_Interlude_Collapse_Anim.01.SetTrigger("play")</c>: the tram runs, brakes, the line collapses, the doors
-    /// open. <c>UT_TramPlatformZone</c> (UT_SoftParentZone) carries the local player only. The host refused a client's
-    /// press (CanInteract false: the zone only enabled it on the presser's machine) while the presser's own copy left.</item>
-    /// </list>
-    /// <para>Now (host-authoritative): a boarded ride (the tram: a soft-parent zone or a button zone) leaves only when
-    /// every living player is inside that volume (the "Ascend" lift rule); otherwise the starter sees who is missing. A
-    /// bare cab (the Nest elevator: nobody rides it, its drop kills whoever stands in it) is never gated: whoever drops
-    /// it drops it for everybody. The start (the ride's start timer) runs on the host and is sent to everybody (<see cref="RideGoMsg"/>),
-    /// so each machine plays the same clip; the host reports its progress (<see cref="RideSyncMsg"/>) and clients play
-    /// their animator a little faster or slower (fast-forward when far behind, never a jump, so every animation event
-    /// still fires in order). Late levels, joiners and rejoiners ask the host (<see cref="RideQueryMsg"/>) and
-    /// fast-forward a ride that already left.</para>
-    /// </summary>
     public static class Rides
     {
         internal sealed class Ride
@@ -45,23 +19,13 @@ namespace ClimbTogether.Game.Interact
             public string Label = "ride";
             public readonly List<UT_Timer> Timers = new List<UT_Timer>();
             public readonly List<CL_Button> Buttons = new List<CL_Button>();
-            // gate volume: a box in Space's local space
             public Transform Space; public Vector3 Center, Half; public bool Unscaled; public string VolumeKind = "-";
-            /// <summary>Cab volumes: the cab mesh centre (local), where tpride puts a player.</summary>
             public Vector3 MeshCenter;
-            /// <summary>
-            /// Boarded rides (a soft-parent zone or a button zone: the tram) leave only with every living player inside.
-            /// A bare cab (the Nest elevator) is not boarded: its drop is a set piece that kills whoever stands in it, so
-            /// it is never gated (gating would wait for the team to stand in the death trap).
-            /// </summary>
             public bool Gated = true;
-            // this machine
             public bool Started; public float StartedAt;
             public bool IdleKnown; public int IdleHash;
             public bool Triggered, Finished; public float AnimElapsed; public float BaseSpeed = 1f;
-            // host
             public float NextSync, NextWaitMsg, NextRequest;
-            // client: last host report
             public bool HostKnown, HostTriggered, HostFinished; public float HostElapsed, HostAt;
             public float Speed = 1f;
             public string Name => Anim != null ? Anim.name : "?";
@@ -71,15 +35,12 @@ namespace ClimbTogether.Game.Interact
         private static readonly Dictionary<NetId, Ride> _byId = new Dictionary<NetId, Ride>();
         private static readonly Dictionary<int, Ride> _byTimer = new Dictionary<int, Ride>();
         private static readonly Dictionary<int, Ride> _byButton = new Dictionary<int, Ride>();
-        /// <summary>Client: host starts / reports for rides whose level is not indexed here yet.</summary>
         private static readonly Dictionary<NetId, (NetId timer, RideSyncMsg sync, bool hasSync)> _pending = new Dictionary<NetId, (NetId, RideSyncMsg, bool)>();
 
         internal static readonly AccessTools.FieldRef<UT_Timer, float> TimerCur = AccessTools.FieldRefAccess<UT_Timer, float>("curTime");
         internal static readonly AccessTools.FieldRef<UT_Timer, bool> TimerRunning = AccessTools.FieldRefAccess<UT_Timer, bool>("running");
 
-        /// <summary>How far outside the ride volume a player may stand and still count as in (m, every axis).</summary>
         public const float Margin = 0.75f;
-        /// <summary>A cab's volume reaches this far above its mesh (players on the roof, at the cable).</summary>
         public const float CabRoof = 3f;
 
         public static int Refused, Accepted, Requests, Blocked, Gos, GosApplied, Syncs, Queries, Pending;
@@ -95,12 +56,7 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() { ZoneRides.Reset(); _byId.Clear(); _byTimer.Clear(); _byButton.Clear(); _pending.Clear(); }
 
-        // ============================== detection ==============================
 
-        /// <summary>
-        /// Animators that carry players: the ones with a soft-parent zone under them, and cabs by name. The Silo→Pipeworks
-        /// <c>Elevator_Fakeout</c> (no zone, no cab) is a call button outside an elevator that crashes empty: not a ride.
-        /// </summary>
         internal static bool IsCarrier(Animator a, out string label)
         {
             label = null;
@@ -111,7 +67,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>A child named "..._Cab" (not "_Cable"): the elevator cab players stand in.</summary>
         internal static Transform CabOf(Transform root)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
@@ -119,7 +74,6 @@ namespace ClimbTogether.Game.Interact
             return null;
         }
 
-        /// <summary>Walk a UnityEvent chain (UT_Timer.Play → end / time events, UT_EventController.PlayEvent) to Animator calls.</summary>
         internal static void Walk(UnityEventBase ev, int depth, UT_Timer via, HashSet<object> seen, Action<Animator, UT_Timer, string> hit)
         {
             if (ev == null || depth > 5) return;
@@ -145,7 +99,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Every UnityEvent field of a component (public instance fields up the type chain).</summary>
         internal static IEnumerable<(string field, UnityEventBase ev)> Events(Component c)
         {
             for (var t = c.GetType(); t != null && t != typeof(MonoBehaviour) && t != typeof(Component); t = t.BaseType)
@@ -153,7 +106,6 @@ namespace ClimbTogether.Game.Interact
                     if (typeof(UnityEventBase).IsAssignableFrom(f.FieldType) && f.GetValue(c) is UnityEventBase ev) yield return (f.Name, ev);
         }
 
-        /// <summary>Starters of every carrier animator under <paramref name="root"/> (level prefab or level instance).</summary>
         internal static Dictionary<Animator, (string label, List<UT_Timer> timers, List<CL_Button> buttons, List<string> other)> Find(Transform root)
         {
             var res = new Dictionary<Animator, (string, List<UT_Timer>, List<CL_Button>, List<string>)>();
@@ -198,7 +150,6 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsClient)
             {
                 ApplyPending();
-                // a ride may have left before this level existed here (join, rejoin, late level): ask the host
                 bool any = ZoneRides.AnyIn(level);
                 foreach (var r in _byId.Values) if (r.Id.LevelInstance == NetId.LevelInstanceKey(level)) { any = true; break; }
                 if (any) { Queries++; Net.Send(new RideQueryMsg { Level = level }, Target.Host); }
@@ -220,16 +171,11 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>
-        /// The ride's gate volume: its soft-parent zone (exactly what carries players: the whole tram), else the zone that
-        /// enables its button, else its cab (+ roof).
-        /// </summary>
         private static void Volume(Ride r, Transform root)
         {
             var sp = r.Anim.GetComponentInChildren<UT_SoftParentZone>(true);
             if (sp != null)
             {
-                // UT_SoftParentZone scans OverlapBox(TransformPoint(center), extents, rotation): extents in world metres
                 r.Space = sp.transform; r.Center = sp.bounds.center; r.Half = sp.bounds.extents; r.Unscaled = true;
                 r.VolumeKind = "soft-parent zone '" + sp.name + "'";
                 return;
@@ -250,8 +196,6 @@ namespace ClimbTogether.Game.Interact
             if (mf != null && mf.sharedMesh != null)
             {
                 var b = mf.sharedMesh.bounds;
-                // the roof reach is in world metres along the local axis that points up in the world (the Nest cab is
-                // an imported mesh: its local -z is the world's up)
                 var up = cab.InverseTransformDirection(Vector3.up);
                 int ax = Mathf.Abs(up.x) > Mathf.Abs(up.y) ? (Mathf.Abs(up.x) > Mathf.Abs(up.z) ? 0 : 2) : (Mathf.Abs(up.y) > Mathf.Abs(up.z) ? 1 : 2);
                 float sign = up[ax] >= 0f ? 1f : -1f;
@@ -262,11 +206,10 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ============================== gate ==============================
 
         internal static bool Inside(Ride r, Vector3 world)
         {
-            if (r.Space == null) return true;   // no volume known: never block
+            if (r.Space == null) return true;
             if (r.Unscaled)
             {
                 var w = Quaternion.Inverse(r.Space.rotation) * (world - r.Space.TransformPoint(r.Center));
@@ -306,10 +249,9 @@ namespace ClimbTogether.Game.Interact
             try { CL_UIManager.instance?.tipHeader?.ShowText(text); } catch { }
         }
 
-        /// <summary>Host: may the ride leave now (started by <paramref name="who"/>)? Tells the starter who is missing.</summary>
         private static bool HostGate(Ride r, byte who, string what)
         {
-            if (r.Started) { Blocked++; return false; }   // it left already: a second start would replay the clip
+            if (r.Started) { Blocked++; return false; }
             if (!r.Gated)
             {
                 Accepted++;
@@ -341,11 +283,9 @@ namespace ClimbTogether.Game.Interact
             if (r.Anim != null) r.BaseSpeed = r.Anim.speed > 0f ? r.Anim.speed : 1f;
         }
 
-        // ---------------- start timers (UT_Timer.Play prefix) ----------------
 
         internal static bool IsStartTimer(UT_Timer t) => t != null && _byTimer.ContainsKey(t.GetInstanceID());
 
-        /// <summary>UT_Timer.Play prefix. True = run vanilla.</summary>
         internal static bool BeforeTimerPlay(UT_Timer t)
         {
             if (!Net.Active || t == null || !_byTimer.TryGetValue(t.GetInstanceID(), out var r)) return true;
@@ -354,13 +294,11 @@ namespace ClimbTogether.Game.Interact
             {
                 if (Net.Suppressed)
                 {
-                    // the host's start (RideGoMsg) or a host-accepted button press replayed here: once per ride
                     if (r.Started) { Blocked++; return false; }
                     MarkStarted(r);
                     CtLog.Info($"[Rides] {r} starts here (host start, timer '{t.name}')");
                     return true;
                 }
-                // a local chain (cable hit, perk timer...): whether the ride leaves is the host's decision
                 if (r.Started) { Blocked++; return false; }
                 var local = PlayerRegistry.Local;
                 if (local != null && !local.Alive) { Blocked++; return false; }
@@ -401,28 +339,25 @@ namespace ClimbTogether.Game.Interact
             try { t.Play(false); } catch (Exception e) { CtLog.Warn("[Rides] start: " + e.Message); } finally { _hostStart = false; }
         }
 
-        // ---------------- start buttons (through Lifts' button hooks) ----------------
 
         public static bool IsRideButton(CL_Button b) => b != null && _byButton.ContainsKey(b.GetInstanceID());
 
-        /// <summary>CL_Button.Interact prefix for a ride's start button (called by Lifts.BeforePress). True = run vanilla.</summary>
         internal static bool BeforePress(CL_Button b)
         {
             if (!Net.Active || b == null || !_byButton.TryGetValue(b.GetInstanceID(), out var r)) return true;
-            if (Net.Suppressed) { b.active = true; return true; }   // host-accepted press replayed here
+            if (Net.Suppressed) { b.active = true; return true; }
             if (Net.IsClient)
             {
-                Requests++;   // never mirrored: the host decides
+                Requests++;
                 Net.Send(new ButtonPress { Id = IdOf(b) }, Target.Host);
                 return false;
             }
             if (!HostGate(r, Net.LocalPeer, $"button '{b.name}'")) return false;
-            b.active = true;   // the vanilla zone trigger enables it for the host's own player only
+            b.active = true;
             if (r.Timers.Count == 0) HostStarted(r, null);
             return true;
         }
 
-        /// <summary>Host: a client's press of a ride's start button (Clickables.HostPress through Lifts.HostMayPress).</summary>
         internal static bool HostMayPress(CL_Button b, byte sender)
         {
             if (b == null || !_byButton.TryGetValue(b.GetInstanceID(), out var r)) return true;
@@ -434,12 +369,11 @@ namespace ClimbTogether.Game.Interact
 
         private static NetId IdOf(Component c) => StaticIds.TryGet(c.transform, out var id) ? id : NetId.None;
 
-        // ============================== client: start + timeline ==============================
 
         private static void OnGo(RideGoMsg m, MessageContext ctx)
         {
             if (Net.IsHost || !ctx.FromHost) return;
-            if (ZoneRides.TryApplyGo(m.Ride)) return;   // a zone-started ride (ZoneRides)
+            if (ZoneRides.TryApplyGo(m.Ride)) return;
             if (!_byId.TryGetValue(m.Ride, out var r)) { Keep(m.Ride, m.Timer, default, false); return; }
             ApplyGo(r, m.Timer);
         }
@@ -514,9 +448,7 @@ namespace ClimbTogether.Game.Interact
             Ride = r.Id, Timer = r.Timers.Count > 0 ? IdOf(r.Timers[0]) : NetId.None, Triggered = r.Triggered, Finished = r.Finished, Elapsed = r.AnimElapsed,
         };
 
-        // ============================== every frame ==============================
 
-        /// <summary>Track the clip (both sides); host: progress reports; client: catch up with the host's clip.</summary>
         internal static void Tick()
         {
             if (!Net.Active || _byId.Count == 0) return;
@@ -532,7 +464,6 @@ namespace ClimbTogether.Game.Interact
                     if (!trans) { r.IdleHash = st.fullPathHash; r.IdleKnown = true; }
                     continue;
                 }
-                // idle unknown (the host's start arrived with the level: late joiner): the idle loops, the ride clip does not
                 if (!r.Triggered && (trans || (r.IdleKnown ? st.fullPathHash != r.IdleHash : !st.loop)))
                 {
                     r.Triggered = true;
@@ -559,7 +490,6 @@ namespace ClimbTogether.Game.Interact
                     }
                     continue;
                 }
-                // client: a host that is far ahead (late join) also hurries the start timer
                 if (!r.HostKnown) continue;
                 float host = RideMath.HostElapsedNow(r.HostElapsed, now - r.HostAt, r.HostFinished);
                 if (!r.Triggered)
@@ -588,7 +518,6 @@ namespace ClimbTogether.Game.Interact
             return sb.ToString();
         }
 
-        // ============================== dev ==============================
 
         private static Ride Nearest(Vector3 p)
         {
@@ -602,21 +531,19 @@ namespace ClimbTogether.Game.Interact
             return best;
         }
 
-        /// <summary>Dev (tpride [m]): into the nearest ride's volume (its floor), or m metres beside it.</summary>
         public static string DevGo(ENT_Player player, float beside, float along)
         {
             var r = Nearest(player.transform.position);
             if (r == null) return "no ride";
             var b = Box(r);
             var pos = r.Space != null ? r.Space.TransformPoint(r.Center) : b.center;
-            if (r.VolumeKind.StartsWith("cab")) pos = r.Space.TransformPoint(r.MeshCenter);   // inside the cab, not on its roof
+            if (r.VolumeKind.StartsWith("cab")) pos = r.Space.TransformPoint(r.MeshCenter);
             pos += (r.Space != null ? r.Space.right : Vector3.right) * along;
             if (beside > 0f) pos += Vector3.right * (b.extents.x + beside);
             player.Teleport(pos);
             return $"teleported {(beside > 0f ? beside + " m beside" : "into")} {r} at {pos} (volume {r.VolumeKind} box {b.center}/{b.size})";
         }
 
-        /// <summary>Dev (ridestart): start the nearest ride as the local player: press its button, else hit its trigger.</summary>
         public static string DevStart(ENT_Player player)
         {
             var r = Nearest(player.transform.position);
@@ -627,7 +554,6 @@ namespace ClimbTogether.Game.Interact
                     b.Interact(Clickable.InteractionInfo.CreateNewInfo(player));
                     return $"pressed '{b.name}' of {r}";
                 }
-            // a damage-started timer (Nest cable): hit the UT_Damage whose DamageEvent plays it, as the local player
             foreach (var d in r.Anim.transform.root.GetComponentsInChildren<UT_Damage>(true))
             {
                 if (d == null || d.DamageEvent == null) continue;
@@ -677,7 +603,6 @@ namespace ClimbTogether.Game.Interact
             return s;
         }
 
-        /// <summary>Dev (ridescan): every level prefab's carrier animators and their starters -> ct-logs/ridescan.txt.</summary>
         public static string Scan(IEnumerable<M_Level> levels, string file)
         {
             var sb = new StringBuilder();
@@ -699,14 +624,12 @@ namespace ClimbTogether.Game.Interact
                     foreach (var b in kv.Value.buttons) sb.Append($"  start button {PathOf(b.transform, lvl.transform)} active={b.active} maxPresses={b.maxPresses}\n");
                     foreach (var o in kv.Value.other) sb.Append("  " + o + "\n");
                 }
-                // zone-started rides (ZoneRides)
                 foreach (var tz in lvl.GetComponentsInChildren<UT_TriggerZone>(true))
                     if (ZoneRides.Classify(tz, out var zr, out var zd, out var za))
                     {
                         n++;
                         sb.Append($"ZONE RIDE {lvl.name} :: zone {PathOf(tz.transform, lvl.transform)} rule {zr} -> {(zd != null ? "door " + PathOf(zd.transform, lvl.transform) : "animator " + PathOf(za.transform, lvl.transform))}\n");
                     }
-                // audit: vehicle-like animators that chains drive but that carry nobody (no soft-parent zone, no cab)
                 var named = new HashSet<string>();
                 foreach (var c in lvl.GetComponentsInChildren<MonoBehaviour>(true))
                 {
@@ -726,7 +649,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Client → host: a ride's start timer ran on my machine (cable hit, perk timer): start it if everybody is in.</summary>
     [NetMessage(MsgIds.InteractBase + 14, RateLimit = 10)]
     public struct RideRequestMsg : INetMessage
     {
@@ -735,7 +657,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Ride = NetId.Read(r); Timer = NetId.Read(r); }
     }
 
-    /// <summary>Host → clients: the ride left; run its start timer (once).</summary>
     [NetMessage(MsgIds.InteractBase + 15, HostOnly = true)]
     public struct RideGoMsg : INetMessage
     {
@@ -744,7 +665,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Ride = NetId.Read(r); Timer = NetId.Read(r); }
     }
 
-    /// <summary>Host → clients: the ride's clip progress (1 Hz while running, at the end, and on a level query).</summary>
     [NetMessage(MsgIds.InteractBase + 16, HostOnly = true, RateLimit = 60)]
     public struct RideSyncMsg : INetMessage
     {
@@ -753,7 +673,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Ride = NetId.Read(r); Timer = NetId.Read(r); Triggered = r.ReadBool(); Finished = r.ReadBool(); Elapsed = r.ReadFloat(); }
     }
 
-    /// <summary>Client → host: this level was indexed here; send the state of its rides that already left.</summary>
     [NetMessage(MsgIds.InteractBase + 17, RateLimit = 30)]
     public struct RideQueryMsg : INetMessage
     {
@@ -789,7 +708,6 @@ namespace ClimbTogether.Game.Interact
         public override void OnSceneLoaded(string sceneName)
         {
             Rides.Reset();
-            // a level can be indexed before the scene-load callback (level 1, level tester): rescan those
             if (!Net.Active) return;
             foreach (var kv in LevelSpace.Levels)
                 if (kv.Value != null && StaticIds.IsIndexed(kv.Key)) Rides.OnLevelIndexed(kv.Key, kv.Value);

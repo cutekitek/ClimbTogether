@@ -3,13 +3,6 @@ using ClimbTogether.Networking;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// Proximity voice chat module (<see cref="VoiceChat"/>: capture, routing, playback; <see cref="VoiceUi"/>: pause-menu
-    /// player list, indicators, F7 host settings; <see cref="VoiceLobbyRow"/>: the lobby toggle; <see cref="VoiceSettingsPage"/>:
-    /// microphone rows in the vanilla Settings → Audio tab (gain, device, level meter + threshold, mic test); dev actions in
-    /// <see cref="VoiceDev"/>). Messages UiBase+8..+12 (Net/Pure/VoiceModel.cs). Nothing runs outside a session, except the
-    /// settings page's mic test.
-    /// </summary>
     public sealed class VoiceModule : CtModule
     {
         public override string Name => "Voice";

@@ -5,13 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// DEN_GantryTurret.ShockPlayer (decompiled) only shocks <c>ENT_Player.GetPlayer()</c>, i.e. the host's own player.
-    /// The host simulates the turret, so after the vanilla shock it applies the same shock to every living remote
-    /// player within <c>shockRadius</c> through their proxy: damage and force are forwarded to the owner by
-    /// RemotePlayerProxy, the knock-off (DropHang 0.8 s) through GripForward. The prefix captures canShockPlayer
-    /// because the original consumes the shot (shockTime reset, events) regardless.
-    /// </summary>
     [HarmonyPatch(typeof(DEN_GantryTurret), nameof(DEN_GantryTurret.ShockPlayer))]
     internal static class GantryShockPatch
     {

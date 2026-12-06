@@ -5,24 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Host: when may a dead player respawn automatically, and where (called by <see cref="DeathFlow.TickHost"/> for every
-    /// unassigned dead peer, only with <c>[Rules] RespawnMethod = WhenTeammateReachesBreakroom</c> or <c>NextBreakroom</c>;
-    /// the default <c>ComputerButtonOnly</c> never assigns automatically).
-    /// <list type="bullet">
-    /// <item><b>Default</b> (<c>[Rules] RespawnRule = WhenTeammateReachesBreakroom</c>): the breakroom is the next one
-    ///   above the death point (<see cref="Breakrooms.TryFindAbove"/>: a loaded <c>M_Level.safeArea</c> level after the
-    ///   death level whose spawn spot is above the death point and above the mass). The player respawns there once a
-    ///   living teammate has reached it: the teammate is inside that level's bounds and no lower than
-    ///   <see cref="BelowFloorMargin"/> under the spot (so the lift shaft below, whose bounds overlap the room, does not
-    ///   count), or is in a later level and higher than the spot (passed it). Never before <see cref="MinSpectateSeconds"/> after
-    ///   the death, so a teammate who was already in that room gives a short spectate, not an instant respawn.</item>
-    /// <item><b>Instant</b> (<c>NextBreakroom</c>, <c>-ct-respawn-instant</c>): respawn at that breakroom as soon as it
-    ///   is loaded on the host (the killcam still plays first).</item>
-    /// </list>
-    /// Positions are the host's own (local player, interpolated proxies, death point converted from level-local
-    /// coordinates), so the rule reads the same for host and client deaths.
-    /// </summary>
     internal static class RespawnRule
     {
         public const float MinSpectateSeconds = 5f;
@@ -62,7 +44,6 @@ namespace ClimbTogether.Game.Players
             return true;
         }
 
-        /// <summary>The living teammate who has reached the breakroom (in it, or past and above it), else null.</summary>
         private static NetPlayer Reached(byte deadPeer, ushort room, float spotY)
         {
             var roomLevel = LevelSpace.TryGetLevel(room, out var rt) && rt != null ? rt.GetComponent<M_Level>() : null;
@@ -70,11 +51,7 @@ namespace ClimbTogether.Game.Players
             foreach (var p in PlayerRegistry.All)
             {
                 if (p == null || !p.Alive || p.Peer == deadPeer || p.Level == LevelSpace.NoLevel) continue;
-                if (!p.IsLocal && (p.TargetObject == null || !LevelSpace.TryGetLevel(p.Level, out _))) continue; // stale position
-                // in the room: inside its bounds, not under its floor. Not p.Level: LevelSpace.Locate keeps the last
-                // level whose bounds still contain the point, and a lift interlude's bounds reach up into the breakroom
-                // above it (seen: a client standing on the Shaft_Intro respawn spot is "in" the Pipeworks->Habitation
-                // interlude), while a player in the shaft under the room can be "in" the room.
+                if (!p.IsLocal && (p.TargetObject == null || !LevelSpace.TryGetLevel(p.Level, out _))) continue;
                 if (InBounds(roomLevel, p.Position) && p.Position.y >= spotY - BelowFloorMargin) return p;
                 if (p.Level > room && p.Position.y > spotY + 1f) return p;
             }
@@ -103,7 +80,6 @@ namespace ClimbTogether.Game.Players
             return ml != null ? "(" + ml.name + ")" : "";
         }
 
-        /// <summary>Dev: teleport to the respawn spot of the first loaded breakroom whose name contains the fragment.</summary>
         public static string DevTeleport(ENT_Player player, string frag)
         {
             foreach (var kv in LevelSpace.Levels)

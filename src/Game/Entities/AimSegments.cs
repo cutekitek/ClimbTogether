@@ -4,14 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Aiming parts of denizens whose movement module is a DenizenMovementModule_Turret (DEN_GantryTurret's head and
-    /// barrels, turret-style drones...). The module rotates <c>turretSegments[i].turretTransform</c> locally in
-    /// DenizenMovementModule.Update, which runs inside the (puppet-skipped) DEN_BasicDenizen.Update, so on clients the
-    /// head never turned although its shots were aimed (play-test: "the Gantry turret model in the Core does not
-    /// rotate for clients"). The authority appends the segments' local rotations to every entity state; puppets
-    /// slerp toward them. Entities without such a module cost 4 bits.
-    /// </summary>
     internal sealed class AimSegments
     {
         private const int Max = 8;
@@ -48,7 +40,6 @@ namespace ClimbTogether.Game.Entities
             _has = n > 0;
         }
 
-        /// <summary>Puppet side, every frame.</summary>
         internal void Apply(float dt)
         {
             if (!_has) return;

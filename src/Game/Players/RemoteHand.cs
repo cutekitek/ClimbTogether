@@ -9,7 +9,6 @@ namespace ClimbTogether.Game.Players
 {
     public enum RemoteHandStyle { Sprites, Primitives, Both }
 
-    /// <summary>[Players] config of the remote hands.</summary>
     internal static class HandConfig
     {
         public static ConfigEntry<RemoteHandStyle> Style;
@@ -35,15 +34,6 @@ namespace ClimbTogether.Game.Players
         public static float HandReach => Reach != null ? Reach.Value : 0.55f;
     }
 
-    /// <summary>
-    /// One hand of another player drawn as that player sees it: the bare hand sprite (pose / special sprite) or the held
-    /// item's view model with its Animator, the player's hand cosmetic applied by the game's own Cosmetic_HandItem.SpriteSwap
-    /// (palette, HSV, animated swaps), stamina fill, buff tint, hurt flash and a short fall on death. Billboarded toward
-    /// this machine's camera at the replicated hand point, rolled so the wrist points to the owner's shoulder, and
-    /// mirrored when seen from the front (the palm side of a back-of-hand sprite).
-    /// Update phase: <see cref="Update"/> (placement, sprites, animator parameters/states, colours);
-    /// LateUpdate phase: <see cref="Late"/> (renderer mask, cosmetic swap, stamina) after the Animator evaluated.
-    /// </summary>
     internal sealed class RemoteHand
     {
         public static readonly List<RemoteHand> Live = new List<RemoteHand>();
@@ -57,11 +47,8 @@ namespace ClimbTogether.Game.Players
         public bool UnknownSkin { get; private set; }
         public Sprite CurrentSprite => _bare?.Bg != null ? _bare.Bg.sprite : null;
         public int AnimHash { get; private set; }
-        /// <summary>Animator states started from the owner's stream (debug).</summary>
         public int Plays { get; private set; }
-        /// <summary>Dev: draw this item prefab in the hand instead of the replicated one (null = off).</summary>
         public string DebugPrefab;
-        /// <summary>Dev: the current item rig (handcycle measures it).</summary>
         internal HandRigs.ItemRig ItemRigForDebug => _item;
         internal HandRigs.BareRig BareRigForDebug => _bare;
 
@@ -83,7 +70,6 @@ namespace ClimbTogether.Game.Players
         private bool _swapFailed;
         private string _loggedMissing;
 
-        // death fall
         private bool _falling;
         private float _shownAt = -10f;
         private float _fallT;
@@ -128,12 +114,7 @@ namespace ClimbTogether.Game.Players
             if (Root != null && Root.activeSelf != v) Root.SetActive(v);
         }
 
-        // ---------------- Update phase ----------------
 
-        /// <summary>
-        /// Places and selects this frame's sprite. <paramref name="handWorld"/>: where the hand is; <paramref name="shoulder"/>
-        /// and <paramref name="ownerEye"/>: the owner's body (for roll and mirroring).
-        /// </summary>
         public void Update(Vector3 handWorld, Vector3 shoulder, Vector3 ownerEye, in HandPose h, string heldPrefab,
                            HandAnimState anim, HandSkin skin, Color32 tint, bool flash, bool visible)
         {
@@ -144,10 +125,9 @@ namespace ClimbTogether.Game.Players
             SetShown(true);
             _shownAt = Time.time;
 
-            // held item view model (rebuilt when the item changes)
             string prefab = heldPrefab ?? "";
             if (prefab.Length == 0 && anim != null) prefab = anim.Prefab ?? "";
-            if (DebugPrefab != null) prefab = DebugPrefab; // dev handforce / handcycle
+            if (DebugPrefab != null) prefab = DebugPrefab;
             if (_item != null && _item.Prefab != prefab) { HandRigs.Destroy(_item); _item = null; _animVersion = -1; }
             if (_item == null && prefab.Length > 0)
             {
@@ -161,7 +141,6 @@ namespace ClimbTogether.Game.Players
 
             Place(handWorld, shoulder, ownerEye);
 
-            // bare sprite: the vanilla pose, or the special sprite the owner shows
             if (_bareShown)
             {
                 Sprite bg = null, fg = null;
@@ -179,7 +158,6 @@ namespace ClimbTogether.Game.Players
             ApplyColors(tint, flash);
         }
 
-        /// <summary>Billboard toward this camera; roll: wrist toward the owner's shoulder on screen; mirror from the front.</summary>
         private void Place(Vector3 pos, Vector3 shoulder, Vector3 ownerEye)
         {
             var cam = Camera.main;
@@ -199,7 +177,7 @@ namespace ClimbTogether.Game.Players
                     if (d.sqrMagnitude > 1e-8f) up = Vector3.Slerp(ct.up, (ct.right * d.x + ct.up * d.y).normalized, w * 0.85f);
                 }
                 rot = Quaternion.LookRotation(view, up);
-                mirror = Vector3.Dot(view, pos - ownerEye) < 0f; // looking at the owner's hand from its palm side
+                mirror = Vector3.Dot(view, pos - ownerEye) < 0f;
             }
             else rot = Quaternion.LookRotation(pos - ownerEye, Vector3.up);
             float s = HandConfig.HandSize / Mathf.Max(0.05f, _bare != null ? _bare.SpriteHeight : 1f);
@@ -287,17 +265,15 @@ namespace ClimbTogether.Game.Players
             tint.a = 1f;
             if (UnknownSkin) tint *= Color.Lerp(Color.white, _peerColor, 0.55f);
             if (flash) tint = Color.Lerp(tint, new Color(1f, 0.15f, 0.1f), 0.6f);
-            if (_bareShown && _bare.Bg != null) _bare.Bg.color = tint; // alpha 1 (a death fall faded it)
+            if (_bareShown && _bare.Bg != null) _bare.Bg.color = tint;
             if (_itemShown && _item.Controllers != null)
                 foreach (var hc in _item.Controllers) if (hc != null) hc.SetColor(tint);
         }
 
-        // ---------------- death ----------------
 
-        /// <summary>The owner died: the hands let go and drop for a moment (open pose, spinning, fading).</summary>
         public void StartFall(Vector3 bodyVel)
         {
-            if (Root == null || _bare == null || Time.time - _shownAt > 0.5f) return; // drawn until just now (the avatar hid it this frame)
+            if (Root == null || _bare == null || Time.time - _shownAt > 0.5f) return;
             _falling = true;
             _fallT = 0f;
             var rnd = new System.Random(Peer * 31 + Id);
@@ -311,7 +287,6 @@ namespace ClimbTogether.Game.Players
             SetShown(true);
         }
 
-        /// <summary>Per frame while the owner is dead/hidden. Returns true while the fall is still playing.</summary>
         public bool TickFall(float dt)
         {
             if (!_falling || Root == null) { if (!_falling) SetShown(false); return false; }
@@ -328,22 +303,16 @@ namespace ClimbTogether.Game.Players
 
         public bool Falling => _falling;
 
-        /// <summary>Static pose (killcam corpse): the open hand lying on the floor, palm up.</summary>
         public void PoseStatic(Vector3 pos, Quaternion rot, HandSkin skin)
         {
-            // Deferred to the next LateUpdate: the killcam poses the corpse from the death path, which can run inside a
-            // physics trigger callback, where the rig copy cannot be stripped (DestroyImmediate is refused there and the
-            // copied Hand_Base would stay alive and throw every frame).
             _pendingStatic = (pos, rot, skin);
-            if (!DeferStatic) ProcessPending(); // dev (handdefer off): the 0.3.3 behaviour, to reproduce the bug
+            if (!DeferStatic) ProcessPending();
         }
 
-        /// <summary>Dev (handdefer): false = build the corpse hands immediately like 0.3.3.</summary>
         public static bool DeferStatic = true;
 
         private (Vector3 pos, Quaternion rot, HandSkin skin)? _pendingStatic;
 
-        /// <summary>LateUpdate: applies a pending static pose (see <see cref="PoseStatic"/>).</summary>
         public void ProcessPending()
         {
             if (_pendingStatic == null) return;
@@ -370,7 +339,6 @@ namespace ClimbTogether.Game.Players
             ApplyColors(new Color32(255, 255, 255, 255), false);
         }
 
-        // ---------------- LateUpdate phase ----------------
 
         public void Late()
         {
@@ -407,7 +375,7 @@ namespace ClimbTogether.Game.Players
             var root = ActiveRigRoot;
             if (root == null) return;
             _fakeInv.currentItem = _itemShown && _item != null ? _item.FakeItem : null;
-            if (_handPlayer != null && ENT_Player.playerObject != null) _handPlayer(_fake) = ENT_Player.playerObject; // state-tag swaps
+            if (_handPlayer != null && ENT_Player.playerObject != null) _handPlayer(_fake) = ENT_Player.playerObject;
             _fake.currentCosmetics.Clear();
             _fake.currentCosmetics.AddRange(_cos);
             try
@@ -417,7 +385,6 @@ namespace ClimbTogether.Game.Players
                 {
                     var c = _cos[i];
                     var e = _cosEntries[i];
-                    // the cosmetic asset is shared with this machine's own hands: swap in the owner's settings for the call
                     int pal = c.currentPaletteId;
                     Vector3 hsv = c.cosmeticData.hsv;
                     float acc = c.accessoryOpacity;
@@ -451,7 +418,6 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>All remote sprite hands: LateUpdate pass + debug.</summary>
     internal static class RemoteHands
     {
         public static void LateTick()

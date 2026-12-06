@@ -6,31 +6,17 @@ using UnityEngine;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// Proximity voice chat: capture → encode → client→host (<see cref="VoiceUpMsg"/>, unreliable) → the host routes
-    /// each frame to every listener that may hear it (<see cref="VoiceRouting"/>: range, dead/alive, mutes, voice off)
-    /// as <see cref="VoiceFrameMsg"/> → decode → per-speaker jitter buffer → 3D AudioSource (<see cref="VoiceSpeaker"/>).
-    /// The host's settings (<see cref="VoiceSettingsMsg"/>) decide whether anyone may capture at all.
-    /// <para>Codec: every frame names its codec. The host allows Steam voice only while every listening peer reports
-    /// that it can decode it (Steam running); otherwise, and for the synthetic test source, senders use the built-in
-    /// ADPCM codec, which every peer decodes. A Steam frame is never forwarded to a peer that cannot decode it.</para>
-    /// <para>Privacy: the microphone (Unity or Steam) is opened only in a session whose host enabled voice, with voice
-    /// enabled locally, input mode not Off and the mic not muted; it is closed as soon as any of that changes and when
-    /// the session ends. With -ct-quiet the real microphone is never opened (only the synthetic dev source).</para>
-    /// </summary>
     internal static class VoiceChat
     {
-        // ---------------------------------------------------------------- session settings
         public static VoiceSessionSettings Settings;
         public static bool SettingsKnown;
 
-        // ---------------------------------------------------------------- capture
         private enum SrcKind { None, Mic, Steam, Synthetic }
         private static IVoiceSource _src;
         private static SrcKind _srcKind;
         private static float _retryAt;
-        public static SyntheticSource Synthetic; // dev: replaces the microphone when set
-        public static bool? PttOverride;          // dev: simulated push-to-talk key
+        public static SyntheticSource Synthetic;
+        public static bool? PttOverride;
         private static readonly List<float> _pending = new List<float>(4096);
         private static readonly short[] _frame = new short[VoiceFormat.FrameSamples];
         private static readonly ImaAdpcm _enc = new ImaAdpcm();
@@ -46,37 +32,29 @@ namespace ClimbTogether.UI.Voice
         public static string CaptureWhyOff = "";
         public static bool Transmitting => Time.realtimeSinceStartupAsDouble - _lastSent < 0.2;
         public static bool Capturing => _src != null;
-        /// <summary>Capture open for the settings page's mic test only (nothing is sent).</summary>
         public static bool TestOnly => _src != null && _testOnly;
-        /// <summary>The activation gate (or push-to-talk) passed a frame recently: what the meter shows as "talking".</summary>
         public static bool GateOpen => _src != null && Time.realtimeSinceStartupAsDouble - _lastGateOpen < 0.15;
-        /// <summary>The device the open source records from ("" = default; also the synthetic/Steam source's config).</summary>
         public static string CaptureDevice => _srcDevice ?? "";
         private static string _srcDevice;
         private static bool _testOnly;
         private static double _lastGateOpen = -10;
         private static float _nextTestLog;
-        // loopback ("Hear Myself"): your own frames, after the gate and the codec, played back locally
         private static VoiceSpeaker _loop;
         private static ushort _loopSeq;
         private static readonly float[] _loopDec = new float[8192];
 
-        // ---------------------------------------------------------------- playback
         public static readonly Dictionary<byte, VoiceSpeaker> Speakers = new Dictionary<byte, VoiceSpeaker>();
         private static readonly float[] _dec = new float[8192];
 
-        // ---------------------------------------------------------------- host state
         private static readonly Dictionary<byte, VoiceClientStateMsg> _states = new Dictionary<byte, VoiceClientStateMsg>();
         private static readonly Dictionary<byte, double> _lastUp = new Dictionary<byte, double>();
-        private static readonly Dictionary<int, long> _routeStats = new Dictionary<int, long>(); // (speaker<<16 | listener<<8 | route)
+        private static readonly Dictionary<int, long> _routeStats = new Dictionary<int, long>();
         private static uint _talkSent = uint.MaxValue, _listenSent, _micSent;
         private static double _talkSentAt;
         private static uint _hostRevision;
 
-        /// <summary>Masks for the player list (host-computed, replicated).</summary>
         public static uint SpeakingMask, ListeningMask, MicOnMask;
 
-        // ---------------------------------------------------------------- local state report
         private static VoiceClientStateMsg _lastState;
         private static bool _stateSent;
         private static float _nextStateCheck, _nextStatsLog;
@@ -90,11 +68,9 @@ namespace ClimbTogether.UI.Voice
             Net.On<VoiceTalkMsg>(OnTalk);
         }
 
-        // ================================================================ lifecycle
 
         internal static void SessionStarted()
         {
-            // state was cleared when the last session ended; a client may already hold the host's settings here
             if (Net.IsHost) HostRecomputeSettings(true);
         }
 
@@ -134,14 +110,13 @@ namespace ClimbTogether.UI.Voice
         internal static string Describe(VoiceSessionSettings s) =>
             $"voice {(s.Enabled ? "ON" : "OFF")} range {s.Range:0} m codec {(s.SteamCodec ? "Steam allowed" : "ADPCM")} rev {s.Revision}";
 
-        // ================================================================ per frame
 
         internal static void Update()
         {
             VoiceSpeaker.OutputRate = AudioSettings.outputSampleRate;
             if (!Net.Active)
             {
-                UpdateCapture(); // closed outside a session, except for the settings page's mic test
+                UpdateCapture();
                 UpdateLoopback();
                 if (_testOnly && _src != null && Time.unscaledTime >= _nextTestLog) { _nextTestLog = Time.unscaledTime + 5f; LogTest(); }
                 return;
@@ -154,9 +129,7 @@ namespace ClimbTogether.UI.Voice
             if (now >= _nextStatsLog) { _nextStatsLog = now + 5f; LogStats(); }
         }
 
-        // ================================================================ capture
 
-        /// <summary>Why the microphone may (not) be open right now.</summary>
         internal static bool WantCapture(out string why)
         {
             why = null;
@@ -173,13 +146,11 @@ namespace ClimbTogether.UI.Voice
         private static SrcKind DesiredSource()
         {
             if (Synthetic != null) return SrcKind.Synthetic;
-            if (Dev.QuietTest.Enabled) return SrcKind.None; // automated tests never open a real microphone
-            // Steam voice always records the system default device: a chosen device means Unity capture (+ ADPCM)
+            if (Dev.QuietTest.Enabled) return SrcKind.None;
             if (VoiceConfig.MicDeviceValue.Length == 0 && Settings.SteamCodec && VoiceConfig.Codec?.Value != VoiceCodecChoice.Fallback && SteamVoice.Available) return SrcKind.Steam;
             return SrcKind.Mic;
         }
 
-        /// <summary>The settings page's mic test needs PCM for the meter: Unity capture of the chosen (or default) device.</summary>
         private static SrcKind DesiredTestSource()
         {
             if (Synthetic != null) return SrcKind.Synthetic;
@@ -192,7 +163,6 @@ namespace ClimbTogether.UI.Voice
         private static void UpdateCapture()
         {
             bool want = WantCapture(out string why);
-            // the only exception to "no microphone outside a session with voice on": the audio settings page's mic test
             bool test = !want && VoiceSettingsPage.TestRequested;
             var kind = want ? DesiredSource() : test ? DesiredTestSource() : SrcKind.None;
             if (want && kind == SrcKind.None) why = "-ct-quiet (real microphone never opened; use the synthetic source)";
@@ -258,10 +228,9 @@ namespace ClimbTogether.UI.Voice
             if (PttOverride.HasValue) return PttOverride.Value;
             var key = VoiceConfig.PttKeyValue;
             if (key == KeyCode.None || ChatFeed.IsTyping || UiInput.GameTextInputActive()) return false;
-            return KeyBinds.Held(key);   // quiet while a key binding is captured
+            return KeyBinds.Held(key);
         }
 
-        /// <summary>Gate decision for one captured frame.</summary>
         private static bool Decide(float levelDb, out bool spurt)
         {
             LocalLevelDb = levelDb;
@@ -282,7 +251,6 @@ namespace ClimbTogether.UI.Voice
             return open;
         }
 
-        /// <summary>Level of the last frame before the gain (diagnostics: the gain effect in the log).</summary>
         public static float LocalRawDb = -120f;
 
         private static void Pump()
@@ -296,8 +264,6 @@ namespace ClimbTogether.UI.Voice
                 var pkt = steam.ReadPacket();
                 if (pkt == null || pkt.Length == 0) { LocalRawDb = -120f; Decide(-120f, out _); return; }
                 int n = SteamVoice.Decode(pkt, pkt.Length, _dec);
-                // Steam packets can't be re-encoded here (no Opus encoder): the mic gain travels in the frame header
-                // and every receiver applies it to the decoded PCM (VoiceRxGain); here it moves the gate level
                 float raw = VoiceDsp.Rms(_dec, 0, n);
                 LocalRawDb = VoiceDsp.ToDb(raw);
                 float db = VoiceDsp.ToDb(Math.Min(1f, raw * gain));
@@ -310,8 +276,6 @@ namespace ClimbTogether.UI.Voice
             }
             _src.Poll(_pending);
             int frames = 0;
-            // ADPCM: the sender amplifies before encoding (RxGain 1.0). Dev: DevReceiverGain sends unamplified ADPCM
-            // with the gain in the header, exercising the receiver path Steam frames use.
             bool rxPath = DevReceiverGain;
             float sendGain = rxPath ? 1f : gain;
             byte rx = rxPath ? VoiceRxGain.Encode(gain) : VoiceRxGain.Unity;
@@ -322,30 +286,27 @@ namespace ClimbTogether.UI.Voice
                 {
                     float x = _pending[i];
                     rawSq += x * x;
-                    _frame[i] = VoiceDsp.ToPcm16(VoiceMicGain.Apply(x, sendGain)); // gain + soft clip, before the gate and the encoder
+                    _frame[i] = VoiceDsp.ToPcm16(VoiceMicGain.Apply(x, sendGain));
                 }
                 _pending.RemoveRange(0, VoiceFormat.FrameSamples);
                 float rawRms = (float)Math.Sqrt(rawSq / VoiceFormat.FrameSamples);
                 LocalRawDb = VoiceDsp.ToDb(rawRms);
                 float db = rxPath ? VoiceDsp.ToDb(Math.Min(1f, rawRms * gain)) : VoiceDsp.ToDb(VoiceDsp.Rms(_frame, 0, VoiceFormat.FrameSamples));
-                if (++frames > 6) continue; // a long hitch: drop the backlog rather than burst it
+                if (++frames > 6) continue;
                 if (!Decide(db, out bool sp)) continue;
                 int len = _enc.Encode(_frame, 0, VoiceFormat.FrameSamples, _payload);
                 if (!_testOnly) SendFrame(VoiceCodecId.Adpcm16k, _payload, len, sp, rx);
                 if (_loop != null)
                 {
-                    int m = ImaAdpcm.Decode(_payload, 0, len, _loopDec); // what the others hear: after the gate and the codec
+                    int m = ImaAdpcm.Decode(_payload, 0, len, _loopDec);
                     if (m > 0) LoopbackPcm(_loopDec, m, sp, rx);
                 }
             }
         }
 
-        /// <summary>Dev: ADPCM frames carry the mic gain for the receiver instead of being amplified (the Steam path).</summary>
         public static bool DevReceiverGain;
 
-        // ================================================================ loopback (settings page "Hear Myself")
 
-        /// <summary>Loopback plays while the audio settings page is open with Hear Myself on and the capture runs.</summary>
         private static void UpdateLoopback()
         {
             bool want = _src != null && VoiceConfig.TestLoopbackValue && VoiceSettingsPage.PageVisible;
@@ -370,7 +331,7 @@ namespace ClimbTogether.UI.Voice
         {
             _loop.Frames++;
             _loop.SetGain(VoicePlayback.Gain(1f, 1f, VoiceConfig.OutputVolumeValue, VoiceConfig.PlaybackBoostValue));
-            Level(_loop, pcm, n, rxGain); // the receivers' processing: header gain, auto gain, limiter
+            Level(_loop, pcm, n, rxGain);
             _loop.Push(++_loopSeq, pcm, n, spurt);
         }
 
@@ -393,7 +354,6 @@ namespace ClimbTogether.UI.Voice
             else Net.Send(new VoiceUpMsg { Seq = _seq, Codec = codec, SpurtStart = spurt, RxGain = rxGain, Payload = payload, Length = len }, Target.Host, Delivery.Unreliable);
         }
 
-        // ================================================================ local state → host
 
         private static uint LocalMutedMask()
         {
@@ -435,7 +395,6 @@ namespace ClimbTogether.UI.Voice
             HostRecomputeSettings(false);
         }
 
-        // ================================================================ host
 
         private static void HostRecomputeSettings(bool force)
         {
@@ -456,7 +415,7 @@ namespace ClimbTogether.UI.Voice
 
         private static void HostTick()
         {
-            HostRecomputeSettings(false); // config changes (lobby row, F7, dev) are picked up here
+            HostRecomputeSettings(false);
             double now = Time.realtimeSinceStartupAsDouble;
             uint speaking = 0, listening = 0, mic = 0;
             foreach (var p in Net.Peers)
@@ -522,7 +481,6 @@ namespace ClimbTogether.UI.Voice
             }
         }
 
-        // ================================================================ settings / masks (all peers)
 
         private static void OnSettings(VoiceSettingsMsg m, MessageContext ctx)
         {
@@ -549,7 +507,6 @@ namespace ClimbTogether.UI.Voice
             SpeakingMask = m.Speaking; ListeningMask = m.Listening; MicOnMask = m.MicOn;
         }
 
-        // ================================================================ receive / playback
 
         private static void OnFrame(VoiceFrameMsg m, MessageContext ctx)
         {
@@ -574,11 +531,6 @@ namespace ClimbTogether.UI.Voice
             sp.Push(m.Seq, _dec, n, m.SpurtStart);
         }
 
-        /// <summary>
-        /// Receiver processing of one decoded frame: the sender's header gain (Steam frames: the mic gain), then the
-        /// per-speaker auto gain (levelling to [Voice] AutoGainTargetDb) and the limiter. Stats: received level
-        /// (<c>LastDb</c>, after the header gain) and levelled output (<c>Agc.LastOutDb</c>).
-        /// </summary>
         private static void Level(VoiceSpeaker sp, float[] pcm, int n, byte rxGain)
         {
             float g = VoiceRxGain.Decode(rxGain);
@@ -594,7 +546,6 @@ namespace ClimbTogether.UI.Voice
             agc.Process(pcm, 0, n, n / (float)VoiceFormat.SampleRate);
         }
 
-        /// <summary>Per frame after the avatars moved: place each speaker at its player's head and set its gain.</summary>
         internal static void LateUpdate()
         {
             if (Speakers.Count == 0) return;
@@ -643,7 +594,6 @@ namespace ClimbTogether.UI.Voice
             pos = default; where = ""; return false;
         }
 
-        /// <summary>Speaking right now (player list / head icons): own transmission, or recent audible frames / host mask.</summary>
         internal static bool IsSpeaking(byte peer)
         {
             if (Net.Active && peer == Net.LocalPeer) return Transmitting;
@@ -651,11 +601,9 @@ namespace ClimbTogether.UI.Voice
             return peer < 32 && (SpeakingMask & (1u << peer)) != 0;
         }
 
-        /// <summary>Audible here right now (head icon: only players you actually hear).</summary>
         internal static bool HeardNow(byte peer) =>
             Speakers.TryGetValue(peer, out var sp) && Time.realtimeSinceStartupAsDouble - sp.LastAudibleTime < 0.25 && sp.UserGain > 0f;
 
-        // ================================================================ diagnostics
 
         private static readonly Dictionary<byte, long> _loggedFrames = new Dictionary<byte, long>();
 

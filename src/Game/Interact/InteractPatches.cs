@@ -5,9 +5,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    // Every patch falls through to vanilla when !Net.Active (checked inside the helpers).
 
-    // ======================= items / inventory =======================
 
     [HarmonyPatch(typeof(Inventory), nameof(Inventory.AddItemToHand), new[] { typeof(Item), typeof(ENT_Player.Hand) })]
     [CriticalPatch]
@@ -68,7 +66,6 @@ namespace ClimbTogether.Game.Interact
         private static void Postfix(Item_Object __instance) { if (Net.Active) Items.QueueAdopt(__instance.gameObject); }
     }
 
-    // ======================= props =======================
 
     [HarmonyPatch(typeof(CL_Prop), "Awake")]
     internal static class Patch_CL_Prop_Awake
@@ -127,7 +124,6 @@ namespace ClimbTogether.Game.Interact
         private static void Postfix(CL_Prop __instance) { if (Net.Active) Props.OnRelease(__instance); }
     }
 
-    // ======================= handholds =======================
 
     [HarmonyPatch(typeof(CL_Handhold_Breakable), nameof(CL_Handhold_Breakable.Break))]
     internal static class Patch_CL_Handhold_Breakable_Break
@@ -173,7 +169,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ======================= buttons / levers =======================
 
     [HarmonyPatch(typeof(CL_Button), nameof(CL_Button.Interact), new[] { typeof(Clickable.InteractionInfo) })]
     internal static class Patch_CL_Button_Interact
@@ -181,9 +176,9 @@ namespace ClimbTogether.Game.Interact
         private static bool Prefix(CL_Button __instance, out Clickables.PressState __state)
         {
             __state = default;
-            if (!Hatches.BeforePress(__instance)) return false;   // seal button: host-gated (see Hatches)
-            if (!Lifts.BeforePress(__instance)) return false;     // lift start button: everybody inside (see Lifts)
-            if (!DoorSwitches.BeforePress(__instance)) return false;   // door-closing switch: doorway clear (see DoorSwitches)
+            if (!Hatches.BeforePress(__instance)) return false;
+            if (!Lifts.BeforePress(__instance)) return false;
+            if (!DoorSwitches.BeforePress(__instance)) return false;
             __state = Clickables.BeforeButton(__instance);
             return true;
         }
@@ -227,7 +222,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>On clients the hold chain's finish/stop/snap events are mirrors: world effects belong to the host.</summary>
     [HarmonyPatch]
     internal static class Patch_HoldUpdates_Mirror
     {

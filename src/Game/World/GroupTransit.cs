@@ -10,53 +10,6 @@ using BranchInfo = WorldLoader.BranchInfo;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Group transits: one-shot forced-movement sequences that carry the player out of the level into a side branch, made
-    /// to move the whole team. Today this is the Hadal Diver shortcut (Habitation → Abyss interlude
-    /// <c>Campaign_Interlude_Habitation_To_Abyss_01</c> → branch <c>BR_Shortcut_HadalDiverExit</c> → Nest).
-    /// <para>Vanilla sequence (level prefab + DEN_HadalDiver prefab wiring, dev action <c>diverscan</c>):</para>
-    /// <list type="number">
-    /// <item>Summon: the Call Platform computer unlocks the lever; lever snap point 1 → UT_Timer "Hadal Diver Summon" →
-    ///   <c>HadalDiver_Root.SetActive(true)</c>. DEN_HadalDiver.Start builds the body (random segments, UnityEngine.Random),
-    ///   detaches itself from the level and plays the 58 s "DEN_HadalDiver_Intro" clip (23.2 s "removepulltrigger": the
-    ///   jump zone goes away; 35.2 s "noboard": music fades, branch loader disabled; 57 s DestroyDiver).</item>
-    /// <item><b>Jump in</b> (stage Board): the player jumps off the platform into the run-once UT_TriggerZone
-    ///   "HadalDiver_Root/Activate Pull" → <c>DEN_HadalDiver.PullPlayerToTail</c> → the tail's "hadaldiver_entrymover"
-    ///   locator turns on its UT_PlayerForceMover (gravity 0, pull 6, drag 12, no distance limit), which drags
-    ///   ENT_Player.GetPlayer() to "Player Mover Target"; that UT_PlayerTriggerRadius (20 m) turns the mover off, enables
-    ///   the soft-parent zones (the player rides the body), removes the body blockers and activates the warp effect +
-    ///   "EnterDomain" zone.</item>
-    /// <item><b>Domain</b>: the ride carries the player into "EnterDomain" → UT_ChamberLoader.EnterChamber (records the
-    ///   player position, spawns chamber CH_HadalSlipway, WorldLoader.HideWorld), Idle animation, SnapSegmentsToFinalPosition
-    ///   (parents the player to the tail for one frame), whiteout, <c>BeginDive</c> (head segment: fissure FX + "Trigger -
-    ///   Exit" zone on).</item>
-    /// <item><b>Teleport</b> (stage Exit): the player climbs along the body to the head; "Trigger - Exit" turns on the head's
-    ///   force mover (limit 150 m) and its "Player Mover Target" radius (50 m) → <c>UT_HadalDiverController.ExitDiver</c> →
-    ///   <c>DEN_HadalDiver.ExitDiver</c>: exitEvent (whiteout, LeaveChamber = ShowWorld + teleport back to the recorded
-    ///   position, UT_WorldBranchLoader.Generate + MovePlayerIntoBranch), then Destroy(diver). The generator
-    ///   (teleportPlayerIntoBranch, switch, deleteRootBranch, deleteRootLevelAfterTeleporting, unparentAndDestroyAfterSwitch)
-    ///   teleports the player to the first branch level's spawn (Campaign_Interlude_Diver_To_Nest_Intro_01) and deletes the
-    ///   main path.</item>
-    /// </list>
-    /// <para>What broke in a session: every step acts on the machine's own ENT_Player only, each machine ran its own
-    /// triggers, so only the jumper rode the diver; the others' copies of the diver swam on and destroyed themselves.
-    /// The session's CL_GameManager.PlayerDistance (nearest living player) made the diver's player radii fire for a
-    /// teammate (turning a still-flying player's mover off). The generator is a child of the diver: in a session
-    /// BranchSync skipped vanilla's unparent, so ExitDiver's Destroy killed it before the switch (no teleport into the
-    /// branch; clients could not resolve the host's announcement). MovePlayerIntoBranch threw on clients (branch not yet
-    /// created). BranchSync only switched the player nearest to the generator.</para>
-    /// <para>Now (host-authoritative, stage by stage): when the local player's vanilla trigger fires a stage, its machine
-    /// reports it; the host accepts the first report of each stage from a living player and tells everybody (TransitGo).
-    /// Every other machine runs the same vanilla step for its own player (earlier missing steps first): Board teleports
-    /// the player into the jump zone (side by side) and invokes the zone's own chain; Domain invokes the EnterDomain
-    /// chain; Exit invokes ExitDiver. The branch generator then switches every player (BranchSync group scope) and spreads
-    /// them around the single spawn point. Dead players skip Board but take Domain/Exit (their spectator body and
-    /// current branch follow the team); the host holds respawn assignments during the exit and then rebases dead players
-    /// onto the new branch (next breakroom there). Each machine deletes the old branches once nobody is in them.</para>
-    /// <para>Not grouped on purpose: walk-in shortcuts (Tangled Sink, Expulsion Chute, Rotten Duct, Body Cavity, ladder
-    /// realm, Lost Pier fissure, Nest sub-region generators) stay per player: they are permanent openings every player
-    /// can take (or not) by themselves, and BranchSync keeps both paths alive while somebody is on each.</para>
-    /// </summary>
     internal static class GroupTransit
     {
         internal const byte Board = 1, Domain = 2, Exit = 3;
@@ -67,9 +20,7 @@ namespace ClimbTogether.Game.World
         private static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> R_inside = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("isInside");
         private static readonly AccessTools.FieldRef<UT_ChamberLoader, M_Chamber> CL_spawned = AccessTools.FieldRefAccess<UT_ChamberLoader, M_Chamber>("spawnedChamber");
 
-        /// <summary>Highest stage the local player has done per transit anchor (static id of the DEN_HadalDiver).</summary>
         private static readonly Dictionary<NetId, byte> _local = new Dictionary<NetId, byte>();
-        /// <summary>Host: highest stage announced per anchor.</summary>
         private static readonly Dictionary<NetId, byte> _fired = new Dictionary<NetId, byte>();
         private static readonly Dictionary<NetId, UT_BranchGenerator> _genOf = new Dictionary<NetId, UT_BranchGenerator>();
         private static readonly HashSet<UT_BranchGenerator> _groupGens = new HashSet<UT_BranchGenerator>();
@@ -84,11 +35,9 @@ namespace ClimbTogether.Game.World
 
         public static bool InGroupScope => _groupScope > 0;
         public static bool Forcing => _forcing > 0;
-        /// <summary>The local player left the diver and waits for the group branch switch (see BranchSync.GeneratePrefix).</summary>
         public static bool Arriving => Time.unscaledTime < _arrivingUntil;
         private static float _arrivingUntil = -1f;
 
-        /// <summary>Coroutines on CL_GameManager, never on WorldLoader: HideWorld (chamber) deactivates World_Root.</summary>
         internal static void StartRoutine(IEnumerator r)
         {
             var gm = CL_GameManager.gMan;
@@ -119,9 +68,7 @@ namespace ClimbTogether.Game.World
             return me != null && !me.dead && !DeathFlow.LocalDead;
         }
 
-        // ================================================================== vanilla hooks (patches)
 
-        /// <summary>DEN_HadalDiver.Start postfix: remember the branch generator and detach it (see class doc).</summary>
         public static void OnDiverStart(DEN_HadalDiver d)
         {
             if (!Net.Active || d == null) return;
@@ -131,7 +78,6 @@ namespace ClimbTogether.Game.World
             CtLog.Info($"[Transit] hadal diver {(StaticIds.TryGet(d.transform, out var a) ? a.ToString() : "(no id)")} started here ({d.segments?.Count ?? 0} segments, generator {(g != null ? g.name : "none")})");
         }
 
-        /// <summary>Seed for the diver body (vanilla picks segments with UnityEngine.Random): same body on every machine.</summary>
         public static bool TrySeed(DEN_HadalDiver d, out int seed)
         {
             seed = 0;
@@ -140,7 +86,6 @@ namespace ClimbTogether.Game.World
             return true;
         }
 
-        /// <summary>The local player's own vanilla trigger ran a stage (not one we forced).</summary>
         public static void OnLocalStage(DEN_HadalDiver d, byte stage)
         {
             if (!Net.Active || d == null || Forcing) return;
@@ -155,7 +100,6 @@ namespace ClimbTogether.Game.World
             else Net.Send(new TransitReportMsg { RunId = RunId, Anchor = id, Stage = stage, Clock = clock }, Target.Host);
         }
 
-        /// <summary>DEN_HadalDiver.ExitDiver prefix (session). Returns false to skip the vanilla body.</summary>
         public static bool ExitPrefix(DEN_HadalDiver d)
         {
             _arrivingUntil = Time.unscaledTime + 30f;
@@ -164,8 +108,7 @@ namespace ClimbTogether.Game.World
             var g = GeneratorOf(d);
             if (g != null && g.unparentAndDestroyAfterSwitch && g.transform.parent != null) g.transform.parent = null;
             var loader = d.GetComponent<UT_ChamberLoader>();
-            if (loader != null && CL_spawned != null && CL_spawned(loader) != null) return true; // vanilla (scoped by the caller)
-            // Never entered the domain here: LeaveChamber would throw before the generator runs. Same outcome without it.
+            if (loader != null && CL_spawned != null && CL_spawned(loader) != null) return true;
             CtLog.Info("[Transit] exit without the domain chamber here: generating directly");
             if (g != null) g.Generate();
             d.DestroyDiver();
@@ -177,7 +120,6 @@ namespace ClimbTogether.Game.World
         public static void MarkGroupGenerator(UT_BranchGenerator g) { if (g != null) _groupGens.Add(g); }
         public static bool IsGroupGenerator(UT_BranchGenerator g) => g != null && _groupGens.Contains(g);
 
-        /// <summary>Player radii on the diver act on the local player only (the session's PlayerDistance is "any player").</summary>
         public static bool IsLocalOnlyRadius(UT_PlayerTriggerRadius pr)
         {
             if (pr == null) return false;
@@ -187,7 +129,6 @@ namespace ClimbTogether.Game.World
             return v;
         }
 
-        /// <summary>Vanilla UT_PlayerTriggerRadius.FixedUpdate against the local (living) player only.</summary>
         public static void LocalRadiusTick(UT_PlayerTriggerRadius pr)
         {
             if (pr.runOnce && R_hasRun(pr)) return;
@@ -206,7 +147,6 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        // ================================================================== host
 
         private static void OnReport(TransitReportMsg m, MessageContext ctx)
         {
@@ -237,14 +177,12 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        /// <summary>Host: once the team is in the new branch, dead players respawn there (next breakroom of that branch).</summary>
         private static IEnumerator HostAfterExit()
         {
             float t0 = Time.unscaledTime;
             while (_lastGroupBranch == null && Time.unscaledTime - t0 < 45f) yield return new WaitForSecondsRealtime(0.5f);
             var b = _lastGroupBranch;
             var wl = WorldLoader.instance;
-            // wait (bounded) until the old branches are gone, so no breakroom of the abandoned path can be picked
             while (b != null && wl != null && OtherBranches(wl, b) > 0 && Time.unscaledTime - t0 < 45f) yield return new WaitForSecondsRealtime(0.5f);
             _holdUntil = -1f;
             if (b == null || wl == null || b.levelTracker == null || b.levelTracker.Count == 0) { CtLog.Warn("[Transit] host never entered the group branch; respawns unchanged"); yield break; }
@@ -257,7 +195,6 @@ namespace ClimbTogether.Game.World
             if (changed.Contains(Net.LocalPeer)) DeathFlow.CancelPending(lvl => InBranch(lvl, b));
         }
 
-        // ================================================================== everybody
 
         private static void OnGo(TransitGoMsg m, MessageContext ctx)
         {
@@ -276,7 +213,6 @@ namespace ClimbTogether.Game.World
             DeathFlow.CancelPending(l => InBranch(l, b));
         }
 
-        /// <summary>Per frame (module Update): run the stages the host announced for the local player.</summary>
         public static void Update()
         {
             if (!Net.Active || _queue.Count == 0) return;
@@ -287,7 +223,7 @@ namespace ClimbTogether.Game.World
             foreach (var (anchor, stage, initiator, clock) in items)
             {
                 _last = $"go {Name(stage)} by #{initiator}";
-                if (stage == Exit && !LocalAlive()) DeathFlow.CancelPending(null); // the breakroom was on the old path
+                if (stage == Exit && !LocalAlive()) DeathFlow.CancelPending(null);
                 if (LocalStage(anchor) >= stage) { CtLog.Debug($"[Transit] {Name(stage)} already done here"); continue; }
                 StartRoutine(Force(anchor, stage, initiator, clock));
             }
@@ -298,7 +234,7 @@ namespace ClimbTogether.Game.World
             byte done = LocalStage(anchor);
             bool alive = LocalAlive();
             if (!alive && stage == Board) { CtLog.Info("[Transit] board: local player is dead, not jumping in"); yield break; }
-            _local[anchor] = stage; // claim: a vanilla trigger during this routine must not report the stage again
+            _local[anchor] = stage;
             var me = ENT_Player.GetPlayer();
             DEN_HadalDiver d = null;
             if (StaticIds.TryResolve(anchor, out var t) && t != null) d = t.GetComponent<DEN_HadalDiver>();
@@ -307,7 +243,6 @@ namespace ClimbTogether.Game.World
 
             if (d != null && !d.gameObject.activeInHierarchy && stage < Exit)
             {
-                // The summon did not run on this machine: summon it now (vanilla HadalDiver_Root.SetActive(true)).
                 for (var x = d.transform; x != null && x.GetComponent<M_Level>() == null; x = x.parent)
                     if (!x.gameObject.activeSelf) x.gameObject.SetActive(true);
                 for (int i = 0; i < 3; i++) yield return null;
@@ -317,7 +252,7 @@ namespace ClimbTogether.Game.World
             {
                 if (d != null)
                 {
-                    using (ForceScope.Begin()) d.ExitDiver();   // patched: group scope + chamber check
+                    using (ForceScope.Begin()) d.ExitDiver();
                 }
                 else if (_genOf.TryGetValue(anchor, out var g) && g != null)
                 {
@@ -331,7 +266,6 @@ namespace ClimbTogether.Game.World
 
             if (alive && done < Board)
             {
-                // The jump only works while the body passes the platform: run this diver at the jumper's clock first.
                 if (stage == Board) clock.Apply(d);
                 RunBoard(anchor, d, me);
                 yield return null;
@@ -341,8 +275,6 @@ namespace ClimbTogether.Game.World
             if (alive) RunDomain(d, me);
             else
             {
-                // A spectator does not enter the chamber (it hides the world, and the host would stop generating): the
-                // diver only stops its intro swim (which ends in DestroyDiver) so the team rides a diver everybody sees.
                 var anim = d.GetComponent<UT_SimpleAnimatorController>();
                 if (anim != null) anim.SetAnimatorBool("Idle:true");
                 CtLog.Info("[Transit] domain: local player is dead; diver set to idle here");
@@ -380,22 +312,16 @@ namespace ClimbTogether.Game.World
             public void Dispose() { if (_forcing > 0) _forcing--; }
         }
 
-        // ================================================================== after the switch
 
-        /// <summary>BranchSync: this machine's player just switched into a group branch.</summary>
         public static void OnGroupSwitched(BranchInfo b)
         {
             if (b == null) return;
-            _arrivingUntil = Time.unscaledTime + 5f; // teammates (and a spectator body following them) still arriving
+            _arrivingUntil = Time.unscaledTime + 5f;
             _lastGroupBranch = b;
             var wl = WorldLoader.instance;
             if (_cleaning.Add(b.id)) StartRoutine(Cleanup(b));
         }
 
-        /// <summary>
-        /// Vanilla deletes the main path right after its player switched; in a session BranchSync keeps a branch while
-        /// anybody is in it, and the team arrives over a second or two. Retry until the old branches are empty, then delete.
-        /// </summary>
         private static IEnumerator Cleanup(BranchInfo b)
         {
             float t0 = Time.unscaledTime;
@@ -409,7 +335,7 @@ namespace ClimbTogether.Game.World
                 foreach (var o in GameAccess.Branches(wl)) if (o != b && !BranchSync.Occupied(wl, o)) free++;
                 if (free == 0) continue;
                 int before = others;
-                wl.DeleteOtherBranches(b.id); // session-safe (BranchSync): only branches nobody is in
+                wl.DeleteOtherBranches(b.id);
                 Deleted += before - OtherBranches(wl, b);
             }
             CtLog.Info($"[Transit] old branches after the group switch into {b.id}: {OtherBranches(WorldLoader.instance, b)} left");
@@ -429,7 +355,6 @@ namespace ClimbTogether.Game.World
             return wl != null && LevelChain.TryGetLevel(level, out var lvl) && LevelChain.FindLevelInfo(wl, lvl)?.branch == b;
         }
 
-        /// <summary>Several players arriving at one spawn point: side by side (free spots only), host in the middle.</summary>
         public static Vector3 Spread(Vector3 pos, Quaternion rot)
         {
             int slot = 0;
@@ -451,7 +376,6 @@ namespace ClimbTogether.Game.World
             return pos;
         }
 
-        // ================================================================== lookup
 
         private static UT_BranchGenerator GeneratorOf(DEN_HadalDiver d)
         {
@@ -464,7 +388,6 @@ namespace ClimbTogether.Game.World
             return d.GetComponentInChildren<UT_BranchGenerator>(true);
         }
 
-        /// <summary>A trigger zone under <paramref name="root"/> whose onEnter calls <paramref name="method"/> (active ones first).</summary>
         private static UT_TriggerZone FindZone(Transform root, string method)
         {
             if (root == null) return null;
@@ -482,7 +405,6 @@ namespace ClimbTogether.Game.World
             return any;
         }
 
-        // ================================================================== dev
 
         public static string Describe()
         {
@@ -513,7 +435,6 @@ namespace ClimbTogether.Game.World
             return sb.ToString();
         }
 
-        /// <summary>Dev: summon the diver here (what the lever's timer does).</summary>
         public static string DevSummon()
         {
             foreach (var d in Resources.FindObjectsOfTypeAll<DEN_HadalDiver>())
@@ -526,7 +447,6 @@ namespace ClimbTogether.Game.World
             return "no hadal diver loaded";
         }
 
-        /// <summary>Dev: the local player jumps into the pull zone (the vanilla trigger fires by physics).</summary>
         public static string DevBoard(ENT_Player me)
         {
             var d = DEN_HadalDiver.instance;
@@ -541,7 +461,6 @@ namespace ClimbTogether.Game.World
             return $"dropping into '{zone.name}' at {c} (active={zone.gameObject.activeInHierarchy})";
         }
 
-        /// <summary>Dev: run the EnterDomain chain as the local player's own trigger would (reported, not forced).</summary>
         public static string DevDomain(ENT_Player me)
         {
             var d = DEN_HadalDiver.instance;
@@ -553,7 +472,6 @@ namespace ClimbTogether.Game.World
             return $"entered the domain via '{zone.name}'";
         }
 
-        /// <summary>Dev: climb to the head's teleport trigger: "Trigger - Exit" chain, then stand on the head target radius.</summary>
         public static string DevExit(ENT_Player me)
         {
             var d = DEN_HadalDiver.instance;
@@ -572,10 +490,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>
-    /// Where the diver's animation (the 58 s intro swim) was when a stage happened, in session time. Each machine plays
-    /// its own copy from its own summon; a forced jump-in runs at the jumper's clock so the pull reaches the body.
-    /// </summary>
     public struct DiverClock
     {
         public int StateHash; public float StateTime; public double At;
@@ -599,7 +513,7 @@ namespace ClimbTogether.Game.World
             if (st.fullPathHash != StateHash || st.length <= 0f) return;
             float target = StateTime + (float)Math.Max(0, Math.Min(2.0, Net.Time - At));
             float mine = st.normalizedTime * st.length;
-            if (Mathf.Abs(target - mine) < 1f) return; // summons via the replicated lever differ by the latency only
+            if (Mathf.Abs(target - mine) < 1f) return;
             an.Play(StateHash, 0, target / st.length);
             an.Update(0f);
             SnapBody(d);
@@ -609,7 +523,6 @@ namespace ClimbTogether.Game.World
         private static readonly AccessTools.FieldRef<DEN_HadalDiver, List<Quaternion>> D_targetRotation = AccessTools.FieldRefAccess<DEN_HadalDiver, List<Quaternion>>("targetRotation");
         private static readonly System.Reflection.MethodInfo D_Movement = AccessTools.Method(typeof(DEN_HadalDiver), "Movement");
 
-        /// <summary>The body chases its target with a lerp: after a clock jump put it straight on the new pose (as Start does).</summary>
         private static void SnapBody(DEN_HadalDiver d)
         {
             try
@@ -641,7 +554,6 @@ namespace ClimbTogether.Game.World
         public override void OnSessionEnded(string reason) => GroupTransit.Reset();
     }
 
-    /// <summary>Client → host: this client's own vanilla trigger ran a transit stage.</summary>
     [NetMessage(MsgIds.WorldBase + 22, RateLimit = 8)]
     public struct TransitReportMsg : INetMessage
     {
@@ -650,7 +562,6 @@ namespace ClimbTogether.Game.World
         public void Read(BitReader r) { RunId = r.ReadVarUInt(); Anchor = NetId.Read(r); Stage = r.ReadByte(); Clock = DiverClock.Read(r); }
     }
 
-    /// <summary>Host → followers: a living player did this stage; every machine runs it for its own player.</summary>
     [NetMessage(MsgIds.WorldBase + 23, HostOnly = true)]
     public struct TransitGoMsg : INetMessage
     {
@@ -659,7 +570,6 @@ namespace ClimbTogether.Game.World
         public void Read(BitReader r) { RunId = r.ReadVarUInt(); Anchor = NetId.Read(r); Stage = r.ReadByte(); Initiator = r.ReadByte(); Clock = DiverClock.Read(r); }
     }
 
-    /// <summary>Host → a dead peer: the team moved into the branch of BaseLevel; drop a pending respawn outside it.</summary>
     [NetMessage(MsgIds.WorldBase + 24, HostOnly = true)]
     public struct TransitRebaseMsg : INetMessage
     {

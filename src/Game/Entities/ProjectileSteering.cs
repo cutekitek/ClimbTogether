@@ -8,20 +8,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Steered projectiles: Projectile_Boomerang (the scissors artifact's throw, "Projectile_Scissors"),
-    /// Projectile_ReturnRebar and Projectile_Homing(+_Rocket).
-    /// <para>Vanilla steers them from THIS machine's player: Projectile_Boomerang.ReturnUpdate follows
-    /// ENT_Player.playerObject's camera ray, returns to ENT_Player.playerObject and, within 1.5 m, clones hitItem into
-    /// that player's hand; Projectile_ReturnRebar does the same; Projectile_Homing re-runs its own target scan. A
-    /// replica (another peer's projectile, created by <see cref="ProjectileSync"/>) therefore chased the observer, and
-    /// because replicas carry no hitItem the catch threw a NullReferenceException every frame, so it never ended
-    /// (play-test: "scissors lock onto other players and pursue them indefinitely").</para>
-    /// <para>Fix: the shooter streams the pose (<see cref="ProjectilePoseMsg"/>, 20 Hz) and an end event
-    /// (<see cref="ProjectileEndMsg"/>); replicas skip their vanilla Update and follow the stream
-    /// (<see cref="ProjectileReplicaDriver"/>). A player-fired homing projectile never picks a player (local or proxy)
-    /// as its target (<see cref="SkipCandidate"/>, used by the session CheckForTarget).</para>
-    /// </summary>
     public static class ProjectileSteering
     {
         public static int PosesSent, EndsSent, ReplicasEnded, ReplicasTimedOut, PlayerTargetsSkipped;
@@ -33,10 +19,6 @@ namespace ClimbTogether.Game.Entities
         internal static bool IsSteeredType(Type t) =>
             typeof(Projectile_Boomerang).IsAssignableFrom(t) || typeof(Projectile_ReturnRebar).IsAssignableFrom(t) || typeof(Projectile_Homing).IsAssignableFrom(t);
 
-        /// <summary>
-        /// Target scan of an AITargetComponent owned by <paramref name="self"/>: a projectile fired by a player (local
-        /// or remote) must not home in on any player — the local ENT_Player or a remote player's proxy.
-        /// </summary>
         internal static bool SkipCandidate(Transform self, Transform candidate)
         {
             if (self == null || candidate == null) return false;
@@ -53,7 +35,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        /// <summary>Lifecycle log: Info for thrown artifacts (boomerang / return rebar), Debug for homing shots (turret rockets fire often).</summary>
         internal static void Log(Component c, string msg)
         {
             if (c != null && c.GetComponent<Projectile_Homing>() != null) CtLog.Debug(msg);
@@ -64,7 +45,6 @@ namespace ClimbTogether.Game.Entities
             $"steered poses sent {PosesSent} ends sent {EndsSent} | replicas ended {ReplicasEnded} timed out {ReplicasTimedOut} | player targets skipped {PlayerTargetsSkipped}";
     }
 
-    /// <summary>Shooter side: streams the pose of a steered projectile and announces its end.</summary>
     public sealed class ProjectilePoseStreamer : MonoBehaviour
     {
         public uint Seq;
@@ -96,7 +76,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Replica side: follows the shooter's pose stream (interpolated in shared session time).</summary>
     public sealed class ProjectileReplicaDriver : MonoBehaviour
     {
         private struct Pose { public ushort Level; public Vector3 Pos; public Quaternion Rot; }
@@ -111,7 +90,6 @@ namespace ClimbTogether.Game.Entities
         private float _lastPose, _born;
         private int _poses;
         private float _closestLocal = float.MaxValue;
-        /// <summary>No pose for this long: the shooter is gone or never streamed (older build) → remove the replica.</summary>
         private const float Timeout = 3f;
 
         private void Awake() { _lastPose = _born = Time.time; }
@@ -146,7 +124,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Replicas of steered projectiles never run their vanilla Update (steering, catching, lifetime).</summary>
     [HarmonyPatch]
     internal static class SteeredReplicaUpdatePatch
     {

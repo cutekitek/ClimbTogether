@@ -22,13 +22,6 @@ No NuGet packages and no downloads: everything is in the repo.
 dotnet build -c Release          # -> bin\Release\ClimbTogether.dll (not deployed)
 ```
 
-## Test
-```powershell
-cd tests; dotnet run -c Release  # custom [Test] runner over the Unity-free folders
-```
-Only `src/Core/CtLog.cs`, `src/Net/{Api,Wire,Transport (minus Steam),Session,Pure}` are compiled into the tests,
-so those folders must never reference UnityEngine, BepInEx or game types.
-
 ## Deploy to the r2modman profile
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1   # dotnet build -c Release -p:Deploy=true
@@ -123,7 +116,6 @@ Config file: `<profile>\BepInEx\config\climbtogether.coop.cfg`.
 | `src/Game/*` | gameplay sync modules (world, players, entities, interact, economy, events) |
 | `src/UI` | menu, chat, toasts, net overlay (`ClimbTogether.UI`) |
 | `src/Dev` | command-line test automation |
-| `tests` | unit tests for the Unity-free code |
 | `package`, `scripts` | Thunderstore files, build/deploy/launch scripts |
 
 ### Plugging into the UI

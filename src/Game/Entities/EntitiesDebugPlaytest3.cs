@@ -10,7 +10,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>Dev helpers for the scissors projectile, movable turrets and the vent thing (-ct-do actions).</summary>
     public static partial class EntitiesDebug
     {
         private static readonly AccessTools.FieldRef<Projectile, Vector3> PVelocity = AccessTools.FieldRefAccess<Projectile, Vector3>("velocity");
@@ -52,7 +51,6 @@ namespace ClimbTogether.Game.Entities
             return null;
         }
 
-        /// <summary>The scissors item and its throw projectile (type, homing scan settings, lifetime).</summary>
         public static string ScissorsInfo()
         {
             var s = ScissorsPrefab(out var io);
@@ -72,13 +70,11 @@ namespace ClimbTogether.Game.Entities
             return sb.ToString();
         }
 
-        /// <summary>Throw the scissors projectile like HandItem_Scissors.Throw (camera forward), with a scissors item as hitItem.</summary>
         public static string ThrowScissors(ENT_Player player)
         {
             var s = ScissorsPrefab(out var io);
             if (s == null || s.throwProjectileAsset == null || player == null) return "no scissors projectile";
             var cam = Camera.main.transform;
-            // the real path: scissors in hand 0, HandItem_Scissors.Throw (the animation event of a powered throw)
             try
             {
                 var inv = Inventory.instance;
@@ -109,7 +105,6 @@ namespace ClimbTogether.Game.Entities
             return $"threw {p?.name} from {cam.position} dir {cam.forward} item={(item != null)}";
         }
 
-        /// <summary>Live projectiles: kind, replica/origin, distance to each player, homing target.</summary>
         public static string Projectiles(Vector3 near, float radius)
         {
             var sb = new StringBuilder();
@@ -128,7 +123,6 @@ namespace ClimbTogether.Game.Entities
             return sb.Length == 0 ? " none" : sb.ToString();
         }
 
-        // ------------------------------------------------------------------ turrets
 
         private static DEN_Turret NearestTurret(Vector3 pos, bool includeInactive = false)
         {
@@ -162,7 +156,6 @@ namespace ClimbTogether.Game.Entities
 
         private static readonly AccessTools.FieldRef<ENT_Player, float> HoldDistanceF = AccessTools.FieldRefAccess<ENT_Player, float>("holdDistance");
 
-        /// <summary>Emulates the local player's hand 0 clicking the nearest turret (ENT_Player.Interact "Pickupable" path).</summary>
         public static string GrabTurret(ENT_Player player)
         {
             var t = NearestTurret(player.transform.position);
@@ -190,7 +183,6 @@ namespace ClimbTogether.Game.Entities
             return "dropped";
         }
 
-        /// <summary>Host: switch the nearest turret off (so carry tests do not get everyone shot).</summary>
         public static string TurretOff(ENT_Player player)
         {
             var t = NearestTurret(player.transform.position);
@@ -199,7 +191,6 @@ namespace ClimbTogether.Game.Entities
             return $"turret {t.name} deactivated";
         }
 
-        /// <summary>Turn the local player's yaw by <paramref name="deg"/> (a held prop swings along).</summary>
         public static string Turn(ENT_Player player, float deg)
         {
             float yaw = player.transform.eulerAngles.y + deg;
@@ -207,7 +198,6 @@ namespace ClimbTogether.Game.Entities
             return $"turned to yaw {yaw:0}";
         }
 
-        /// <summary>Teleport 2.5 m in front of the nearest turret, facing it.</summary>
         public static string TeleportToTurret(ENT_Player player)
         {
             var t = NearestTurret(player.transform.position, true);
@@ -217,7 +207,6 @@ namespace ClimbTogether.Game.Entities
             return $"teleported to turret {t.name} at {t.transform.position}";
         }
 
-        // ------------------------------------------------------------------ vent thing
 
         public static string Vents(Vector3 near, float radius)
         {
@@ -255,7 +244,6 @@ namespace ClimbTogether.Game.Entities
 
         private static readonly AccessTools.FieldRef<ENT_Player, float> CamYF = AccessTools.FieldRefAccess<ENT_Player, float>("camY");
 
-        /// <summary>Turn the local view toward the nearest (active) vent arm's hand, or 180° away from it.</summary>
         public static string LookAtVent(ENT_Player player, bool away)
         {
             DEN_VentThing best = null; float bd = float.MaxValue;
@@ -276,7 +264,6 @@ namespace ClimbTogether.Game.Entities
             return $"{(away ? "looking away from" : "looking at")} {best.name}'s hand ({Mathf.Sqrt(bd):0.0} m) yaw {yaw:0} pitch {pitch:0}";
         }
 
-        /// <summary>Hit the nearest vent thing's hand like a hammer blow from the local player.</summary>
         public static string HitVent(ENT_Player player, float amount, bool onlyGrabbing = false)
         {
             DEN_VentThing best = null; float bd = float.MaxValue;
@@ -284,7 +271,7 @@ namespace ClimbTogether.Game.Entities
             {
                 if (v == null || v.dead) continue;
                 float d = (v.hand.position - player.transform.position).sqrMagnitude;
-                if (EntityNet.Of(v) is VentNet vn && vn.Grabbing) d -= 1e6f;   // the arm holding someone first
+                if (EntityNet.Of(v) is VentNet vn && vn.Grabbing) d -= 1e6f;
                 if (d < bd) { bd = d; best = v; }
             }
             if (best == null) return "no vent thing";

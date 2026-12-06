@@ -9,17 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// DEN_VentThing (the arm that reaches out of a vent, grabs a player and drags them in): replicated state, puppet
-    /// presentation and the grab effects on the victim's own machine. The AI itself always runs on the host and
-    /// considers every player (<see cref="VentBrain"/>).
-    /// <para>History: it was a "local scare" (every peer ran its own copy against its own player), then (0.3.0) its
-    /// simulation moved to the one targeted player's machine, which made it ignore everybody else. Now the host runs
-    /// the vanilla AI with its target re-chosen among all living players every frame and all player-view checks
-    /// evaluated for every player; a remote victim's machine applies the vanilla "local player is held" effects.</para>
-    /// <para>State: grab flag + victim peer, retreating, dead, hand pose (vent-local; while grabbing, relative to the
-    /// victim so it tracks them on every screen), arm segment chain and hand stamina.</para>
-    /// </summary>
     public class VentNet : EntityNet
     {
         internal static readonly AccessTools.FieldRef<DEN_VentThing, Rigidbody> HandRigidbody = AccessTools.FieldRefAccess<DEN_VentThing, Rigidbody>("handRigidbody");
@@ -43,7 +32,6 @@ namespace ClimbTogether.Game.Entities
         private const int MaxArms = 40;
         private DEN_VentThing _vent;
 
-        // replicated (puppet side)
         private bool _hasRep, _repRetreating;
         private byte _repGrab = NetConst.InvalidPeer;
         private Vector3 _repHand, _repOffset;
@@ -53,12 +41,10 @@ namespace ClimbTogether.Game.Entities
         private byte _shownGrab = NetConst.InvalidPeer;
         private bool _deathShown;
 
-        // victim side (this machine's player is held by a host-simulated arm)
         private bool _victim;
         private float _grabTime, _shakeTime, _nextReport, _releaseRequestedUntil;
         private Vector3 _handShake;
 
-        // host side
         internal bool VictimHanging;
         internal float VictimReportAt;
         private bool _lastGrabbing;
@@ -66,7 +52,6 @@ namespace ClimbTogether.Game.Entities
 
         public override float SendRateHz => 15f;
         public override float RelevanceRadius => 150f;
-        /// <summary>The host always simulates it.</summary>
         public override bool CanTransferAuthority(byte requester) => false;
 
         internal DEN_VentThing Vent => _vent;
@@ -84,7 +69,6 @@ namespace ClimbTogether.Game.Entities
             base.OnDestroy();
         }
 
-        /// <summary>The player held by the arm (host: from the AI; puppet: replicated), or InvalidPeer.</summary>
         internal byte GrabbedPeer
         {
             get
@@ -96,7 +80,6 @@ namespace ClimbTogether.Game.Entities
         }
         internal bool Grabbing => GrabbedPeer != NetConst.InvalidPeer;
 
-        // ---------------------------------------------------------------- authority: state
 
         protected override void WriteExtra(BitWriter w)
         {
@@ -115,7 +98,6 @@ namespace ClimbTogether.Game.Entities
             w.WriteRotation(Quaternion.Inverse(root.rotation) * v.hand.rotation);
             if (grabbing)
             {
-                // hand relative to the victim (vanilla PullTarget: victim position + pull direction)
                 Vector3 off = v.target != null ? v.hand.position - v.target.position : Vector3.zero;
                 w.WriteHalfVector3(root.InverseTransformVector(off));
             }
@@ -127,7 +109,6 @@ namespace ClimbTogether.Game.Entities
             w.WriteHalf(v.handStamina > 0f ? Mathf.Clamp01(CurHandStamina(v) / v.handStamina) : 1f);
         }
 
-        // ---------------------------------------------------------------- receiver
 
         protected override void ReadExtra(BitReader r, double time)
         {
@@ -150,8 +131,6 @@ namespace ClimbTogether.Game.Entities
             _repRetreating = retreating;
             _repHand = hand; _repHandRot = handRot; _repOffset = off;
             _repStamina = stamina;
-            // the vent never dies through Kill (DEN_VentThing.Damage sets dead directly): show it here so the base
-            // class does not replay a generic Kill on the puppet
             if (dead && !_deathShown) ShowDeath();
         }
 
@@ -187,7 +166,7 @@ namespace ClimbTogether.Game.Entities
                 else
                 {
                     var p = PlayerRegistry.Get(_repGrab);
-                    if (p != null && !p.IsLocal) target = p.Position + root.TransformVector(_repOffset);   // track the victim's avatar
+                    if (p != null && !p.IsLocal) target = p.Position + root.TransformVector(_repOffset);
                 }
             }
             var hand = v.hand;
@@ -223,14 +202,7 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
-        // ---------------------------------------------------------------- victim side
 
-        /// <summary>
-        /// This machine's player is held: the vanilla PullTarget "target is the local player" branch (grapple
-        /// registration, gravity off, first-person hand sprite, body turned toward the pull, grip drain while hanging /
-        /// recovery otherwise, vignettes, kill at the vent). The pull force itself arrives from the host through the
-        /// proxy force forwarding; the hanging flag goes to the host (stamina / stuck logic).
-        /// </summary>
         private void VictimUpdate(DEN_VentThing v, ENT_Player lp, float dt)
         {
             if (!_victim)
@@ -285,7 +257,6 @@ namespace ClimbTogether.Game.Entities
                 }
                 if (fromBody < 2f)
                 {
-                    // dragged into the vent: vanilla DropTarget + Kill(objectType) on the victim
                     VictimKills++;
                     CtLog.Info($"[Entities] vent {name}: local player dragged into the vent");
                     EndVictim(true);
@@ -295,7 +266,6 @@ namespace ClimbTogether.Game.Entities
             catch (Exception e) { CtLog.Debug($"[Entities] vent victim update {name}: {e.Message}"); }
         }
 
-        /// <summary>Undo the victim effects (vanilla DropTarget's local-player branch).</summary>
         private void EndVictim(bool animateSprite)
         {
             if (!_victim) return;
@@ -325,10 +295,6 @@ namespace ClimbTogether.Game.Entities
             CtLog.Info($"[Entities] vent {name}: local player released");
         }
 
-        /// <summary>
-        /// Victim: vanilla released us locally (ClearGrapple from a teleport, blink eye, rewind... → ReleaseGrapple on
-        /// the puppet): ask the host to let go.
-        /// </summary>
         internal void RequestRelease()
         {
             if (!_victim || !IsRegistered) return;
@@ -338,7 +304,6 @@ namespace ClimbTogether.Game.Entities
             EndVictim(false);
         }
 
-        /// <summary>Puppet: the arm chain from the replicated segment starts (vanilla CalculateArms layout).</summary>
         private void DrawArms(DEN_VentThing v, Transform root, Vector3 handPos)
         {
             var arms = Arms(v);
@@ -392,7 +357,6 @@ namespace ClimbTogether.Game.Entities
             if (hrb != null) hrb.isKinematic = false;
         }
 
-        // ---------------------------------------------------------------- host bookkeeping
 
         protected override void Update()
         {

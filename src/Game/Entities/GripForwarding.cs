@@ -8,15 +8,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Knock-off and grip damage on remote victims. Vanilla only applies <c>DropHang</c> / <c>DamageGripStrength</c>
-    /// when the hit object carries an <c>ENT_Player</c>; a remote player's <see cref="RemotePlayerProxy"/> does not,
-    /// so these effects were lost (or threw). Each hit site detects a proxy victim and sends a
-    /// <see cref="GripHitMsg"/> to the owning peer, which replays the exact vanilla call on its real ENT_Player.
-    /// Sites: DenizenAttackModule_Basic.AttackClass melee (OnAttackHit), DenizenAttackModule_Basic.OnCollisionEnter
-    /// (charge), DEN_BasicFlier.OnCollisionEnter, DEN_Drone.OnCollisionEnter (charge), Barnacle_Tongue_Basic
-    /// .ScanForHitEntity and Projectile.HitInteractions (see <see cref="ProjectilePatches"/>).
-    /// </summary>
     public static class GripForward
     {
         public static int Sent, Applied;
@@ -31,7 +22,6 @@ namespace ClimbTogether.Game.Entities
             Sent++;
         }
 
-        /// <summary>Owner side: replay on the local ENT_Player.</summary>
         internal static void OnMessage(GripHitMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal || !Net.Active) return;
@@ -63,7 +53,6 @@ namespace ClimbTogether.Game.Entities
             catch (Exception e) { CtLog.Debug("[Entities] grip hit: " + e.Message); }
         }
 
-        /// <summary>Message for a DenizenAttackModule_Basic attack (melee rule: gated DropHang).</summary>
         internal static GripHitMsg FromAttack(DenizenAttackModule_Basic.AttackClass a, bool withThreshold)
         {
             byte f = GripHitMsg.FlagGate | GripHitMsg.FlagCanResist;
@@ -80,7 +69,6 @@ namespace ClimbTogether.Game.Entities
     [HarmonyPatch]
     internal static class GripForwardPatches
     {
-        // ---------------- melee (both MeleeHitCheck branches end in OnAttackHit for the victim) ----------------
 
         [HarmonyPatch(typeof(DenizenAttackModule_Basic.AttackClass), "OnAttackHit")]
         [HarmonyPostfix]
@@ -93,7 +81,6 @@ namespace ClimbTogether.Game.Entities
             GripForward.Send(proxy, GripForward.FromAttack(__instance, false));
         }
 
-        // ---------------- charge attacks of the generic attack module ----------------
 
         private static readonly AccessTools.FieldRef<DenizenAttackModule_Basic, bool> ModuleHasHit =
             AccessTools.FieldRefAccess<DenizenAttackModule_Basic, bool>("hasHit");
@@ -118,7 +105,6 @@ namespace ClimbTogether.Game.Entities
             if (proxy != null) GripForward.Send(proxy, GripForward.FromAttack(a, true));
         }
 
-        // ---------------- DEN_BasicFlier melee dive ----------------
 
         private static readonly AccessTools.FieldRef<DEN_BasicFlier, bool> FlierHasHit = AccessTools.FieldRefAccess<DEN_BasicFlier, bool>("hasHit");
 
@@ -139,7 +125,6 @@ namespace ClimbTogether.Game.Entities
             if (proxy != null) GripForward.Send(proxy, GripForward.Drop(0.1f));
         }
 
-        // ---------------- DEN_Drone charge: vanilla would NRE on a proxy (Player tag, no ENT_Player) ----------------
 
         private static readonly FieldInfo DroneMoveState = AccessTools.Field(typeof(DEN_Drone), "moveState");
 
@@ -158,7 +143,7 @@ namespace ClimbTogether.Game.Entities
                 if (tagger == null || proxy == null || tagger.tags == null || !tagger.HasTag("Entity")) return;
                 int i = tagger.tags.IndexOf("Player");
                 if (i < 0) return;
-                tagger.tags.RemoveAt(i); // vanilla skips GetComponent<ENT_Player>().DropHang for this one call
+                tagger.tags.RemoveAt(i);
                 __state = (tagger, i);
                 GripForward.Send(proxy, GripForward.Drop(0.1f));
             }
@@ -174,7 +159,6 @@ namespace ClimbTogether.Game.Entities
             t.tags.Insert(Mathf.Clamp(__state.index, 0, t.tags.Count), "Player");
         }
 
-        // ---------------- barnacle tongue hit ----------------
 
         private static readonly AccessTools.FieldRef<Barnacle_Tongue_Basic, GameEntity> TongueGrabbed =
             AccessTools.FieldRefAccess<Barnacle_Tongue_Basic, GameEntity>("grabbedEntity");

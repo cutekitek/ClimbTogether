@@ -4,29 +4,12 @@ using ClimbTogether.Networking.Transport;
 
 namespace ClimbTogether.Networking.Session
 {
-    /// <summary>
-    /// The session layer: star topology over an <see cref="ITransport"/> (host = peer 0, clients 1..MaxPlayers-1).
-    /// Implements <see cref="INetBackend"/> (the <see cref="Net"/> facade) and <see cref="ISessionControl"/> (UI).
-    ///
-    /// Driving it (main thread): <see cref="Update"/> once per frame (polls the transport, timers, clock slew),
-    /// <see cref="Flush"/> once per frame after game code has queued its messages (sends the coalesced packets).
-    ///
-    /// Routing: a client sends everything to the host with the chosen <see cref="Target"/>; the host dispatches it
-    /// locally if it is a recipient and relays it to every other recipient, keeping the original sender.
-    /// <see cref="Target.All"/> / <see cref="Target.AllExcept"/> (and any target that includes the sender)
-    /// also run the sender's own handlers synchronously inside <see cref="Send{T}"/>.
-    ///
-    /// Lifecycle events: host raises SessionStarted on Host(), then PeerJoined/PeerLeft for each client.
-    /// A client raises SessionStarted after the Welcome, then PeerJoined for every peer already present
-    /// (host included). PeerJoined/PeerLeft are never raised for the local peer. SessionEnded is raised after
-    /// the session is torn down (Net.Active is already false), only if SessionStarted was raised.
-    /// </summary>
     public sealed partial class NetSession : INetBackend, ISessionControl
     {
         private sealed class Remote
         {
             public int Conn;
-            public NetPeerInfo Info; // null until the handshake completed (host side)
+            public NetPeerInfo Info;
             public double ConnectedAt, LastRecv;
             public readonly OutStream Reliable = new OutStream(true);
             public readonly OutStream Unreliable = new OutStream(false);
@@ -37,11 +20,6 @@ namespace ClimbTogether.Networking.Session
             public OutStream Stream(Delivery d) => d == Delivery.Reliable ? Reliable : Unreliable;
         }
 
-        /// <summary>
-        /// Test hook: while a session dispatches a message or a lifecycle event, temporarily install it as
-        /// <see cref="Net.Backend"/> so that <see cref="MessageContext.IsLocal"/> and <see cref="Net.LocalPeer"/>
-        /// refer to the dispatching session when several sessions live in one process.
-        /// </summary>
         public static bool SwapBackendDuringDispatch;
 
         private readonly SessionOptions _opt;
@@ -59,7 +37,6 @@ namespace ClimbTogether.Networking.Session
         private double _hostEpoch, _connectStart, _nextPing, _nextPeerStats;
         private Remote _hostRemote;
 
-        // client ping bookkeeping
         private ushort _pingSeq;
         private int _pingsSent;
         private readonly double[] _pingSentAt = new double[32];
@@ -73,11 +50,9 @@ namespace ClimbTogether.Networking.Session
         }
 
         public NetStatsCollector Stats { get; private set; } = new NetStatsCollector();
-        /// <summary>The live transport (null while offline).</summary>
         public ITransport Transport => _transport;
         public ClockSync Clock => _clock;
 
-        // ───────────────────────── INetBackend ─────────────────────────
 
         public bool Active => _state == SessionState.Hosting || _state == SessionState.Connected;
         public bool IsHost => _isHost;
@@ -126,8 +101,6 @@ namespace ClimbTogether.Networking.Session
                     Stats.MessageOut(id, len);
                 }
             }
-            // A client's view of the peer list lags the host's, so it forwards everything that is not addressed
-            // to itself alone; the host does the authoritative routing.
             else if (_hostRemote != null && !(target.Kind == TargetKind.Peer && target.Peer == _localPeer))
             {
                 _hostRemote.Stream(delivery).Append(ctx, id, _scratch.Buffer, 0, len);
@@ -158,7 +131,6 @@ namespace ClimbTogether.Networking.Session
             DropRemote(r, "kicked: " + reason, disconnectTransport: true);
         }
 
-        // ───────────────────────── ISessionControl ─────────────────────────
 
         public SessionState State => _state;
         public string LastError => _lastError;
@@ -261,9 +233,7 @@ namespace ClimbTogether.Networking.Session
             if (_transport is ITransportJoinInfo j) j.InviteFriends();
         }
 
-        // ───────────────────────── frame driving ─────────────────────────
 
-        /// <summary>Poll the transport, run timers (handshake/peer timeouts, pings, stats) and the clock slew.</summary>
         public void Update()
         {
             if (_transport == null) return;
@@ -281,11 +251,10 @@ namespace ClimbTogether.Networking.Session
             Stats.Tick(now);
         }
 
-        /// <summary>Send every coalesced packet. Call once per frame after game code queued its messages.</summary>
         public void Flush()
         {
             if (_transport == null) return;
-            foreach (var r in _remotes.Values) FlushRemote(r); // transports never raise events from Send
+            foreach (var r in _remotes.Values) FlushRemote(r);
         }
 
         private void FlushRemote(Remote r)
@@ -336,7 +305,6 @@ namespace ClimbTogether.Networking.Session
             UpdateLoss(now);
         }
 
-        // ───────────────────────── lifecycle helpers ─────────────────────────
 
         private bool CheckCanStart()
         {

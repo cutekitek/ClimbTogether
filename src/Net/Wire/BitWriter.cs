@@ -3,10 +3,6 @@ using System.Text;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// Little-endian bit-packing writer. Reusable: call <see cref="Reset"/> between packets.
-    /// Pure C# (no UnityEngine) so it can be unit tested outside the game; Unity overloads live in WireUnity.cs.
-    /// </summary>
     public sealed class BitWriter
     {
         private byte[] _buf;
@@ -37,7 +33,6 @@ namespace ClimbTogether.Networking
             Array.Resize(ref _buf, n);
         }
 
-        /// <summary>Writes the low <paramref name="bits"/> bits of <paramref name="value"/> (1..32).</summary>
         public void WriteBits(uint value, int bits)
         {
             if (bits <= 0 || bits > 32) throw new ArgumentOutOfRangeException(nameof(bits));
@@ -65,7 +60,6 @@ namespace ClimbTogether.Networking
         public unsafe void WriteFloat(float v) { WriteBits(*(uint*)&v, 32); }
         public unsafe void WriteDouble(double v) { WriteULong(*(ulong*)&v); }
 
-        /// <summary>LEB128-style unsigned varint (7 bits per group).</summary>
         public void WriteVarUInt(uint v)
         {
             do
@@ -77,7 +71,6 @@ namespace ClimbTogether.Networking
 
         public void WriteVarInt(int v) => WriteVarUInt((uint)((v << 1) ^ (v >> 31)));
 
-        /// <summary>Float in [min,max] quantized to <paramref name="bits"/> bits.</summary>
         public void WriteRanged(float v, float min, float max, int bits)
         {
             uint maxQ = bits >= 32 ? uint.MaxValue : (1u << bits) - 1u;
@@ -86,12 +79,10 @@ namespace ClimbTogether.Networking
             WriteBits((uint)Math.Round(t * maxQ), bits);
         }
 
-        /// <summary>Float quantized with fixed precision (e.g. 0.01 = 1 cm) as a zig-zag varint.</summary>
         public void WriteFixed(float v, float precision) => WriteVarInt((int)Math.Round(v / precision));
 
         public void WriteHalf(float v) => WriteBits(Half.FromFloat(v), 16);
 
-        /// <summary>UTF-8 string with a varint byte length. Strings longer than <paramref name="maxBytes"/> are truncated.</summary>
         public void WriteString(string s, int maxBytes = 512)
         {
             if (string.IsNullOrEmpty(s)) { WriteVarUInt(0); return; }
@@ -113,15 +104,12 @@ namespace ClimbTogether.Networking
             for (int i = 0; i < count; i++) WriteBits(data[offset + i], 8);
         }
 
-        /// <summary>Varint length-prefixed blob.</summary>
         public void WriteBlob(byte[] data) { WriteVarUInt((uint)(data?.Length ?? 0)); if (data != null) WriteBytes(data, 0, data.Length); }
         public void WriteBlob(ArraySegment<byte> data) { WriteVarUInt((uint)data.Count); WriteBytes(data.Array, data.Offset, data.Count); }
 
-        /// <summary>Pads to the next byte boundary.</summary>
         public void AlignToByte() { int pad = (8 - (_bitPos & 7)) & 7; if (pad > 0) WriteBits(0, pad); }
     }
 
-    /// <summary>IEEE 754 half-precision conversion (no System.Half on netstandard2.1 Mono).</summary>
     public static class Half
     {
         public static unsafe ushort FromFloat(float f)

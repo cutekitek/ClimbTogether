@@ -10,26 +10,6 @@ using Object = UnityEngine.Object;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Explosive roaches ("beetles", <c>Denizen_Roach_Explosive</c>: Pipeworks waste, roach spawners).
-    /// <para>Vanilla: <c>DEN_Roach.Kill</c> starts <c>DeathTimer</c>, which waits <c>(deathTime [+0.5 for "explosion"]) *
-    /// Random.value</c>, instantiates <c>deathEffect</c> (<c>Roach_Explosion</c>: a <c>UT_Explosion</c>, 10 m mask, effect
-    /// "Player" 3 m / 1 damage / force 1 → <c>ENT_Player.AddForce</c>) and destroys the roach. The explosion is ambient
-    /// (<see cref="Explosions"/>): each machine pushes only its own player, so every client must see the blast.</para>
-    /// <para>Bugs in a session:</para>
-    /// <list type="bullet">
-    /// <item>Killed on the host: the client's puppet replays the kill with its own random delay, but the host's copy is
-    /// destroyed after the host's random delay and the despawn reaches the client first about half the time. The
-    /// puppet (and its pending DeathTimer) is destroyed before it spawns the explosion: no blast, no push on the
-    /// client.</item>
-    /// <item>Killed by a client: the roach's "Explode Sphere" <c>CL_Button</c> (click, hammer, projectile) calls
-    /// <c>Kill("player")</c> on the client's puppet, which is blocked (host-authoritative kills), and the button has no
-    /// net id (child of a dynamic entity), so the press never reached the host. Nothing exploded anywhere.</item>
-    /// </list>
-    /// <para>Fix: the authority's death effect is announced (<see cref="RoachDeathFxMsg"/>) and every other peer spawns
-    /// the same effect at that spot at once (puppets no longer spawn their own, so it happens exactly once per peer); a
-    /// puppet roach killed by the local player is forwarded to the authority (<see cref="RoachKillRequestMsg"/>).</para>
-    /// </summary>
     public static class RoachSync
     {
         public static int FxSent, FxApplied, FxPuppetSkipped, FxMissing, KillsForwarded, KillsApplied, KillsRejected;
@@ -53,20 +33,17 @@ namespace ClimbTogether.Game.Entities
 
         [ThreadStatic] private static DEN_Roach _dying;
 
-        /// <summary>Inserted before <c>ldfld deathEffect</c> in the death coroutine: remembers whose effect is spawned.</summary>
         public static DEN_Roach NoteRoach(DEN_Roach roach) { _dying = roach; return roach; }
 
-        /// <summary>Replaces <c>Object.Instantiate(deathEffect, pos, rot)</c> in <c>DEN_Roach.DeathTimer</c>.</summary>
         public static Object SpawnDeathEffect(Object prefab, Vector3 pos, Quaternion rot)
         {
             var roach = _dying;
             _dying = null;
             if (!Net.Active || prefab == null || roach == null || !IsExplosive(prefab)) return Object.Instantiate(prefab, pos, rot);
             var net = EntityNet.Of(roach);
-            if (net == null || !net.IsWired) return Object.Instantiate(prefab, pos, rot);   // local-only roach
+            if (net == null || !net.IsWired) return Object.Instantiate(prefab, pos, rot);
             if (!net.HasAuthority)
             {
-                // the authority announces its blast; spawning ours too would push this player twice
                 FxPuppetSkipped++;
                 return null;
             }
@@ -87,12 +64,12 @@ namespace ClimbTogether.Game.Entities
             if (ctx.IsLocal) return;
             EntityNet net = EntityNet.Resolve(m.Id);
             if (net != null && ctx.Sender != net.WireAuthority && !ctx.FromHost) return;
-            if (!LevelSpace.TryToWorld(m.Level, m.LocalPos, out var pos)) { FxMissing++; return; }   // level not loaded here
+            if (!LevelSpace.TryToWorld(m.Level, m.LocalPos, out var pos)) { FxMissing++; return; }
             GameObject prefab = (net?.Entity as DEN_Roach)?.deathEffect;
             if (prefab == null || prefab.name != m.Prefab) prefab = FindFx(m.Prefab);
             if (prefab == null) { FxMissing++; CtLog.Warn("[Entities] roach death fx: unknown prefab " + m.Prefab); return; }
             var go = Object.Instantiate(prefab, pos, Quaternion.identity);
-            Explosions.MarkSpawned(go, Explosions.Mode.Ambient);   // this machine's player (and what it simulates)
+            Explosions.MarkSpawned(go, Explosions.Mode.Ambient);
             FxApplied++;
             var lp = ENT_Player.GetPlayer();
             CtLog.Info($"[Entities] roach {m.Id} exploded on #{ctx.Sender}: {m.Prefab} spawned here at {pos.ToString("F2")}" +
@@ -108,7 +85,6 @@ namespace ClimbTogether.Game.Entities
             return _fxByName.TryGetValue(name, out fx) ? fx : null;
         }
 
-        /// <summary>DEN_Roach.Kill prefix (before the puppet block): forward a kill the local player caused.</summary>
         internal static void BeforeKill(DEN_Roach roach, string type, Damageable.DamageInfo info)
         {
             if (!Net.Active || Net.Suppressed || EntityKills.ApplyingRemote || roach == null || roach.dead) return;
@@ -143,13 +119,11 @@ namespace ClimbTogether.Game.Entities
             $"roach fx sent {FxSent} applied {FxApplied} puppetSkipped {FxPuppetSkipped} missing {FxMissing} | kills fwd {KillsForwarded} applied {KillsApplied} rejected {KillsRejected}";
     }
 
-    /// <summary>DEN_Roach.DeathTimer (iterator): the death effect goes through <see cref="RoachSync.SpawnDeathEffect"/>.</summary>
     [HarmonyPatch]
     internal static class RoachDeathTimerPatch
     {
         private static MethodBase TargetMethod()
         {
-            // the compiler-generated iterator whose MoveNext reads DEN_Roach.deathEffect (DeathTimer; name not relied on)
             foreach (var mn in Candidates(typeof(DEN_Roach)))
             {
                 try { if (IlReadsFx(mn)) return mn; }
@@ -162,7 +136,6 @@ namespace ClimbTogether.Game.Entities
         private static readonly FieldInfo Fx = AccessTools.Field(typeof(DEN_Roach), nameof(DEN_Roach.deathEffect));
         private static bool ReadsFx(CodeInstruction ci) => ci.opcode == OpCodes.Ldfld && Equals(ci.operand, Fx);
 
-        /// <summary>Raw IL scan: "ldfld deathEffect" (0x7B + field token; same module as DEN_Roach).</summary>
         private static bool IlReadsFx(MethodInfo m)
         {
             var il = m.GetMethodBody()?.GetILAsByteArray();
@@ -173,7 +146,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        /// <summary>MoveNext of every iterator nested (at any depth) in the type.</summary>
         private static IEnumerable<MethodInfo> Candidates(Type t)
         {
             foreach (var n in t.GetNestedTypes(BindingFlags.NonPublic | BindingFlags.Public))
@@ -207,7 +179,6 @@ namespace ClimbTogether.Game.Entities
                 return list;
             }
             var orig = (MethodInfo)list[call].operand;
-            // the roach is on the stack right before "ldfld deathEffect": remember it (NoteRoach returns it unchanged)
             list[call].operand = wrapper;
             if (orig.ReturnType != typeof(Object)) list.Insert(call + 1, new CodeInstruction(OpCodes.Castclass, orig.ReturnType));
             list.Insert(fx, new CodeInstruction(OpCodes.Call, note));
@@ -215,7 +186,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>A puppet roach killed by the local player (its button's UnityEvent): ask the authority to kill it.</summary>
     [HarmonyPatch(typeof(DEN_Roach), nameof(DEN_Roach.Kill), new[] { typeof(string), typeof(Damageable.DamageInfo) })]
     internal static class RoachKillForwardPatch
     {

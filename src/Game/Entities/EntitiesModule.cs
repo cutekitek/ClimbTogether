@@ -7,11 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Entities, AI, projectiles, death mass. Wires messages, the Entity spawn kind, the GameEntity SpawnRouting
-    /// handler (order 50), the "entities" JoinSync provider (order 50) and static-entity registration on
-    /// StaticIds.LevelIndexed.
-    /// </summary>
     public sealed class EntitiesModule : CtModule
     {
         public override string Name => "Entities";
@@ -30,7 +25,7 @@ namespace ClimbTogether.Game.Entities
             Net.On<ProjectileMsg>(ProjectileSync.OnMessage);
             Net.On<MassReportMsg>(MassControl.OnReport);
             Net.On<MassEffectMsg>(MassControl.OnEffectMsg);
-            Net.On<MassChaseMsg>(MassAbyss.OnChaseMsg);   // Abyss nearest-player chase: host announces the target
+            Net.On<MassChaseMsg>(MassAbyss.OnChaseMsg);
             Net.On<MassCommandMsg>(MassGate.OnCommand);
             MassLevels.Init();
             Net.On<TickAttachMsg>(OnTickAttach);
@@ -45,9 +40,9 @@ namespace ClimbTogether.Game.Entities
             Net.On<VentReleaseMsg>(VentBrain.OnReleaseMsg);
             Net.On<GantryBatteryMsg>(EntityPickups.OnBatteryMsg);
             Net.On<EntityTakenMsg>(EntityPickups.OnTakenMsg);
-            RoachSync.Init();   // explosive roaches, roaches on the bazaar counter (EntitiesBase + 42..43)
-            MotherSync.Init();  // the Nest mother's anger is shared (EntitiesBase + 44)
-            RoachCounter.Init(); // dropped denizen items get their drop layer everywhere (EntitiesBase + 45)
+            RoachSync.Init();
+            MotherSync.Init();
+            RoachCounter.Init();
 
             NetSpawner.RegisterKind(SpawnKinds.Entity, EntitySpawns.Factory);
             SpawnRouting.Register(50, EntitySpawns.Route);
@@ -93,7 +88,7 @@ namespace ClimbTogether.Game.Entities
             MotherSync.Clear();
             RoachCounter.Clear();
             EncounterZones.Clear();
-            MassRun.OnSceneLoaded(sceneName);   // a new run starts with a clean mass state (MassRun.cs)
+            MassRun.OnSceneLoaded(sceneName);
         }
 
         public override void OnSessionStarted()
@@ -101,7 +96,6 @@ namespace ClimbTogether.Game.Entities
             EntityKills.Clear();
             MassControl.Clear();
             AIPlayer.Clear();
-            // statics indexed before the session started (unlikely) get registered lazily
             EntitySpawns.RegisterExistingStatics();
         }
 
@@ -118,14 +112,8 @@ namespace ClimbTogether.Game.Entities
         public override void OnPeerLeft(NetPeerInfo peer)
         {
             MassControl.ForgetPeer(peer.Id);
-            // ticks attached to the leaving player: the replicator returns authority to the host
         }
 
-        /// <summary>
-        /// Every replicated-family entity gets an EntityNet as soon as it starts (non-Harmony hook
-        /// CL_GameManager.gameEntityOnStart): on clients it is a puppet even before (or without) registration, so a
-        /// denizen the host does not know about never runs a second, local AI against this player.
-        /// </summary>
         private void HookEntityStart()
         {
             var gm = CL_GameManager.gMan;
@@ -141,7 +129,6 @@ namespace ClimbTogether.Game.Entities
             try { EntityNet.AttachFor(e); } catch (Exception ex) { CtLog.Debug("[Entities] attach on start: " + ex.Message); }
         }
 
-        // ---------------------------------------------------------------- presentation events
 
         private static EntityNet Find(NetId id) => EntityNet.Resolve(id);
 
@@ -178,7 +165,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Static registration, the Entity spawn kind and the SpawnRouting handler.</summary>
     public static class EntitySpawns
     {
         public static int StaticRegistered, DynamicAnnounced, DynamicCreated, FactoryFailed;
@@ -224,7 +210,6 @@ namespace ClimbTogether.Game.Entities
             foreach (var n in root.GetComponentsInChildren<EntityNet>(true)) n.LevelDying = true;
         }
 
-        /// <summary>Host: a runtime-spawned GameEntity (spawners, events, perks) becomes a dynamic replicated entity.</summary>
         internal static bool Route(GameObject go)
         {
             var ge = go != null ? go.GetComponent<GameEntity>() : null;
@@ -247,7 +232,6 @@ namespace ClimbTogether.Game.Entities
             return true;
         }
 
-        /// <summary>Receiver: instantiate the same prefab at the level-local pose (runs under Net.Suppress()).</summary>
         internal static GameObject Factory(in SpawnInfo info, BitReader extra)
         {
             string pid = extra.ReadString(96);
@@ -291,7 +275,7 @@ namespace ClimbTogether.Game.Entities
                 _nextPrefabScan = Time.realtimeSinceStartup + 3f;
                 foreach (var e in Resources.FindObjectsOfTypeAll<GameEntity>())
                 {
-                    if (e == null || e.gameObject.scene.IsValid() || e.transform.parent != null) continue; // prefab roots only
+                    if (e == null || e.gameObject.scene.IsValid() || e.transform.parent != null) continue;
                     _prefabsByName[e.gameObject.name] = e.gameObject;
                 }
             }
@@ -301,7 +285,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>JoinSync "entities" (order 50): kill ledger of static entities + death mass state.</summary>
     internal static class JoinStash
     {
         private static byte[] _mass;
@@ -331,7 +314,7 @@ namespace ClimbTogether.Game.Entities
                 var id = new NetId(r.ReadVarUInt());
                 if (!id.IsStatic) continue;
                 EntityKills.StaticKillLedger.Add(id.Value);
-                if (Replicator.TryGet(id, out var o) && o is EntityNet net) { if (net.Entity != null && !net.Entity.dead && !net.TakenLocally) EntityKills.ApplyRemoteKill(net, "", NetConst.InvalidPeer); }   // never a denizen item in our inventory
+                if (Replicator.TryGet(id, out var o) && o is EntityNet net) { if (net.Entity != null && !net.Entity.dead && !net.TakenLocally) EntityKills.ApplyRemoteKill(net, "", NetConst.InvalidPeer); }
                 else EntityKills.PendingLedger.Add(id.Value);
             }
             if (r.ReadBool())
@@ -351,7 +334,6 @@ namespace ClimbTogether.Game.Entities
         internal static void Clear() { _mass = null; }
     }
 
-    /// <summary>Debug surface (picked up by the Dev module: static Describe()).</summary>
     public static partial class EntitiesDebug
     {
         public static string Describe()
@@ -406,7 +388,6 @@ namespace ClimbTogether.Game.Entities
             return sb.ToString();
         }
 
-        /// <summary>Per-method transpiler coverage of the AIPlayer redirect.</summary>
         public static string Sites()
         {
             lock (AIPlayerRewriter.Stats) return string.Join("\n", AIPlayerRewriter.Stats.Select(s => s.ToString()));

@@ -4,26 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Stand-in for a remote player that the local game (denizens, projectiles, hazards) can target and hit.
-    ///
-    /// How denizens find it (verified in DarkMachine.AI.AITargetComponent.CheckForTarget + AISightComponent.CanSeeTarget):
-    /// <c>Physics.OverlapSphereNonAlloc(pos, r, buf, targetScanMask)</c> → the collider's GameObject must carry an
-    /// <c>ObjectTagger</c> with a tag in <c>targetScanTags</c> (and none of <c>targetIgnoreTags</c>, not "Dead"), a
-    /// <c>GameEntity</c> on the same object (not dead), and the sight raycast (<c>sightMask</c>) toward
-    /// <c>transform.position</c> must hit this collider. So the proxy copies the local ENT_Player's layer and
-    /// ObjectTagger tags (both come from the player prefab, not from code) and has a capsule whose volume contains
-    /// its pivot.
-    ///
-    /// Collider choice: a trigger capsule when <c>Physics.queriesHitTriggers</c> is on (Unity default) — overlap and sight
-    /// queries see it, the local CharacterController never collides with it, props don't bounce off it, and static
-    /// level triggers get no OnTrigger events from it (no Rigidbody). If the game turned queriesHitTriggers off, a solid
-    /// capsule is used instead and Physics.IgnoreCollision keeps it from blocking the local player's controller.
-    ///
-    /// Everything applied to it (Damage, AddForce, TonguePull, SetGrappled, AddEffect, buffs, Kill) is forwarded to the
-    /// owning peer, which applies it to its real ENT_Player. The proxy itself never takes damage, burns, or dies locally.
-    /// It is never assigned to ENT_Player.playerObject and contains no script that calls ENT_Player.GetPlayer().
-    /// </summary>
     public sealed class RemotePlayerProxy : GameEntity
     {
         public byte OwnerPeer { get; private set; }
@@ -39,7 +19,7 @@ namespace ClimbTogether.Game.Players
         public static RemotePlayerProxy Create(byte owner, string name)
         {
             var go = new GameObject("CT_RemotePlayerProxy_" + owner + "_" + name);
-            go.SetActive(false); // configure before OnEnable/Start
+            go.SetActive(false);
             var tagger = go.AddComponent<ObjectTagger>();
             tagger.tags = new List<string>();
             var proxy = go.AddComponent<RemotePlayerProxy>();
@@ -52,7 +32,6 @@ namespace ClimbTogether.Game.Players
         private void Configure(ObjectTagger tagger)
         {
             var local = ENT_Player.playerObject;
-            // Tags: same as the player prefab (minus transient ones), plus "Replaced" so replacement scopes never swap us.
             if (local != null)
             {
                 var lt = local.GetComponent<ObjectTagger>();
@@ -69,7 +48,6 @@ namespace ClimbTogether.Game.Players
             if (!tagger.tags.Contains("Player")) tagger.tags.Add("Player");
             if (!tagger.tags.Contains("Replaced")) tagger.tags.Add("Replaced");
 
-            // AI reads target.curBuffs (e.g. "massResist") possibly before our Start runs.
             curBuffs = new EntityBuff();
             curBuffs.Initialize();
             curBuffs.gameEntity = this;
@@ -91,7 +69,6 @@ namespace ClimbTogether.Game.Players
             IgnoreLocalPlayerCollision();
         }
 
-        /// <summary>Re-run when the local player (re)spawns (scene reload).</summary>
         public void IgnoreLocalPlayerCollision()
         {
             var local = ENT_Player.playerObject;
@@ -100,11 +77,9 @@ namespace ClimbTogether.Game.Players
                 if (c != null) Physics.IgnoreCollision(_col, c, true);
         }
 
-        // ---------------- lifecycle: keep the GameEntity bookkeeping, skip all simulation ----------------
 
         public override void Start()
         {
-            // Deliberately not base.Start(): no CL_GameTracker spawn event, no gameEntityOnStart callbacks, no replacement.
             if (curBuffs == null)
             {
                 curBuffs = new EntityBuff();
@@ -115,8 +90,6 @@ namespace ClimbTogether.Game.Players
 
         public override void Update()
         {
-            // Not base.Update(): no fire ticks (they would forward damage the owner already takes), no water checks.
-            // Buffs added to us (non-virtual GameEntity.Buff/AddNewBuff) are forwarded and dropped here.
             if (curBuffs?.currentBuffs != null && curBuffs.currentBuffs.Count > 0)
             {
                 foreach (var b in curBuffs.currentBuffs)
@@ -149,7 +122,6 @@ namespace ClimbTogether.Game.Players
 
         public override bool IsDead() => dead;
 
-        // ---------------- forwarding ----------------
 
         private void Forward<T>(in T msg) where T : struct, INetMessage
         {
@@ -184,7 +156,6 @@ namespace ClimbTogether.Game.Players
             }
             Forward(m);
             _OnDamage?.Invoke(info);
-            // The owner decides whether this was lethal; we can't know (buffs, godmode, perks are theirs).
             return false;
         }
 
@@ -223,7 +194,7 @@ namespace ClimbTogether.Game.Players
         public override void SetGrappled(bool b, AIGameEntity.Grappler grappler = null)
         {
             bool before = GameAccess.EntityGrappled(this);
-            base.SetGrappled(b, grappler); // keep local grappler bookkeeping for the AI that grabbed us
+            base.SetGrappled(b, grappler);
             bool after = GameAccess.EntityGrappled(this);
             if (before != after || b) Forward(new ProxyGrappleMsg { Grappled = after });
         }
@@ -234,11 +205,10 @@ namespace ClimbTogether.Game.Players
             Forward(new ProxyEffectMsg { Effect = effect, Amount = amount });
         }
 
-        public override void Teleport(Vector3 pos) { /* position is driven by the owner's pose stream */ }
+        public override void Teleport(Vector3 pos) {  }
         public override void Teleport(Vector3 pos, Quaternion rot, bool keepVelocity = false) { }
-        public override void OffsetEntity(float amount) { /* re-placed from level-local state every frame */ }
+        public override void OffsetEntity(float amount) {  }
 
-        /// <summary>Set by the Players module from replicated state.</summary>
         public void SetDead(bool isDead)
         {
             if (dead == isDead) return;

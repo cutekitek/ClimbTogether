@@ -5,19 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions for the world-flow fixes (lift gate, avatars after a host restart), reached from DevModule's
-    /// <c>default:</c> branch. Returns null for an action it does not know.
-    /// <list type="bullet">
-    /// <item><c>liftinfo</c>: every lift's gate state: zone, gate volume, buttons, riders, every player in / out.</item>
-    /// <item><c>restartrun</c>: host: <c>CL_GameManager.RestartScene()</c> (what the pause / death screen restart does).</item>
-    /// <item><c>avatars</c>: every remote player's puppet state (avatar object, visible, resolved, alive, pose age).</item>
-    /// <item><c>tpavatar [m]</c>: stand m metres (default 3) in front of the nearest remote player, looking at them.</item>
-    /// <item><c>ifrun N[,M] action</c>: run the action only in those session runs (the -ct-do script replays every run).</item>
-    /// <item><c>ifliftat N action</c>: run the action only while the nearest lift is stopped with next path point N.</item>
-    /// <item><c>shotrun name</c>: screenshot to ct-logs/name_r&lt;run&gt;.png.</item>
-    /// </list>
-    /// </summary>
     internal static class WorldFlowDev
     {
         public static string Run(string[] parts, ENT_Player p)
@@ -34,7 +21,7 @@ namespace ClimbTogether.Dev
                     return "restarting the scene";
                 }
                 case "avatars": return Avatars();
-                case "ifrun":   // ifrun 1,3 <action...>: run the action only in those session runs (the -ct-do script restarts every run)
+                case "ifrun":
                 {
                     if (parts.Length < 3) return "usage: ifrun N[,M] action";
                     uint run = CurrentRun();
@@ -46,7 +33,7 @@ namespace ClimbTogether.Dev
                         }
                     return "run " + run + ": skipped";
                 }
-                case "ifliftat": // ifliftat N <action...>: run the action only while the nearest lift is stopped with next point N
+                case "ifliftat":
                 {
                     if (parts.Length < 3 || !int.TryParse(parts[1], out var idx)) return "usage: ifliftat N action";
                     var at = p != null ? p.transform.position : Vector3.zero;
@@ -54,29 +41,29 @@ namespace ClimbTogether.Dev
                     DevModule.RunAction(string.Join(" ", parts, 2, parts.Length - 2));
                     return "lift stopped at " + idx + ": ran";
                 }
-                case "whenloading": // host: whenloading D <action...>: run the action D s after a peer starts loading the run (RunStart sent, not in game yet)
+                case "whenloading":
                 {
                     if (parts.Length < 3 || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var delay)) return "usage: whenloading D action";
                     Plugin.Instance.StartCoroutine(WhenLoading(delay, string.Join(" ", parts, 2, parts.Length - 2)));
                     return "armed";
                 }
-                case "pausestate":  // shared pause: mask, menu, timeScale, audio, heal counters
+                case "pausestate":
                     return Game.World.SessionPause.Describe() + $" isPaused={(CL_GameManager.gMan != null && CL_GameManager.gMan.isPaused)} runHasEnded={CL_GameManager.runHasEnded}";
-                case "pausemute":   // host: pausemute S: send no pause state for S s (simulates lost pause / unpause messages)
+                case "pausemute":
                     Game.World.SessionPause.DevMuteUntil = Time.unscaledTime + (parts.Length > 1 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mute) ? mute : 15f);
                     return "pause state muted until t+" + (Game.World.SessionPause.DevMuteUntil - Time.unscaledTime).ToString("0");
-                case "pausemenu":   // the pause menu's buttons: label, active, onClick wiring
+                case "pausemenu":
                     return PauseMenuDump();
-                case "pausebutton": // pausebutton <label fragment>: click that pause-menu button (its real onClick wiring)
+                case "pausebutton":
                     return PauseMenuClick(parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : "");
-                case "hidepausemenu": // hide the pause menu GameObject without UnPause (a path the mod does not see)
+                case "hidepausemenu":
                 {
                     var gm = CL_GameManager.gMan;
                     if (gm == null || gm.pauseMenu == null) return "no pause menu";
                     gm.pauseMenu.SetActive(false);
                     return "pause menu hidden";
                 }
-                case "feet":        // the local body: pivot, capsule bottom, floor under it, gap
+                case "feet":
                 {
                     if (p == null) return "no player";
                     float off = Game.Players.SpawnPlacement.FeetOffset(p);
@@ -85,9 +72,9 @@ namespace ClimbTogether.Dev
                         ? $"floor y {hit.point.y:0.00} ({hit.collider.name}) gap {(pos.y - off - hit.point.y):0.00} m" : "no floor within 50 m";
                     return $"pivot {pos} feetOffset {off:0.00} (height {p.cCon.height:0.00} center {p.cCon.center} radius {p.cCon.radius:0.00} scale {p.transform.lossyScale.y:0.00}) bottom y {pos.y - off:0.00} {floor} grounded={p.cCon.isGrounded} dead={p.dead} vel={p.GetVelocity()}";
                 }
-                case "presscounts": // presscounts [nameFrag]: press counts of the replay ledger (InteractReplay) + its counters
+                case "presscounts":
                     return Game.Interact.InteractReplay.DevCounts(parts.Length > 1 ? parts[1] : "") + " | zones:" + Game.Interact.Doors.DevFires() + " | " + Game.Interact.InteractReplay.Describe();
-                case "shotrun": // shotrun name: screenshot ct-logs/<name>_r<run>.png
+                case "shotrun":
                 {
                     string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
                     System.IO.Directory.CreateDirectory(dir);
@@ -163,7 +150,7 @@ namespace ClimbTogether.Dev
             foreach (var b in gm.pauseMenu.GetComponentsInChildren<UnityEngine.UI.Button>(false))
             {
                 string label = Label(b).Trim();
-                if (frag.StartsWith("="))   // "=Exit": the label exactly (the confirmation screens' buttons)
+                if (frag.StartsWith("="))
                 {
                     if (!string.Equals(label, frag.Substring(1), System.StringComparison.OrdinalIgnoreCase)) continue;
                 }

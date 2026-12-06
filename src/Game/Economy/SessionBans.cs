@@ -9,27 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Economy
 {
-    /// <summary>
-    /// Content that does not work in multiplayer is never offered or granted while a session is active (single player
-    /// stays vanilla: every patch falls through when <c>!Net.Active</c>).
-    /// <list type="bullet">
-    /// <item><b>Calming Buddy</b>: trinket <c>Trinket_CalmingBuddy</c>, which grants the perk
-    ///   <c>Perk_Trinket_CalmingBuddy</c> (buff <c>slowTimeInventory</c>: <c>Time.timeScale</c> drops while the bag is
-    ///   open, CL_GameManager.RefreshTimescale).</item>
-    /// <item><b>Neurotech Advertising: CHILL OUT</b>: the "CHILL OUT" pop-up ad (<c>ENV_PopupAd_Template</c>
-    ///   <c>Perk_Neurotech_Chill</c>, buff <c>BuffContainer_Perk_Neurotech_Slow</c>, a slow-time buff) of the perk
-    ///   Neurotech Advertising (<c>Perk_NeurotechAds</c>, module PerkModule_PopupAds). The perk itself and its three other
-    ///   ads (HANGING TIGHT?, GREAT DEALS, NEED GRIP?) stay; a whole perk can be banned with
-    ///   <c>[Economy] SessionBannedPerks</c>.</item>
-    /// </list>
-    /// Both slow <c>Time.timeScale</c> on one machine, which a networked session cannot follow.
-    /// Sources covered: the lobby trinket picker (hidden), run start (dropped from the loadout read by
-    /// StartFreshGamemode, so neither the trinket nor its score multiplier applies; Trinket.Activate also refuses it),
-    /// perk computers / random perk commands (Perk.CanSpawn = false), every perk grant (ENT_Player.AddPerk refused:
-    /// perk givers, items, altars, trades, perk combiners, console) and the ad pool (ENV_PopupAd.Initialize).
-    /// Already owned when a session is active: a banned perk is removed from the local player (1 Hz check) and an active
-    /// banned ad buff is removed; the saved single-player loadout is not rewritten (it just does not apply in a session).
-    /// </summary>
     internal static class SessionBans
     {
         private static ConfigEntry<string> _trinkets, _perks, _ads;
@@ -73,7 +52,6 @@ namespace ClimbTogether.Game.Economy
             CtLog.Info($"[Economy] {what} is disabled in multiplayer: not granted");
         }
 
-        /// <summary>Session, 1 Hz: banned perks / active banned ad buffs on the local player are removed.</summary>
         public static void Tick()
         {
             if (Time.unscaledTime < _nextTick) return;
@@ -102,7 +80,6 @@ namespace ClimbTogether.Game.Economy
             catch (Exception e) { CtLog.Debug("[Economy] bans tick: " + e.Message); }
         }
 
-        /// <summary>Buff container ids of the banned ads (from the Neurotech ad prefabs of the perk database).</summary>
         private static List<string> AdBuffIds()
         {
             if (_adBuffIds != null) return _adBuffIds;
@@ -139,7 +116,6 @@ namespace ClimbTogether.Game.Economy
             => $"bans trinkets [{string.Join(",", _bTrinkets)}] perks [{string.Join(",", _bPerks)}] ads [{string.Join(",", _bAds)}] refused={RefusedGrants} hidden={HiddenTrinkets} dropped={DroppedFromLoadout} removed={RemovedPerks} ads={FilteredAds}/{RemovedAdBuffs}";
     }
 
-    // ======================= patches =======================
 
     [HarmonyPatch(typeof(Perk), nameof(Perk.CanSpawn))]
     internal static class Patch_Perk_CanSpawn_SessionBans
@@ -186,12 +162,11 @@ namespace ClimbTogether.Game.Economy
             var kept = __instance.ads.Where(a => a != null && !SessionBans.IsBannedAd(a)).ToList();
             SessionBans.FilteredAds++;
             if (kept.Count == 0) { __instance.Close(); return false; }
-            __instance.ads = kept;   // this ad instance only (the prefab keeps its list)
+            __instance.ads = kept;
             return true;
         }
     }
 
-    /// <summary>Lobby: banned trinkets get no icon in the picker while a session is active.</summary>
     [HarmonyPatch(typeof(UI_TrinketPicker), nameof(UI_TrinketPicker.ReloadTrinkets))]
     internal static class Patch_TrinketPicker_ReloadTrinkets_SessionBans
     {
@@ -213,13 +188,12 @@ namespace ClimbTogether.Game.Economy
             if (__state != null)
             {
                 var list = Mode(__instance)?.availableTrinkets;
-                if (list != null) list.trinkets = __state;   // the shared asset keeps its full list
+                if (list != null) list.trinkets = __state;
             }
             return __exception;
         }
     }
 
-    /// <summary>Run start: the loadout StartFreshGamemode reads loses banned trinkets (no activation, no score bonus).</summary>
     [HarmonyPatch(typeof(M_Gamemode), nameof(M_Gamemode.StartFreshGamemode))]
     internal static class Patch_M_Gamemode_StartFreshGamemode_SessionBans
     {
@@ -235,7 +209,7 @@ namespace ClimbTogether.Game.Economy
         private static void Postfix(ref List<string> __result)
         {
             if (!Patch_M_Gamemode_StartFreshGamemode_SessionBans.InStart) return;
-            __result = SessionBans.FilterLoadout(__result);   // a copy: the saved list is not changed
+            __result = SessionBans.FilterLoadout(__result);
         }
     }
 }

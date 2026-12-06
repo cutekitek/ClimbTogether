@@ -7,19 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of the endless-mass pass (-ct-do, reached from DevModule's default branch). Returns null for an
-    /// action it does not know.
-    /// <list type="bullet">
-    /// <item><c>masslog S [dt]</c>: every dt s (default 3) for S s, one line with the gamemode, the mass (world y,
-    ///   offset-free y, flags, speed, multipliers), its target, the travel distances and every player's height.</item>
-    /// <item><c>climbsteps M N [dt]</c>: N teleports of M metres up, dt s apart (default 2): a climb the mass must follow.</item>
-    /// <item><c>massinfo</c>: one masslog line now.</item>
-    /// <item><c>masslevels</c>: loaded levels (id, name, spawn height, safe area, massSpeedMult).</item>
-    /// <item><c>hoplevels K N [dt]</c>: N teleports, dt s apart (default 6), each to the spawn point of the level K
-    ///   ids above the one the local player stands in: a climb through the generated levels.</item>
-    /// </list>
-    /// </summary>
     internal static class MassDev
     {
         private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;

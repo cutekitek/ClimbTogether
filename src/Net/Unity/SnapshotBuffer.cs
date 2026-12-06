@@ -2,22 +2,16 @@ using System;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// Time-stamped state buffer for interpolating remote objects. Push states as they arrive (host time) and sample
-    /// at <c>Net.Time - InterpolationDelay</c>. Extrapolates briefly when the buffer runs dry.
-    /// </summary>
     public sealed class SnapshotBuffer<T>
     {
         public delegate T Lerp(in T a, in T b, float t);
 
         private readonly T[] _states;
         private readonly double[] _times;
-        private int _count, _head; // ring buffer, _head = index of newest
+        private int _count, _head;
         private readonly Lerp _lerp;
 
-        /// <summary>Seconds behind host time we render remote objects. ~100 ms covers 3 snapshots at 30 Hz.</summary>
         public static double InterpolationDelay = 0.1;
-        /// <summary>Max seconds we extrapolate past the newest state before freezing.</summary>
         public double MaxExtrapolation = 0.25;
 
         public SnapshotBuffer(Lerp lerp, int capacity = 32)
@@ -32,13 +26,11 @@ namespace ClimbTogether.Networking
 
         public void Clear() { _count = 0; _head = 0; }
 
-        /// <summary>Adds a state. Out-of-order (older than newest) states are inserted in order; duplicates ignored.</summary>
         public void Push(double time, in T state)
         {
             if (_count > 0 && time <= _times[_head])
             {
                 if (time == _times[_head]) return;
-                // rare: reordered unreliable packet. Drop if older than our oldest, else ignore (interp quality loss is minor).
                 return;
             }
             _head = (_head + 1) % _states.Length;
@@ -48,7 +40,6 @@ namespace ClimbTogether.Networking
 
         private int Idx(int ageFromNewest) => (_head - ageFromNewest + _states.Length) % _states.Length;
 
-        /// <summary>Samples the buffer at host time <paramref name="renderTime"/>. False if empty.</summary>
         public bool Sample(double renderTime, out T result)
         {
             result = default;
@@ -57,7 +48,6 @@ namespace ClimbTogether.Networking
             {
                 if (_count >= 2 && renderTime > _times[_head])
                 {
-                    // extrapolate from the last two states, clamped
                     int a = Idx(1), b = _head;
                     double span = _times[b] - _times[a];
                     double over = Math.Min(renderTime - _times[b], MaxExtrapolation);
@@ -81,11 +71,10 @@ namespace ClimbTogether.Networking
                     return true;
                 }
             }
-            result = _states[Idx(_count - 1)]; // older than everything: oldest
+            result = _states[Idx(_count - 1)];
             return true;
         }
 
-        /// <summary>Samples at <c>Net.Time - InterpolationDelay</c>.</summary>
         public bool SampleNow(out T result) => Sample(Net.Time - InterpolationDelay, out result);
     }
 }

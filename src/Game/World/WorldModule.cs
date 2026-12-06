@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// World &amp; run lifecycle module (WS-C): session config, host-authoritative level chain, level registry /
-    /// static-id indexing, free-roaming streaming, floating-origin tracking, pause, flags and progression guards.
-    /// </summary>
     public sealed class WorldModule : CtModule
     {
         public override string Name => "World";
@@ -51,7 +47,7 @@ namespace ClimbTogether.Game.World
                 LevelChain.ClientDriveChunks();
                 FlushHashes();
             }
-            BranchSync.Update(); // client: stashed announcements; host: generations deferred while the world is hidden
+            BranchSync.Update();
             Recenter(wl);
         }
 
@@ -77,7 +73,6 @@ namespace ClimbTogether.Game.World
 
         public override void OnSessionEnded(string reason)
         {
-            // a menu left open by the session's pause would stay up over a running single-player world
             if (WorldPause.MenuOpen && CL_GameManager.gMan != null) { try { CL_GameManager.gMan.UnPause(); } catch { } }
             WorldPause.MenuOpen = false;
             SessionPause.Reset();
@@ -100,9 +95,7 @@ namespace ClimbTogether.Game.World
             HashStatus.Remove(peer.Id);
         }
 
-        // ---------------------------------------------------------------- chain distribution
 
-        /// <summary>Host: publish finished levels to every peer following the run.</summary>
         internal static void HostPublishNow()
         {
             if (!Net.IsHost) return;
@@ -116,7 +109,6 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        /// <summary>Chain chunks that arrived before their RunStart was applied (see RunLifecycle.OnRunStart).</summary>
         internal static readonly System.Collections.Generic.List<(uint Run, ChainChunk Chunk)> EarlyChunks = new System.Collections.Generic.List<(uint, ChainChunk)>();
 
         private static void OnChainChunk(ChainChunkMsg m, MessageContext ctx)
@@ -125,7 +117,6 @@ namespace ClimbTogether.Game.World
             var cfg = RunLifecycle.ClientConfig;
             if (cfg == null || m.RunId != cfg.RunId)
             {
-                // RunStart may still be deferred (client booting) or in flight: keep chunks of newer runs for later.
                 if (cfg == null || m.RunId > cfg.RunId) { EarlyChunks.Add((m.RunId, m.Chunk)); if (EarlyChunks.Count > 64) EarlyChunks.RemoveAt(0); }
                 CtLog.Debug($"[World] chunk for run {m.RunId} stashed/ignored");
                 return;
@@ -134,7 +125,6 @@ namespace ClimbTogether.Game.World
             LevelChain.Pending.Add((m.Chunk, Time.realtimeSinceStartup));
         }
 
-        // ---------------------------------------------------------------- structure hashes
 
         private static void FlushHashes()
         {
@@ -164,7 +154,6 @@ namespace ClimbTogether.Game.World
             LevelChain.ClientMismatch(in m);
         }
 
-        // ---------------------------------------------------------------- join sync "world"
 
         private static void WriteWorld(BitWriter w)
         {
@@ -191,13 +180,7 @@ namespace ClimbTogether.Game.World
             else CtLog.Info("[World] join check: " + LastJoinCheck);
         }
 
-        // ---------------------------------------------------------------- floating origin
 
-        /// <summary>
-        /// Every machine recentres for its own local player (vanilla only does it inside the continuation branch, which
-        /// never runs on clients). The shift itself is not synchronized: the wire uses level-local coordinates and
-        /// LevelSpace.WorldOffset reads CL_GameManager.currentWorldOffset.
-        /// </summary>
         private static void Recenter(WorldLoader wl)
         {
             var gm = CL_GameManager.gMan;
@@ -212,7 +195,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Debug surface (picked up by DevModule.Status and the UI overlay).</summary>
     public static class WorldDebug
     {
         public static string Describe()

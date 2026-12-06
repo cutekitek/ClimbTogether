@@ -7,26 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions for players split across areas (the Rho artifact chambers of the Endless break rooms, see
-    /// Game/Interact/PrivateChambers.cs), reached from DevModule's <c>default:</c> branch. Returns null for an action it
-    /// does not know.
-    /// <list type="bullet">
-    /// <item><c>chamberdump NameFrag</c>: hierarchy + wiring of every chamber prefab (M_Chamber) whose name contains it
-    /// -> ct-logs/chamberdump-NameFrag.txt.</item>
-    /// <item><c>portal</c>: the nearest Rho monolith portal (per-player chamber loader): active, button, chamber, areas.</item>
-    /// <item><c>tpportal</c>: stand in front of the nearest portal, looking at it (activates a portal the break room's spawn
-    /// chance switched off: isolated test saves lack the ACH_GETARTIFACT flag).</item>
-    /// <item><c>pressportal</c>: press the nearest portal's button (as the player would; makes it interactable first).</item>
-    /// <item><c>leavechamber</c>: press the item giver of the chamber the local player is in (artifact + leave), else
-    /// LeaveChamber.</item>
-    /// <item><c>radii [R]</c>: player trigger radii within R m (default 120, inactive levels included): vicinity, run once,
-    /// has run, distance of every player, gated.</item>
-    /// <item><c>doorsat NameFrag</c>: every UT_Door whose name contains it (any distance, inactive included): open, position,
-    /// level.</item>
-    /// <item><c>areas</c>: who is in which area (world / chamber), what is drawn here.</item>
-    /// </list>
-    /// </summary>
     internal static class SplitDev
     {
         public static string Run(string[] parts, ENT_Player p)
@@ -46,11 +26,6 @@ namespace ClimbTogether.Dev
             return null;
         }
 
-        /// <summary>
-        /// <c>tpgen NameFrag</c>: travel through an Endless run. If a level whose name contains NameFrag exists, teleport to
-        /// its spawn (break rooms: the respawn spot); already in it: nothing. Otherwise teleport to the newest level, so
-        /// that generation continues (host: vanilla; client: the host continues for remote players). Repeat it.
-        /// </summary>
         private static string TeleportGenerate(ENT_Player p, string frag)
         {
             if (p == null || p.dead) return "no living local player";

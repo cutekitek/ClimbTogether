@@ -5,14 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Looping UT_PathMovers (crushers, cycling platforms and hazards: 89 movers in 30 level prefabs, two crushers in
-    /// the Developer Playground) start moving when their level loads, so each machine ran its own phase: a crusher could
-    /// be closed on the host and open on a client (interactables audit, docs/analysis/09). The host now broadcasts the
-    /// phase of every looping, non-lift mover in an indexed level (on index and every 3 s); clients nudge the lerp inside
-    /// the same segment or snap to the host's segment (Lifts.Snap). Lifts keep their own sync (Lifts.cs). Each machine
-    /// still applies the crusher's damage zones to its own player.
-    /// </summary>
     public static class MoverPhase
     {
         private sealed class Entry { public NetId Id; public UT_PathMover Mover; public float Next; }
@@ -87,7 +79,6 @@ namespace ClimbTogether.Game.Interact
         public static string Describe() => $"movers {_byId.Count} sent {Sent} nudges {Nudges} snaps {Snaps}";
     }
 
-    /// <summary>Host → clients: phase of a looping UT_PathMover.</summary>
     [NetMessage(MsgIds.InteractBase + 63, HostOnly = true, RateLimit = 120)]
     public struct MoverPhaseMsg : INetMessage
     {
@@ -112,7 +103,6 @@ namespace ClimbTogether.Game.Interact
         public override void OnSceneLoaded(string sceneName)
         {
             MoverPhase.Reset();
-            // a level can be indexed before the scene-load callback (level 1, level tester): rescan those
             foreach (var kv in LevelSpace.Levels)
                 if (kv.Value != null && StaticIds.IsIndexed(kv.Key)) MoverPhase.OnLevelIndexed(kv.Key, kv.Value);
         }

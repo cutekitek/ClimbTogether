@@ -7,36 +7,24 @@ using UnityEngine.UI;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// Adds a "MULTIPLAYER" button to the main menu (<c>MenuManager.menu</c>, a <c>UI_Menu</c>) and the pause menu
-    /// (<c>CL_GameManager.gMan.pauseMenu</c>) by cloning one of their existing buttons. No Harmony patches: the menus are
-    /// polled each frame and injected once per menu instance. Every step is fail-safe; if an anchor doesn't resolve,
-    /// nothing is added and the menu stays reachable through the hotkey.
-    ///
-    /// Clone hygiene: the template is instantiated under an inactive holder (so no Awake/OnEnable runs on the copy),
-    /// every game-assembly MonoBehaviour (UI_MenuButton, UI_PressButtonOnInput, ...) and EventTrigger on the copy is
-    /// destroyed, and the Button's persistent onClick listeners are replaced, so the copy can never trigger the
-    /// original's action.
-    /// </summary>
     internal static class MenuInjector
     {
         public const string CloneName = "ClimbTogether.MultiplayerButton";
 
-        private static int _mainMenuDone;    // instance id of the MenuManager we handled (injected or gave up)
-        private static int _pauseMenuDone;   // instance id of the pause menu GameObject we handled
+        private static int _mainMenuDone;
+        private static int _pauseMenuDone;
         private static float _nextMainTry;
         private static MenuManager _menuManager;
         private static int _mainTries, _pauseTries;
         private const int MaxTries = 6;
 
-        public static Action<bool> OnClicked; // arg: fromPauseMenu
+        public static Action<bool> OnClicked;
 
         public static void Update()
         {
             if (!UiConfig.InjectValue) return;
             float now = Time.unscaledTime;
 
-            // ---- main menu
             if (now >= _nextMainTry && UiInput.InMainMenu())
             {
                 _nextMainTry = now + 0.5f;
@@ -49,11 +37,8 @@ namespace ClimbTogether.UI
                 }
             }
 
-            // ---- pause menu (only inspected while it is open)
             GameObject pause = null;
             try { pause = CL_GameManager.gMan != null ? CL_GameManager.gMan.pauseMenu : null; } catch { }
-            // Only while the pause menu's main page (with RESUME) is showing: with the Settings page open, the group with
-            // the most buttons is the settings tab row, and the button ended up there (pushing GAMEPLAY under SAVE AND CLOSE).
             if (pause != null && pause.activeInHierarchy && pause.GetInstanceID() != _pauseMenuDone && ResumeVisible(pause))
             {
                 if (TryInject(pause, true, "pause menu", ++_pauseTries >= MaxTries) || _pauseTries >= MaxTries)
@@ -67,7 +52,6 @@ namespace ClimbTogether.UI
             _nextMainTry = 0f;
         }
 
-        /// <summary>True when the button exists afterwards. Logs only on the last attempt.</summary>
         private static bool TryInject(GameObject root, bool fromPause, string what, bool lastTry)
         {
             try
@@ -90,8 +74,6 @@ namespace ClimbTogether.UI
             }
         }
 
-        /// <summary>The group (parent) with the most active, interactable buttons wins; its last button is the template.
-        /// In the pause menu only the RESUME button's own group is considered (never the Settings page's tab rows).</summary>
         private static Button PickTemplate(GameObject root, bool fromPause)
         {
             Transform only = null;
@@ -115,9 +97,6 @@ namespace ClimbTogether.UI
 
         private static bool ResumeVisible(GameObject root) => FindResume(root) != null;
 
-        /// <summary>The pause menu's RESUME button while its page is usable. The pages are switched with CanvasGroups, not
-        /// SetActive, so <see cref="Selectable.IsInteractable"/> (which honours CanvasGroup.interactable) is what tells
-        /// the main page from the Settings page.</summary>
         private static Button FindResume(GameObject root)
         {
             try
@@ -159,7 +138,6 @@ namespace ClimbTogether.UI
 
                 clone.transform.SetParent(parent, false);
                 int idx = template.transform.GetSiblingIndex();
-                // In a layout group: insert just before the last button (usually Quit/Exit). Otherwise place below it.
                 if (parent.GetComponent<LayoutGroup>() != null)
                 {
                     clone.transform.SetSiblingIndex(idx);
@@ -203,11 +181,6 @@ namespace ClimbTogether.UI
             if (txt != null) txt.text = label;
         }
 
-        /// <summary>
-        /// "MULTIPLAYER" is longer than the template's label (usually QUIT): give the button the width of the widest
-        /// sibling button, keep the label on one line and let it shrink (never grow) to fit that width, so it doesn't
-        /// wrap onto two lines and overlap the buttons around it.
-        /// </summary>
         private static void FitLabel(GameObject clone, Transform parent)
         {
             var rt = clone.GetComponent<RectTransform>();
@@ -251,7 +224,6 @@ namespace ClimbTogether.UI
         private static void OffsetBelow(RectTransform clone, RectTransform template, Transform parent)
         {
             if (clone == null || template == null) return;
-            // Use the spacing between the template and the closest button above it, else its own height + 8.
             float step = template.rect.height + 8f;
             var siblings = new List<RectTransform>();
             foreach (Transform c in parent) if (c != clone && c != template && c.GetComponent<Button>() != null && c is RectTransform rt) siblings.Add(rt);

@@ -9,27 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Host-side brain of DEN_VentThing: the vanilla AI (LateUpdate) runs on the host as if every player were the
-    /// local player.
-    /// <list type="bullet">
-    /// <item>Target: before every LateUpdate the reach target is re-chosen among all living players in
-    /// activationDistance (nearest to the hand; switch only while nothing is held and the new player is clearly
-    /// closer; players held by another arm are skipped). Remote players are targeted through their proxies, like every
-    /// other host-run denizen (sight raycasts hit the proxy capsule).</item>
-    /// <item>"Is it being looked at": vanilla asks ENT_Player.playerObject.camRoot.CanSeeTarget(hand, 45) (a pure view
-    /// angle test). A transpiler swaps that call for <see cref="FearLook"/>: ANY living player within the vanilla
-    /// distance gates (hand &lt; 15 m, body &gt; 8 m) whose own view looks at the hand makes it flee — the local
-    /// camera for the host's player, the replicated head yaw/pitch for remote players. HandLocomotion's "target does
-    /// not see the hand" (final strike) uses the target's view (<see cref="TargetSees"/>).</item>
-    /// <item>Pull of a remote victim: vanilla PullTarget only handles the local player. <see cref="RemotePull"/> runs
-    /// the same hand placement / pull force (forwarded through the proxy) and the hand-stamina / stuck release rules
-    /// using the victim's replicated hanging flag (<see cref="VentVictimMsg"/>). The victim's own machine applies the
-    /// grapple, gravity, hand sprite, grip drain and kill (<see cref="VentNet"/>).</item>
-    /// <item>The static DEN_VentThing.playerIsGrabbed ("the player is held, other arms back off") is recomputed per
-    /// arm: true only when that arm's target is held by an arm.</item>
-    /// </list>
-    /// </summary>
     public static class VentBrain
     {
         private static readonly AccessTools.FieldRef<DEN_VentThing, float> DistanceFromBody = AccessTools.FieldRefAccess<DEN_VentThing, float>("distanceFromBody");
@@ -45,10 +24,8 @@ namespace ClimbTogether.Game.Entities
         private static byte _looker = NetConst.InvalidPeer;
         private static readonly Dictionary<DEN_VentThing, bool> _wasRetreating = new Dictionary<DEN_VentThing, bool>();
 
-        /// <summary>The host simulates this arm (in a session).</summary>
         private static bool Runs(DEN_VentThing v) => Net.Active && v != null && !EntityNet.IsPuppet(v);
 
-        // ---------------------------------------------------------------- per-frame (LateUpdate prefix / postfix)
 
         internal static void Before(DEN_VentThing v)
         {
@@ -80,7 +57,6 @@ namespace ClimbTogether.Game.Entities
             if (_wasRetreating.Count > 64) _wasRetreating.Clear();
         }
 
-        // ---------------------------------------------------------------- targets
 
         private static bool Usable(NetPlayer p, out Transform t, out Vector3 pos)
         {
@@ -100,7 +76,6 @@ namespace ClimbTogether.Game.Entities
             return true;
         }
 
-        /// <summary>Is <paramref name="peer"/> held by an arm other than <paramref name="self"/>?</summary>
         private static bool HeldByOther(DEN_VentThing self, byte peer)
         {
             var all = VentNet.AllVents;
@@ -147,19 +122,18 @@ namespace ClimbTogether.Game.Entities
             }
             if (best == null)
             {
-                if (curOk) return;                                    // nobody in range: vanilla retreats from the current one
+                if (curOk) return;
                 best = fallback; bestT = fallbackT;
                 if (best == null) return;
                 bestHand = Vector3.Distance(hand, bestT.position);
             }
             if (best == cur && curOk) return;
-            if (curInRange && bestHand > curHand * 0.8f) return;      // stick to the current target unless clearly closer
+            if (curInRange && bestHand > curHand * 0.8f) return;
             v.SetTarget(bestT);
             Retargets++;
             CtLog.Info($"[Entities] vent {v.name}: reach target #{best.Peer} ({bestHand:0.0} m from the hand) instead of {(cur == null ? "-" : "#" + cur.Peer)}{(curOk ? $" ({curHand:0.0} m)" : " (dead, gone or held by another arm)")}");
         }
 
-        /// <summary>A remote victim died, left or became unusable: let go (no damage).</summary>
         private static void ReleaseIfVictimGone(DEN_VentThing v)
         {
             if (!VentNet.HasGrabbed(v)) return;
@@ -172,7 +146,6 @@ namespace ClimbTogether.Game.Entities
             v.ReleaseGrapple();
         }
 
-        // ---------------------------------------------------------------- views
 
         private static bool RemoteView(byte peer, out Vector3 eye, out Vector3 fwd)
         {
@@ -190,10 +163,6 @@ namespace ClimbTogether.Game.Entities
             return Vector3.Angle(fwd, (hand.position - eye).normalized) < maxAngle;
         }
 
-        /// <summary>
-        /// Replaces <c>ENT_Player.playerObject.camRoot.CanSeeTarget(hand, 45f)</c> in DEN_VentThing.LateUpdate (the
-        /// "flee while looked at" check): any living player in the vanilla distance gates who looks at the hand.
-        /// </summary>
         public static bool FearLook(CL_CameraControl cam, Transform hand, float maxAngle)
         {
             var v = _current;
@@ -212,7 +181,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        /// <summary>Replaces the camRoot.CanSeeTarget(hand) call in DEN_VentThing.HandLocomotion: the TARGET's view.</summary>
         public static bool TargetSees(CL_CameraControl cam, Transform hand, float maxAngle)
         {
             var v = _current;
@@ -222,9 +190,7 @@ namespace ClimbTogether.Game.Entities
             return Sees(p, cam, hand, maxAngle);
         }
 
-        // ---------------------------------------------------------------- remote victim
 
-        /// <summary>DEN_VentThing.PullTarget prefix body: false = handled here (victim is a remote player).</summary>
         internal static bool PullPrefix(DEN_VentThing v, Vector3 dir)
         {
             if (!Runs(v) || !VentNet.HasGrabbed(v)) return true;
@@ -237,7 +203,7 @@ namespace ClimbTogether.Game.Entities
             TargetWaypointIndex(v) = 0;
             Vector3 zero = ReachPathF?.GetValue(v) == null ? v.transform.position - v.hand.position : dir;
             v.hand.position = v.GetTargetPosition() + zero.normalized * 1f;
-            te.AddForce(zero.normalized * dt * v.pullForce);          // forwarded to the victim by the proxy
+            te.AddForce(zero.normalized * dt * v.pullForce);
             var net = EntityNet.Of(v) as VentNet;
             bool hanging = net != null && net.VictimHanging && Time.time - net.VictimReportAt < 0.6f;
             if (hanging)
@@ -323,7 +289,7 @@ namespace ClimbTogether.Game.Entities
                 if ((ci.opcode == OpCodes.Callvirt || ci.opcode == OpCodes.Call) && ci.operand is MethodInfo mi && mi == CanSee)
                 {
                     n++;
-                    ci.opcode = OpCodes.Call;   // same stack: (CL_CameraControl, Transform, float) → bool
+                    ci.opcode = OpCodes.Call;
                     ci.operand = with;
                 }
                 yield return ci;
@@ -336,7 +302,6 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPrefix]
         private static bool PullPrefix(DEN_VentThing __instance, Vector3 __0) => VentBrain.PullPrefix(__instance, __0);
 
-        /// <summary>ReleaseGrapple on a puppet (ClearGrapple on the held local player): ask the host to let go.</summary>
         [HarmonyPatch(typeof(DEN_VentThing), nameof(DEN_VentThing.ReleaseGrapple))]
         [HarmonyPrefix]
         private static bool ReleasePrefix(DEN_VentThing __instance)

@@ -7,13 +7,6 @@ using UnityEngine.UI;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// A "PROXIMITY VOICE CHAT" row in the vanilla gamemode setup page's Settings list (the lobby), while in a session.
-    /// It is a copy of the panel's own setting-row prefab (<c>UI_GamemodeScreen_Panel.gamemodeSettingAsset</c>) with the
-    /// game's <c>UI_GamemodeSetting</c> script removed before it is ever enabled, so it never touches the save; its
-    /// Toggle writes <c>[Voice] HostEnabled</c> on the host and is read-only on clients (they show the host's value).
-    /// The panel rebuilds its rows (FillSettings destroys them), so the row is re-added when missing (polled, no patch).
-    /// </summary>
     internal static class VoiceLobbyRow
     {
         public const string RowName = "ClimbTogether.VoiceSetting";
@@ -66,7 +59,6 @@ namespace ClimbTogether.UI.Voice
                 _toggle = src.toggle; _title = src.titleText; _desc = src.descriptionText; _outline = src.outline;
                 if (src.unlockHint != null) src.unlockHint.text = "";
                 if (src.lockObject != null) src.lockObject.SetActive(false);
-                // strip every game script (the row's UI_GamemodeSetting writes the save) before the copy is enabled
                 var gameAsm = typeof(UI_GamemodeSetting).Assembly;
                 foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
                     if (mb != null && mb.GetType().Assembly == gameAsm) UnityEngine.Object.DestroyImmediate(mb);
@@ -117,7 +109,6 @@ namespace ClimbTogether.UI.Voice
             }
         }
 
-        /// <summary>Dev: press the row's toggle (same path as a click).</summary>
         internal static string Press()
         {
             if (_row == null || _toggle == null) return "no lobby row";

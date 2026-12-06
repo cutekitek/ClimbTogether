@@ -6,42 +6,25 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>How an entity type is networked.</summary>
     public enum EntityFamily : byte
     {
-        /// <summary>Ground creatures (DEN_BasicDenizen + walker/climber modules, roaches, crawlers...). Default.</summary>
         Walker = 0,
-        /// <summary>Flying creatures (fliers, drones, bloodbugs, gasbags).</summary>
         Flier = 1,
-        /// <summary>Static gun turrets: replicated aim + shot events.</summary>
         Turret = 2,
-        /// <summary>Barnacles: tongue reach points + grabbed player.</summary>
         Barnacle = 3,
-        /// <summary>Segmented chasers (DEN_Hunter): head replicated, body/tendrils simulated locally.</summary>
         Segmented = 4,
-        /// <summary>Swarms: root only, sub objects are cosmetic.</summary>
         Swarm = 5,
-        /// <summary>Global singletons (DEN_Teeth, DEN_Face).</summary>
         Singleton = 6,
-        /// <summary>DEN_Hopper_Tick: can attach to a player (authority moves to the victim).</summary>
         Tick = 7,
-        /// <summary>
-        /// Player-view dependent scares (look-at checks, camera takeovers): every peer runs its own copy, nothing
-        /// is replicated and none of our patches touch them.
-        /// </summary>
         LocalScare = 8,
-        /// <summary>DEN_VentThing: host-simulated against all players (VentBrain); victim effects on the victim's machine.</summary>
         VentThing = 9,
-        /// <summary>Not an entity we handle (players, props, items, bear traps, the death floor...).</summary>
         Excluded = 255,
     }
 
-    /// <summary>Type classification + the reflection lists used by the multi-target patches.</summary>
     public static class EntityFamilies
     {
         private static readonly Dictionary<Type, EntityFamily> _cache = new Dictionary<Type, EntityFamily>();
 
-        /// <summary>Per-player scares: simulated locally on every peer (report 03 R5).</summary>
         private static readonly HashSet<string> LocalScareTypes = new HashSet<string>
         {
             "DEN_Phage", "DEN_Remains_Active", "DEN_Mask", "DEN_EngravedDoor", "DEN_Mother",
@@ -63,9 +46,9 @@ namespace ClimbTogether.Game.Entities
 
         private static EntityFamily Classify(Type t)
         {
-            if (!typeof(AIGameEntity).IsAssignableFrom(t)) return EntityFamily.Excluded; // players, props, mass, rat king...
-            if (typeof(ENV_BearTrap).IsAssignableFrom(t)) return EntityFamily.Excluded;   // owned by Interact (ENV_*)
-            if (typeof(DEN_VentThing).IsAssignableFrom(t)) return EntityFamily.VentThing;  // was a local scare (play-test 3)
+            if (!typeof(AIGameEntity).IsAssignableFrom(t)) return EntityFamily.Excluded;
+            if (typeof(ENV_BearTrap).IsAssignableFrom(t)) return EntityFamily.Excluded;
+            if (typeof(DEN_VentThing).IsAssignableFrom(t)) return EntityFamily.VentThing;
             for (var b = t; b != null && b != typeof(AIGameEntity); b = b.BaseType)
                 if (LocalScareTypes.Contains(b.Name)) return EntityFamily.LocalScare;
 
@@ -81,27 +64,20 @@ namespace ClimbTogether.Game.Entities
             return EntityFamily.Walker;
         }
 
-        /// <summary>True for entity types we replicate (host simulated, puppets elsewhere).</summary>
         public static bool IsReplicated(EntityFamily f) => f != EntityFamily.Excluded && f != EntityFamily.LocalScare;
 
-        /// <summary>
-        /// True if a prefab spawned by a spawner is replicated by some module (so clients must not spawn their own
-        /// copy): replicated denizens (this module), any other GameEntity such as props (Interact), items (Interact).
-        /// Local scares and plain decoration stay local on every peer.
-        /// </summary>
         public static bool IsReplicatedPrefab(GameObject prefab)
         {
             if (prefab == null) return false;
             if (prefab.GetComponent<Item_Object>() != null) return true;
             var ge = prefab.GetComponent<GameEntity>();
             if (ge == null) return false;
-            if (ge is CL_Prop) return true;           // Interact replicates props
-            return IsReplicated(Of(ge));               // replicated denizen families (not local scares / players)
+            if (ge is CL_Prop) return true;
+            return IsReplicated(Of(ge));
         }
 
         private static List<Type> _gameTypes;
 
-        /// <summary>All loaded game types (Assembly-CSharp).</summary>
         public static IEnumerable<Type> GameTypes()
         {
             if (_gameTypes != null) return _gameTypes;
@@ -112,7 +88,6 @@ namespace ClimbTogether.Game.Entities
             return _gameTypes;
         }
 
-        /// <summary>Concrete+abstract AIGameEntity types (incl. AIGameEntity/Denizen themselves) that we network.</summary>
         public static IEnumerable<Type> ReplicatedAiTypes()
         {
             foreach (var t in GameTypes())

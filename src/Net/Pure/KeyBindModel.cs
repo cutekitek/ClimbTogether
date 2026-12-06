@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>One key slot of a bindable action. <see cref="Key"/> is a UnityEngine.KeyCode value (0 = None: unbound).</summary>
     public sealed class KeySlot
     {
         public string Action;
@@ -14,27 +13,14 @@ namespace ClimbTogether.Networking
         public override string ToString() => Action + "[" + Slot + "]=" + Key;
     }
 
-    /// <summary>Two slots of different actions bound to the same key.</summary>
     public struct KeyConflict
     {
         public KeySlot A, B;
         public override string ToString() => A + " / " + B;
     }
 
-    /// <summary>What a key press does while a slot waits for a new key.</summary>
     public enum CaptureOutcome { Assigned, Cancelled, Rejected }
 
-    /// <summary>
-    /// Rules of the key binding tab (Unity-free, unit-tested; the UI side is UI/KeyBinds.cs):
-    /// <list type="bullet">
-    /// <item>Conflicts: two slots of different actions with the same key, unless the pair may share it
-    /// (<c>mayShare</c>: e.g. "skip the killcam" and "spectate next" never act at the same time). Unbound slots never
-    /// conflict. They are warnings: the bind is kept, both actions fire.</item>
-    /// <item>Assign: a key already bound in another slot of the SAME action is cleared there (no duplicate slots).</item>
-    /// <item>Capture: the cancel key (Escape) cancels; a key in the action's forbidden set is rejected (the slot keeps its
-    /// key); anything else is assigned.</item>
-    /// </list>
-    /// </summary>
     public static class KeyBindModel
     {
         public const int None = 0;
@@ -58,7 +44,6 @@ namespace ClimbTogether.Networking
             return result;
         }
 
-        /// <summary>Actions (other than <paramref name="action"/>) that already use <paramref name="key"/> and may not share it.</summary>
         public static List<string> ConflictingActions(IList<KeySlot> slots, string action, int key, Func<string, string, bool> mayShare = null)
         {
             var result = new List<string>();
@@ -72,11 +57,6 @@ namespace ClimbTogether.Networking
             return result;
         }
 
-        /// <summary>
-        /// Binds <paramref name="key"/> to slot <paramref name="slot"/> of <paramref name="action"/>. Returns every slot that
-        /// changed (the target first, then same-action slots that held the key and were cleared). Nothing changes when the
-        /// slot already has the key.
-        /// </summary>
         public static List<KeySlot> Assign(IList<KeySlot> slots, string action, int slot, int key)
         {
             var changed = new List<KeySlot>();
@@ -92,7 +72,6 @@ namespace ClimbTogether.Networking
             return changed;
         }
 
-        /// <summary>Decides a key press during capture.</summary>
         public static CaptureOutcome Capture(int pressed, int cancelKey, ICollection<int> forbidden)
         {
             if (pressed == cancelKey) return CaptureOutcome.Cancelled;
@@ -100,7 +79,6 @@ namespace ClimbTogether.Networking
             return CaptureOutcome.Assigned;
         }
 
-        /// <summary>True when every slot holds its default (defaults[i] for slot i, missing = None).</summary>
         public static bool IsDefault(IList<int> keys, IList<int> defaults)
         {
             int n = Math.Max(keys?.Count ?? 0, defaults?.Count ?? 0);

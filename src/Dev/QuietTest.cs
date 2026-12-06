@@ -3,22 +3,12 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// <c>-ct-quiet</c> (dev / automated tests): the instance makes no sound and captures no input, so test runs don't
-    /// disturb whoever is using the PC. Every frame: AudioListener volume 0, cursor unlocked and visible, Rewired
-    /// keyboard/mouse/joysticks disabled, Unity Input System devices disabled. Scripted actions (<c>-ct-do</c>) drive
-    /// the game instead.
-    /// </summary>
     internal static class QuietTest
     {
         public static bool Enabled;
         private static bool _logged;
 
-        /// <summary><c>-ct-fps N</c>: frame cap for test instances (vSync off). The game applies its own settings at start,
-        /// so it is re-enforced every frame.</summary>
         public static int Fps;
-        /// <summary><c>-ct-res WxH</c>: windowed resolution for test instances. The game's saved resolution (it opened
-        /// test windows at 3840x2160) overrides -screen-width/-height, so it is re-enforced (at most every 2 s).</summary>
         public static int ResW, ResH;
         private static float _nextRes;
         private static bool _perfLogged;

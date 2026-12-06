@@ -7,31 +7,16 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Which computers carry the RESPAWN icon, and making sure they always do.
-    /// <para>Vanilla (decompiled 0.70g): <c>OS_Computer_Interface.Start</c> instantiates its OS (<c>OS_Manager</c>, a
-    /// top-level object, <c>worldInterface</c> = the terminal). The desktop is built lazily: <c>OS_Filesystem.Initialize</c>
-    /// runs once, on the first <c>ActivateComputer</c> of that terminal, from the terminal's own <c>desktopData</c>
-    /// (desktop files with <c>openOnInitialize</c> open their app at once, e.g. the Experimental Perks page).</para>
-    /// <para>0.3.12 added the icon in the Initialize postfix only when the terminal's <c>M_Level.safeArea</c> was set.
-    /// That flag is a prefab bool vanilla only uses to count safe areas, and many rooms with computers do not set it
-    /// (scan: <c>terminalscan</c>), and a desktop built while no session was running never got the icon.</para>
-    /// <para>Now (<see cref="RespawnButtonMath.ShowsButton"/>): every OS_Computer_Interface in a session, in every
-    /// gamemode, except one inside a per-player chamber (<c>M_Chamber</c>). The icon is added when the desktop is built
-    /// and again on every activation if it is missing.</para>
-    /// </summary>
     internal static class RespawnTerminals
     {
         public static int Ensured;
 
-        /// <summary>Live terminal check (same rule as the prefab scan).</summary>
         internal static bool ShowsButton(OS_Computer_Interface pc)
         {
             if (pc == null) return false;
             return RespawnButtonMath.ShowsButton(Net.Active, pc.GetComponentInParent<M_Chamber>(true) != null);
         }
 
-        /// <summary>Prefab scan: would this computer show the icon in a session (and why)?</summary>
         internal static bool ShowsButtonPrefab(OS_Computer_Interface pc, M_Level level, M_Chamber chamberRoot, out string why)
         {
             bool inChamber = chamberRoot != null || pc.GetComponentInParent<M_Chamber>(true) != null;
@@ -40,15 +25,13 @@ namespace ClimbTogether.Game.Players
             return shows;
         }
 
-        /// <summary>OS_Computer_Interface.ActivateComputer postfix: a desktop built before the session (or by an older
-        /// rule) gets the icon on the next use. A desktop not built yet gets it from the Initialize postfix.</summary>
         internal static void OnActivate(OS_Computer_Interface pc)
         {
             if (!Net.Active || pc == null || !ShowsButton(pc)) return;
             var os = pc.GetComputer();
             EnsureTitleBarButton(os);
             var fs = os != null ? os.GetFilesystem() : null;
-            if (fs == null || fs.desktop == null || fs.desktop.file == null) return;   // not built yet: Initialize postfix
+            if (fs == null || fs.desktop == null || fs.desktop.file == null) return;
             if (HasIcon(fs)) return;
             Ensured++;
             CtLog.Info($"[Respawn] computer '{pc.computerID}' had no RESPAWN icon (desktop built earlier): adding it now");
@@ -58,11 +41,6 @@ namespace ClimbTogether.Game.Players
         public static int TitleButtons;
         private const string TitleButtonName = "CT Respawn";
 
-        /// <summary>
-        /// A "Respawn" entry in the OS title bar, right of "Exit" (a copy of the vanilla "Shutdown" label with a Button).
-        /// Apps that open on their own when the desktop is built (Experimental Perks, the item printer's Unlocker, the
-        /// Hadal Diver scanner, the training console) cover the desktop and its RESPAWN icon; the title bar stays visible.
-        /// </summary>
         internal static void EnsureTitleBarButton(OS_Manager os)
         {
             if (os == null) return;
@@ -82,7 +60,6 @@ namespace ClimbTogether.Game.Players
                 text.raycastTarget = true;
                 var rt = (RectTransform)go.transform;
                 var ert = exit.rectTransform;
-                // left edge of the copy: just right of the visible "Exit" word (the label is left-aligned in its rect)
                 float exitLeft = ert.anchoredPosition.x - ert.rect.width * ert.pivot.x;
                 float left = exitLeft + exit.preferredWidth + 12f;
                 rt.anchoredPosition = new Vector2(left + rt.rect.width * rt.pivot.x, ert.anchoredPosition.y);
@@ -103,7 +80,6 @@ namespace ClimbTogether.Game.Players
         internal static bool HasTitleButton(OS_Manager os)
             => os != null && os.GetComponentsInChildren<UnityEngine.UI.Text>(true).Any(t => t != null && t.name == TitleButtonName);
 
-        /// <summary>Dev: click the title bar "Respawn" of the active computer (its real Button.onClick).</summary>
         internal static string DevClickTitleButton()
         {
             var os = OS_Manager.activeComputer;
@@ -118,7 +94,6 @@ namespace ClimbTogether.Game.Players
         internal static bool HasIcon(OS_Filesystem fs)
             => fs?.desktop?.subFiles != null && fs.desktop.subFiles.Any(f => f != null && f.data == RespawnComputer.FileTag);
 
-        /// <summary>Dev <c>terminals</c>: the live computers here.</summary>
         internal static string DevLive(ENT_Player me)
         {
             var sb = new StringBuilder();
@@ -140,7 +115,6 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Host → all: the respawn method in force (clients show the right "how do I come back" line while dead).</summary>
     [NetMessage(MsgIds.EconomyBase + 12, HostOnly = true, RateLimit = 10)]
     public struct RespawnRulesMsg : INetMessage
     {
@@ -149,7 +123,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Method = r.ReadByte();
     }
 
-    /// <summary>Sends <see cref="RespawnRulesMsg"/> (on change, to joiners) and keeps the client's copy.</summary>
     public sealed class RespawnRulesModule : CtModule
     {
         public override string Name => "RespawnRules";
@@ -159,7 +132,6 @@ namespace ClimbTogether.Game.Players
         private static RespawnMethod _host = RespawnMethod.ComputerButtonOnly;
         private static float _next;
 
-        /// <summary>The method in force: the host's own setting, or what the host announced.</summary>
         public static RespawnMethod Method => !Net.Active || Net.IsHost ? CtConfig.EffectiveRespawnMethod : _host;
 
         public override void Init() => Net.On<RespawnRulesMsg>(OnRules);
@@ -186,7 +158,6 @@ namespace ClimbTogether.Game.Players
             _host = method;
         }
 
-        /// <summary>The spectator HUD's line about coming back.</summary>
         public static string WaitingLine()
         {
             if (DeathFlow.HasPendingRespawn) return "Respawning...";

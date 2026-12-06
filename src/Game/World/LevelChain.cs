@@ -9,19 +9,15 @@ using GenerationParameters = WorldLoader.GenerationParameters;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>Per level-instance bookkeeping (every machine).</summary>
     internal sealed class LevelRec
     {
         public M_Level Level;
-        /// <summary>Game level instance id (WorldLoader idCounter value; host-assigned on clients).</summary>
         public int GameId = -1;
         public ushort NetLevel => LevelChain.ToNetLevel(GameId);
         public bool FlipCalled, Flipped;
         public bool Initialized, Indexed, Published;
         public uint Hash;
-        /// <summary>Client: the host entry this level was built from.</summary>
         public ChainEntry Forced;
-        /// <summary>Client: non-null while the forced generation that built this level is still running.</summary>
         public ForcedGen Gen;
         public bool FlipApplied;
         public bool ApplyAnchor;
@@ -29,7 +25,6 @@ namespace ClimbTogether.Game.World
         public Quaternion AnchorRot;
     }
 
-    /// <summary>A client generation driven by a host chunk.</summary>
     internal sealed class ForcedGen
     {
         public BranchInfo Branch;
@@ -37,21 +32,9 @@ namespace ClimbTogether.Game.World
         public Queue<ChainEntry> Queue;
         public readonly HashSet<BranchInfo.LevelId> Fixed = new HashSet<BranchInfo.LevelId>();
         public readonly List<LevelRec> Recs = new List<LevelRec>();
-        /// <summary>This generation creates the first level of an empty, parentless branch (anchor applies).</summary>
         public bool First;
     }
 
-    /// <summary>
-    /// Host-authoritative level chain.
-    /// <list type="bullet">
-    /// <item>Host: every generated level is recorded (id, asset, region, flip, levelSeed, safe-area id) and, once its
-    /// batch finished (M_Level.Initialize ran and WorldLoader is idle), published to following clients.</item>
-    /// <item>Client: never rolls its own level list. Every GenerateLevels call is replaced by a "replace" generation fed
-    /// with host entries; OnSpawn forces the host's id/region, Initialize forces the levelSeed, SetFlipped forces the flip.</item>
-    /// <item>Every machine: when a level's hierarchy is final (HandholdManager.LoadHandholds postfix, before the level is
-    /// first activated so no Start() ran yet) it is registered in LevelSpace and indexed in StaticIds.</item>
-    /// </list>
-    /// </summary>
     internal static class LevelChain
     {
         private static readonly Dictionary<M_Level, LevelRec> _recs = new Dictionary<M_Level, LevelRec>();
@@ -59,15 +42,11 @@ namespace ClimbTogether.Game.World
         private static readonly List<ForcedGen> _activeGens = new List<ForcedGen>();
         private static readonly HashSet<GenerationParameters> _passThrough = new HashSet<GenerationParameters>();
 
-        /// <summary>Client: chunks received from the host, not yet generated.</summary>
         public static readonly List<(ChainChunk chunk, float time)> Pending = new List<(ChainChunk, float)>();
         public static bool InitialGenDone;
-        /// <summary>Client: a RunStart arrived and the old world is still loaded; its chunks wait for the new WorldLoader.</summary>
         public static bool HoldForNewWorld;
         public static int GenRunning;
-        /// <summary>Host: RestartGenerationFromLevelList ran; the next published root chunk resets clients.</summary>
         public static bool HostResetPending;
-        /// <summary>Client: (level, hash) pairs to report to the host.</summary>
         public static readonly List<(ushort id, uint hash)> PendingHashes = new List<(ushort, uint)>();
         public static int Mismatches;
 
@@ -78,7 +57,6 @@ namespace ClimbTogether.Game.World
 
         public static LevelRec Rec(M_Level l) => l != null && _recs.TryGetValue(l, out var r) ? r : null;
 
-        // =============================================================== registry / lookup
 
         public static IEnumerable<LevelInfo> AllLevelInfos(WorldLoader wl)
         {
@@ -112,7 +90,6 @@ namespace ClimbTogether.Game.World
 
         private static ushort _lastLocate;
 
-        /// <summary>LevelSpace.Locate: the registered level whose bounds contain the point, else the nearest one.</summary>
         public static ushort Locate(Vector3 world)
         {
             if (_byNet.Count == 0) return LevelSpace.NoLevel;
@@ -138,7 +115,6 @@ namespace ClimbTogether.Game.World
             return false;
         }
 
-        // =============================================================== indexing
 
         private static void Index(LevelRec rec)
         {
@@ -169,7 +145,6 @@ namespace ClimbTogether.Game.World
             rec.Indexed = false;
         }
 
-        /// <summary>Session started mid-run (host): index the levels that already exist.</summary>
         public static void IndexExisting()
         {
             var wl = WorldLoader.instance;
@@ -188,7 +163,6 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        /// <summary>Session ended: drop all ids (records stay for a later session).</summary>
         public static void ForgetAllIndices()
         {
             foreach (var rec in new List<LevelRec>(_byNet.Values)) Forget(rec);
@@ -197,7 +171,6 @@ namespace ClimbTogether.Game.World
             PendingHashes.Clear();
         }
 
-        /// <summary>The WorldLoader is gone (scene change): reset everything.</summary>
         public static void ClearAll()
         {
             foreach (var rec in new List<LevelRec>(_byNet.Values)) Forget(rec);
@@ -214,9 +187,7 @@ namespace ClimbTogether.Game.World
             _lastLocate = 0;
         }
 
-        // =============================================================== patch handlers
 
-        /// <summary>WorldLoader.GenerateLevels prefix. Clients replace every generation with a host-driven one.</summary>
         public static bool GenerateLevelsPrefix(WorldLoader wl, BranchInfo branch, ref GenerationParameters genParams, ref IEnumerator result)
         {
             if (Net.IsHost) { BranchSync.HostResolveGenerator(wl, branch, ref genParams); return true; }
@@ -250,8 +221,6 @@ namespace ClimbTogether.Game.World
                         RunLifecycle.ClientAbortToMenu("no world from host");
                         yield break;
                     }
-                    // Never generate locally: the levels would not match the host and a branch generated from a
-                    // stale current branch throws (GetLevelIdsAfterRegion). Drop the empty branch instead.
                     CtLog.Error($"[World] no host chunk for branch {branch?.id} (parent level {parentKey}) after {waited:F0}s; dropping the branch here");
                     try
                     {
@@ -277,14 +246,12 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        /// <summary>Takes the next pending chunk for a branch. For the initial root build, consecutive root chunks are merged.</summary>
         private static ChainChunk TakeChunkFor(bool isRoot, ushort parentKey, bool mergeRoot)
         {
             if (HoldForNewWorld) return null;
             for (int i = 0; i < Pending.Count; i++)
             {
                 var c = Pending[i].chunk;
-                // A branch's first batch has no previous level; later batches of that branch are continuations.
                 if (isRoot ? c.ParentLevel != LevelSpace.NoLevel : (c.ParentLevel != parentKey || c.PrevId >= 0)) continue;
                 Pending.RemoveAt(i);
                 if (!isRoot || !mergeRoot) return c;
@@ -302,14 +269,12 @@ namespace ClimbTogether.Game.World
             return null;
         }
 
-        /// <summary>Client: drives continuation chunks (called every frame by the module).</summary>
         public static void ClientDriveChunks()
         {
             if (!Net.IsClient || !InitialGenDone || HoldForNewWorld || GenRunning > 0 || Pending.Count == 0) return;
             var wl = WorldLoader.instance;
             if (wl == null || !WorldLoader.isLoaded || GameAccess.WorldLoaderLoading(wl)) return;
 
-            // Drop branch chunks nobody claimed for a long time (branch never generated on this client).
             for (int i = Pending.Count - 1; i >= 0; i--)
                 if (Pending[i].chunk.ParentLevel != LevelSpace.NoLevel && Time.realtimeSinceStartup - Pending[i].time > 120f)
                 {
@@ -317,7 +282,6 @@ namespace ClimbTogether.Game.World
                     Pending.RemoveAt(i);
                 }
 
-            // Root chunks, and continuation chunks of side branches whose previous level exists here.
             int idx = Pending.FindIndex(p => p.chunk.ParentLevel == LevelSpace.NoLevel
                                              || (p.chunk.PrevId >= 0 && FindByGameId(wl, p.chunk.PrevId) != null));
             if (idx < 0) return;
@@ -353,8 +317,6 @@ namespace ClimbTogether.Game.World
             {
                 var h = CL_AssetManager.GetLevelAsset(e.Level);
                 if (h == null) { CtLog.Error($"[World] level asset '{e.Level}' missing on this machine (content mismatch); skipping #{e.Id}"); continue; }
-                // Same as the vanilla paused-levels path. OnSpawn overrides region/subregion again per entry, so a
-                // shared holder appearing twice cannot leak the wrong region.
                 if (!string.IsNullOrEmpty(e.Region)) h.region = CL_AssetManager.GetRegionAsset(e.Region);
                 if (!string.IsNullOrEmpty(e.SubRegion)) h.subregion = CL_AssetManager.GetSubregionAsset(e.SubRegion);
                 holders.Add(h); entries.Add(e);
@@ -396,13 +358,12 @@ namespace ClimbTogether.Game.World
                 if (GameAccess.ML_isPausingGeneration != null) GameAccess.ML_isPausingGeneration(rec.Level) = rec.Forced.Pausing;
                 var li = FindLevelInfo(wl, rec.Level);
                 if (li != null) li.stopLevel = rec.Forced.StopLevel;
-                if (!rec.Indexed) Index(rec); // LoadHandholds postfix missed (should not happen)
+                if (!rec.Indexed) Index(rec);
             }
             if (gen.Queue.Count > 0)
                 CtLog.Error($"[World] {gen.Queue.Count} host levels were not instantiated (first missing #{gen.Queue.Peek().Id})");
         }
 
-        /// <summary>M_Level.OnSpawn prefix: create the record; on clients bind it to the next host entry.</summary>
         public static void OnSpawnPrefix(M_Level lvl, ref M_Region r, ref M_Subregion s)
         {
             if (lvl == null) return;
@@ -423,7 +384,6 @@ namespace ClimbTogether.Game.World
 
             if (gen == null)
             {
-                // Host / single player: the LevelId was created by idCounter++ right before Instantiate.
                 rec.GameId = wl != null && GameAccess.WL_idCounter != null ? GameAccess.WL_idCounter(wl) - 1 : -1;
                 return;
             }
@@ -444,7 +404,6 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        /// <summary>M_Level.OnSpawn postfix (clients): mirror safe-area id and apply the host flip exactly once.</summary>
         public static void OnSpawnPostfix(M_Level lvl)
         {
             var rec = Rec(lvl);
@@ -460,7 +419,6 @@ namespace ClimbTogether.Game.World
             rec.FlipApplied = true;
         }
 
-        /// <summary>M_Level.SetFlipped prefix: on host-driven levels, the vanilla rng flip roll is ignored.</summary>
         public static bool SetFlippedPrefix(M_Level lvl)
         {
             var rec = Rec(lvl);
@@ -477,7 +435,6 @@ namespace ClimbTogether.Game.World
             rec.Flipped = b;
         }
 
-        /// <summary>HandholdManager.LoadHandholds postfix: the level hierarchy is final. Anchor (joiners) and index.</summary>
         public static void LevelHierarchyReady(GameObject g)
         {
             if (g == null) return;
@@ -506,7 +463,6 @@ namespace ClimbTogether.Game.World
             if (rec != null) rec.Initialized = true;
         }
 
-        /// <summary>True while a host-driven generation builds this level (pause/last-level checks are disabled).</summary>
         public static bool InForcedGen(M_Level lvl) => _activeGens.Count > 0 && Rec(lvl)?.Gen != null;
 
         public static void OnLevelDestroyed(LevelInfo li)
@@ -517,7 +473,6 @@ namespace ClimbTogether.Game.World
             _recs.Remove(lvl);
         }
 
-        // =============================================================== host publishing
 
         public static ChainEntry BuildEntry(LevelInfo li, LevelRec rec)
         {
@@ -538,7 +493,6 @@ namespace ClimbTogether.Game.World
             };
         }
 
-        /// <summary>Host: publish finished, unpublished levels. Returns the chunks (caller sends them).</summary>
         public static List<ChainChunk> HostCollect(WorldLoader wl)
         {
             List<ChainChunk> result = null;
@@ -572,7 +526,6 @@ namespace ClimbTogether.Game.World
             return result;
         }
 
-        /// <summary>Host: the current branch as one chunk with an anchor pose (for RunStart / join-in-progress).</summary>
         public static ChainChunk HostSnapshot(WorldLoader wl)
         {
             var chunk = new ChainChunk();
@@ -595,7 +548,6 @@ namespace ClimbTogether.Game.World
             return chunk;
         }
 
-        /// <summary>Host: verify a client's structure hash.</summary>
         public static void HostVerify(byte peer, ushort level, uint clientHash, Action<LevelMismatchMsg> sendMismatch, ref PeerHashStatus status)
         {
             if (!StaticIds.TryGetHash(level, out uint hostHash)) { status.Unknown++; return; }
@@ -612,7 +564,6 @@ namespace ClimbTogether.Game.World
             sendMismatch(new LevelMismatchMsg { Level = level, HostHash = hostHash, ClientHash = clientHash, HostEntry = entry });
         }
 
-        /// <summary>Client: the host reported a mismatch; log the difference between the host entry and ours.</summary>
         public static void ClientMismatch(in LevelMismatchMsg m)
         {
             Mismatches++;

@@ -6,18 +6,15 @@ using UnityEngine;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>A capture backend. PCM sources deliver 16 kHz mono floats; the Steam source delivers Steam voice packets.</summary>
     internal interface IVoiceSource
     {
         string Name { get; }
         VoiceCodecId Codec { get; }
         bool Start();
         void Stop();
-        /// <summary>PCM sources: appends new 16 kHz samples. Steam: returns false (use <see cref="SteamVoiceSource.ReadPacket"/>).</summary>
         bool Poll(List<float> into16k);
     }
 
-    /// <summary>Unity Microphone (fallback capture, any player). Device rate → 16 kHz with the streaming resampler.</summary>
     internal sealed class MicSource : IVoiceSource
     {
         private string _device;
@@ -29,7 +26,6 @@ namespace ClimbTogether.UI.Voice
 
         private readonly string _wanted;
 
-        /// <param name="device">Device name (Microphone.devices); null or empty = the system default device.</param>
         public MicSource(string device) { _wanted = string.IsNullOrEmpty(device) ? null : device; }
 
         public string Name => "microphone '" + (string.IsNullOrEmpty(_device) ? "default" : _device) + "' " + _rate + " Hz";
@@ -70,7 +66,7 @@ namespace ClimbTogether.UI.Voice
             int len = _clip.samples;
             int n = (pos - _readPos + len) % len;
             if (n <= 0) return true;
-            if (n > len / 2) { _readPos = pos; return true; } // stalled (frame hitch): skip rather than send stale audio
+            if (n > len / 2) { _readPos = pos; return true; }
             while (n > 0)
             {
                 int chunk = Mathf.Min(n, Mathf.Min(_tmp.Length, len - _readPos));
@@ -87,10 +83,6 @@ namespace ClimbTogether.UI.Voice
         }
     }
 
-    /// <summary>
-    /// Dev / test source in place of the microphone: a tone (or beeps, or silence) generated in real time at 16 kHz.
-    /// Never touches an audio device.
-    /// </summary>
     internal sealed class SyntheticSource : IVoiceSource
     {
         public enum Pattern { Tone, Beeps, Silence }
@@ -123,7 +115,6 @@ namespace ClimbTogether.UI.Voice
         }
     }
 
-    /// <summary>Steam voice: SteamUser.VoiceRecord + ReadVoiceDataBytes (Opus). Decoding needs Steam too.</summary>
     internal sealed class SteamVoiceSource : IVoiceSource
     {
         public string Name => "Steam voice";
@@ -143,7 +134,6 @@ namespace ClimbTogether.UI.Voice
 
         public bool Poll(List<float> into) => false;
 
-        /// <summary>The compressed voice gathered since the last call (null when none).</summary>
         public byte[] ReadPacket()
         {
             if (!Steamworks.SteamUser.HasVoiceData) return null;
@@ -153,7 +143,6 @@ namespace ClimbTogether.UI.Voice
 
     internal static class SteamVoice
     {
-        /// <summary>Steam is running in this process (never with -ct-nosteam).</summary>
         public static bool Available
         {
             get
@@ -167,7 +156,6 @@ namespace ClimbTogether.UI.Voice
 
         private static readonly MemoryStream _out = new MemoryStream(65536);
 
-        /// <summary>Steam packet → 16 kHz mono floats. Returns the sample count (0 on failure / no Steam).</summary>
         public static int Decode(byte[] data, int length, float[] dst)
         {
             if (!Available || data == null || length <= 0) return 0;

@@ -5,31 +5,13 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// The reach rule of player grabbing (see <see cref="GrabReach"/> and docs/STATUS.md "Player grabbing: the reach
-    /// rule"): a player can be grabbed only while one of their hands is free (no handhold, prop, button or item) and
-    /// active (its grab input is held: reaching out). The grabber takes hold anywhere on the body.
-    /// <list type="bullet">
-    /// <item>Owner: samples its own hands every frame and sends the 2-bit mask on change (<see cref="GrabReachMsg"/>,
-    /// relayed to everyone) plus a refresh every few seconds and to joiners.</item>
-    /// <item>Every machine keeps the masks in <see cref="Table"/>: <see cref="PlayerGrab.CanGrab"/> (and so the handhold
-    /// rule and the grab cursor) refuses a supporter without a reaching hand.</item>
-    /// <item>Grabber's machine: a hand on a supporter who has had no reaching hand for <see cref="GrabReach.DropGrace"/>
-    /// lets go ("you hold my reaching hand").</item>
-    /// <item>Host: a new link to a supporter that has not reached within <see cref="GrabReach.HostNewLinkSlack"/> is
-    /// refused (race settling), and holders still on a supporter who stopped reaching
-    /// <see cref="GrabReach.HostDropAfter"/> ago get a drop (backstop).</item>
-    /// </list>
-    /// </summary>
     internal static class PlayerReach
     {
         public const float RefreshInterval = 4f;
 
         public static readonly ReachTable Table = new ReachTable();
 
-        /// <summary>Dev (<c>reach</c>): the grab input of hand i is held until this unscaled time (see Dev/ReachDev).</summary>
         internal static readonly float[] DevHoldUntil = new float[2];
-        /// <summary>Dev (<c>reach ... virtual</c>): the held input is seen by the reach rule only, not by the game (no grab memory).</summary>
         internal static readonly bool[] DevVirtual = new bool[2];
 
         private static byte _localMask;
@@ -44,9 +26,7 @@ namespace ClimbTogether.Game.Players
 
         public static void Init() => Net.On<GrabReachMsg>(OnReach);
 
-        // ================= owner: sampling and sending =================
 
-        /// <summary>Called from <see cref="PlayerGrab.Update"/> after the bodies and links were updated.</summary>
         public static void Update(ENT_Player p)
         {
             float now = Time.unscaledTime;
@@ -108,7 +88,6 @@ namespace ClimbTogether.Game.Players
             return r;
         }
 
-        // ================= receiving =================
 
         private static void OnReach(GrabReachMsg m, MessageContext ctx)
         {
@@ -118,7 +97,6 @@ namespace ClimbTogether.Game.Players
                 CtLog.Info($"[Grab] {PlayerGrab.NameOf(ctx.Sender)} free reaching hands: {GrabReach.Describe(m.Mask)}");
         }
 
-        // ================= holders let go =================
 
         private static void DropHoldersOfNonReaching(ENT_Player p, float now)
         {
@@ -135,7 +113,6 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-        /// <summary>Host: may <paramref name="grabber"/>'s hand take a NEW hold on <paramref name="supporter"/>?</summary>
         internal static bool HostAcceptsNewLink(byte supporter)
         {
             bool ok = Table.AcceptsNewLink(supporter, Time.unscaledTime);
@@ -165,16 +142,13 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-        // ================= remote hands =================
 
-        /// <summary>Draw this remote hand open (reaching) when its owner reports it free and reaching.</summary>
         internal static bool ShowOpen(byte peer, int hand, in HandPose hp, string heldPrefab)
         {
             if ((Table.MaskOf(peer) & (1 << hand)) == 0) return false;
             return !hp.IsGripping && !hp.CustomSprite && string.IsNullOrEmpty(heldPrefab);
         }
 
-        // ================= life cycle =================
 
         public static void Resend() => _resend = true;
 

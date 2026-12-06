@@ -7,23 +7,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Keeps player-location mass scripts attributed to the player who actually triggered them (see <see cref="MassGate"/>).
-    /// <list type="bullet">
-    /// <item><b>Player radii.</b> <c>UT_PlayerTriggerRadius.FixedUpdate</c> asks <c>CL_GameManager.PlayerDistance</c>,
-    /// which a session answers with the NEAREST LIVING PLAYER (Entities/SpawnCapture). Every machine builds every branch,
-    /// so when a client took the Hadal Diver exit shortcut alone, the host's copy of the branch's "Trigger Deathgoo Stop"
-    /// radius (Campaign_Interlude_Diver_To_Nest_Intro_01: SetHeightRelativeToController(-1000), SetActive(false)) fired
-    /// on the host for the client and was booked as the host player's own: the host's mass was switched off while it was
-    /// chasing the host. Radii whose chain reaches the mass are now evaluated against the local living player only, as in
-    /// vanilla; each player's own machine reports theirs.</item>
-    /// <item><b>Trigger zones entered by a teammate's proxy.</b> The host ignores such mass calls (the owner reports them),
-    /// but vanilla still marked a run-once zone as run, so the local player's own later entry never fired (their
-    /// location state was never recorded). Mass zones now ignore proxies altogether.</item>
-    /// <item><b>Delayed events.</b> A <c>UT_EventController</c> event with a delay that was started inside a location
-    /// chain keeps that player's scope when it fires later.</item>
-    /// </list>
-    /// </summary>
     internal static class MassScopes
     {
         private static readonly Dictionary<int, bool> _massChain = new Dictionary<int, bool>();
@@ -33,7 +16,6 @@ namespace ClimbTogether.Game.Entities
 
         public static int RadiusLocalTicks, ProxyZoneSkips, DelayedScoped;
 
-        // -------- does a chain reach the mass? --------
 
         internal static bool ReachesMass(Component c, params UnityEventBase[] events)
         {
@@ -74,7 +56,6 @@ namespace ClimbTogether.Game.Entities
                         if (m == "OnBlinkTeleport" && Chain(wf.onBlinkTeleport, depth + 1)) return true;
                         break;
                     case GameObject go:
-                        // SetActive on a mass object / goo trigger holder
                         if (m == "SetActive" && (go.GetComponentInChildren<DEN_DeathFloor>(true) != null || go.GetComponentInChildren<UT_GooTrigger>(true) != null)) return true;
                         break;
                 }
@@ -84,13 +65,11 @@ namespace ClimbTogether.Game.Entities
 
         internal static void Clear() { _massChain.Clear(); _delayed.Clear(); }
 
-        // -------- radii --------
 
-        /// <summary>Prefix: mass radii tick against the local living player only. False = vanilla skipped (handled).</summary>
         internal static bool RadiusPrefix(UT_PlayerTriggerRadius pr)
         {
             if (!Net.Active || pr == null || !ReachesMass(pr, pr.enterEvent, pr.exitEvent)) return true;
-            if (!ClimbTogether.Game.Interact.Doors.RadiusMayRun(pr)) return false;   // a host-gated door radius
+            if (!ClimbTogether.Game.Interact.Doors.RadiusMayRun(pr)) return false;
             if ((pr.runOnce && RHasRun(pr)) || CL_GameManager.gMan == null) return false;
             var me = ENT_Player.GetPlayer();
             var local = PlayerRegistry.Local;
@@ -118,9 +97,7 @@ namespace ClimbTogether.Game.Entities
             finally { if (scoped) MassGate.ExitLocation(); }
         }
 
-        // -------- zones --------
 
-        /// <summary>Prefix (Priority.Last): a teammate's proxy never runs a mass zone here (the owner reports it).</summary>
         internal static bool ZonePrefix(UT_TriggerZone tz, Collider other, bool enter)
         {
             if (!Net.Active || tz == null || other == null) return true;
@@ -131,7 +108,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        // -------- delayed UT_EventController events --------
 
         internal static void BeforePlay(UT_EventController.EventContainer c)
         {

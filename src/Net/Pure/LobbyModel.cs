@@ -4,42 +4,27 @@ using System.Text;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>What the host's gamemode screen shows (the lobby clients mirror).</summary>
     public enum LobbyScreen : byte
     {
-        /// <summary>No gamemode screen (gamemode list, other menus, or in a run).</summary>
         None = 0,
-        /// <summary>The gamemode's overview page (stats, leaderboard, New Game).</summary>
         Info = 1,
-        /// <summary>The new-game setup page: settings, trinkets &amp; bindings, PLAY / BACK.</summary>
         Setup = 2,
-        /// <summary>The host pressed PLAY; the run is loading.</summary>
         Starting = 3,
     }
 
-    /// <summary>One player in the lobby roster (host-side truth, broadcast to everyone).</summary>
     public struct LobbyMember
     {
         public byte Peer;
         public bool Ready;
-        /// <summary>The player has the setup screen open.</summary>
         public bool InScreen;
-        /// <summary>Score multiplier of the player's loadout (as the setup screen shows it); 0 = unknown.</summary>
         public float Mult;
     }
 
-    /// <summary>
-    /// The host's lobby snapshot: the screen, the gamemode, the host's world settings (gamemode setting ids such as
-    /// hardmode / ironknuckle / competitive), the host's choice of host-only bindings, and the roster.
-    /// Unity-free so it is unit-tested.
-    /// </summary>
     public sealed class LobbyState
     {
         public const int MaxList = 64, MaxName = 96, MaxMembers = 8;
 
-        /// <summary>Increments every time the host opens the setup page; readiness is per epoch.</summary>
         public uint Epoch;
-        /// <summary>Increments whenever the host's settings or host-only bindings change (ready players are reset).</summary>
         public uint SettingsRev;
         public LobbyScreen Screen;
         public string ModeAsset = "", ModeName = "";
@@ -101,7 +86,6 @@ namespace ClimbTogether.Networking
             return list;
         }
 
-        /// <summary>Change detection for the host's broadcast (everything but the roster).</summary>
         public string WorldSignature()
         {
             var sb = new StringBuilder();
@@ -119,13 +103,8 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Pure lobby rules shared by host and clients.</summary>
     public static class LobbyRules
     {
-        /// <summary>
-        /// The vanilla trinket budget (UI_TrinketPicker.SelectTrinket): trinket costs must not exceed one free pip plus
-        /// the cost of every chosen binding.
-        /// </summary>
         public static bool BudgetOk(IEnumerable<(bool binding, int cost)> picks, out int used, out int available)
         {
             used = 0; available = 1;
@@ -136,7 +115,6 @@ namespace ClimbTogether.Networking
             return used <= available;
         }
 
-        /// <summary>Ready count over the clients (the host is not counted: it presses PLAY).</summary>
         public static void Count(IReadOnlyList<LobbyMember> members, byte hostPeer, out int ready, out int clients)
         {
             ready = 0; clients = 0;
@@ -149,10 +127,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>
-    /// Host PLAY with players not ready: the first press warns, a second press within <see cref="Window"/> seconds
-    /// starts anyway.
-    /// </summary>
     public sealed class StartAnyway
     {
         public float Window = 8f;
@@ -160,7 +134,6 @@ namespace ClimbTogether.Networking
 
         public bool Armed(float now) => now <= _armedUntil;
 
-        /// <summary>True when the run may start now; false when this press only armed the warning.</summary>
         public bool Press(int ready, int clients, float now)
         {
             if (ready >= clients) { Disarm(); return true; }

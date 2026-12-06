@@ -3,10 +3,6 @@ using System.Linq;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>
-    /// Which trinkets/bindings each player may pick for themselves in a session, and which are the host's call.
-    /// Decided from the asset data (the perks a trinket grants), so modded or future content is classified too.
-    /// </summary>
     internal static class LoadoutRules
     {
         internal struct Rule { public bool HostOnly; public string Reason; }
@@ -26,7 +22,6 @@ namespace ClimbTogether.UI.Lobby
 
         private static Rule Compute(Trinket t)
         {
-            // Trinkets are always the player's own (items, pouches, perks on that player).
             if (!t.isBinding) return new Rule { Reason = "trinket: own items/perks" };
             var why = new List<string>();
             if (t.perksToGrant != null)
@@ -47,10 +42,6 @@ namespace ClimbTogether.UI.Lobby
             return new Rule { Reason = "only affects the player who picks it" };
         }
 
-        /// <summary>
-        /// In a session game flags are host-authoritative and replicated (World/FlagSync), and the host sets the flags of
-        /// every remote player's perks (Economy/Perks), so a perk flag affects every player.
-        /// </summary>
         private static string FlagReason(string flag)
         {
             switch (flag)

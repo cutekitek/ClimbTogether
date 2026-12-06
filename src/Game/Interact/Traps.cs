@@ -7,26 +7,11 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// ENV_BearTrap (a Denizen excluded from entity replication; owned here).
-    /// <list type="bullet">
-    /// <item><b>Trigger</b>: vanilla only snaps on the local player (GrabPlayer from its trigger). The victim's own
-    /// machine runs the snap, so the victim's owner takes the damage and the grapple. Remote player proxies never
-    /// trigger a trap (that would forward a second hit to the owner); non-player entities are grabbed on the host only.</item>
-    /// <item><b>Holder</b>: the snap is reported (client → host). The host arbitrates races (first grab wins, the loser
-    /// is released with a Deny) and relays; other peers show the trap shut (animation + grabEvent) without a grabbed
-    /// entity. Release (struggle, ClearGrapple, death) is reported the same way.</item>
-    /// <item><b>Damage / death</b>: every hit on a trap is relayed and re-applied under Suppress, so health converges
-    /// and a hit frees the victim on every peer; death is recorded in <see cref="WorldStates"/> for joiners.</item>
-    /// </list>
-    /// </summary>
     public static class Traps
     {
         internal static readonly AccessTools.FieldRef<ENV_BearTrap, bool> Grappling = AccessTools.FieldRefAccess<ENV_BearTrap, bool>("grappling");
 
-        /// <summary>Traps shown shut because another peer (or a host entity) is in them.</summary>
         private static readonly Dictionary<ENV_BearTrap, byte> _display = new Dictionary<ENV_BearTrap, byte>();
-        /// <summary>Host: trap id → grabbed peer (InvalidPeer = host-simulated entity).</summary>
         private static readonly Dictionary<NetId, byte> _holders = new Dictionary<NetId, byte>();
 
         public static int Grabs, Denies, Hits, Kills;
@@ -52,19 +37,17 @@ namespace ClimbTogether.Game.Interact
 
         private static bool IsLocalPlayer(GameEntity e) => e != null && e == ENT_Player.GetPlayer();
 
-        // ---------------- grab ----------------
 
-        /// <summary>ENV_BearTrap.TryGrabEntity prefix. True = run vanilla.</summary>
         internal static bool BeforeGrab(ENV_BearTrap trap, Transform t)
         {
             if (!Net.Active || Net.Suppressed || t == null) return true;
-            if (t.GetComponentInParent<RemotePlayerProxy>() != null) return false;     // the owner's machine snaps it
-            if (_display.ContainsKey(trap)) return false;                              // someone else is in it
+            if (t.GetComponentInParent<RemotePlayerProxy>() != null) return false;
+            if (_display.ContainsKey(trap)) return false;
             if (Net.IsClient)
             {
                 var hb = t.GetComponent<Hitbox>();
                 var e = hb != null ? hb.GetGameEntity() : null;
-                if (!IsLocalPlayer(e)) return false;                                   // entities: host only
+                if (!IsLocalPlayer(e)) return false;
             }
             return true;
         }
@@ -95,7 +78,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ---------------- release ----------------
 
         internal struct ReleaseState { public bool Was; public bool Local; public bool Entity; }
 
@@ -122,7 +104,6 @@ namespace ClimbTogether.Game.Interact
             else if (s.Local) Net.Send(new TrapEvent { Id = id, Kind = TrapEventKind.Release, Peer = Net.LocalPeer }, Target.Host);
         }
 
-        /// <summary>Opens a trap shown shut for someone else (fires releaseEvent, recovery timer, animation).</summary>
         private static void ApplyRelease(ENV_BearTrap trap)
         {
             if (trap == null) return;
@@ -135,9 +116,7 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ---------------- damage / kill ----------------
 
-        /// <summary>ENV_BearTrap.Damage prefix: report a local hit (vanilla still runs locally).</summary>
         internal static void BeforeDamage(ENV_BearTrap trap, Damageable.DamageInfo info)
         {
             if (!Net.Active || Net.Suppressed || info == null || trap.dead || !StaticIds.TryGet(trap.transform, out var id)) return;
@@ -149,7 +128,6 @@ namespace ClimbTogether.Game.Interact
             else Net.Send(m, Target.Host);
         }
 
-        /// <summary>ENV_BearTrap.Kill postfix.</summary>
         internal static void AfterKill(ENV_BearTrap trap, bool wasDead)
         {
             if (!Net.Active || wasDead || !trap.dead) return;
@@ -159,7 +137,6 @@ namespace ClimbTogether.Game.Interact
             Net.Send(new TrapEvent { Id = id, Kind = TrapEventKind.Kill, Peer = Net.LocalPeer }, Net.IsHost ? Target.Others : Target.Host);
         }
 
-        // ---------------- network ----------------
 
         private static void OnEvent(TrapEvent m, MessageContext ctx)
         {
@@ -170,7 +147,7 @@ namespace ClimbTogether.Game.Interact
             switch (m.Kind)
             {
                 case TrapEventKind.Grab:
-                    if (m.Peer == Net.LocalPeer || trap.grabbedEntity != null) return;   // ours, or we race (host will Deny us)
+                    if (m.Peer == Net.LocalPeer || trap.grabbedEntity != null) return;
                     SetDisplay(trap, m.Peer);
                     break;
                 case TrapEventKind.Deny:

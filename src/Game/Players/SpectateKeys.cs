@@ -3,12 +3,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Spectator / killcam keys (config section [Spectator], bindable in the F7 KEY BINDINGS tab). Up to three keys per
-    /// action, the defaults are the keys that were hard-coded before 0.3.12: next = left mouse / E / ']', previous = right
-    /// mouse / Q / '[', skip the killcam = Space (any next / previous key skips it too). None = unused slot.
-    /// Bound on first use (no module needs to call Bind), so the entries exist in the config file once the UI starts.
-    /// </summary>
     internal static class SpectateKeys
     {
         public static ConfigEntry<KeyCode>[] Next, Prev;
@@ -48,7 +42,6 @@ namespace ClimbTogether.Game.Players
             return false;
         }
 
-        /// <summary>Keys are ignored while the mod's window, a key capture or the chat input has the keyboard.</summary>
         private static bool Blocked => UI.UiInput.Capturing || UI.KeyBinds.BlocksHotkeys;
 
         public static bool NextDown() { Ensure(); return Logged("next teammate", !Blocked && AnyDown(Next, NextDefaults)); }

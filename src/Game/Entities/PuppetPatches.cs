@@ -9,13 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Puppet mode: on a machine that does not simulate an entity, its decision logic does not run.
-    /// One prefix over the per-frame / collision / animation-event entry points declared on AIGameEntity, Denizen,
-    /// DEN_BasicDenizen and every replicated DEN_* type. Base-class methods are reached only through the outermost
-    /// override (skipped as a whole), so a single authority check per entry point covers the whole chain.
-    /// Presentation (pose, animator, tongue/turret/tendril visuals) is driven by <see cref="EntityNet"/>.
-    /// </summary>
     [HarmonyPatch]
     internal static class PuppetSkipPatch
     {
@@ -34,7 +27,6 @@ namespace ClimbTogether.Game.Entities
                 foreach (var m in t.GetMethods(F))
                 {
                     if (m.IsAbstract || m.IsGenericMethodDefinition || m.GetMethodBody() == null) continue;
-                    // DEN_Barnacle and DEN_VentThing run their AI in LateUpdate
                     bool barnacleLate = m.Name == "LateUpdate" && (typeof(DEN_Barnacle).IsAssignableFrom(t) || typeof(DEN_VentThing).IsAssignableFrom(t));
                     if (!Names.Contains(m.Name) && !barnacleLate) continue;
                     n++;
@@ -47,7 +39,6 @@ namespace ClimbTogether.Game.Entities
         private static bool Prefix(object __instance) => !(__instance is GameEntity ge) || !EntityNet.IsPuppet(ge);
     }
 
-    /// <summary>Movement modules report the replicated walking/grounded flags on puppets (drives the animator).</summary>
     [HarmonyPatch]
     internal static class MovementAnimPatch
     {
@@ -76,10 +67,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>
-    /// DenizenAttackModule_Basic.AttackClass: authority broadcasts attack starts; puppets never run attack logic
-    /// (an animation event or a stale coroutine must not hit the local player from a puppet).
-    /// </summary>
     [HarmonyPatch]
     internal static class AttackPatches
     {
@@ -113,7 +100,6 @@ namespace ClimbTogether.Game.Entities
             Net.Send(new EntityAttackMsg { Id = net.Id, Attack = (byte)idx }, Target.Others, Delivery.Reliable);
         }
 
-        /// <summary>Puppet side of <see cref="EntityAttackMsg"/>: animator trigger + attack sound.</summary>
         internal static void Play(EntityNet net, int idx)
         {
             var basic = net.Entity as DEN_BasicDenizen;
@@ -128,7 +114,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>DEN_Turret.Shoot: never on puppets (damage is the authority's), shot broadcast as an event.</summary>
     [HarmonyPatch(typeof(DEN_Turret), nameof(DEN_Turret.Shoot))]
     internal static class TurretShootPatch
     {
@@ -143,10 +128,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>
-    /// Ticks: a host tick that leaps onto a remote player's proxy hands authority to that player, who attaches it
-    /// locally (camera-relative, drain damage on the real ENT_Player). Detaching gives authority back.
-    /// </summary>
     [HarmonyPatch]
     internal static class TickPatches
     {

@@ -4,15 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions for the per-player trinket pouch (reached through <see cref="ReachDev.Run"/>).
-    /// <list type="bullet">
-    /// <item><c>pouches</c>: this player's extra bag pouches, the run flag <c>haspickedup_i4pouch</c> (the vanilla
-    /// UT_SpawnChance gate of the placed pouch) and the world pouches nearby with their ids.</item>
-    /// <item><c>itemdata [prefab]</c>: an item asset's pickup flag, tags and hand item.</item>
-    /// <item><c>takepouch</c>: pick up the nearest world pouch into a hand, like the interact key (the pouch is used at once).</item>
-    /// </list>
-    /// </summary>
     internal static class PouchDev
     {
         public const string Prefab = "Item_Trinket_Pouch";
@@ -47,7 +38,6 @@ namespace ClimbTogether.Dev
             return $"pouches={pouches} flag {Flag}={flag} world:{(sb.Length == 0 ? " none" : sb.ToString())}";
         }
 
-        /// <summary>The asset item's pickup flag and tags (which items set the pouch's spawn gate flag?).</summary>
         private static string ItemData(string prefab)
         {
             var io = CL_AssetManager.GetItemObjectPrefab(prefab);
@@ -72,7 +62,7 @@ namespace ClimbTogether.Dev
             var id = best.GetComponent<NetObject>()?.Id.ToString() ?? "-";
             var hand = p.hands[0].GetHandItem() == null ? p.hands[0] : p.hands[1];
             Inventory.instance.AddItemToHand(best.itemData, hand);
-            if (best.itemData.inventory != null) best.gameObject.SetActive(false);   // like ENT_Player.Interact
+            if (best.itemData.inventory != null) best.gameObject.SetActive(false);
             return $"takepouch: {id} -> {(best.itemData.inventory != null ? "taken" : "refused")}";
         }
     }

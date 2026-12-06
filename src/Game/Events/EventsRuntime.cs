@@ -7,30 +7,19 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Events
 {
-    /// <summary>
-    /// Shared state + reflection accessors for the Events workstream. Every accessor is resolved defensively: a missing
-    /// member after a game update only disables the feature that needs it (logged once), it never throws from a cctor.
-    /// </summary>
     internal static class EventsRuntime
     {
-        // ---------------------------------------------------------------- client "allow" gates
-        // Clients never start/stop events on their own while Net.Active. These depths open the gate only for the
-        // exact operation that applies a host message (Net.Suppressed alone is not enough: module code that runs
-        // inside an applied start must still be blocked).
-        internal static SessionEvent AllowStartOf;   // client: the asset whose start is being applied
-        internal static int AllowStop;               // client: applying a host stop / stop-all
+        internal static SessionEvent AllowStartOf;
+        internal static int AllowStop;
 
-        /// <summary>&gt;0 while presentation side effects must be skipped (late start of an in-progress event on join/resync).</summary>
         internal static int SilentDepth;
         internal static bool Silent => SilentDepth > 0;
-        /// <summary>Clones whose first UpdateEvent runs silently (catch-up of advanced timers).</summary>
         internal static readonly HashSet<SessionEvent> SilentFirstUpdate = new HashSet<SessionEvent>();
 
-        // ---------------------------------------------------------------- live event bookkeeping (both roles)
         internal sealed class LiveInfo
         {
             public string Id, Asset;
-            public double StartTime;   // Net.Time at start (host clock)
+            public double StartTime;
             public ushort Level;
             public byte TriggerPeer;
         }
@@ -47,11 +36,9 @@ namespace ClimbTogether.Game.Events
             _assetCache = null;
         }
 
-        // ---------------------------------------------------------------- CL_EventManager private statics
         private static readonly FieldInfo F_currentEventDict = Field(typeof(CL_EventManager), "currentEventDict");
         private static readonly FieldInfo F_previousEventDict = Field(typeof(CL_EventManager), "previousEventDict");
 
-        /// <summary>id → live clone (the game's own dictionary; re-read every call because CL_EventManager.Start replaces it).</summary>
         internal static Dictionary<string, SessionEvent> LiveDict => F_currentEventDict?.GetValue(null) as Dictionary<string, SessionEvent>;
         internal static Dictionary<string, SessionEvent> PreviousDict => F_previousEventDict?.GetValue(null) as Dictionary<string, SessionEvent>;
 
@@ -63,7 +50,6 @@ namespace ClimbTogether.Game.Events
             return d != null && id != null && d.TryGetValue(id, out var se) ? se : null;
         }
 
-        // ---------------------------------------------------------------- SessionEvent / module internals
         internal static readonly AccessTools.FieldRef<SessionEventModule, SessionEvent> ModuleEvent = Ref<SessionEventModule, SessionEvent>("sessionEvent");
         internal static readonly AccessTools.FieldRef<SessionEvent, M_Level> StartLevel = Ref<SessionEvent, M_Level>("startLevel");
         internal static readonly AccessTools.FieldRef<SessionEvent, M_Subregion> StartSubregion = Ref<SessionEvent, M_Subregion>("startSubregion");
@@ -71,7 +57,6 @@ namespace ClimbTogether.Game.Events
 
         internal static SessionEvent EventOf(SessionEventModule m) => m != null && ModuleEvent != null ? ModuleEvent(m) : null;
 
-        // ---------------------------------------------------------------- helpers
         internal static string CleanName(string n)
         {
             if (string.IsNullOrEmpty(n)) return n ?? "";
@@ -86,10 +71,8 @@ namespace ClimbTogether.Game.Events
         internal static M_Level LevelFromId(ushort id)
             => id != LevelSpace.NoLevel && LevelSpace.TryGetLevel(id, out var t) ? t.GetComponent<M_Level>() : null;
 
-        /// <summary>Is the game scene ready for event application (event manager + local player exist)?</summary>
         internal static bool GameReady => CL_GameManager.gMan != null && CL_GameManager.gMan.localPlayer != null && ENT_Player.playerObject != null;
 
-        // ---------------------------------------------------------------- asset lookup (client side resolution of host ids)
         private static Dictionary<string, SessionEvent> _assetCache;
         private static Dictionary<string, SessionEvent> _assetByName;
 
@@ -114,19 +97,17 @@ namespace ClimbTogether.Game.Events
                 if (db?.sessionEvents != null) foreach (var se in db.sessionEvents) AddAsset(se);
             }
             catch (Exception e) { CtLog.Debug("Events: asset database not ready: " + e.Message); }
-            // Event assets referenced only from region/subregion lists are not in the database: include every loaded one.
             try { foreach (var se in Resources.FindObjectsOfTypeAll<SessionEvent>()) AddAsset(se); }
             catch (Exception e) { CtLog.Debug("Events: FindObjectsOfTypeAll<SessionEvent> failed: " + e.Message); }
         }
 
         private static void AddAsset(SessionEvent se)
         {
-            if (se == null || se.name == null || se.name.EndsWith("(Clone)", StringComparison.Ordinal)) return; // live clones are not assets
+            if (se == null || se.name == null || se.name.EndsWith("(Clone)", StringComparison.Ordinal)) return;
             if (!string.IsNullOrEmpty(se.id) && !_assetCache.ContainsKey(se.id)) _assetCache[se.id] = se;
             if (!_assetByName.ContainsKey(se.name)) _assetByName[se.name] = se;
         }
 
-        // ---------------------------------------------------------------- audio clip lookup (announcements mirrored by name)
         private static Dictionary<string, AudioClip> _clipCache;
 
         internal static AudioClip FindClip(string name)
@@ -151,7 +132,6 @@ namespace ClimbTogether.Game.Events
 
         internal static void ClearCaches() { _assetCache = null; _assetByName = null; _clipCache = null; }
 
-        // ---------------------------------------------------------------- reflection helpers
         internal static FieldInfo Field(Type t, string name)
         {
             var f = t == null ? null : AccessTools.Field(t, name);

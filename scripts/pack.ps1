@@ -1,5 +1,3 @@
-# Builds Release and zips a Thunderstore package into dist/ClimbTogether-<version>.zip.
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/pack.ps1 [-SkipBuild]
 param([switch]$SkipBuild)
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +8,6 @@ $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 $version = $manifest.version_number
 $name = $manifest.name
 
-# Keep the three version numbers in step: manifest, csproj <Version>, Plugin.Version.
 $csproj = Get-Content (Join-Path $root 'ClimbTogether.csproj') -Raw
 if ($csproj -match '<Version>([^<]+)</Version>' -and $Matches[1] -ne $version) {
     Write-Warning "csproj Version $($Matches[1]) != manifest version $version"

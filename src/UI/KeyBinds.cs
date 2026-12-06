@@ -9,16 +9,13 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>One bindable action of the mod: 1..3 key slots, each a <c>ConfigEntry&lt;KeyCode&gt;</c>.</summary>
     internal sealed class KeyAction
     {
         public string Id, Label, Help, Group;
         public Func<ConfigEntry<KeyCode>>[] Entries;
         public KeyCode[] Defaults;
         public bool CanUnbind = true;
-        /// <summary>Only read while the game ignores its own input (spectating): the game's bindings are not a conflict.</summary>
         public bool IgnoresGameBinds;
-        /// <summary>Keys this action refuses (e.g. left mouse for the menu key: every click in the window would close it).</summary>
         public HashSet<int> Forbidden = new HashSet<int>();
         public string ForbiddenWhy;
 
@@ -31,13 +28,6 @@ namespace ClimbTogether.UI
         }
     }
 
-    /// <summary>
-    /// Every key the mod reads, its bindings and the key capture of the KEY BINDINGS tab (<see cref="KeyBindsTab"/>; rules
-    /// in <see cref="KeyBindModel"/>). All of the mod's hotkeys are read through <see cref="Down"/> / <see cref="Held"/>:
-    /// they are quiet while a slot waits for a key (and the frame after, so the captured key does not also fire its
-    /// action), and the dev action <c>presskey</c> can simulate a press (quiet test instances have no keyboard).
-    /// Changes go straight into the BepInEx config entries (saved at once, read every frame, so they apply immediately).
-    /// </summary>
     internal static class KeyBinds
     {
         private static List<KeyAction> _actions;
@@ -50,13 +40,10 @@ namespace ClimbTogether.UI
         public static string LastMessage = "";
         public static float LastMessageTime;
 
-        /// <summary>A slot waits for a key.</summary>
         public static bool Capturing => CaptureAction != null;
 
-        /// <summary>Hotkeys are off: capturing, or the frame right after a capture ended.</summary>
         public static bool BlocksHotkeys => Capturing || Time.frameCount <= _blockUntilFrame;
 
-        // ------------------------------------------------------------------ registry
 
         public static IReadOnlyList<KeyAction> Actions
         {
@@ -99,17 +86,15 @@ namespace ClimbTogether.UI
             menu.Forbidden.Add((int)KeyCode.Mouse0);
             menu.Forbidden.Add((int)KeyCode.Mouse1);
             menu.ForbiddenWhy = "the left / right mouse button can't open the menu (every click in it would close it)";
-            foreach (var a in _actions) if (a.Group == "SPECTATING") a.IgnoresGameBinds = true;   // the dead player's input is locked
+            foreach (var a in _actions) if (a.Group == "SPECTATING") a.IgnoresGameBinds = true;
         }
 
-        /// <summary>The game's own actions on this key ("" = none, or the action is only read while the game ignores input).</summary>
         public static string GameConflict(KeyAction a, KeyCode key) => a == null || a.IgnoresGameBinds ? "" : GameBindings.Describe(key);
 
         private static ConfigEntry<KeyCode> Slot(ConfigEntry<KeyCode>[] a, int i) => a != null && i < a.Length ? a[i] : null;
 
         public static KeyAction Find(string id) => Actions.FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>The "skip the killcam" key may be the same as a spectate key: during the killcam those only skip it.</summary>
         internal static bool MayShare(string a, string b) => a == "skip" && (b == "next" || b == "prev");
 
         public static List<KeySlot> Snapshot()
@@ -120,11 +105,9 @@ namespace ClimbTogether.UI
             return l;
         }
 
-        /// <summary>Labels of other mod actions using this key.</summary>
         public static List<string> ModConflicts(KeyAction a, KeyCode key) =>
             KeyBindModel.ConflictingActions(Snapshot(), a.Id, (int)key, MayShare).Select(id => Find(id)?.Label ?? id).ToList();
 
-        // ------------------------------------------------------------------ changes
 
         private static void Say(string s)
         {
@@ -132,7 +115,6 @@ namespace ClimbTogether.UI
             CtLog.Info("[Keys] " + s);
         }
 
-        /// <summary>Binds a key (None = unbind). Same-action duplicates are cleared; conflicts with other actions are warned.</summary>
         public static string Set(KeyAction a, int slot, KeyCode key)
         {
             if (a == null || slot < 0 || slot >= a.SlotCount) return "no such slot";
@@ -145,7 +127,7 @@ namespace ClimbTogether.UI
             foreach (var c in changed)
             {
                 var e = Find(c.Action)?.Entries[c.Slot]?.Invoke();
-                if (e != null) e.Value = (KeyCode)c.Key;   // BepInEx saves the config file on set
+                if (e != null) e.Value = (KeyCode)c.Key;
             }
             string msg = $"{a.Label}{SlotName(a, slot)} = {Name(key)} (was {Name(old)})";
             if (changed.Count > 1) msg += "; removed from its other slot";
@@ -197,7 +179,6 @@ namespace ClimbTogether.UI
 
         private static string SlotName(KeyAction a, int slot) => a.SlotCount > 1 ? $" (key {slot + 1})" : "";
 
-        // ------------------------------------------------------------------ capture
 
         public static void StartCapture(KeyAction a, int slot)
         {
@@ -217,10 +198,9 @@ namespace ClimbTogether.UI
         private static void EndCapture()
         {
             CaptureAction = null; CaptureSlot = -1;
-            _blockUntilFrame = Time.frameCount + 1;   // the captured key is still "down" this frame
+            _blockUntilFrame = Time.frameCount + 1;
         }
 
-        /// <summary>Per frame (UiModule.Update, before the hotkeys): the capture takes the first key / mouse button pressed.</summary>
         public static void Update()
         {
             if (!Capturing) return;
@@ -240,7 +220,6 @@ namespace ClimbTogether.UI
             }
         }
 
-        /// <summary>Keyboard keys and mouse buttons 0..6 (no joystick buttons: the config is per KeyCode, and pads use Rewired).</summary>
         private static KeyCode[] PollKeys()
         {
             var l = new List<KeyCode>();
@@ -252,12 +231,10 @@ namespace ClimbTogether.UI
             return l.ToArray();
         }
 
-        // ------------------------------------------------------------------ reading keys
 
         private static readonly Dictionary<KeyCode, int> _simDown = new Dictionary<KeyCode, int>();
         private static readonly Dictionary<KeyCode, float> _simHeld = new Dictionary<KeyCode, float>();
 
-        /// <summary>Dev: the key counts as pressed in the next frame (and held for <paramref name="hold"/> s).</summary>
         public static void Simulate(KeyCode k, float hold)
         {
             _simDown[k] = Time.frameCount + 1;
@@ -278,13 +255,10 @@ namespace ClimbTogether.UI
             try { return Input.GetKey(k); } catch { return false; }
         }
 
-        /// <summary>A mod hotkey went down this frame (false while a key is being captured).</summary>
         public static bool Down(KeyCode k) => !BlocksHotkeys && RawDown(k);
 
-        /// <summary>A mod hotkey is held (false while a key is being captured).</summary>
         public static bool Held(KeyCode k) => !BlocksHotkeys && RawHeld(k);
 
-        // ------------------------------------------------------------------ names
 
         public static string Name(KeyCode k)
         {
@@ -308,7 +282,6 @@ namespace ClimbTogether.UI
             }
         }
 
-        /// <summary>Parses a KeyCode name (case-insensitive), "none" or a number.</summary>
         public static bool TryParse(string s, out KeyCode k)
         {
             k = KeyCode.None;
@@ -319,7 +292,6 @@ namespace ClimbTogether.UI
         }
     }
 
-    /// <summary>The game's own bindings (Rewired, player 0) of a key, for the conflict warning. Cached for 2 s.</summary>
     internal static class GameBindings
     {
         private static Dictionary<KeyCode, List<string>> _map;
@@ -352,7 +324,7 @@ namespace ClimbTogether.UI
             {
                 if (map0 == null || !map0.enabled) continue;
                 foreach (var aem in map0.AllMaps)
-                    Add((KeyCode)(int)aem.keyboardKeyCode, Rewired.ReInput.mapping.GetAction(aem.actionId)?.name);   // Rewired KeyboardKeyCode = UnityEngine.KeyCode values
+                    Add((KeyCode)(int)aem.keyboardKeyCode, Rewired.ReInput.mapping.GetAction(aem.actionId)?.name);
             }
             foreach (var map0 in rp.controllers.maps.GetAllMaps(Rewired.ControllerType.Mouse))
             {

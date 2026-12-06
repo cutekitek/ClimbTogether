@@ -4,19 +4,12 @@ using Steamworks;
 
 namespace ClimbTogether.Networking.Transport
 {
-    /// <summary>
-    /// Steam rich presence for the co-op session: "connect" (so friends get "Join game"), and the
-    /// steam_player_group keys (party display). The game's <c>SteamManager.UpdateRichPresence</c> calls
-    /// <c>SteamFriends.ClearRichPresence()</c> whenever its own presence version changes, wiping these keys,
-    /// so <see cref="SteamRichPresencePatch"/> re-applies them in a postfix.
-    /// </summary>
     public static class SteamPresence
     {
         internal static ulong HostSteamId, LobbyId;
         internal static int GroupSize;
         internal static bool Dirty;
 
-        /// <summary>Connect string friends' clients will receive ("+connect_lobby id", or the host SteamID64).</summary>
         public static string ConnectString =>
             LobbyId != 0 ? "+connect_lobby " + LobbyId : HostSteamId != 0 ? "+connect_lobby " + HostSteamId : null;
 
@@ -37,11 +30,6 @@ namespace ClimbTogether.Networking.Transport
         }
     }
 
-    /// <summary>
-    /// Postfix on the game's private <c>SteamManager.UpdateRichPresence()</c> (runs every frame from
-    /// <c>SteamManager.Update</c>; it only touches Steam when <c>lastRichPresenceVersion</c> changes).
-    /// Falls through untouched in single player: nothing is set unless a session published presence.
-    /// </summary>
     [HarmonyPatch(typeof(SteamManager), "UpdateRichPresence")]
     internal static class SteamRichPresencePatch
     {
@@ -54,7 +42,7 @@ namespace ClimbTogether.Networking.Transport
         {
             if (!SteamManager.connected) return;
             int v = VersionRef(__instance);
-            bool wiped = v != _seenVersion; // the original just ran ClearRichPresence()
+            bool wiped = v != _seenVersion;
             _seenVersion = v;
             if (!SteamPresence.Dirty && !(wiped && _applied)) return;
             SteamPresence.Dirty = false;

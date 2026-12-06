@@ -6,20 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Contact attacks against remote players.
-    /// <para>Charge / ram attacks hit in a collision callback on the attacker's rigidbody:
-    /// <c>DenizenAttackModule_Basic.OnCollisionEnter</c> (Denizen_Drone_Core, Pulser and every modular charger),
-    /// <c>DEN_BasicFlier.OnCollisionEnter</c> (melee dive), <c>DEN_Drone</c> / <c>DEN_Bloodbug.OnCollisionEnter</c>. The
-    /// local player is hit through its CharacterController / physics capsule. A <see cref="RemotePlayerProxy"/> only has
-    /// a TRIGGER capsule (so AI overlap and sight queries find it without it blocking anything), and a trigger never
-    /// produces OnCollisionEnter: the host's drones flew through clients and never damaged them (Core play test).</para>
-    /// <para>Fix: every proxy also gets a solid capsule that can only touch denizen layers
-    /// (<c>includeLayers</c> = layers of the replicated entities' colliders, <c>excludeLayers</c> = everything else), so a
-    /// charging denizen bumps into the remote player exactly like into the local one and the vanilla hit code runs on the
-    /// proxy (damage and push are forwarded by the proxy, knock-off / grip damage by <see cref="GripForward"/>). Props,
-    /// the world, the local player and level triggers are unaffected (no Rigidbody on the proxy, nothing else included).</para>
-    /// </summary>
     internal static class ProxyContact
     {
         private sealed class Body : MonoBehaviour { public CapsuleCollider Solid; public CapsuleCollider Source; public float NextCheck; }
@@ -31,7 +17,6 @@ namespace ClimbTogether.Game.Entities
 
         internal static int EntityMask => _entityMask;
 
-        /// <summary>Module Update: keep the mask and the proxies' contact capsules current.</summary>
         internal static void Tick()
         {
             if (!Net.Active) return;
@@ -83,7 +68,7 @@ namespace ClimbTogether.Game.Entities
             CapsuleCollider src = null;
             foreach (var c in proxy.GetComponents<CapsuleCollider>()) if (c != null) { src = c; break; }
             if (src == null) return;
-            if (!src.isTrigger) return; // queriesHitTriggers off: the proxy capsule is already solid
+            if (!src.isTrigger) return;
             b = proxy.gameObject.AddComponent<Body>();
             b.Source = src;
             b.Solid = proxy.gameObject.AddComponent<CapsuleCollider>();
@@ -104,8 +89,6 @@ namespace ClimbTogether.Game.Entities
             b.Solid.height = b.Source.height; b.Solid.radius = b.Source.radius; b.Solid.center = b.Source.center; b.Solid.direction = b.Source.direction;
             if (Time.time < b.NextCheck) return;
             b.NextCheck = Time.time + 0.2f;
-            // Only while a denizen simulated here is close: a dead / spectating teammate is not in the world, and loose
-            // props sharing a denizen layer (Interactable) are not pushed around by a remote player standing still.
             var p = AIPlayer.ForEntity(b.GetComponent<GameEntity>());
             bool on = (p == null || p.Alive) && DenizenNear(b.transform.position, NearRadius);
             if (b.Solid.enabled != on) b.Solid.enabled = on;

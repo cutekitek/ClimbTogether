@@ -5,9 +5,7 @@ using HarmonyLib;
 
 namespace ClimbTogether.UI.Lobby
 {
-    // Gamemode lobby patches. Every one falls through to vanilla when !Net.Active (single player unchanged).
 
-    /// <summary>The setup page's PLAY: READY / UNREADY on clients; on the host, waits for the clients' READY.</summary>
     [HarmonyPatch(typeof(UI_GamemodeScreen_Panel), nameof(UI_GamemodeScreen_Panel.LoadGamemode))]
     internal static class Patch_GamemodePanel_LoadGamemode
     {
@@ -16,14 +14,13 @@ namespace ClimbTogether.UI.Lobby
             if (!Net.Active) return true;
             if (Net.IsClient) { LobbyClient.ToggleReady(); return false; }
             if (!LobbyHost.AllowPlay()) return false;
-            Game.World.ProgressionGuards.MenuChoicesSave = true; // the vanilla SaveStats right after (settings, loadout)
+            Game.World.ProgressionGuards.MenuChoicesSave = true;
             return true;
         }
 
         private static void Finalizer() => Game.World.ProgressionGuards.MenuChoicesSave = false;
     }
 
-    /// <summary>Clients never load a gamemode scene from the menu (the host starts runs; "Continue" too).</summary>
     [HarmonyPatch(typeof(UI_GamemodeScreen), nameof(UI_GamemodeScreen.LoadGamemode))]
     internal static class Patch_GamemodeScreen_LoadGamemode
     {
@@ -47,7 +44,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    /// <summary>"New game" deletes the single-player saved run of that mode; a client mirroring the host must not.</summary>
     [HarmonyPatch(typeof(UI_GamemodeScreen), nameof(UI_GamemodeScreen.DeleteGamemodeSave))]
     internal static class Patch_GamemodeScreen_DeleteGamemodeSave
     {
@@ -64,7 +60,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    /// <summary>Client BACK on the setup page (also Escape via UI_CloseButtonOnBack).</summary>
     [HarmonyPatch(typeof(UI_GamemodeScreen_Panel), nameof(UI_GamemodeScreen_Panel.CloseSettingsPanel))]
     internal static class Patch_GamemodePanel_CloseSettingsPanel
     {
@@ -83,7 +78,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    /// <summary>A client opening another gamemode leaves the host's lobby.</summary>
     [HarmonyPatch(typeof(UI_GamemodeScreen), nameof(UI_GamemodeScreen.Initialize))]
     internal static class Patch_GamemodeScreen_Initialize
     {
@@ -94,7 +88,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    // ---------------------------------------------------------------- settings: host-authoritative, read-only on clients
 
     internal static class SettingRows
     {
@@ -138,13 +131,11 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    // ---------------------------------------------------------------- trinkets & bindings
 
     internal static class PickerRules
     {
         internal static M_Gamemode Mode(UI_TrinketPicker p) => p != null && p.parentPanel != null ? p.parentPanel.GetGamemode() : null;
 
-        /// <summary>Client: host-only bindings show the host's choice (selected or not) instead of the local one.</summary>
         internal static void ApplyHostOnly(UI_TrinketPicker picker)
         {
             var remote = LobbyClient.Remote;
@@ -186,10 +177,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    /// <summary>
-    /// Client in a session: the picker saves its selection (which shows the host's host-only bindings) into the
-    /// client's save. Keep the client's own single-player choice for host-only bindings instead.
-    /// </summary>
     [HarmonyPatch(typeof(StatManager.SaveData), nameof(StatManager.SaveData.SetGamemodeTrinkets))]
     internal static class Patch_SaveData_SetGamemodeTrinkets
     {
@@ -203,7 +190,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    /// <summary>Descriptions say who a binding applies to (sessions with other players only).</summary>
     [HarmonyPatch(typeof(UI_TrinketPicker), nameof(UI_TrinketPicker.ShowTrinketDescription))]
     internal static class Patch_TrinketPicker_ShowTrinketDescription
     {
@@ -218,7 +204,6 @@ namespace ClimbTogether.UI.Lobby
         }
     }
 
-    // ---------------------------------------------------------------- run start (client)
 
     [HarmonyPatch(typeof(M_Gamemode), nameof(M_Gamemode.StartFreshGamemode))]
     internal static class Patch_M_Gamemode_StartFreshGamemode
@@ -232,14 +217,13 @@ namespace ClimbTogether.UI.Lobby
         private static void Finalizer() => LobbyClient.InFreshStart = false;
     }
 
-    /// <summary>Client run start: the loadout read by StartFreshGamemode (own picks + the host's host-only bindings).</summary>
     [HarmonyPatch(typeof(StatManager.SaveData), nameof(StatManager.SaveData.GetGamemodeTrinkets))]
     internal static class Patch_SaveData_GetGamemodeTrinkets
     {
         private static void Postfix(ref List<string> __result)
         {
             if (!LobbyClient.InFreshStart || !Net.IsClient) return;
-            LobbyClient.InFreshStart = false; // once per run start
+            LobbyClient.InFreshStart = false;
             __result = LobbyClient.EffectiveLoadout(__result, LobbyClient.FreshMode);
         }
     }

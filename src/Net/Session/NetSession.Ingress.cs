@@ -3,10 +3,8 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking.Session
 {
-    /// <summary>Receive path: transport events, packet parsing, ingress validation, control messages.</summary>
     public sealed partial class NetSession
     {
-        // ───────────────────────── transport events ─────────────────────────
 
         private void OnTransportConnected(int conn)
         {
@@ -37,7 +35,6 @@ namespace ClimbTogether.Networking.Session
         {
             if (!_remotes.TryGetValue(conn, out var r))
             {
-                // Client: the connection attempt itself failed (no Connected event ever arrived).
                 if (!_isHost && _state == SessionState.Connecting && _hostRemote == null) Fail($"Could not connect to {_joinAddress}: {reason}");
                 return;
             }
@@ -55,13 +52,11 @@ namespace ClimbTogether.Networking.Session
             try { ParsePacket(r, data); }
             catch (Exception e)
             {
-                // A handler bug must not tear down the connection; MessageBus already isolates handlers, so this is framing.
                 CtLog.Error($"Packet from connection {conn} failed", e);
                 Malformed(r, "exception while parsing");
             }
         }
 
-        // ───────────────────────── parsing ─────────────────────────
 
         private void ParsePacket(Remote r, ArraySegment<byte> data)
         {
@@ -113,7 +108,6 @@ namespace ClimbTogether.Networking.Session
                 if (_isHost) HostHandle(r, ctx, id, data.Array, offset, (int)len, delivery);
                 else ClientHandle(ctx, id, data.Array, offset, (int)len, delivery);
 
-                // A handler may have ended the session or dropped this peer.
                 if (_transport == null || !_remotes.ContainsKey(r.Conn)) return;
             }
         }
@@ -121,13 +115,12 @@ namespace ClimbTogether.Networking.Session
         private void HostHandle(Remote r, in BlockContext ctx, ushort id, byte[] buf, int offset, int len, Delivery delivery)
         {
             if (CoreIds.IsControl(id)) { HostControl(r, id, buf, offset, len); return; }
-            if (r.Info == null) return; // nothing but Hello before the handshake
+            if (r.Info == null) return;
             if (!MessageRegistry.TryGetAttribute(id, out var attr)) { Stats.DroppedUnknown++; return; }
             if (attr.HostOnly) { Stats.DroppedHostOnly++; return; }
             if (attr.RateLimit > 0 && !r.Rate.Allow(id, attr.RateLimit, _opt.Clock())) { Stats.DroppedRateLimited++; return; }
             Stats.MessageIn(id, len);
 
-            // Relay to every other recipient with the original context (sender, target, time).
             foreach (var other in _remotes.Values)
             {
                 if (other == r || other.Info == null) continue;
@@ -186,7 +179,6 @@ namespace ClimbTogether.Networking.Session
             }
         }
 
-        // ───────────────────────── control messages: host side ─────────────────────────
 
         private void HostControl(Remote r, ushort id, byte[] buf, int offset, int len)
         {
@@ -219,7 +211,7 @@ namespace ClimbTogether.Networking.Session
                     return;
                 }
                 default:
-                    return; // host-only control ids from a client: ignore
+                    return;
             }
         }
 
@@ -232,8 +224,6 @@ namespace ClimbTogether.Networking.Session
             if (m.Schema != schema) { RejectHandshake(r, $"Mod build mismatch (message schema {m.Schema:X8} vs host {schema:X8}). Use the exact same ClimbTogether build."); return; }
             if (_state != SessionState.Hosting) { RejectHandshake(r, "The host is not accepting players right now."); return; }
 
-            // The same player reconnecting (crash, lost connection) before its old connection timed out: the old one is
-            // stale. Same Steam id; without Steam the same name, if the old connection has been silent for 2 s.
             string wanted = SanitizeName(m.Name);
             foreach (var other in new List<Remote>(_remotes.Values))
             {
@@ -254,7 +244,7 @@ namespace ClimbTogether.Networking.Session
             r.LastRecv = _opt.Clock();
             _peers.Add(info);
             _peers.Sort((a, b) => a.Id.CompareTo(b.Id));
-            Stats.RemovePeer(NetConst.InvalidPeer); // pre-handshake traffic was booked under "no id"
+            Stats.RemovePeer(NetConst.InvalidPeer);
             Stats.Peer(id).Name = info.Name;
 
             var list = new List<PeerEntry>(_peers.Count);
@@ -285,7 +275,6 @@ namespace ClimbTogether.Networking.Session
             DropRemote(r, "rejected", disconnectTransport: true);
         }
 
-        /// <summary>Removes a connection (and its peer, if handshaken). Raises PeerLeft and tells the other clients.</summary>
         private void DropRemote(Remote r, string reason, bool disconnectTransport)
         {
             if (!_remotes.Remove(r.Conn)) return;
@@ -320,7 +309,6 @@ namespace ClimbTogether.Networking.Session
             foreach (var r in _remotes.Values) if (r.Info != null) SendControl(r, m, Delivery.Unreliable);
         }
 
-        // ───────────────────────── control messages: client side ─────────────────────────
 
         private void ClientControl(ushort id, byte[] buf, int offset, int len)
         {
@@ -341,7 +329,7 @@ namespace ClimbTogether.Networking.Session
                     if (!_peers.Exists(p => p.Id == _localPeer))
                         _peers.Add(new NetPeerInfo { Id = _localPeer, Name = SanitizeName(_opt.LocalName?.Invoke()), IsLocal = true });
                     _peers.Sort((a, b) => a.Id.CompareTo(b.Id));
-                    _hostRemote.Info = _peers.Find(p => p.Id == NetConst.HostPeer); // client side: only used for stats keys
+                    _hostRemote.Info = _peers.Find(p => p.Id == NetConst.HostPeer);
                     Stats.RemovePeer(NetConst.InvalidPeer);
                     foreach (var p in _peers) if (!p.IsLocal) Stats.Peer(p.Id).Name = p.Name;
                     _nextPing = now; _pingsSent = 0;
@@ -432,7 +420,6 @@ namespace ClimbTogether.Networking.Session
 
         private void SendPing(double now)
         {
-            // Five quick pings right after joining so the clock converges fast, then one per PingInterval.
             _nextPing = now + (_pingsSent < 5 ? 0.2 : _opt.PingInterval);
             ushort seq = ++_pingSeq;
             int slot = seq % _pingSentAt.Length;
@@ -448,7 +435,6 @@ namespace ClimbTogether.Networking.Session
             }, Delivery.Unreliable);
         }
 
-        /// <summary>Loss = share of the pings sent between 2 and ~20 s ago that never got an answer.</summary>
         private void UpdateLoss(double now)
         {
             int sent = 0, lost = 0;

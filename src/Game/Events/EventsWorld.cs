@@ -8,16 +8,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Events
 {
-    /// <summary>
-    /// World state owned by event logic: locator SetActive (events), Event_Cold blizzards, Event_HerDomain countdown,
-    /// announcements emitted by host-only event code, and the Cheatrooms_Jack chaser spawn.
-    /// </summary>
     internal static class EventsWorld
     {
-        /// <summary>&gt;0 while host-only event code runs whose announcements must be mirrored to clients.</summary>
         internal static int CaptureAnnouncements;
 
-        // client pending applications for objects whose level is not loaded here yet
         private static readonly Dictionary<NetId, bool> _pendingLocators = new Dictionary<NetId, bool>();
         private static readonly Dictionary<NetId, (float remaining, double hostTime)> _pendingHerDomain = new Dictionary<NetId, (float, double)>();
         private static (bool has, float remaining, double hostTime)? _pendingCold;
@@ -32,7 +26,6 @@ namespace ClimbTogether.Game.Events
 
         internal static int PendingCount => _pendingLocators.Count + _pendingHerDomain.Count + (_pendingCold.HasValue ? 1 : 0);
 
-        // ============================================================ locators
         internal static void BroadcastLocatorState(string groupId, bool state)
         {
             var group = UT_Locator.GetLocatorGroup(groupId);
@@ -72,7 +65,6 @@ namespace ClimbTogether.Game.Events
             else _pendingLocators[id] = state;
         }
 
-        /// <summary>Unindexed locators of the group (runtime objects): apply by group id.</summary>
         internal static void ApplyGroupFallback(string groupId, bool state)
         {
             var all = UT_Locator.GetLocatorGroup(groupId)?.GetAllLocators();
@@ -81,7 +73,6 @@ namespace ClimbTogether.Game.Events
                 if (loc != null && !StaticIds.TryGet(loc.transform, out _)) loc.gameObject.SetActive(state);
         }
 
-        // ============================================================ Event_Cold
         private static readonly FieldInfo F_coldInstance = EventsRuntime.Field(typeof(Event_Cold), "instance");
         internal static readonly AccessTools.FieldRef<Event_Cold, bool> F_hasBlizzard = EventsRuntime.Ref<Event_Cold, bool>("hasBlizzard");
         internal static readonly AccessTools.FieldRef<Event_Cold, float> F_blizzardRemaining = EventsRuntime.Ref<Event_Cold, float>("blizzardTimeRemaining");
@@ -114,7 +105,7 @@ namespace ClimbTogether.Game.Events
         internal static void OnColdForceRequest(EvColdForceRequestMsg m, MessageContext ctx)
         {
             if (!Net.IsHost || ctx.Sender == NetConst.HostPeer) return;
-            Event_Cold.ForceBlizzard(); // postfix broadcasts the result
+            Event_Cold.ForceBlizzard();
         }
 
         internal static void BroadcastCold(Event_Cold cold)
@@ -123,7 +114,6 @@ namespace ClimbTogether.Game.Events
             Net.Send(new EvColdStateMsg { HasBlizzard = F_hasBlizzard(cold), Remaining = F_blizzardRemaining(cold) }, Target.Others);
         }
 
-        // ============================================================ Event_HerDomain
         internal static readonly AccessTools.FieldRef<Event_HerDomain, float> F_herTimer = EventsRuntime.Ref<Event_HerDomain, float>("timer");
         internal static readonly AccessTools.FieldRef<Event_HerDomain, bool> F_herRunning = EventsRuntime.Ref<Event_HerDomain, bool>("timerIsRunning");
 
@@ -151,7 +141,6 @@ namespace ClimbTogether.Game.Events
             else _pendingHerDomain[id] = (remaining, hostTime);
         }
 
-        // ============================================================ pending (levels streamed in later)
         internal static void RetryPending()
         {
             if (_pendingLocators.Count > 0)
@@ -161,7 +150,6 @@ namespace ClimbTogether.Game.Events
             TryApplyCold();
         }
 
-        // ============================================================ announcements
         internal static void BroadcastAnnouncement(AudioClip clip, AudioClip tone, bool force)
         {
             if (clip == null) return;
@@ -179,8 +167,6 @@ namespace ClimbTogether.Game.Events
             ac.StartAnnouncement(clip, tone, m.Force);
         }
 
-        // ============================================================ Cheatrooms_Jack chaser
-        /// <summary>Replaces Object.Instantiate in Jack's WaitAndKillPlayer coroutine (host only runs it): spawn + announce.</summary>
         public static GameObject JackSpawn(GameObject prefab, Vector3 pos, Quaternion rot)
         {
             var go = UnityEngine.Object.Instantiate(prefab, pos, rot);
@@ -189,11 +175,9 @@ namespace ClimbTogether.Game.Events
         }
     }
 
-    // ============================================================ patches
     [HarmonyPatch(typeof(Event_Cold), "LateUpdate")]
     internal static class Event_Cold_LateUpdate_Patch
     {
-        /// <summary>Clients never schedule blizzards (their game time and rng draw count differ); the host's arrive as messages.</summary>
         private static void Prefix(Event_Cold __instance)
         {
             if (Net.IsClient && EventsWorld.F_nextBlizzard != null) EventsWorld.F_nextBlizzard(__instance) = float.MaxValue;
@@ -206,7 +190,7 @@ namespace ClimbTogether.Game.Events
         private static bool Prefix()
         {
             if (!Net.IsClient || EventsWorld.ColdApplying) return true;
-            Net.Send(new EvColdForceRequestMsg(), Target.Host); // client-side Event_Cold_Controller.StartBlizzard
+            Net.Send(new EvColdForceRequestMsg(), Target.Host);
             return false;
         }
 
@@ -228,9 +212,6 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch(typeof(AnnouncementController), nameof(AnnouncementController.StartAnnouncement))]
     internal static class AnnouncementController_StartAnnouncement_Patch
     {
-        // Ambient announcements (AnnouncementController.Update timer, UnityEngine.Random) stay per peer: cosmetic, and
-        // they play at the announcer closest to each player. Event announcements play once per peer because the
-        // presentation modules run on every peer and host-only ones are mirrored (never both).
         private static bool Prefix() => !EventsRuntime.Silent;
 
         private static void Postfix(AudioClip announcementClip, AudioClip toneClip, bool force)
@@ -242,7 +223,6 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch]
     internal static class Jack_WaitAndKillPlayer_Patch
     {
-        // Compiler-generated iterator of the local function Update()::WaitAndKillPlayer – resolved dynamically.
         private static MethodBase TargetMethod()
         {
             var inner = AccessTools.FirstInner(typeof(SessionEventModule_Cheatrooms_Jack), t => t.Name.Contains("WaitAndKillPlayer"));

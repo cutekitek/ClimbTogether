@@ -1,6 +1,3 @@
-# Builds Release and copies ClimbTogether.dll/.pdb into the r2modman profile
-# (%APPDATA%\r2modmanPlus-local\WhiteKnuckle\profiles\game\BepInEx\plugins\ClimbTogether).
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 [-Configuration Debug] [-ProfileDir <path>]
 param(
     [string]$Configuration = 'Release',
     [string]$ProfileDir = ''

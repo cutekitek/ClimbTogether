@@ -5,23 +5,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Events
 {
-    /// <summary>
-    /// Host side of session events.
-    /// <para><b>Who rolls:</b> only the host runs CL_EventManager.CheckEventList. Level-entry rolls happen when ANY player
-    /// enters a level instance that no player has entered before in this run (the host's own M_Level.OnEnter through the
-    /// vanilla EnterLevel, remote players by polling PlayerRegistry.Level). This keeps the single-player event frequency
-    /// (one roll per level instance) instead of multiplying it by the player count. Re-entering an already visited level
-    /// does not re-roll. The once-per-second rolls run for the host's context (vanilla Update) and additionally for every
-    /// distinct (region, subregion) a living remote player is in, skipping events already rolled for the host.</para>
-    /// <para>A remote roll temporarily switches CL_EventManager.currentLevel/Region/Subregion to the remote player's level
-    /// so GetPossibleEvents / start context are those of that player, then restores the host's values.</para>
-    /// </summary>
     internal static class EventsHost
     {
-        /// <summary>Peer whose context is being rolled (recorded as the event's trigger player).</summary>
         internal static byte ContextPeer = NetConst.HostPeer;
         internal static int InStopAll;
-        /// <summary>Ids currently inside SessionEvent.StopEvent on the host (RemoveEvent then reports ViaStopEvent).</summary>
         internal static readonly HashSet<string> Stopping = new HashSet<string>();
         private static readonly HashSet<M_Level> _visited = new HashSet<M_Level>();
 
@@ -29,7 +16,6 @@ namespace ClimbTogether.Game.Events
         private static readonly Dictionary<byte, RemoteCtx> _remote = new Dictionary<byte, RemoteCtx>();
         private static float _secondTimer = 1f;
 
-        // Locator ledger for join-in-progress (latest state set by event modules on the host).
         internal static readonly Dictionary<NetId, bool> LocatorLedger = new Dictionary<NetId, bool>();
         internal static readonly Dictionary<string, bool> LocatorGroupLedger = new Dictionary<string, bool>();
 
@@ -46,10 +32,8 @@ namespace ClimbTogether.Game.Events
 
         internal static void ForgetPeer(byte peer) => _remote.Remove(peer);
 
-        /// <summary>True if no player entered <paramref name="level"/> before (marks it visited).</summary>
         internal static bool MarkVisited(M_Level level) => level == null || _visited.Add(level);
 
-        // ---------------------------------------------------------------- broadcasts
         internal static void BroadcastStart(SessionEvent clone, M_Level curLevel)
         {
             var info = new EventsRuntime.LiveInfo
@@ -65,7 +49,7 @@ namespace ClimbTogether.Game.Events
         internal static void BroadcastStop(string id)
         {
             EventsRuntime.Live.Remove(id);
-            if (InStopAll > 0) return; // one StopAll message covers it
+            if (InStopAll > 0) return;
             Net.Send(new EvStoppedMsg { Id = id, ViaStopEvent = Stopping.Contains(id) }, Target.Others);
             CtLog.Debug("Events: host stopped '" + id + "'");
         }
@@ -89,8 +73,6 @@ namespace ClimbTogether.Game.Events
             Net.Send(new EvModulesTriggeredMsg { Id = se.id, ModuleIndex = (ushort)idx }, Target.Others);
         }
 
-        // ---------------------------------------------------------------- trigger player of an event
-        /// <summary>World position of the player whose context started <paramref name="se"/> (host player as fallback).</summary>
         internal static Vector3 TriggerPlayerPosition(SessionEvent se)
         {
             if (se != null && se.id != null && EventsRuntime.Live.TryGetValue(se.id, out var info) && info.TriggerPeer != Net.LocalPeer)
@@ -101,12 +83,6 @@ namespace ClimbTogether.Game.Events
             return ENT_Player.playerObject != null ? ENT_Player.playerObject.transform.position : Vector3.zero;
         }
 
-        // ---------------------------------------------------------------- "any player" area checks
-        /// <summary>
-        /// mode 0 = region, 1 = subregion, 2 = level (same order as StopEventAfterExit.ExitEvent / AddModuleAfterTrigger.TriggerEvent).
-        /// Returns true if at least one living player is still inside the event's start area, false if none is,
-        /// null if no player's level is known (caller falls back to vanilla).
-        /// </summary>
         internal static bool? AnyPlayerInStartArea(SessionEvent se, int mode)
         {
             bool any = false;
@@ -147,7 +123,6 @@ namespace ClimbTogether.Game.Events
             }
         }
 
-        // ---------------------------------------------------------------- per-frame host work
         internal static void Tick(float dt)
         {
             if (!Net.IsHost || !EventsRuntime.GameReady) return;
@@ -196,7 +171,6 @@ namespace ClimbTogether.Game.Events
             }
         }
 
-        /// <summary>Runs GetPossibleEvents + CheckEventList as if <paramref name="peer"/>'s level were the current one. Returns the candidates.</summary>
         internal static List<SessionEvent> RollInContext(byte peer, M_Level lvl, bool enteredLevel, bool enteredRegion, bool enteredSub, bool update, HashSet<string> exclude)
         {
             var sL = CL_EventManager.currentLevel; var sR = CL_EventManager.currentRegion; var sS = CL_EventManager.currentSubregion;
@@ -221,7 +195,6 @@ namespace ClimbTogether.Game.Events
             }
         }
 
-        // ---------------------------------------------------------------- client requests
         internal static void OnStartRequest(EvStartRequestMsg m, MessageContext ctx)
         {
             if (!Net.IsHost || ctx.Sender == NetConst.HostPeer || !EventsRuntime.GameReady) return;

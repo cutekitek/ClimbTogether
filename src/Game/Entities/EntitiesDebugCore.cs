@@ -6,10 +6,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>Dev actions of the Core play-test pass (contact drones, turret deaths, host-dead targeting).</summary>
     public static partial class EntitiesDebug
     {
-        /// <summary><c>proxyinfo</c>: layers, tags and colliders of the local player and the remote proxies.</summary>
         public static string ProxyInfo()
         {
             var sb = new StringBuilder();
@@ -42,8 +40,6 @@ namespace ClimbTogether.Game.Entities
             return best;
         }
 
-        /// <summary><c>hitpart ENTITY PART [amount]</c>: the local player hits a hitbox (name fragment) of the nearest entity
-        /// (name fragment) through ENT_Hitbox.Damage, as a gun shot would (puppets forward it to the authority).</summary>
         public static string HitPart(ENT_Player player, string entFrag, string partFrag, float amount)
         {
             var e = NearestAi(player.transform.position, entFrag);
@@ -60,7 +56,6 @@ namespace ClimbTogether.Game.Entities
             return $"hit {e.name}/{hb.name} for {amount} ({(net == null ? "local" : net.HasAuthority ? "authority" : "puppet: forwarded")}) -> {r}, part health {hb.health:0.0}";
         }
 
-        /// <summary><c>lookent FRAG</c>: turn the local view toward the nearest entity whose name contains FRAG.</summary>
         public static string LookAtEntity(ENT_Player player, string frag)
         {
             var e = NearestAi(player.transform.position, frag);
@@ -70,7 +65,6 @@ namespace ClimbTogether.Game.Entities
             return $"looking at {e.name} ({dir.magnitude:0.0} m)";
         }
 
-        /// <summary><c>turretstate</c>: dead / active / knocked / death fx / parts of every turret.</summary>
         public static string TurretState()
         {
             var sb = new StringBuilder();
@@ -91,7 +85,6 @@ namespace ClimbTogether.Game.Entities
 
         public static string Encounters() => EncounterZones.Describe() + $" | proxy contact capsules {ProxyContact.Bodies}, retargets {Targeting.Retargets}";
 
-        /// <summary><c>walls</c>: every scripted deathwall: started (replicated flag), path index, position.</summary>
         public static string Walls()
         {
             var sb = new StringBuilder();

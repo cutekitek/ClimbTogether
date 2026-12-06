@@ -3,16 +3,6 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// JoinSync implementation. Host → joiner, all reliable and ordered:
-    /// <list type="number">
-    /// <item><c>ReplJoinChunk</c>s: provider stream { count, (key, blob)* } split into ≤16 KB chunks with a transfer id.</item>
-    /// <item><c>ReplSpawn</c> replay of every live dynamic spawn.</item>
-    /// <item><c>ReplStateBatch</c>es: authority + full state of every registered object (becomes that peer's baseline).</item>
-    /// <item><c>ReplJoinDone</c>: the client sets <see cref="IsSynced"/> and raises <see cref="Completed"/>.</item>
-    /// </list>
-    /// Each provider blob is length-prefixed, so a provider that throws (on either side) cannot break the others.
-    /// </summary>
     public static partial class JoinSync
     {
         private const int MaxKeyBytes = 256;
@@ -23,7 +13,6 @@ namespace ClimbTogether.Networking
         private static uint _currentTransfer;
         private static bool _haveTransfer, _providersApplied;
 
-        /// <summary>Client: a join sync (or resync) transfer is being received.</summary>
         public static bool IsReceiving => _haveTransfer && !IsSynced;
 
         internal static void InitHandlers()

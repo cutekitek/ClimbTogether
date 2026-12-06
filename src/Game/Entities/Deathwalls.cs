@@ -9,12 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Scripted horizontal mass fronts (DEN_Deathwall, static level objects). The host's DEN_DeathwallManager moves
-    /// them; this NetObject replicates started / path index / level-local position. Clients skip the manager entirely,
-    /// start walls (OnDeathwallStart → onStart) and fire passed path points' onReached when the host does.
-    /// DEN_Deathwall.Update (corruption direction, shake, proximity FX) stays local on every peer.
-    /// </summary>
     public sealed class DeathwallNet : NetObject
     {
         public DEN_Deathwall Wall { get; private set; }
@@ -92,12 +86,10 @@ namespace ClimbTogether.Game.Entities
     [HarmonyPatch]
     internal static class DeathwallPatches
     {
-        /// <summary>Clients never run the deathwall manager (movement, chaining, auto-start are the host's).</summary>
         [HarmonyPatch(typeof(DEN_DeathwallManager), "Update")]
         [HarmonyPrefix]
         private static bool ManagerUpdatePrefix() => !Net.IsClient;
 
-        /// <summary>Host: record starts for replication.</summary>
         [HarmonyPatch(typeof(DEN_Deathwall), nameof(DEN_Deathwall.OnDeathwallStart))]
         [HarmonyPostfix]
         private static void StartPostfix(DEN_Deathwall __instance)
@@ -106,10 +98,6 @@ namespace ClimbTogether.Game.Entities
             if (n != null && (!Net.Active || Net.IsHost)) n.Started = true;
         }
 
-        /// <summary>
-        /// Host: the speed-up for walls behind "the current level" uses the lowest living player's level, the proximity
-        /// slowdown uses the nearest living player, massResist is the team value.
-        /// </summary>
         [HarmonyPatch(typeof(DEN_DeathwallManager), "UpdateDeathwallsInLevel")]
         [HarmonyTranspiler]
         private static IEnumerable<CodeInstruction> UpdateTranspiler(IEnumerable<CodeInstruction> instructions)
@@ -143,7 +131,6 @@ namespace ClimbTogether.Game.Entities
         {
             var vanilla = wall.GetDistanceToPoint(point);
             if (!Net.IsHost) return vanilla;
-            // a dead host's body follows the spectated teammate or waits in a break room: not a player near the wall
             var me = PlayerRegistry.Local;
             var best = me == null || me.Alive ? vanilla : (vanilla.Item1, float.NaN);
             var all = PlayerRegistry.All;

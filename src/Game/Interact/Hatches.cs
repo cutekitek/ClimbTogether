@@ -9,27 +9,8 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Hatches. Two vanilla mechanisms (found with the dev action <c>massscan</c>, see docs/analysis/07-death-mass-lifecycle.md):
-    /// <list type="bullet">
-    /// <item><b>Animator hatches</b> ("SiloDoor" between the Silos rooms, and other door-like animators): a player
-    /// UT_TriggerZone "Close Trigger" calls <c>UT_SimpleAnimatorController.SetAnimatorBool("close:true")</c>; the close
-    /// animation's events then arm "FailuretoAscendTrigger" (mass speed 3 + ACH_LOCKEDOUT for whoever is left below) and
-    /// the crush zones. Doors.cs did not recognise that call, so every machine closed its own copy when its own player
-    /// passed. Now: door-like animator bools (name contains "open"/"close") are host-authoritative world state
-    /// (<see cref="WorldStateKind.Hatch"/>: live, level requests, join); clients never close one themselves; the close
-    /// trigger is a Doors gated zone (fires once every living player has passed, then clients replay it).</item>
-    /// <item><b>Seal buttons</b> (the large hatch of the second rest room, Campaign_Interlude_Silo_To_Pipeworks_01
-    /// "Lockdown Sequence/Prop_Button_02_Switch"): a CL_Button whose chain stops the mass (UT_GooTrigger.Check →
-    /// SetSpeedMult(0), load state "doorSealed" → Door_Airlock_Giant_01 "forceclose" + SetSpeedMult(0) ...). The press
-    /// is a session progression event: the host accepts it only when every living player is above the hatch
-    /// (<see cref="PassY"/>), otherwise the presser sees who is missing. Clients do not mirror it; the host runs it and
-    /// relays it to everybody (presser included); joiners replay it from the world state.</item>
-    /// </list>
-    /// </summary>
     public static class Hatches
     {
-        /// <summary>A living player must be at most this far below a seal button (and above the hatch it closes).</summary>
         public const float BelowButton = 3.5f;
 
         private sealed class Seal
@@ -52,7 +33,6 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() { _seals.Clear(); _sealsById.Clear(); _deferred.Clear(); _sealReplay.Clear(); }
 
-        // ======================= level lifecycle =======================
 
         public static void OnLevelIndexed(ushort level, Transform root)
         {
@@ -90,9 +70,7 @@ namespace ClimbTogether.Game.Interact
             if (rd != null) foreach (var id in rd) _deferred.Remove(id);
         }
 
-        // ======================= seal buttons =======================
 
-        /// <summary>World y every living player must be above before the seal may be pressed.</summary>
         private static float PassY(Seal s)
         {
             if (s.Button == null) return float.NegativeInfinity;
@@ -102,7 +80,6 @@ namespace ClimbTogether.Game.Interact
             return y;
         }
 
-        /// <summary>Host: names of living players still below the hatch (empty = everybody is past it).</summary>
         private static List<string> Waiting(Seal s)
         {
             var list = new List<string>();
@@ -110,7 +87,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var p in PlayerRegistry.All)
             {
                 if (p == null || !p.Alive) continue;
-                if (!p.IsLocal && p.TargetObject == null) { list.Add(p.Name); continue; }   // position unknown here
+                if (!p.IsLocal && p.TargetObject == null) { list.Add(p.Name); continue; }
                 if (p.Position.y < pass) list.Add(p.Name);
             }
             return list;
@@ -118,15 +95,13 @@ namespace ClimbTogether.Game.Interact
 
         public static bool IsSeal(CL_Button b) => b != null && _seals.ContainsKey(b.GetInstanceID());
 
-        /// <summary>CL_Button.Interact prefix (before Clickables). True = run vanilla.</summary>
         internal static bool BeforePress(CL_Button b)
         {
             if (!Net.Active || b == null || !_seals.TryGetValue(b.GetInstanceID(), out var s)) return true;
-            if (Net.Suppressed) { s.Sealed = true; return true; }   // host-accepted press replayed here / join replay
-            if (s.Sealed) return true;                               // already sealed: vanilla (button is disabled)
+            if (Net.Suppressed) { s.Sealed = true; return true; }
+            if (s.Sealed) return true;
             if (Net.IsClient)
             {
-                // never mirrored: closing the hatch / stopping the mass is the host's decision
                 SealRequests++;
                 Net.Send(new ButtonPress { Id = s.Id }, Target.Host);
                 return false;
@@ -141,10 +116,9 @@ namespace ClimbTogether.Game.Interact
                 return false;
             }
             Accept(s, Net.LocalPeer);
-            return true;   // Clickables broadcasts the press to everybody
+            return true;
         }
 
-        /// <summary>Host, Clickables.OnPress for a client's press. False = refused (the client is told why).</summary>
         internal static bool HostMayPress(CL_Button b, byte sender)
         {
             if (b == null || !_seals.TryGetValue(b.GetInstanceID(), out var s) || s.Sealed) return true;
@@ -182,7 +156,6 @@ namespace ClimbTogether.Game.Interact
             Show(m.Text);
         }
 
-        // -------- chain analysis --------
 
         private static bool StopsMass(Component c, ref Transform door)
         {
@@ -252,9 +225,7 @@ namespace ClimbTogether.Game.Interact
             s != null && (s.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("seal", StringComparison.OrdinalIgnoreCase) >= 0 ||
                           s.IndexOf("shut", StringComparison.OrdinalIgnoreCase) >= 0);
 
-        // ======================= animator hatches =======================
 
-        /// <summary>"name:bool" argument of UT_SimpleAnimatorController.SetAnimatorBool for a door-like bool.</summary>
         internal static bool TryParseDoorBool(string s, out string name, out bool value)
         {
             name = null; value = false;
@@ -265,7 +236,6 @@ namespace ClimbTogether.Game.Interact
             return name.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
-        /// <summary>Does this SetAnimatorBool argument close something ("close:true", "open:false")?</summary>
         internal static bool IsClosingArg(string s)
         {
             if (!TryParseDoorBool(s, out var name, out var value)) return false;
@@ -276,18 +246,15 @@ namespace ClimbTogether.Game.Interact
 
         private static bool Synced(Component c, out NetId id) => StaticIds.TryGet(c.transform, out id) && id.IsStatic;
 
-        /// <summary>UT_SimpleAnimatorController.SetAnimatorBool prefix. True = run vanilla.</summary>
         internal static bool BeforeSetBool(UT_SimpleAnimatorController c, string s)
         {
-            if (Net.IsHost && IsClosingArg(s) && DoorSwitches.HoldClose(c, s)) return false;   // timer close vs. doorway (DoorSwitches)
+            if (Net.IsHost && IsClosingArg(s) && DoorSwitches.HoldClose(c, s)) return false;
             if (!Net.IsClient || Net.Suppressed || c == null) return true;
             if (!IsClosingArg(s) || !Synced(c, out _)) return true;
-            // clients never close a synced hatch themselves (host values and host-fired zones do)
             ClosesBlocked++;
             return false;
         }
 
-        /// <summary>Postfix (host): record the authoritative door-like bool.</summary>
         internal static void AfterSetBool(UT_SimpleAnimatorController c, string s)
         {
             if (!Net.IsHost || c == null || !TryParseDoorBool(s, out var name, out var value)) return;
@@ -295,7 +262,6 @@ namespace ClimbTogether.Game.Interact
             WorldStates.Record(c, WorldStateKind.Hatch, Encode(name, value));
         }
 
-        /// <summary>Client: apply a host value of kind Hatch (inside WorldStates' apply scope).</summary>
         internal static bool Apply(Transform t, int value)
         {
             if (t == null || !StaticIds.TryGet(t, out var id)) return false;
@@ -304,8 +270,6 @@ namespace ClimbTogether.Game.Interact
             var b = t.GetComponent<CL_Button>();
             if (b != null && _seals.TryGetValue(b.GetInstanceID(), out var s) && value == 1 && !s.Sealed)
             {
-                // a joiner / late level: replay the seal chain once. Live, the host's relayed press usually comes with
-                // it (and marks the seal), so give it a moment before replaying (no double toggle / load state).
                 _sealReplay[id] = Time.time + SealReplayDelay;
                 return false;
             }
@@ -322,7 +286,7 @@ namespace ClimbTogether.Game.Interact
             {
                 if (Time.time < kv.Value) continue;
                 if (!_sealsById.TryGetValue(kv.Key, out var s) || s.Button == null || s.Sealed) { (done ?? (done = new List<NetId>())).Add(kv.Key); continue; }
-                if (!s.Button.gameObject.activeInHierarchy) continue;   // coroutines need an active object; wait for the level
+                if (!s.Button.gameObject.activeInHierarchy) continue;
                 (done ?? (done = new List<NetId>())).Add(kv.Key);
                 using (InteractScope.Apply())
                 {
@@ -353,7 +317,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>Client: values that arrived while the hatch's animator was inactive (level streamed out).</summary>
         internal static void TickClient()
         {
             if (!Net.IsClient || (_deferred.Count == 0 && _sealReplay.Count == 0) || Time.time < _nextDeferred) return;
@@ -372,7 +335,6 @@ namespace ClimbTogether.Game.Interact
         public static string Describe() =>
             $"hatches seals={_seals.Count} pressed={SealsPressed} denied={SealsDenied} requests={SealRequests} bools rec/applied={BoolsRecorded}/{BoolsApplied} closesBlocked={ClosesBlocked} deferred={_deferred.Count}";
 
-        // ======================= dev helpers (DevModule: tpseal, pressseal, tphatch) =======================
 
         public static string DevGoSeal(ENT_Player player, float back)
         {
@@ -399,7 +361,6 @@ namespace ClimbTogether.Game.Interact
             return "no active seal button";
         }
 
-        /// <summary>Teleport into (dy 0) or above (dy &gt; 0) the nearest player zone that closes an animator hatch.</summary>
         public static string DevGoHatchTrigger(ENT_Player player, float dy)
         {
             UT_TriggerZone best = null; float bd = float.MaxValue;
@@ -421,7 +382,6 @@ namespace ClimbTogether.Game.Interact
             return $"teleported {(dy > 0 ? dy + " m above" : "into")} hatch trigger '{best.name}' {id} of '{best.transform.parent?.name}' at {pos} (level {LevelSpace.LevelOf(best.transform)})";
         }
 
-        /// <summary>Dev: state of the seal buttons and door-like animators near a position.</summary>
         public static string Dump(Vector3 pos, float r)
         {
             var sb = new System.Text.StringBuilder();
@@ -445,7 +405,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Persistent-call arguments of a UnityEvent (UnityEngine internals, read by reflection).</summary>
     internal static class UnityEventArgs
     {
         private static FieldInfo _fGroup, _fCalls, _fArgs, _aFloat, _aString, _aBool;
@@ -478,7 +437,6 @@ namespace ClimbTogether.Game.Interact
         public static string String(UnityEventBase ev, int i) { var a = Args(ev, i); try { return a != null && _aString != null ? _aString.GetValue(a) as string : null; } catch { return null; } }
     }
 
-    /// <summary>Host → client: your press of a seal button was refused; show why.</summary>
     [NetMessage(MsgIds.InteractBase + 12, HostOnly = true)]
     public struct HatchWaitMsg : INetMessage
     {

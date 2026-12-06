@@ -7,11 +7,6 @@ namespace ClimbTogether.Game.Interact
 {
     public enum LedgerKind : byte { ItemTaken = 0, HandholdBroken = 1, PropKilled = 2 }
 
-    /// <summary>
-    /// Host ledger of permanent changes to static level objects (broken handholds, taken items, killed props) plus
-    /// device states, sent to joiners (JoinSync "interact", order 30). Entries whose level is not loaded yet on the
-    /// receiver are stashed and applied when the level is indexed.
-    /// </summary>
     public static class Ledger
     {
         private static readonly Dictionary<NetId, LedgerKind> _entries = new Dictionary<NetId, LedgerKind>();
@@ -27,14 +22,12 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() { _entries.Clear(); _later.Clear(); }
 
-        /// <summary>Host: remember a permanent change to a static object.</summary>
         public static void Record(NetId id, LedgerKind kind)
         {
             if (!Net.IsHost || !id.IsStatic) return;
             _entries[id] = kind;
         }
 
-        /// <summary>The object is not resolvable here yet: apply when its level is indexed.</summary>
         public static void ApplyLater(NetId id, LedgerKind kind)
         {
             if (id.IsStatic) _later[id] = kind;
@@ -77,7 +70,6 @@ namespace ClimbTogether.Game.Interact
             ApplyResolvable();
         }
 
-        /// <summary>Called when a level was indexed (and after join): apply what can be applied now.</summary>
         public static void ApplyResolvable()
         {
             if (_later.Count == 0) return;
@@ -100,9 +92,6 @@ namespace ClimbTogether.Game.Interact
                     case LedgerKind.ItemTaken:
                         var no = t.GetComponent<NetObject>();
                         if (no != null && no.IsRegistered) Replicator.Unregister(no);
-                        // the static id still resolves to the object after the local player took it: in a hand it is the
-                        // inactive world object, in the bag / a pouch it IS the bag visual. A resync (ct_resync) or a
-                        // late level index must never hide it (0.3.10: pocketed level items vanished from the bag).
                         if (Items.FixesOn && Items.IsInLocalInventory(t.gameObject)) { Items.ResyncKept++; CtLog.Info($"[Ledger] {id}: taken item {t.name} is in the local inventory, kept"); break; }
                         t.gameObject.SetActive(false);
                         break;
@@ -120,7 +109,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Attaches NetObjects to replicated static level objects when a level is indexed.</summary>
     public static class StaticObjects
     {
         public static int Registered;
@@ -145,7 +133,6 @@ namespace ClimbTogether.Game.Interact
 
         public static bool RegisterStatic(GameObject go, NetId id)
         {
-            // Some denizens (e.g. DEN_SlugGrub) are also CL_Props/items; AI entities belong to the Entities module.
             if (go.GetComponent<AIGameEntity>() != null) return false;
             if (Replicator.TryGet(id, out var already) && already != null) return false;
             NetObject no;

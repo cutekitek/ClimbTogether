@@ -12,21 +12,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions for buttons pressed by hits (<see cref="ImpactPresses"/>), reached from DevModule's default branch:
-    /// <list type="bullet">
-    /// <item><c>hitbuttonscan [levelFilter]</c>: every level prefab: each CL_Button that a projectile / hammer / grapple can
-    /// press (tag "Button" on its own collider, no Damageable, projectilesCanPress / hammerCanPress), plus every
-    /// event-firing damage receiver (UT_Damage DamageEvent / KillEvent / tiers / sources, CL_Prop onDamage) →
-    /// ct-logs/hitbuttons.txt.</item>
-    /// <item><c>hitbuttons [frag]</c>: the same for the loaded scene (log), with ids and press counts.</item>
-    /// <item><c>throwbutton NameFrag [ItemOrProjectile]</c>: aim at the nearest active CL_Button whose name / path contains
-    /// NameFrag and throw a projectile at it (default Projectile_Rebar) as the local player.</item>
-    /// <item><c>hammerbutton NameFrag</c>: hit the nearest matching button with the melee item in hand
-    /// (HandItem_Melee.ApplyHit, like a swing that connects).</item>
-    /// <item><c>buttoninfo NameFrag</c>: presses / pressed / active / cooldown of the nearest match; <c>impactstats</c>.</item>
-    /// </list>
-    /// </summary>
     internal static class ImpactDev
     {
         public static string Run(string[] parts, ENT_Player p)
@@ -54,7 +39,6 @@ namespace ClimbTogether.Dev
             }
         }
 
-        // ------------------------------------------------------------------ scans
 
         private static bool HasTag(Component c, string tag)
         {
@@ -69,7 +53,6 @@ namespace ClimbTogether.Dev
             try { return t.tags != null ? string.Join(",", t.tags) : "-"; } catch { return "?"; }
         }
 
-        /// <summary>How a button can be pressed by a hit: "P" projectile, "M" melee, "G" grapple ("" = none).</summary>
         internal static string HitWays(CL_Button b)
         {
             var col = b.GetComponent<Collider>();
@@ -199,7 +182,6 @@ namespace ClimbTogether.Dev
             return best;
         }
 
-        // ------------------------------------------------------------------ throw / hammer
 
         private static Vector3 AimPoint(CL_Button b)
         {
@@ -272,7 +254,6 @@ namespace ClimbTogether.Dev
             return null;
         }
 
-        /// <summary>Puts a hammer (the first item whose hand item is a HandItem_Melee) into hand 0, like MotherDev's drops.</summary>
         private static string EquipHammer(ENT_Player p)
         {
             Item_Object asset = null;

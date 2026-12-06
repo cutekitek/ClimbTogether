@@ -6,8 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Economy
 {
-    /// <summary>Host → all: the economy rules in force (income multiplier, player count, computer respawn cost) and the
-    /// host-run perk effects. Sent on change and to joining peers.</summary>
     [NetMessage(MsgIds.EconomyBase + 8, HostOnly = true, RateLimit = 10)]
     public struct EconomyStateMsg : INetMessage
     {
@@ -24,22 +22,6 @@ namespace ClimbTogether.Game.Economy
         }
     }
 
-    /// <summary>
-    /// Roach income scales with the player count ("[Economy] RoachIncomeScalesWithPlayers", default on, times
-    /// "RoachIncomeFactor", default 1).
-    /// <para>Run roaches are one shared, host-authoritative pool (<see cref="EconomyModule"/>): every change of the pool
-    /// ends up as a vanilla <c>CL_GameManager.AddRoaches(i, false)</c> on the host, either the host's own gameplay or a
-    /// client's <see cref="RoachDelta"/> that the host applies with AddRoaches. The multiplier is applied there and only
-    /// there, to gains (i &gt; 0): roach deposits in vending-machine slots (the roach pickups' conversion), the Roach
-    /// Banker perk, the recycler, recycled save disks (App_SavePage), roaches banked from the inventory at a win
-    /// (M_Gamemode.Finish). Spending (negative) is never scaled. A client's AddRoaches is never scaled on the client, so
-    /// each gain is multiplied exactly once, with the player count at the moment the host books it (joins and leaves
-    /// mid-run take effect for the next gain).</para>
-    /// <para>Not scaled: the global (per-save) bank: the win bonus (AddRoaches(.., true)) is each player's own, and
-    /// the starting roaches withdrawn from the bank at run start are a transfer. At the end of the run every player banks
-    /// the shared pool divided by the multiplier (<see cref="EconomyMath.BankShare"/>), so the save's roach bank gets
-    /// what it got before income was multiplied.</para>
-    /// </summary>
     internal static class RoachIncome
     {
         private static ConfigEntry<bool> _scale;
@@ -60,12 +42,10 @@ namespace ClimbTogether.Game.Economy
         public static bool ScalingOn => _scale == null || _scale.Value;
         public static float Factor => _factor != null ? _factor.Value : 1f;
 
-        /// <summary>The multiplier in force: the host computes it, clients show the host's.</summary>
         public static float Multiplier => !Net.Active ? 1f : Net.IsHost ? EconomyMath.Multiplier(Net.PlayerCount, ScalingOn, Factor) : _clientMult;
         public static int Players => !Net.Active ? 1 : Net.IsHost ? Net.PlayerCount : _clientPlayers;
         public static string CurrentMultiplierText => Multiplier.ToString("0.##");
 
-        /// <summary>Host AddRoaches prefix: scale a run-pool gain once.</summary>
         internal static void HostScale(ref int i, bool global)
         {
             if (!Net.IsHost || global || i <= 0) return;
@@ -77,7 +57,6 @@ namespace ClimbTogether.Game.Economy
             CtLog.Info($"[Economy] roach income {before} x{m:0.##} ({Net.PlayerCount} players) = {i}");
         }
 
-        /// <summary>Client: the displayed value of an own, not yet acknowledged change (the host will scale a gain).</summary>
         internal static int DisplayDelta(int delta) => delta > 0 ? EconomyMath.ApplyIncome(delta, _clientMult) : delta;
 
         internal static void OnState(EconomyStateMsg m)
@@ -98,7 +77,6 @@ namespace ClimbTogether.Game.Economy
 
         internal static void Reset() { _clientMult = 1f; _clientPlayers = 1; _lastLogged = -1f; }
 
-        /// <summary>Run end (CL_GameManager.MoveRunRoachesIntoBank): bank the player's share of the scaled pool.</summary>
         internal static void BeforeBank()
         {
             if (!Net.Active) return;

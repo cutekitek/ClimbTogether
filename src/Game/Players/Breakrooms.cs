@@ -3,31 +3,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Finds "the next breakroom above a death point" among the levels loaded on this machine.
-    ///
-    /// Game facts (decompiled):
-    /// - <c>M_Level.safeArea</c> (public bool, set on the level prefab) marks safe rooms / breakrooms. <c>M_Level.OnSpawn</c>
-    ///   increments <c>WorldLoader.safeAreaCount</c> for them and stores <c>safeAreaID</c>; <c>SSM_SafeAreaCounter</c> keys
-    ///   session events off it. The "Safe area" HUD (<c>CL_GameManager.SetSafe</c>) is toggled by trigger volumes inside
-    ///   those rooms (<c>UT_GameStateController.SetSafe</c>) and reset by <c>WorldLoader.LoadUnload</c> on level change.
-    /// - <c>M_Level.spawnPosition</c> / <c>GetSpawnPosition()</c> is the level's player spawn point (fallback: level origin + 5 m).
-    /// - Checkpoint save states store <c>M_Level.SaveData.playerRespawnLevel/playerRespawnPositionRelativeToLevel</c>, but
-    ///   those are snapshots of where the player stood when saving, not a property of the room, so they are not used.
-    /// - LevelSpace ids are host-assigned in generation order (WorldLoader idCounter), so a higher id is further up
-    ///   the climb.
-    /// </summary>
     internal static class Breakrooms
     {
-        /// <summary>Minimum clearance above the death mass for a respawn spot.</summary>
         public const float MassClearance = 3f;
 
-        /// <summary>
-        /// The next breakroom above a death point among the levels loaded here: the lowest-id <c>M_Level.safeArea</c>
-        /// level after the death level (or the death level itself when its spot is clearly above the death point, e.g. a
-        /// death in the shaft under a rest room), whose spot is above the death point (when the death point can be
-        /// placed: levels of a side branch get later ids although they can be beside or below) and above the mass.
-        /// </summary>
         public static bool TryFindAbove(ushort deathLevel, Vector3 deathLocal, out ushort level, out Vector3 localPos, out float yaw)
         {
             level = LevelSpace.NoLevel; localPos = Vector3.zero; yaw = 0f;
@@ -59,10 +38,8 @@ namespace ClimbTogether.Game.Players
             return true;
         }
 
-        /// <summary>A death in a breakroom level counts as "below" its room only this far under the spot.</summary>
         public const float SameLevelRise = 6f;
 
-        /// <summary>Layers the player's CharacterController actually collides with (raycasting ~0 found non-solid geometry).</summary>
         private static int PlayerMask()
         {
             var p = ENT_Player.playerObject;
@@ -72,7 +49,6 @@ namespace ClimbTogether.Game.Players
             return mask;
         }
 
-        /// <summary>Players (local body, remote proxies) may overlap the spot; only world geometry blocks it.</summary>
         private static int PlayerLayerBit()
         {
             var p = ENT_Player.playerObject;
@@ -92,14 +68,11 @@ namespace ClimbTogether.Game.Players
             t = null;
             if (lvl.spawnPosition != null) { t = lvl.spawnPosition; return t.position; }
 
-            // Breakrooms (interlude rooms) contain machines; standing in front of one is inside the room and away
-            // from the shaft/door volumes (entrance/exit midpoints proved lethal: "silodoor" crush on respawn).
             foreach (var machine in MachinesIn(lvl))
             {
                 var mt = machine.transform;
                 if (!lvl.gameObject.activeInHierarchy)
                 {
-                    // colliders are off in an inactive level: no raycasts; stand in front of the machine's pivot (its base)
                     t = mt;
                     return SpawnPlacement.StandOn(mt.position + mt.forward * 1.6f);
                 }
@@ -107,10 +80,8 @@ namespace ClimbTogether.Game.Players
                 {
                     var p = mt.position + dir.normalized * 1.6f + Vector3.up * 1.5f;
                     if (!Physics.Raycast(p, Vector3.down, out var hit, 4f, PlayerMask(), QueryTriggerInteraction.Ignore)) continue;
-                    // must be the floor the machine stands on (behind/beside a machine can be outside the room: a hit
-                    // 15 m lower killed a respawning player)
                     if (Mathf.Abs(hit.point.y - mt.position.y) > 1.0f) continue;
-                    var stand = SpawnPlacement.StandOn(hit.point);   // capsule bottom 0.4 m above the floor
+                    var stand = SpawnPlacement.StandOn(hit.point);
                     if (SpawnPlacement.Blocked(stand, PlayerMask() & ~PlayerLayerBit())) continue;
                     t = mt;
                     return stand;
@@ -121,8 +92,6 @@ namespace ClimbTogether.Game.Players
             var exit = lvl.levelExit;
             if (entrance != null && exit != null)
             {
-                // Not the entrance itself: breakroom entrances can be door/crusher volumes (seen: "silodoor" kills on
-                // respawn). Use a point inside the room, between entrance and exit, dropped onto the floor.
                 t = entrance;
                 for (float f = 0.4f; f <= 0.8f; f += 0.2f)
                 {
@@ -144,7 +113,6 @@ namespace ClimbTogether.Game.Players
             try { return DEN_DeathFloor.GetHeight(); } catch { return -100000f; }
         }
 
-        /// <summary>Debug: id of the next loaded breakroom above the local player (or -1).</summary>
         public static int NextAboveLocal()
         {
             var p = ENT_Player.playerObject;

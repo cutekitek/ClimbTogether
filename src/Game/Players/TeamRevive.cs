@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>Any peer → host: a break-room save computer (App_SavePage) stored disk lives here.</summary>
     [NetMessage(MsgIds.WorldBase + 25, RateLimit = 20)]
     public struct DiskSaveAddedMsg : INetMessage
     {
@@ -17,7 +16,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Computer = r.ReadString(96); Capacity = r.ReadVarInt(); Level = r.ReadUShort(); LocalPos = new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat()); GooRelative = r.ReadFloat(); }
     }
 
-    /// <summary>Host → all: the team's disk lives (on change and to joiners).</summary>
     [NetMessage(MsgIds.WorldBase + 26, HostOnly = true, RateLimit = 20)]
     public struct DiskLivesMsg : INetMessage
     {
@@ -26,7 +24,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Data = r.ReadBlob(16 * 1024);
     }
 
-    /// <summary>Host → all: everybody died and the team used a disk life; respawn at that save's break room.</summary>
     [NetMessage(MsgIds.WorldBase + 27, HostOnly = true, RateLimit = 5)]
     public struct TeamReviveMsg : INetMessage
     {
@@ -35,16 +32,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Computer = r.ReadString(96); LivesLeft = r.ReadVarInt(); Level = r.ReadUShort(); }
     }
 
-    /// <summary>
-    /// Vanilla disk saves ("lives") in co-op. Vanilla: the save computer (App_SavePage, break rooms) turns inserted disks
-    /// into a "disk" save state whose amount is the number of lives; when the player dies and a disk state with lives
-    /// exists, CL_GameManager.Die revives instead of ending the run (ReviveSequence → LoadSave: the inventory is wiped
-    /// except "savewithdisk" items, a hammer is given, perks are kept, the world above the save is rebuilt, one life is
-    /// used); with no life left the run ends (EndGameSequence, the session save is deleted).
-    /// Co-op: lives belong to the team (whoever used the computer). When every player is dead and the team has a
-    /// life, the host uses the most recent one and respawns everybody at that break room (with vanilla's inventory
-    /// wipe and "Life Lost" message) instead of the game over; without lives it is the game over as before.
-    /// </summary>
     public sealed class TeamReviveModule : CtModule
     {
         public override string Name => "TeamRevive";
@@ -67,7 +54,6 @@ namespace ClimbTogether.Game.Players
     public static class TeamRevive
     {
         public static readonly DiskLives Lives = new DiskLives();
-        /// <summary>Host: lives from a co-op save, installed when the continued run starts.</summary>
         internal static DiskLives PendingLives;
         private static uint _run = uint.MaxValue;
         public static int Revives;
@@ -91,7 +77,6 @@ namespace ClimbTogether.Game.Players
             Net.Send(new DiskLivesMsg { Data = w.ToArray() }, to, Delivery.Reliable);
         }
 
-        /// <summary>App_SavePage.AddSave ran on this machine (vanilla disk save at a break-room computer).</summary>
         internal static void LocalDiskSave(string computer, int capacity, Vector3 computerWorld)
         {
             ushort lvl = LevelSpace.ToLocal(computerWorld, out var local);
@@ -127,7 +112,6 @@ namespace ClimbTogether.Game.Players
             CtLog.Info($"[Saves] host: team disk lives {Lives.Total}");
         }
 
-        /// <summary>Host, everybody dead (DeathFlow.TickHost): use a life instead of the game over. False: no life.</summary>
         internal static bool HostTryRevive()
         {
             var e = Lives.Consume();
@@ -144,7 +128,6 @@ namespace ClimbTogether.Game.Players
                     var spot = Breakrooms.SpawnPoint(ml, out var anchor);
                     level = e.Level; local = LevelSpace.ToLocal(e.Level, spot);
                     if (anchor != null) yaw = anchor.eulerAngles.y + 180f;
-                    // vanilla LoadDelay puts the death floor back where it was relative to the player at the save
                     try { if (DEN_DeathFloor.instance != null) DEN_DeathFloor.instance.SetHeight(Mathf.Min(DEN_DeathFloor.instance.transform.position.y, spot.y + Mathf.Min(e.GooRelative, -8f))); }
                     catch (Exception ex) { CtLog.Warn("[Saves] death floor: " + ex.Message); }
                 }
@@ -171,11 +154,6 @@ namespace ClimbTogether.Game.Players
             catch { }
         }
 
-        /// <summary>
-        /// Vanilla disk revive (ENT_Player.SaveData.ProcessWipeInventory + SaveState.LoadSave): hands emptied, bag,
-        /// pouches and pockets keep only "savewithdisk" items, a hammer if none is left; Perk_AnomalousBonds keeps
-        /// everything. Perks and buffs stay.
-        /// </summary>
         internal static void WipeLikeDiskRevive(ENT_Player p)
         {
             var inv = Inventory.instance;
@@ -209,7 +187,6 @@ namespace ClimbTogether.Game.Players
         public static string Describe() => $"team disk lives {Lives.Total} ({Lives.Entries.Count} computers) revives {Revives} last {Last}";
     }
 
-    /// <summary>The save computer's AddSave (vanilla disk save): tell the host the team gained lives.</summary>
     [HarmonyPatch(typeof(App_SavePage), nameof(App_SavePage.AddSave))]
     internal static class Patch_App_SavePage_AddSave
     {

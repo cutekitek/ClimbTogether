@@ -3,7 +3,6 @@ using ClimbTogether.Game.Entities;
 
 namespace ClimbTogether.Integration
 {
-    /// <summary>Integrator glue: perk mass-speed effects (Economy) go through the host-authoritative mass (Entities).</summary>
     public sealed class MassGlueModule : CtModule
     {
         public override string Name => "MassGlue";

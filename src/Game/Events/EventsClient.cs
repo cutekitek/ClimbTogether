@@ -6,10 +6,6 @@ using HarmonyLib;
 
 namespace ClimbTogether.Game.Events
 {
-    /// <summary>
-    /// Client side of session events: applies host start/stop messages through the game API. Clients never roll.
-    /// Messages that arrive before the game scene is ready are queued and applied in order once it is.
-    /// </summary>
     internal static class EventsClient
     {
         private static readonly Queue<Action> _deferred = new Queue<Action>();
@@ -34,8 +30,6 @@ namespace ClimbTogether.Game.Events
             }
         }
 
-        // ---------------------------------------------------------------- local → host
-        /// <summary>A client-side level script asked to start an event: the host decides (dedup within 1 s).</summary>
         internal static void RequestStart(SessionEvent asset)
         {
             float now = UnityEngine.Time.realtimeSinceStartup;
@@ -44,7 +38,6 @@ namespace ClimbTogether.Game.Events
             Net.Send(new EvStartRequestMsg { Id = asset.id, Asset = EventsRuntime.CleanName(asset.name) }, Target.Host);
         }
 
-        // ---------------------------------------------------------------- host → local
         internal static void OnStarted(EvStartedMsg m, MessageContext ctx)
         {
             if (!Net.IsClient || !ctx.FromHost) return;
@@ -52,10 +45,6 @@ namespace ClimbTogether.Game.Events
             RunOrDefer(() => StartLocal(m.Id, m.Asset, m.Level, m.TriggerPeer, sent, 0f));
         }
 
-        /// <summary>
-        /// Starts the host's event locally. <paramref name="elapsed"/> &gt; 0 (join/resync): presentation is silenced
-        /// and module timers are advanced so the event resumes in progress instead of replaying its intro.
-        /// </summary>
         internal static bool StartLocal(string id, string assetName, ushort level, byte triggerPeer, double hostStart, float elapsed)
         {
             if (EventsRuntime.IsLive(id)) return true;
@@ -78,7 +67,7 @@ namespace ClimbTogether.Game.Events
             }
 
             var clone = EventsRuntime.GetLive(asset.id);
-            if (clone == null) return false; // stopped itself during start (StopThisEvent etc. are host-only, so rare)
+            if (clone == null) return false;
             EventsRuntime.Live[asset.id] = new EventsRuntime.LiveInfo
             {
                 Id = asset.id, Asset = EventsRuntime.CleanName(asset.name), StartTime = hostStart - elapsed, Level = level, TriggerPeer = triggerPeer,
@@ -92,7 +81,6 @@ namespace ClimbTogether.Game.Events
             return true;
         }
 
-        /// <summary>Make startLevel/Subregion/Region match the host's (informational: area checks run on the host).</summary>
         private static void ApplyStartContext(SessionEvent clone, ushort level)
         {
             var lvl = EventsRuntime.LevelFromId(level);
@@ -108,7 +96,6 @@ namespace ClimbTogether.Game.Events
         private static readonly AccessTools.FieldRef<SessionEventModule_Weather, float> F_wFadeCur = EventsRuntime.Ref<SessionEventModule_Weather, float>("fadeCur");
         private static readonly AccessTools.FieldRef<SessionEventModule_Weather, float> F_wFadeTarget = EventsRuntime.Ref<SessionEventModule_Weather, float>("fadeTarget");
 
-        /// <summary>Advance the local timers of presentation modules by <paramref name="elapsed"/> seconds.</summary>
         private static void FastForward(SessionEvent clone, float elapsed)
         {
             if (clone.modules == null) return;
@@ -169,7 +156,6 @@ namespace ClimbTogether.Game.Events
             finally { EventsRuntime.AllowStop--; }
         }
 
-        // ---------------------------------------------------------------- mirrored trigger modules
         private static readonly AccessTools.FieldRef<SessionEventModule_AddModuleAfterTrigger, bool> F_amtTriggered = EventsRuntime.Ref<SessionEventModule_AddModuleAfterTrigger, bool>("hasTriggered");
         private static readonly AccessTools.FieldRef<SessionEventModule_CameraDirectionCheck, bool> F_cdcTriggered = EventsRuntime.Ref<SessionEventModule_CameraDirectionCheck, bool>("hasTriggered");
         private static readonly MethodInfo M_amtAddModules = AccessTools.Method(typeof(SessionEventModule_AddModuleAfterTrigger), "AddModules");
@@ -184,7 +170,6 @@ namespace ClimbTogether.Game.Events
             return false;
         }
 
-        /// <summary>Host side too: fire AddModuleAfterTrigger.AddModules (private).</summary>
         internal static void InvokeAddModules(SessionEventModule_AddModuleAfterTrigger a)
         {
             if (M_amtAddModules != null) M_amtAddModules.Invoke(a, null);

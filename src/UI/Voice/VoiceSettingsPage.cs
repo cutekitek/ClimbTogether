@@ -10,27 +10,6 @@ using UnityEngine.UI;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// A "Voice Chat" section in the game's own Settings → VIDEO/AUDIO → Audio tab (main menu and pause menu), below
-    /// "Other" (the tab is three fixed columns side by side, and the third one has the free room):
-    /// <list type="bullet">
-    /// <item>Mic Volume: <c>[Voice] MicrophoneGain</c>, 0–400 % (default 200 %);</item>
-    /// <item>Input Device: Default + <c>Microphone.devices</c> (<c>[Voice] MicrophoneDevice</c>); a chosen device
-    /// restarts the capture and always uses Unity capture + ADPCM (Steam voice records the system default only);</item>
-    /// <item>Voice Activation: a live input level meter, and the threshold slider over the same dB scale, so its handle
-    /// (with a vertical marker) sits at the threshold; drag it to change <c>[Voice] ActivationThresholdDb</c>;</item>
-    /// <item>Test Microphone: opens the microphone for the meter while this tab is visible, even outside a session
-    /// (the only exception to "no microphone outside a session with voice on"); nothing is sent; switched off when the
-    /// tab closes. In a session with the microphone already live, the meter shows the live capture;</item>
-    /// <item>Hear Myself: loopback of your own voice after the gate and the codec (<c>[Voice] MicTestLoopback</c>, off by
-    /// default).</item>
-    /// </list>
-    /// The rows are copies of the tab's own rows (Music Volume slider, Screen Resolution dropdown, a subtitle toggle,
-    /// the column header), made under an inactive holder; every game script on them (the setting binders that write
-    /// <c>SettingsManager.settings</c>) is destroyed before the copy is ever enabled, and the persistent listeners copied
-    /// with them are switched off. The game's settings file is never touched; values live in our config.
-    /// Pages are found by polling (no patch): every <c>UI_TabGroup</c> tab named "audio".
-    /// </summary>
     internal static class VoiceSettingsPage
     {
         private const string Marker = "CT_VoiceSection";
@@ -62,12 +41,9 @@ namespace ClimbTogether.UI.Voice
         private static float _pendingUntil;
         private static bool _applying;
 
-        /// <summary>An audio settings page with our section is on screen.</summary>
         internal static bool PageVisible { get; private set; }
-        /// <summary>The mic test is on and its page is visible.</summary>
         internal static bool TestRequested => _testOn && PageVisible;
 
-        // ================================================================ per frame
 
         internal static void Update()
         {
@@ -98,7 +74,6 @@ namespace ClimbTogether.UI.Voice
             PageVisible = any;
         }
 
-        /// <summary>Visible on screen: active, and no CanvasGroup above it hidden.</summary>
         private static bool Visible(Transform t)
         {
             if (!t.gameObject.activeInHierarchy) return false;
@@ -112,7 +87,6 @@ namespace ClimbTogether.UI.Voice
             return true;
         }
 
-        // ================================================================ building
 
         private static void Scan()
         {
@@ -136,7 +110,6 @@ namespace ClimbTogether.UI.Voice
             var old = tab.transform.GetComponentsInChildren<Transform>(true);
             foreach (var t in old) if (t != null && t.name.StartsWith(Marker, StringComparison.Ordinal)) UnityEngine.Object.Destroy(t.gameObject);
 
-            // templates (all inside the settings screen)
             Transform column = tab.transform.Find("Other");
             if (column == null)
                 for (int i = tab.transform.childCount - 1; i >= 0 && column == null; i--)
@@ -203,7 +176,6 @@ namespace ClimbTogether.UI.Voice
                     BuildMeter(p);
                 }
 
-                // the two toggles share one line (the column has no room for two)
                 var pair = new GameObject(Marker + "_Toggles", typeof(RectTransform));
                 pair.transform.SetParent(column, false);
                 ((RectTransform)pair.transform).sizeDelta = new Vector2(255f, 28f);
@@ -239,11 +211,10 @@ namespace ClimbTogether.UI.Voice
             go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
             le.minHeight = h; le.preferredHeight = h;
-            ((RectTransform)go.transform).sizeDelta = new Vector2(100f, h); // the columns don't control heights: the rect counts
+            ((RectTransform)go.transform).sizeDelta = new Vector2(100f, h);
             return go;
         }
 
-        /// <summary>A copy of <paramref name="src"/> under <paramref name="parent"/>, its game scripts destroyed before it is ever enabled.</summary>
         private static GameObject Clone(GameObject src, Transform parent, string name)
         {
             var holder = new GameObject("CT.CloneHolder");
@@ -257,7 +228,7 @@ namespace ClimbTogether.UI.Voice
                 {
                     if (mb == null || mb.GetType().Assembly != gameAsm) continue;
                     string n = mb.GetType().Name;
-                    if (n == "UI_CopySelectedColor" || n == "UI_AutoScrollToSelected") continue; // cosmetic / navigation only
+                    if (n == "UI_CopySelectedColor" || n == "UI_AutoScrollToSelected") continue;
                     UnityEngine.Object.DestroyImmediate(mb);
                 }
                 go.SetActive(true);
@@ -268,7 +239,6 @@ namespace ClimbTogether.UI.Voice
             finally { UnityEngine.Object.Destroy(holder); }
         }
 
-        /// <summary>Switches off the persistent (scene-authored) listeners copied with a control.</summary>
         private static void Mute(UnityEventBase ev)
         {
             if (ev == null) return;
@@ -277,8 +247,6 @@ namespace ClimbTogether.UI.Voice
 
         private static void SetText(TMP_Text t, string s) { if (t != null && t.text != s) t.text = s; }
 
-        /// <summary>Row height: the columns' layout groups place children by their rect height (they don't control
-        /// heights), so the rect is what counts; the LayoutElement is kept consistent.</summary>
         private static void Compact(GameObject row, float h)
         {
             var rt = (RectTransform)row.transform;
@@ -299,8 +267,6 @@ namespace ClimbTogether.UI.Voice
             if (slider != null) Mute(slider.onValueChanged);
         }
 
-        /// <summary>Sets a cloned toggle's label, moves the toggle to <paramref name="x"/> in its line and narrows the
-        /// label to <paramref name="labelWidth"/> (the label is a child of the check box, centred right of it).</summary>
         private static TMP_Text ToggleLabel(GameObject toggle, string label, float x, float labelWidth)
         {
             TMP_Text t = null;
@@ -314,7 +280,7 @@ namespace ClimbTogether.UI.Voice
             if (t != null)
             {
                 var lr = t.rectTransform;
-                float left = lr.anchoredPosition.x - lr.sizeDelta.x * lr.pivot.x; // keep the gap to the check box
+                float left = lr.anchoredPosition.x - lr.sizeDelta.x * lr.pivot.x;
                 lr.sizeDelta = new Vector2(labelWidth, lr.sizeDelta.y);
                 lr.anchoredPosition = new Vector2(left + labelWidth * lr.pivot.x, lr.anchoredPosition.y);
                 t.textWrappingMode = TextWrappingModes.NoWrap;
@@ -322,8 +288,6 @@ namespace ClimbTogether.UI.Voice
             return t;
         }
 
-        /// <summary>The level bar and the threshold marker, in the slider's handle area (the frame the handle moves in),
-        /// so a level at the threshold fills the bar exactly up to the handle.</summary>
         private static void BuildMeter(Page p)
         {
             var st = p.Threshold.transform;
@@ -345,12 +309,10 @@ namespace ClimbTogether.UI.Voice
             p.MeterImage.raycastTarget = false;
             p.MeterImage.color = MeterIdle;
 
-            // a vertical line at the threshold, under the handle (the handle's X is rotated, so the line is its sibling,
-            // and follows the handle's anchor every frame: also while dragging)
             p.Handle = area.Find("Handle") as RectTransform;
             var k = new GameObject(Marker + "_ThresholdMarker", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             k.transform.SetParent(area, false);
-            if (p.Handle != null) k.transform.SetSiblingIndex(p.Handle.GetSiblingIndex()); // drawn before (under) the handle
+            if (p.Handle != null) k.transform.SetSiblingIndex(p.Handle.GetSiblingIndex());
             p.ThresholdMark = (RectTransform)k.transform;
             p.ThresholdMark.anchorMin = p.ThresholdMark.anchorMax = new Vector2(VoiceMeter.Fraction(VoiceConfig.ThresholdValue), 0.5f);
             p.ThresholdMark.pivot = new Vector2(0.5f, 0.5f);
@@ -361,7 +323,6 @@ namespace ClimbTogether.UI.Voice
             ki.color = MarkerColor;
         }
 
-        // ================================================================ sync
 
         private static void Sync(Page p)
         {
@@ -402,7 +363,7 @@ namespace ClimbTogether.UI.Voice
                 float f = VoiceMeter.Fraction(p.ShownDb);
                 p.Meter.anchorMax = new Vector2(f, 0.5f);
                 p.Meter.sizeDelta = new Vector2(0f, 10f);
-                bool open = VoiceChat.GateOpen; // the gate (or push-to-talk) passes frames: what the others would hear
+                bool open = VoiceChat.GateOpen;
                 p.MeterImage.color = open ? MeterOpen : MeterIdle;
             }
             PlaceMarker(p);
@@ -419,7 +380,7 @@ namespace ClimbTogether.UI.Voice
         {
             if (p.Device == null) return;
             string[] devs;
-            try { devs = Microphone.devices; } catch { devs = new string[0]; } // enumeration only: never opens a device
+            try { devs = Microphone.devices; } catch { devs = new string[0]; }
             string key = string.Join("\n", devs) + "\n|" + VoiceConfig.MicDeviceValue;
             if (!force && key == p.DeviceKey) return;
             p.DeviceKey = key;
@@ -435,7 +396,6 @@ namespace ClimbTogether.UI.Voice
             finally { _applying = false; }
         }
 
-        // ================================================================ input (same setters for clicks and dev actions)
 
         private static void OnGain(float v)
         {
@@ -450,7 +410,7 @@ namespace ClimbTogether.UI.Voice
         {
             if (_applying || VoiceConfig.ThresholdDb == null) return;
             float t = VoiceMeter.ClampThreshold(v);
-            foreach (var p in _pages) // snap the handle (1 dB steps, at most -10 dB) and move the marker with it at once
+            foreach (var p in _pages)
             {
                 if (p.Threshold != null && Mathf.Abs(p.Threshold.value - t) > 0.01f) p.Threshold.SetValueWithoutNotify(t);
                 PlaceMarker(p);
@@ -473,7 +433,7 @@ namespace ClimbTogether.UI.Voice
         private static void OnTest(bool on)
         {
             if (_applying) return;
-            if (VoiceChat.Capturing && !VoiceChat.TestOnly) return; // live in a session: nothing to test separately
+            if (VoiceChat.Capturing && !VoiceChat.TestOnly) return;
             _testOn = on;
             CtLog.Info("[Voice] settings: mic test " + (on ? "on" : "off"));
         }
@@ -485,7 +445,6 @@ namespace ClimbTogether.UI.Voice
             CtLog.Info("[Voice] settings: hear myself " + (on ? "on" : "off"));
         }
 
-        // ================================================================ dev
 
         private static Page FirstVisible()
         {
@@ -493,7 +452,6 @@ namespace ClimbTogether.UI.Voice
             return null;
         }
 
-        /// <summary>Dev: open Settings (pause menu in a run, else the main menu) and select a tab of VIDEO/AUDIO.</summary>
         internal static string Open(string tab)
         {
             string how;
@@ -519,7 +477,6 @@ namespace ClimbTogether.UI.Voice
             return "pressed " + how + "; selecting tab '" + _pendingTab + "'";
         }
 
-        /// <summary>Dev: select a tab of the visible settings screen (audio / video).</summary>
         internal static string SelectTab(string tab)
         {
             _pendingTab = tab; _pendingUntil = Time.unscaledTime + 5f;
@@ -549,7 +506,7 @@ namespace ClimbTogether.UI.Voice
             var p = FirstVisible();
             if (p == null || p.Test == null) { _testOn = on && PageVisible; return "no visible audio page (test " + _testOn + ")"; }
             if (!p.Test.interactable) return "test toggle not interactable (mic live in the session)";
-            p.Test.isOn = on; // same path as a click
+            p.Test.isOn = on;
             return "mic test " + (_testOn ? "on" : "off");
         }
 
@@ -574,7 +531,6 @@ namespace ClimbTogether.UI.Voice
             return $"threshold {VoiceConfig.ThresholdValue:0} dB ({(p?.Threshold != null ? "slider" : "config")})";
         }
 
-        /// <summary>Dev: list / choose the input device (through the dropdown when the page is visible).</summary>
         internal static string Device(string arg)
         {
             var p = FirstVisible();
@@ -590,12 +546,11 @@ namespace ClimbTogether.UI.Voice
                 int i = p.DeviceNames.IndexOf(name);
                 if (i >= 0) { p.Device.value = i; return $"dropdown -> {i} '{p.Device.captionText?.text}' configured '{VoiceConfig.MicDeviceValue}'"; }
             }
-            if (VoiceConfig.MicDevice != null) VoiceConfig.MicDevice.Value = name; // a device that isn't present: config only
+            if (VoiceConfig.MicDevice != null) VoiceConfig.MicDevice.Value = name;
             if (p != null) RefreshDevices(p, true);
             return $"configured '{VoiceConfig.MicDeviceValue}'" + (p?.Device != null ? $" dropdown '{p.Device.captionText?.text}'" : "");
         }
 
-        /// <summary>The marker's measured position from the left of the meter's frame (layout-resolved).</summary>
         private static float MarkerX(Page p, RectTransform area)
         {
             if (p.ThresholdMark == null) return -1f;
@@ -629,7 +584,6 @@ namespace ClimbTogether.UI.Voice
             return sb.ToString();
         }
 
-        // ================================================================ helpers (also used by dev actions)
 
         internal static string PathOf(Transform t)
         {
@@ -667,7 +621,6 @@ namespace ClimbTogether.UI.Voice
             for (int i = 0; i < t.childCount; i++) Tree(sb, t.GetChild(i), depth + 1, max);
         }
 
-        /// <summary>Dev: the audio tabs' hierarchy (to check the injected section).</summary>
         internal static string Dump()
         {
             var sb = new StringBuilder();

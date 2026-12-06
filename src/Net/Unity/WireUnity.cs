@@ -2,10 +2,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>Unity type helpers for BitWriter/BitReader. Positions should be level-local (see LevelSpace).</summary>
     public static class WireUnity
     {
-        /// <summary>1 cm precision zig-zag varints. ~2-3 bytes/axis for level-local coordinates.</summary>
         public const float PosPrecision = 0.01f;
 
         public static void WritePos(this BitWriter w, Vector3 p)
@@ -18,15 +16,12 @@ namespace ClimbTogether.Networking
         public static void WriteVector3(this BitWriter w, Vector3 v) { w.WriteFloat(v.x); w.WriteFloat(v.y); w.WriteFloat(v.z); }
         public static Vector3 ReadVector3(this BitReader r) => new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat());
 
-        /// <summary>Velocity / small vectors as half floats (6 bytes).</summary>
         public static void WriteHalfVector3(this BitWriter w, Vector3 v) { w.WriteHalf(v.x); w.WriteHalf(v.y); w.WriteHalf(v.z); }
         public static Vector3 ReadHalfVector3(this BitReader r) => new Vector3(r.ReadHalf(), r.ReadHalf(), r.ReadHalf());
 
-        /// <summary>Angle in degrees as 16 bits (~0.0055° resolution).</summary>
         public static void WriteAngle(this BitWriter w, float deg) => w.WriteBits((uint)Mathf.RoundToInt(Mathf.Repeat(deg, 360f) / 360f * 65535f), 16);
         public static float ReadAngle(this BitReader r) => r.ReadBits(16) / 65535f * 360f;
 
-        /// <summary>Smallest-three quaternion, 2 + 3×10 bits = 32 bits.</summary>
         public static void WriteRotation(this BitWriter w, Quaternion q)
         {
             q.Normalize();

@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>Everything this machine knows about one remote player.</summary>
     public sealed class RemotePlayer
     {
         public byte Peer;
@@ -14,16 +13,13 @@ namespace ClimbTogether.Game.Players
         public RemotePlayerProxy Proxy;
         public PoseState Current;
         public bool HasState;
-        public bool Resolved;              // Current level is loaded here and the puppet is placed
+        public bool Resolved;
         public Vector3 WorldPos;
         public double LastPoseTime;
-        /// <summary>Replicated held items: 0/1 = hands, 2 = body lamp (see <see cref="HeldItems"/>).</summary>
         public readonly HeldSlot[] Held = new HeldSlot[HeldItems.Slots];
-        /// <summary>Replicated hand cosmetics and held-item animator state (see <see cref="HandLook"/>).</summary>
         public readonly HandSkin Skin = new HandSkin();
         public readonly HandAnimState[] Anim = { new HandAnimState(), new HandAnimState() };
 
-        // Reliable hand events override the interpolated hand briefly (they arrive before the pose that shows them).
         public readonly bool[] EventGrip = new bool[2];
         public readonly ushort[] EventLevel = new ushort[2];
         public readonly Vector3[] EventPos = new Vector3[2];
@@ -32,7 +28,6 @@ namespace ClimbTogether.Game.Players
         public bool PoseDead => HasState && Current.Has(PoseFlags.Dead);
     }
 
-    /// <summary>Remote player bookkeeping: puppets, proxies, interpolation, PlayerRegistry entries for remotes.</summary>
     internal static class RemotePlayers
     {
         public static readonly Dictionary<byte, RemotePlayer> All = new Dictionary<byte, RemotePlayer>();
@@ -81,13 +76,6 @@ namespace ClimbTogether.Game.Players
             if (e != null) { e.TargetObject = null; e.Entity = null; }
         }
 
-        /// <summary>
-        /// Scene changed: Unity already destroyed the scene objects; forget them and the stale interpolation. A new scene
-        /// is a new run (host restart, run start, menu): nobody is dead in it, so the previous run's deaths are dropped
-        /// (DeathFlow.ResetRun clears the host's dead set at the same moment; a join-in-progress roster corrects this
-        /// afterwards). Keeping them hid the avatar of a player who had died before the restart (most restarts follow a
-        /// game over) and made the lift gate, AI and the mass ignore them for the whole new run.
-        /// </summary>
         public static void OnSceneChanged()
         {
             foreach (var rp in All.Values)
@@ -103,7 +91,6 @@ namespace ClimbTogether.Game.Players
             }
         }
 
-        // ---------------- message handlers ----------------
 
         public static void OnPose(PoseMsg m, MessageContext ctx)
         {
@@ -119,7 +106,6 @@ namespace ClimbTogether.Game.Players
             if (ctx.IsLocal) return;
             var rp = GetOrAdd(ctx.Sender);
             if (rp == null) return;
-            // Snap: drop the interpolation history and seed it with the new spot.
             var s = rp.HasState ? rp.Current : default;
             s.Level = m.Level; s.Pos = m.LocalPos; s.Vel = Vector3.zero;
             rp.Buffer.Clear();
@@ -145,7 +131,6 @@ namespace ClimbTogether.Game.Players
             CtLog.Debug($"[Players] {rp?.Name} took {m.Amount:0.0} {m.Type} ({m.HealthAfter * 100f:0}%)");
         }
 
-        // ---------------- per frame ----------------
 
         public static void Tick(float dt)
         {
@@ -158,7 +143,6 @@ namespace ClimbTogether.Game.Players
 
                 if (inGame) EnsureVisuals(rp);
 
-                // Keyframes come every 2 s even when idle: silence means the peer is loading / in a menu / gone.
                 bool stale = Net.Time - rp.LastPoseTime > StaleSeconds;
                 if (stale || !rp.Buffer.SampleNow(out var s))
                 {
@@ -179,7 +163,7 @@ namespace ClimbTogether.Game.Players
                     entry.Position = world;
                 }
 
-                bool show = inGame && rp.Resolved && !dead && Interact.Areas.SameAsLocal(s.Level);   // not in another area (chamber)
+                bool show = inGame && rp.Resolved && !dead && Interact.Areas.SameAsLocal(s.Level);
                 if (rp.Avatar != null)
                 {
                     rp.Avatar.SetVisible(show);
@@ -240,7 +224,6 @@ namespace ClimbTogether.Game.Players
             if (rp.Proxy.gameObject.activeSelf != active) rp.Proxy.gameObject.SetActive(active);
         }
 
-        /// <summary>Living remote players whose puppet is placed on this machine (spectate candidates).</summary>
         public static void CollectSpectatable(List<RemotePlayer> into)
         {
             into.Clear();

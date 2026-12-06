@@ -2,32 +2,20 @@ using System;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>Codec of one voice frame (carried in every frame so mixed peers interoperate).</summary>
     public enum VoiceCodecId : byte
     {
-        /// <summary>Pure-managed IMA-ADPCM, 16 kHz mono, 4 bits per sample (every peer can decode it).</summary>
         Adpcm16k = 1,
-        /// <summary>Steam voice (Opus, SteamUser.ReadVoiceData): only peers with Steam running can decode it.</summary>
         Steam = 2,
     }
 
-    /// <summary>Fixed voice format constants shared by capture, wire and playback.</summary>
     public static class VoiceFormat
     {
         public const int SampleRate = 16000;
-        /// <summary>40 ms frames: 25 frames per second per speaker.</summary>
         public const int FrameSamples = 640;
         public const float FrameSeconds = FrameSamples / (float)SampleRate;
-        /// <summary>Largest voice payload accepted on the wire (well under NetConst.MaxUnreliablePayload with headers).</summary>
         public const int MaxPayload = 1000;
     }
 
-    /// <summary>
-    /// IMA-ADPCM (the classic DVI/IMA step table). Each frame is self-contained: a 3-byte header (first sample as int16
-    /// little-endian, step index) followed by one 4-bit code per remaining sample, low nibble first. A lost frame
-    /// therefore never corrupts the next one. 640 samples → 3 + 320 = 323 bytes (64 kbit/s at 25 frames/s).
-    /// The encoder carries its step index across frames (better quality at frame starts); the decoder needs nothing.
-    /// </summary>
     public sealed class ImaAdpcm
     {
         private static readonly int[] IndexTable = { -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8 };
@@ -45,19 +33,15 @@ namespace ClimbTogether.Networking
 
         private int _index;
 
-        /// <summary>Encoded size of a frame of <paramref name="samples"/> samples.</summary>
-        public static int EncodedSize(int samples) => samples <= 0 ? 0 : HeaderBytes + samples / 2; // (samples-1) nibbles, rounded up
+        public static int EncodedSize(int samples) => samples <= 0 ? 0 : HeaderBytes + samples / 2;
 
-        /// <summary>Bit 7 of the index byte: the last nibble is padding (odd number of codes).</summary>
         private const int PadFlag = 0x80;
 
-        /// <summary>Number of samples a payload decodes to (0 if malformed).</summary>
         public static int DecodedSamples(byte[] src, int offset, int bytes) =>
             bytes < HeaderBytes ? 0 : 1 + (bytes - HeaderBytes) * 2 - ((src[offset + 2] & PadFlag) != 0 ? 1 : 0);
 
         public void Reset() => _index = 0;
 
-        /// <summary>Encodes <paramref name="count"/> samples into <paramref name="dst"/>; returns the byte count.</summary>
         public int Encode(short[] pcm, int offset, int count, byte[] dst, int dstOffset = 0)
         {
             if (count <= 0) return 0;
@@ -94,7 +78,6 @@ namespace ClimbTogether.Networking
             return o - dstOffset;
         }
 
-        /// <summary>Decodes a payload into float samples (-1..1). Returns the sample count (0 if malformed / too big).</summary>
         public static int Decode(byte[] src, int offset, int length, float[] dst)
         {
             if (length < HeaderBytes) return 0;
@@ -126,7 +109,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Small DSP helpers (levels, conversion, clipping).</summary>
     public static class VoiceDsp
     {
         public static float Rms(float[] x, int offset, int count)
@@ -145,7 +127,6 @@ namespace ClimbTogether.Networking
             return (float)Math.Sqrt(sum / count);
         }
 
-        /// <summary>Level in dBFS (-120 for silence).</summary>
         public static float ToDb(float rms) => rms <= 1e-6f ? -120f : 20f * (float)Math.Log10(rms);
 
         public static short ToPcm16(float v)
@@ -156,7 +137,6 @@ namespace ClimbTogether.Networking
             return (short)Math.Round(s);
         }
 
-        /// <summary>Gentle saturation above ±0.8 so gains up to 2x (200 % volume) never wrap or hard-clip.</summary>
         public static float SoftClip(float v)
         {
             const float knee = 0.8f;
@@ -168,22 +148,14 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>
-    /// Streaming linear resampler (any rate to any rate) with state across calls, used for microphone capture
-    /// (device rate → 16 kHz) and on the audio thread (16 kHz → output rate).
-    /// </summary>
     public sealed class VoiceResampler
     {
-        private double _t;     // fractional position between _a and _b
+        private double _t;
         private float _a, _b;
         private bool _primed;
 
         public void Reset() { _t = 0; _a = _b = 0f; _primed = false; _ci = _cn = 0; }
 
-        /// <summary>
-        /// Converts input samples to output samples. Produces as many outputs as the input allows; returns the count
-        /// written (bounded by dst capacity). <paramref name="step"/> = inRate / outRate.
-        /// </summary>
         public int Process(float[] src, int srcCount, float[] dst, int dstOffset, int dstCapacity, double step)
         {
             int written = 0, i = 0;
@@ -203,14 +175,9 @@ namespace ClimbTogether.Networking
                 dst[dstOffset + written++] = _a + (_b - _a) * (float)_t;
                 _t += step;
             }
-            // remaining input is dropped only if dst is full; callers size dst for the whole input
             return written;
         }
 
-        /// <summary>
-        /// Pull mode: produce exactly <paramref name="count"/> outputs, pulling input one block at a time from
-        /// <paramref name="pull"/> (which fills a buffer and returns the count it wrote; always the full request).
-        /// </summary>
         public void Pull(float[] dst, int offset, int count, double step, Func<float[], int, int> pull)
         {
             if (!_primed) { _a = NextIn(pull); _b = NextIn(pull); _t = 0; _primed = true; }

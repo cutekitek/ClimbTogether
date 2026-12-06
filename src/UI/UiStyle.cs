@@ -2,10 +2,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// IMGUI look: near-black panels, thin light borders, monospace text (close to the game's terminal style).
-    /// All drawing happens in a virtual 1080p-high space scaled to the real screen.
-    /// </summary>
     internal static class UiStyle
     {
         public static readonly Color Bg = new Color(0.04f, 0.04f, 0.045f, 0.94f);
@@ -23,12 +19,10 @@ namespace ClimbTogether.UI
         private static Font _font;
         private static bool _built;
 
-        /// <summary>Virtual screen size in GUI units after <see cref="Begin"/>.</summary>
         public static float Width { get; private set; }
         public static float Height { get; private set; }
         public static float Scale { get; private set; } = 1f;
 
-        /// <summary>Call at the top of OnGUI: builds styles once and sets the scale matrix.</summary>
         public static void Begin()
         {
             if (!_built) Build();
@@ -48,7 +42,6 @@ namespace ClimbTogether.UI
             return t;
         }
 
-        /// <summary>9-sliceable texture: 1 px border of <paramref name="border"/> around <paramref name="fill"/>.</summary>
         private static Texture2D Framed(Color fill, Color border)
         {
             var t = new Texture2D(4, 4, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Point };
@@ -108,7 +101,6 @@ namespace ClimbTogether.UI
             ToastBox.normal.background = TexBg;
         }
 
-        /// <summary>Label with an explicit colour (styles are shared, so the colour is restored).</summary>
         public static void ColorLabel(string text, Color c, GUIStyle style = null, params GUILayoutOption[] opts)
         {
             var s = style ?? Label;
@@ -118,7 +110,6 @@ namespace ClimbTogether.UI
             s.normal.textColor = old;
         }
 
-        /// <summary>Text drawn with a 1 px dark shadow (readable over the 3D world).</summary>
         public static void ShadowLabel(Rect r, string text, GUIStyle s, Color c)
         {
             var old = s.normal.textColor;
@@ -129,7 +120,6 @@ namespace ClimbTogether.UI
             s.normal.textColor = old;
         }
 
-        /// <summary>Strips characters that could break layout (control chars) and clamps the length.</summary>
         public static string Sanitize(string s, int max)
         {
             if (string.IsNullOrEmpty(s)) return string.Empty;

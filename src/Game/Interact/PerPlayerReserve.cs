@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>Host → one client: the per-player items this client may not pick up right now (left for teammates).</summary>
     [NetMessage(MsgIds.InteractBase + 32, HostOnly = true)]
     public struct PerPlayerBlocked : INetMessage
     {
@@ -26,14 +25,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>
-    /// "One each": once a player holds their share of a per-player cluster (one handgun; one kit's worth of its ammo),
-    /// the items still lying in the world are reserved for the players who have not taken theirs yet. Extra stock (more
-    /// items than players need) stays free. The host computes the reservation from its pickup ledger
-    /// (<see cref="Items.TryGetTaker"/>), validates client pickups with it (<see cref="Items.PickupFilter"/>) and tells
-    /// each client which ids are reserved for others, so <c>Item_Object.CanPickup</c> refuses them locally (no
-    /// optimistic pickup that would be undone).
-    /// </summary>
     public static class PerPlayerReserve
     {
         private static readonly HashSet<NetId> _blockedLocal = new HashSet<NetId>();
@@ -60,9 +51,7 @@ namespace ClimbTogether.Game.Interact
             if (m.Ids != null) foreach (var id in m.Ids) _blockedLocal.Add(id);
         }
 
-        // ------------------------------------------------------------------ host
 
-        /// <summary>Host, after the cluster tick: recompute every peer's reserved set and send the changed ones.</summary>
         internal static void TickHost()
         {
             if (!Net.Active || !Net.IsHost) return;
@@ -96,7 +85,6 @@ namespace ClimbTogether.Game.Interact
         internal static void OnPeerLeft(byte peer) => _sentHash.Remove(peer);
         internal static void OnPeerJoined(byte peer) => _sentHash.Remove(peer);
 
-        /// <summary>Fills <see cref="_takenBy"/> (items of the cluster each peer took) and <see cref="_inWorld"/>.</summary>
         private static void Evaluate(PerPlayerItems.Cluster c)
         {
             _takenBy.Clear(); _inWorld.Clear();
@@ -121,7 +109,6 @@ namespace ClimbTogether.Game.Interact
             _inWorld.Add(id);
         }
 
-        /// <summary>The peer has its share and what is left is needed by the players who have not.</summary>
         private static bool IsReservedForOthers(PerPlayerItems.Cluster c, byte peer)
         {
             int share = c.Share;
@@ -137,7 +124,6 @@ namespace ClimbTogether.Game.Interact
             return _inWorld.Count <= owed;
         }
 
-        /// <summary>Host pickup validation for a client request (fresh evaluation, not the last tick's sets).</summary>
         private static bool HostAllows(NetId id, byte peer)
         {
             if (!PerPlayerItems.ReserveEnabled) return true;
@@ -156,7 +142,6 @@ namespace ClimbTogether.Game.Interact
             return true;
         }
 
-        // ------------------------------------------------------------------ local
 
         internal static bool LocalBlocked(Item_Object io)
         {
@@ -164,7 +149,6 @@ namespace ClimbTogether.Game.Interact
             if (!Net.IsHost && _blockedLocal.Count == 0) return false;
             var ni = io.GetComponent<NetItem>();
             if (ni == null || !ni.IsRegistered) return false;
-            // the host decides with its live ledger (its own pickups count at once); clients use the host's last list
             if (Net.IsHost ? HostAllows(ni.Id, Net.LocalPeer) : !_blockedLocal.Contains(ni.Id)) return false;
             LocalRefusals++;
             if (Time.unscaledTime - _lastToast > 3f)
@@ -176,7 +160,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Item_Object.CanPickup: refuse per-player items reserved for teammates (session only).</summary>
     [HarmonyPatch(typeof(Item_Object), nameof(Item_Object.CanPickup))]
     internal static class Patch_Item_Object_CanPickup_PerPlayer
     {

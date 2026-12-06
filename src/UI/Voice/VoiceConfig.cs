@@ -6,12 +6,8 @@ namespace ClimbTogether.UI.Voice
 {
     public enum VoiceCodecChoice { Auto, Fallback }
 
-    /// <summary>Mixer group voices play through: None (straight to the listener: only the game's master volume applies),
-    /// UI (the game's UI sound group), Game (the in-world effects group: faded out at the end of a run, pitch-shifted in
-    /// slow motion).</summary>
     public enum VoiceOutputMixer { None, UI, Game }
 
-    /// <summary>Config section "Voice". Host* entries only matter on the host (replicated to everyone).</summary>
     internal static class VoiceConfig
     {
         public static ConfigEntry<bool> Enabled;

@@ -5,26 +5,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Smaller fixes from the interactable-entity audit (play-test 5).
-    /// <list type="bullet">
-    /// <item>Denizens that are also world items (DEN_SlugGrub, gold / lemon / platinum roaches, rats, spiders, the
-    /// flying ruby roach): picking one up only hid it on the picker's machine (the Interact item sync skips AI
-    /// entities, the Entities sync has no "taken" state), so everyone else still saw it and could take it again. The
-    /// picker now reports it (<see cref="EntityTakenMsg"/>); the host hides its copy and relays the hide. First valid
-    /// report wins on the host.</item>
-    /// <item>DEN_GantryTurret battery theft: the powercell handhold's activeEvent → UT_Counter.AddCount →
-    /// DEN_GantryTurret.OnRemoveBattery ran on the client's puppet only (no knockout / shock / flee on the host). A
-    /// puppet's OnRemoveBattery is forwarded (<see cref="GantryBatteryMsg"/>) and run by the host.</item>
-    /// <item>DEN_Strider (waste strider) animates its legs in its own FixedUpdate (puppet-skipped): puppets drive the
-    /// animator from the replicated velocity.</item>
-    /// </list>
-    /// </summary>
     public static class EntityPickups
     {
         public static int TakenSent, TakenApplied, TakenRejected, BatteriesForwarded, BatteriesApplied;
 
-        /// <summary>Items.BeforeAddToHand hook: the local player picks up the item that is this denizen. True = handled.</summary>
         public static bool OnLocalPickup(Item_Object drop)
         {
             if (!Net.Active || Net.Suppressed || drop == null) return false;
@@ -32,18 +16,12 @@ namespace ClimbTogether.Game.Entities
             var net = EntityNet.Of(ge);
             if (net == null || !net.IsRegistered) return false;
             TakenSent++;
-            // a puppet becomes this player's item: stop applying the host's pose (it would pin the bag visual to the
-            // pickup spot) and ignore the host's relayed hide (it would hide our own item)
             if (Interact.Items.FixesOn && !net.HasAuthority) net.TakenLocally = true;
             CtLog.Info($"[Entities] picked up denizen {net.name} {net.Id} as an item");
             Net.Send(new EntityTakenMsg { Id = net.Id }, Net.IsHost ? Target.Others : Target.Host, Delivery.Reliable);
             return true;
         }
 
-        /// <summary>
-        /// A replicated denizen item was consumed in the world here (Item.Destroy, e.g. an Amalgamator input): everyone
-        /// else hides it, exactly like a pickup (the host validates the distance and relays).
-        /// </summary>
         public static void OnLocalConsumed(GameEntity ge)
         {
             if (!Net.Active || Net.Suppressed || ge == null) return;
@@ -89,7 +67,6 @@ namespace ClimbTogether.Game.Entities
             using (Net.Suppress()) net.Entity.gameObject.SetActive(false);
         }
 
-        // ---------------------------------------------------------------- gantry batteries
 
         internal static void OnBatteryMsg(GantryBatteryMsg m, MessageContext ctx)
         {
@@ -103,7 +80,6 @@ namespace ClimbTogether.Game.Entities
             catch (Exception e) { CtLog.Warn("[Entities] gantry battery: " + e.Message); }
         }
 
-        // ---------------------------------------------------------------- strider
 
         private static readonly AccessTools.FieldRef<DEN_Strider, float> StriderSpeed = AccessTools.FieldRefAccess<DEN_Strider, float>("speed");
         private static readonly AccessTools.FieldRef<DEN_Strider, Animator> StriderAnimator = AccessTools.FieldRefAccess<DEN_Strider, Animator>("animator");
@@ -125,7 +101,6 @@ namespace ClimbTogether.Game.Entities
     [HarmonyPatch]
     internal static class EntityPickupPatches
     {
-        /// <summary>A client's puppet gantry lost a powercell (local UnityEvent chain): the host runs it.</summary>
         [HarmonyPatch(typeof(DEN_GantryTurret), nameof(DEN_GantryTurret.OnRemoveBattery))]
         [HarmonyPrefix]
         private static bool BatteryPrefix(DEN_GantryTurret __instance)

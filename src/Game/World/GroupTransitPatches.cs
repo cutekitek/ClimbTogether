@@ -5,9 +5,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.World
 {
-    // Group transits (GroupTransit.cs). Every patch falls through to vanilla when !Net.Active.
 
-    /// <summary>Same diver body on every machine (vanilla rolls the segments with UnityEngine.Random).</summary>
     [HarmonyPatch(typeof(DEN_HadalDiver), nameof(DEN_HadalDiver.GenerateDiver))]
     internal static class Patch_DEN_HadalDiver_GenerateDiver
     {
@@ -32,21 +30,18 @@ namespace ClimbTogether.Game.World
         private static void Postfix(DEN_HadalDiver __instance) => GroupTransit.OnDiverStart(__instance);
     }
 
-    /// <summary>Stage "board": the jump zone pulled the local player to the tail.</summary>
     [HarmonyPatch(typeof(DEN_HadalDiver), nameof(DEN_HadalDiver.PullPlayerToTail))]
     internal static class Patch_DEN_HadalDiver_PullPlayerToTail
     {
         private static void Prefix(DEN_HadalDiver __instance) => GroupTransit.OnLocalStage(__instance, GroupTransit.Board);
     }
 
-    /// <summary>Stage "domain": the EnterDomain chain ends with BeginDive.</summary>
     [HarmonyPatch(typeof(DEN_HadalDiver), nameof(DEN_HadalDiver.BeginDive))]
     internal static class Patch_DEN_HadalDiver_BeginDive
     {
         private static void Prefix(DEN_HadalDiver __instance) => GroupTransit.OnLocalStage(__instance, GroupTransit.Domain);
     }
 
-    /// <summary>Stage "exit" (the teleport): every player switches (group scope for BranchSync).</summary>
     [HarmonyPatch(typeof(DEN_HadalDiver), nameof(DEN_HadalDiver.ExitDiver))]
     internal static class Patch_DEN_HadalDiver_ExitDiver
     {
@@ -67,18 +62,12 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>
-    /// In a session BranchSync switches the players once the branch exists on their machine; this immediate
-    /// ChangeBranch(selectedBranch.id) (DEN_HadalDiver exitEvent) would throw on clients (no branch yet) and abort the
-    /// rest of the exit.
-    /// </summary>
     [HarmonyPatch(typeof(UT_BranchGenerator), nameof(UT_BranchGenerator.MovePlayerIntoBranch))]
     internal static class Patch_UT_BranchGenerator_MovePlayerIntoBranch
     {
         private static bool Prefix() => !Net.Active;
     }
 
-    /// <summary>Player radii on the diver body act on the local player: evaluated against the local player only.</summary>
     [HarmonyPatch(typeof(UT_PlayerTriggerRadius), "FixedUpdate")]
     internal static class Patch_UT_PlayerTriggerRadius_FixedUpdate_Transit
     {

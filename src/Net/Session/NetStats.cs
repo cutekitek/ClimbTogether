@@ -3,12 +3,10 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking.Session
 {
-    /// <summary>Traffic counters for one remote peer (as seen by this machine).</summary>
     public sealed class PeerTraffic
     {
         public byte Peer;
         public string Name;
-        /// <summary>Smoothed round-trip time to this peer in ms (client: via host).</summary>
         public float RttMs;
         public float Loss;
         public float BytesInPerSec, BytesOutPerSec, PacketsInPerSec, PacketsOutPerSec;
@@ -16,7 +14,6 @@ namespace ClimbTogether.Networking.Session
         internal long WinBytesIn, WinBytesOut, WinPacketsIn, WinPacketsOut;
     }
 
-    /// <summary>Counters for one message type.</summary>
     public sealed class MessageTypeStats
     {
         public ushort Id;
@@ -26,7 +23,6 @@ namespace ClimbTogether.Networking.Session
         internal long WinCountIn, WinCountOut, WinBytesIn, WinBytesOut;
     }
 
-    /// <summary>Per-session statistics. Rates are recomputed once per second.</summary>
     public sealed class NetStatsCollector
     {
         private readonly List<PeerTraffic> _peers = new List<PeerTraffic>();
@@ -35,7 +31,6 @@ namespace ClimbTogether.Networking.Session
         private double _windowStart = double.NaN;
 
         public IReadOnlyList<PeerTraffic> Peers => _peers;
-        /// <summary>Sorted by id.</summary>
         public IReadOnlyList<MessageTypeStats> Types => _types;
 
         public long DroppedUnknown, DroppedHostOnly, DroppedRateLimited, DroppedSpoofed, DroppedNotInTarget, Malformed, Kicks;
@@ -109,10 +104,6 @@ namespace ClimbTogether.Networking.Session
         }
     }
 
-    /// <summary>
-    /// Static access to the active session's statistics (read by the UI overlay). Pure: no Unity types.
-    /// <see cref="Current"/> is replaced by the session when it starts; between sessions it keeps the last values.
-    /// </summary>
     public static class NetStats
     {
         public static NetStatsCollector Current { get; set; } = new NetStatsCollector();

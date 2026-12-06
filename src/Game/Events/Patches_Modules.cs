@@ -5,20 +5,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Events
 {
-    // SessionEventModule_* classification (full table with reasons: README.md in this folder).
-    //   Presentation (P): run on every peer from the started clone; only silenced during a join/resync catch-up.
-    //   Authoritative (A): run on the host only; their world effects are replicated (spawns → SpawnRouting, locator
-    //     SetActive → EvLocatorActiveMsg, flags → CL_GameManager.SetGameFlag on the host [WS-C replicates], stops /
-    //     chained starts → event messages, triggers → EvModulesTriggeredMsg).
-    //   Containers (C): ModuleSequencer, SendMessageToModules run everywhere; whatever they add or message is guarded
-    //     by the target module's own class.
-    // Stop modules (StopEventAfterTime, StopThisEvent) additionally rely on the client StopEvent gate.
 
-    // ============================================================ authoritative: area / look triggers
     [HarmonyPatch(typeof(SessionEventModule_StopEventAfterExit), nameof(SessionEventModule_StopEventAfterExit.Update))]
     internal static class Mod_StopEventAfterExit_Patch
     {
-        /// <summary>Host: stop only when NO living player is left in the start region/subregion/level.</summary>
         private static bool Prefix(SessionEventModule_StopEventAfterExit __instance)
         {
             if (!Net.Active) return true;
@@ -26,7 +16,7 @@ namespace ClimbTogether.Game.Events
             var se = EventsRuntime.EventOf(__instance);
             if (se == null) return false;
             var anyIn = EventsHost.AnyPlayerInStartArea(se, (int)__instance.exitEvent);
-            if (anyIn == null) return true;           // nobody's level known: vanilla (host player)
+            if (anyIn == null) return true;
             if (anyIn == false) se.StopEvent();
             return false;
         }
@@ -38,7 +28,6 @@ namespace ClimbTogether.Game.Events
         private static readonly HashSet<SessionEventModule> _sent = new HashSet<SessionEventModule>();
         internal static void Reset() => _sent.Clear();
 
-        /// <summary>Host: trigger once no living player is left in the start area; clients wait for the host.</summary>
         private static bool Prefix(SessionEventModule_AddModuleAfterTrigger __instance)
         {
             if (!Net.Active) return true;
@@ -65,7 +54,6 @@ namespace ClimbTogether.Game.Events
         private static readonly HashSet<SessionEventModule> _sent = new HashSet<SessionEventModule>();
         internal static void Reset() => _sent.Clear();
 
-        // Host camera decides (no remote look direction is replicated); clients add the same modules from the message.
         private static bool Prefix() => !Net.IsClient;
 
         private static void Postfix(SessionEventModule_CameraDirectionCheck __instance)
@@ -75,7 +63,6 @@ namespace ClimbTogether.Game.Events
         }
     }
 
-    // ============================================================ authoritative: world mutation
     [HarmonyPatch(typeof(SessionEventModule_LocatorSetActive), nameof(SessionEventModule_LocatorSetActive.SetState))]
     internal static class Mod_LocatorSetActive_Patch
     {
@@ -90,17 +77,12 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch(typeof(SessionEventModule_LocatorRunEvents), nameof(SessionEventModule_LocatorRunEvents.RunEvents))]
     internal static class Mod_LocatorRunEvents_Patch
     {
-        // UT_Locator.RunEvent invokes level UnityEvents: host only; the objects they drive replicate themselves.
         private static bool Prefix() => !Net.IsClient;
     }
 
     [HarmonyPatch(typeof(SessionEventModule_LocatorSpawner), nameof(SessionEventModule_LocatorSpawner.Spawn))]
     internal static class Mod_LocatorSpawner_Patch
     {
-        /// <summary>
-        /// Host (in a session): same algorithm as vanilla, but around the player whose context started the event
-        /// (not always the host), and every instantiated object is announced through SpawnRouting.
-        /// </summary>
         private static bool Prefix(SessionEventModule_LocatorSpawner __instance)
         {
             if (!Net.Active) return true;
@@ -134,7 +116,6 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch(typeof(SessionEventModule_SetGameFlag), nameof(SessionEventModule_SetGameFlag.Initialize))]
     internal static class Mod_SetGameFlag_Patch
     {
-        // Host sets the flag through CL_GameManager.SetGameFlag; WS-C replicates flags.
         private static bool Prefix(SessionEventModule_SetGameFlag __instance, SessionEvent s)
         {
             if (!Net.IsClient) return true;
@@ -146,7 +127,6 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch(typeof(SessionEventModule_StartEvent), nameof(SessionEventModule_StartEvent.Activate))]
     internal static class Mod_StartEvent_Patch
     {
-        // The host's chained start arrives as its own EvStartedMsg.
         private static bool Prefix() => !Net.IsClient;
     }
 
@@ -159,7 +139,6 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch(typeof(SessionEventModule_PrintToConsole), nameof(SessionEventModule_PrintToConsole.Activate))]
     internal static class Mod_PrintToConsole_Patch
     {
-        /// <summary>Clients print the messages but never execute the console command (the host does).</summary>
         private static bool Prefix(SessionEventModule_PrintToConsole __instance)
         {
             if (!Net.IsClient) return true;
@@ -172,8 +151,6 @@ namespace ClimbTogether.Game.Events
     [HarmonyPatch(typeof(SessionEventModule_Cheatrooms_Jack), nameof(SessionEventModule_Cheatrooms_Jack.Update))]
     internal static class Mod_CheatroomsJack_Patch
     {
-        // Host only: its announcement timer uses the event rng and ends with a chaser spawn + "jackkill" flag + stop.
-        // Its announcements are mirrored to clients (EvAnnouncementMsg) via the capture depth.
         private static bool Prefix(out bool __state)
         {
             __state = false;
@@ -188,7 +165,6 @@ namespace ClimbTogether.Game.Events
         }
     }
 
-    // ============================================================ presentation: silenced during join catch-up only
     [HarmonyPatch(typeof(SessionEventModule_TextEvent), nameof(SessionEventModule_TextEvent.Play))]
     internal static class Mod_TextEvent_Silent { private static bool Prefix() => !EventsRuntime.Silent; }
 
@@ -207,7 +183,7 @@ namespace ClimbTogether.Game.Events
         private static bool Prefix(SessionEventModule_BasicControls __instance, SessionEvent s)
         {
             if (!EventsRuntime.Silent) return true;
-            if (EventsRuntime.ModuleEvent != null) EventsRuntime.ModuleEvent(__instance) = s; // skip only the camera shake
+            if (EventsRuntime.ModuleEvent != null) EventsRuntime.ModuleEvent(__instance) = s;
             return false;
         }
     }

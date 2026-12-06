@@ -7,24 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// UT_Explosion (prefab component; <c>Explode()</c> runs from <c>Start</c>) in a session. Explosion prefabs are
-    /// spawned locally by whatever produced them, so the same blast usually exists on several machines. Each local
-    /// instance is classified, and damage is applied exactly once:
-    /// <list type="bullet">
-    /// <item><b>Owned</b> — spawned by this machine's authoritative copy: a projectile it fired and broadcast
-    /// (<see cref="ProjectileOrigin"/>) or a kill drop of an entity it simulates. Full effect: the local player, remote
-    /// players through their proxies (WS-D forwards damage/force to the owner), entities we simulate directly, puppet
-    /// entities as DamageRequests to their authority.</item>
-    /// <item><b>Echo</b> — presentation copy of a blast owned elsewhere: hit effect of a <see cref="ProjectileReplica"/>,
-    /// or a kill drop replayed from <see cref="EntityKilledMsg"/>. Camera shake only (the prefab's particles and sound
-    /// play anyway).</item>
-    /// <item><b>Ambient</b> — anything else (world traps, scripted level explosions, local-only projectiles): assumed to
-    /// happen on every peer, so each peer damages its own player and the entities it simulates; proxies and puppets
-    /// are skipped (no forwarding, no double damage).</item>
-    /// </list>
-    /// UT_Explosion is unowned in the ownership table; this workstream (Entities) takes it.
-    /// </summary>
     public static class Explosions
     {
         public enum Mode : byte { Ambient = 0, Owned = 1, Echo = 2 }
@@ -35,10 +17,8 @@ namespace ClimbTogether.Game.Entities
 
         public static int OwnedCount, EchoCount, AmbientCount;
 
-        /// <summary>True while an Owned explosion runs: puppet hits are forwarded to their authority.</summary>
         [ThreadStatic] internal static bool ForwardingOwned;
 
-        /// <summary>A projectile hit effect is about to be spawned at <paramref name="pos"/>.</summary>
         internal static void RegisterProjectileHit(Projectile p, Vector3 pos)
         {
             if (!Net.Active || p == null) return;
@@ -84,7 +64,6 @@ namespace ClimbTogether.Game.Entities
 
         internal static void Clear() => _zones.Clear();
 
-        /// <summary>Vanilla <c>UT_Explosion.Explode</c> with a per-target filter for the classified mode.</summary>
         internal static void Run(UT_Explosion ex, Mode mode)
         {
             Vector3 origin = ex.transform.position;
@@ -139,7 +118,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>Marker put on spawned objects whose explosions have a known origin.</summary>
     public sealed class ExplosionMark : MonoBehaviour { public Explosions.Mode Mode; }
 
     [HarmonyPatch]
@@ -164,7 +142,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        /// <summary>Projectile hit effects (the usual explosion source): remember where replicas / origins hit.</summary>
         [HarmonyPatch(typeof(Projectile), "CreateHitEffect")]
         [HarmonyPrefix]
         private static void HitEffectPrefix(Projectile __instance, RaycastHit __0)

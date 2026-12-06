@@ -11,14 +11,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev action <c>doorclosers</c>: walks every level prefab of the game's level database (CL_AssetManager databases:
-    /// campaign, Endless, training, challenge and dev levels alike, plus loaded chamber prefabs) and lists every event
-    /// source whose chain closes or locks a door / hatch / shutter / gate or unloads the levels behind the players
-    /// (<see cref="CloserRules"/>). For each: level, object path, trigger type, the closing calls, whether 0.3.4 gated it
-    /// and whether it is gated now (<see cref="Doors.GateKindOf"/>). Written to BepInEx/ct-logs/doorclosers.txt
-    /// (summary first, then one line per mechanism); docs/analysis/08-door-closers.md is generated from it.
-    /// </summary>
     internal static class DoorCloserScan
     {
         private sealed class Row
@@ -28,8 +20,6 @@ namespace ClimbTogether.Dev
             public string Gate;
         }
 
-        /// <summary>Components that only relay events (they are followed by the rules, not listed as sources) unless
-        /// they start on their own (flag field true).</summary>
         private static readonly Dictionary<string, string[]> RelayAutoFlags = new Dictionary<string, string[]>
         {
             ["UT_EventController"] = new string[0],
@@ -91,10 +81,7 @@ namespace ClimbTogether.Dev
             return dot >= 0 && par > dot ? call.Substring(dot + 1, par - dot - 1) : "?";
         }
 
-        // ------------------------------------------------------------------ level database
 
-        /// <summary>Level prefabs from every CL_AssetManager database (all list fields holding levels / level asset
-        /// holders), plus any other loaded M_Level / M_Chamber prefab.</summary>
         internal static Dictionary<string, GameObject> CollectLevels(out string info)
         {
             var result = new Dictionary<string, GameObject>();
@@ -134,7 +121,6 @@ namespace ClimbTogether.Dev
             return result;
         }
 
-        // ------------------------------------------------------------------ sources
 
         private static void ScanRoot(string levelName, GameObject root, List<Row> rows)
         {
@@ -170,7 +156,6 @@ namespace ClimbTogether.Dev
             return false;
         }
 
-        /// <summary>Every UnityEvent field of a component, including those inside serializable list elements.</summary>
         private static IEnumerable<(string, UnityEventBase)> EventsOf(MonoBehaviour c)
         {
             for (var t = c.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
@@ -235,7 +220,6 @@ namespace ClimbTogether.Dev
             return "not gated";
         }
 
-        /// <summary>What ClimbTogether 0.3.4 gated: Player-tag trigger zones and run-once player radii, with the 0.3.4 rules.</summary>
         private static bool GatedIn034(MonoBehaviour c, string field, UnityEventBase ev)
         {
             bool zone = c is UT_TriggerZone tz && tz.entityTags != null && Array.IndexOf(tz.entityTags, "Player") >= 0 && (field == "onEnter" || field == "onExit");

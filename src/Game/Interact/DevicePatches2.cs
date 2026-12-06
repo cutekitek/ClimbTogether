@@ -6,7 +6,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    // ======================= rope =======================
 
     [HarmonyPatch(typeof(CL_Handhold_Rope), nameof(CL_Handhold_Rope.Interact), new[] { typeof(Clickable.InteractionInfo) })]
     internal static class Patch_CL_Handhold_Rope_Interact
@@ -23,7 +22,6 @@ namespace ClimbTogether.Game.Interact
         private static void Prefix(ENV_Rope __instance) { if (Net.Active) Ropes.BeforeRopeFixedUpdate(__instance); }
     }
 
-    // ======================= bear trap =======================
 
     [HarmonyPatch(typeof(ENV_BearTrap), nameof(ENV_BearTrap.TryGrabEntity))]
     internal static class Patch_ENV_BearTrap_TryGrabEntity
@@ -69,7 +67,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ======================= electrifier =======================
 
     [HarmonyPatch]
     internal static class Patch_ENV_Electrifier_State
@@ -94,7 +91,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ======================= lamps =======================
 
     [HarmonyPatch]
     internal static class Patch_CL_Lamp_Fade
@@ -121,7 +117,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ======================= radio =======================
 
     [HarmonyPatch]
     internal static class Patch_ENV_Radio_State
@@ -135,13 +130,7 @@ namespace ClimbTogether.Game.Interact
         private static void Stop(ENV_Radio __instance) { if (Net.IsHost) WorldStates.Record(__instance, WorldStateKind.Radio, -1); }
     }
 
-    // ======================= denizen security lockout =======================
 
-    /// <summary>
-    /// Clients never decide that a lockout is cleared (their denizens are puppets that may be missing or late):
-    /// the "all killed" outputs are muted during the client's own evaluation and the host's verdict is applied
-    /// through WorldStates. onTargetAcquired (aiming visuals) still runs locally.
-    /// </summary>
     [HarmonyPatch(typeof(ENV_DenizenSecurityLockout), nameof(ENV_DenizenSecurityLockout.GetTaggedObjectsInBounds))]
     internal static class Patch_ENV_DenizenSecurityLockout_Check
     {
@@ -165,7 +154,7 @@ namespace ClimbTogether.Game.Interact
             {
                 __instance.onAllEntitiesKilled = __state.Ev;
                 __instance._OnAllEntitiesKilled = __state.Act;
-                WorldStates.LockoutFinished(__instance) = false;     // wait for the host
+                WorldStates.LockoutFinished(__instance) = false;
                 return;
             }
             if (Net.IsHost && !__state.WasFinished && WorldStates.LockoutFinished(__instance))
@@ -183,7 +172,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ======================= warp fissure =======================
 
     [HarmonyPatch(typeof(ENV_WarpFissure), nameof(ENV_WarpFissure.PeekFissure))]
     internal static class Patch_ENV_WarpFissure_Peek
@@ -205,7 +193,6 @@ namespace ClimbTogether.Game.Interact
         private static void Postfix(ENV_WarpFissure __instance) => Devices2.AfterBlinkTeleport(__instance);
     }
 
-    // ======================= jump pad =======================
 
     [HarmonyPatch(typeof(ENV_JumpPad), nameof(ENV_JumpPad.Jump))]
     internal static class Patch_ENV_JumpPad_Jump
@@ -213,7 +200,6 @@ namespace ClimbTogether.Game.Interact
         private static bool Prefix(ENV_JumpPad __instance, Transform t) => Devices2.BeforeJump(__instance, t);
     }
 
-    // ======================= computer apps =======================
 
     [HarmonyPatch(typeof(App_Unlocker), nameof(App_Unlocker.Unlock))]
     internal static class Patch_App_Unlocker_Unlock

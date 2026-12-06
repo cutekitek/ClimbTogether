@@ -6,13 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Economy devices. Stock and state come from the host via the game's own SaveableObject format
-    /// (ENV_VendingMachine / ENV_RationVendor GetSaveInfo/SetSaveInfo), sent when a client indexes a level, after
-    /// every host purchase/kill, and in the join ledger. Purchases execute on the host only (spawns are replicated by
-    /// runtime-spawn adoption, roach costs hit the shared pool). Spawning device code (printer, recycler, barterer,
-    /// roach trader stock, disk vendor) is skipped on clients. The artifact altar rolls per player (ArtifactAltar.cs).
-    /// </summary>
     public static class Devices
     {
         internal static readonly AccessTools.FieldRef<ENV_VendingMachine, bool> HasGenerated = AccessTools.FieldRefAccess<ENV_VendingMachine, bool>("hasGenerated");
@@ -35,14 +28,13 @@ namespace ClimbTogether.Game.Interact
         public static void OnLevelIndexed(ushort level, Transform root)
         {
             if (!Net.Active) return;
-            if (Net.IsHost) _hostIndexed[level] = Time.time;      // broadcast once vendors generated their stock
+            if (Net.IsHost) _hostIndexed[level] = Time.time;
             else Net.Send(new DeviceStateRequest { Level = level }, Target.Host);
             ApplyPending();
         }
 
         public static void OnLevelForgotten(ushort level) => _hostIndexed.Remove(level);
 
-        // ---------------- host: state out ----------------
 
         private static IEnumerable<(NetId id, DeviceKind kind, MonoBehaviour dev)> DevicesIn(Transform root)
         {
@@ -68,7 +60,6 @@ namespace ClimbTogether.Game.Interact
         internal static void TickHost()
         {
             if (!Net.IsHost) return;
-            // levels the host indexed: broadcast once all vendors generated (Start ran)
             if (_hostIndexed.Count > 0)
             {
                 List<ushort> done = null;
@@ -87,7 +78,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Sends every device state of a level. False if some device is not ready yet (retry), unless forced.</summary>
         private static bool SendLevel(ushort level, Target target, bool force)
         {
             if (!LevelSpace.TryGetLevel(level, out var root)) return force;
@@ -103,7 +93,6 @@ namespace ClimbTogether.Game.Interact
             return true;
         }
 
-        /// <summary>Host: a device changed (purchase, kill): push its state to everyone.</summary>
         internal static void Broadcast(MonoBehaviour dev, DeviceKind kind)
         {
             if (!Net.IsHost || dev == null || !StaticIds.TryGet(dev.transform, out var id)) return;
@@ -141,7 +130,6 @@ namespace ClimbTogether.Game.Interact
             ApplyPending();
         }
 
-        // ---------------- client: state in ----------------
 
         private static void OnState(DeviceState m, MessageContext ctx)
         {
@@ -175,7 +163,7 @@ namespace ClimbTogether.Game.Interact
                         if (vm == null) return;
                         var data = JsonUtility.FromJson<ENV_VendingMachine.VendorSaveData>(json);
                         if (data == null) return;
-                        if (data.isDead && Dead(vm)) data.isDead = false;   // SetSaveInfo re-fires onDestroy otherwise
+                        if (data.isDead && Dead(vm)) data.isDead = false;
                         vm.SetSaveInfo(new SaveableInfo { id = vm.vendorId, data = JsonUtility.ToJson(data) }, null);
                     }
                     else if (kind == DeviceKind.RationVendor)
@@ -189,19 +177,16 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ---------------- actions ----------------
 
-        /// <summary>ENV_VendingMachine.Buy prefix. True = run vanilla.</summary>
         internal static bool BeforeBuy(ENV_VendingMachine vm, int i, bool force)
         {
             if (!Net.IsClient) return true;
-            if (force || InteractScope.ClientWorldEffectsBlocked) return false;      // host buys; we only see the result
+            if (force || InteractScope.ClientWorldEffectsBlocked) return false;
             if (StaticIds.TryGet(vm.transform, out var id))
                 Net.Send(new DeviceAction { Id = id, Kind = DeviceActionKind.VendBuy, Arg = i }, Target.Host);
             return false;
         }
 
-        /// <summary>ENV_VendingMachine.Damage / Kill prefix on clients: the host decides. True = run vanilla.</summary>
         internal static bool BeforeVendorKill(ENV_VendingMachine vm, string type)
         {
             if (!Net.IsClient) return true;
@@ -221,7 +206,7 @@ namespace ClimbTogether.Game.Interact
                 case DeviceActionKind.VendBuy:
                     if (vm.buttons == null || m.Arg < 0 || m.Arg >= vm.buttons.Length) return;
                     if (!InteractScope.InRange(ctx.Sender, vm.transform.position, 10f)) return;
-                    vm.Buy(m.Arg, false, false);                 // postfix broadcasts the new state
+                    vm.Buy(m.Arg, false, false);
                     break;
                 case DeviceActionKind.VendKill:
                     if (Dead(vm) || !InteractScope.InRange(ctx.Sender, vm.transform.position, 80f)) return;

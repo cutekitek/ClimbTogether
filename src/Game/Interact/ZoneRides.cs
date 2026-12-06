@@ -10,26 +10,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Rides started by a run-once player trigger zone. Vanilla fires such a zone on each machine for its own local
-    /// player only, so the ride left on the machine of whoever walked in first and on the others only when (if) they
-    /// walked in themselves. Two in the campaign (docs/STATUS.md "Shaft→Pier service elevator and Nest Akiravator"):
-    /// <list type="bullet">
-    /// <item><b>Aboard</b>: the zone opens a <c>UT_Door</c> that carries a soft-parent zone (<c>M5_Nest_EndEscape_01</c>
-    /// <c>L_Akiravator_01</c>, "Trigger -Elevator": the cab drops ~110 m at 20 m/s and the end-escape death wall starts). It leaves
-    /// once every living player is inside the soft-parent zone.</item>
-    /// <item><b>Past</b>: the zone, beyond an elevator, drops it (<c>M3_Habitation_Shaft_To_Pier</c> "Service Elevator",
-    /// "Trigger-ElevatorFall": the players climb through the stuck service elevator; once one is past it, it falls down the
-    /// shaft and a blocker closes the shaft). It falls once every living player is in the zone or beyond it, so it never
-    /// falls on a teammate still climbing through. Its cut-brakes buttons (<c>Prop_Button_04</c>/<c>.01</c> → Brake Counter →
-    /// "Fall") stay ordinary replicated presses, the same on every machine.</item>
-    /// </list>
-    /// <para>The zone is held on every machine (<c>hasRun</c> set when its level is indexed, so neither vanilla nor
-    /// ZoneRelay fires it). The host watches the player positions; once the rule is met it fires the zone chain and sends
-    /// <see cref="RideGoMsg"/> (the zone's id), and every client fires its own copy of the chain. While the ride waits,
-    /// the players who are already aboard / past see who it waits for. Late joiners get the start through
-    /// <see cref="RideQueryMsg"/>.</para>
-    /// </summary>
     public static class ZoneRides
     {
         internal enum Rule { Aboard, Past }
@@ -43,11 +23,8 @@ namespace ClimbTogether.Game.Interact
             public string Label;
             public Animator Anim;
             public UT_Door Door;
-            // Aboard: the soft-parent zone (world extents, rotated)
             public UT_SoftParentZone Carrier;
-            // Past: ride centre, horizontal ride → zone direction, zone near face along it
             public Vector3 From, Dir; public float Near;
-            // cut-brakes counters that also start the ride (UT_Counter, its count field, the count that drops it)
             public readonly List<(Component counter, float at)> Counters = new List<(Component, float)>();
             public bool Departed, Armed;
             public string LastMissing = "";
@@ -71,14 +48,12 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>Release every hold that did not fire (vanilla takes over again until the level is indexed anew).</summary>
         public static void Reset()
         {
             foreach (var r in _byId.Values) if (!r.Departed && r.Zone != null) HasRun(r.Zone) = false;
             _byId.Clear();
         }
 
-        // ============================== detection ==============================
 
         private static bool TargetsPlayers(string[] tags)
         {
@@ -87,7 +62,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>Is this zone a ride start? (rule, the door / animator it starts)</summary>
         internal static bool Classify(UT_TriggerZone tz, out Rule rule, out UT_Door door, out Animator anim)
         {
             rule = Rule.Aboard; door = null; anim = null;
@@ -104,17 +78,13 @@ namespace ClimbTogether.Game.Interact
                 {
                     var col = tz.GetComponent<Collider>();
                     var rb = RendererBounds(a.transform);
-                    if (col == null || rb.size == Vector3.zero || rb.Contains(ZoneBox(col).center)) continue;   // a zone in the cab: not a "past" zone
+                    if (col == null || rb.size == Vector3.zero || rb.Contains(ZoneBox(col).center)) continue;
                     rule = Rule.Past; anim = a; return true;
                 }
             }
             return false;
         }
 
-        /// <summary>
-        /// World box of a zone collider from its transform (Collider.bounds is empty until physics saw the moved level:
-        /// a level indexed right after it was placed). Other collider shapes fall back to Collider.bounds.
-        /// </summary>
         internal static Bounds ZoneBox(Collider col)
         {
             if (!(col is BoxCollider bc)) return col.bounds;
@@ -164,14 +134,13 @@ namespace ClimbTogether.Game.Interact
                     FindCounters(r, root);
                 }
                 bool wasRun = HasRun(tz);
-                r.Departed = wasRun;   // already fired here (saved state): nothing to hold
+                r.Departed = wasRun;
                 if (!wasRun) { HasRun(tz) = true; Held++; }
                 _byId[id] = r;
                 CtLog.Info($"[Rides] level {level}: {r} rule {(rule == Rule.Aboard ? "aboard: everybody in '" + (r.Carrier != null ? r.Carrier.name : "?") + "'" : $"past: everybody at or beyond {r.Near:0.0} m along {r.Dir} from {r.From}")}{(wasRun ? " (already run here)" : ": zone held")}{(r.Counters.Count > 0 ? $", {r.Counters.Count} brake counter(s)" : "")}");
             }
         }
 
-        /// <summary>UT_Counters whose count events SetTrigger the ride's animator (the cut-brakes buttons).</summary>
         private static void FindCounters(ZoneRide r, Transform root)
         {
             foreach (var c in root.GetComponentsInChildren<UT_Counter>(true))
@@ -207,9 +176,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var id in rm) _byId.Remove(id);
         }
 
-        // ============================== rules ==============================
 
-        /// <summary>Aboard: in the carrier's soft-parent box (world extents, rotated). Past: at or beyond the zone.</summary>
         internal static bool Meets(ZoneRide r, Vector3 p)
         {
             if (r.Rule == Rule.Aboard)
@@ -224,7 +191,6 @@ namespace ClimbTogether.Game.Interact
             return RideMath.IsPast(Vector3.Dot(p - r.From, r.Dir), r.Near, Margin);
         }
 
-        /// <summary>Someone set it off: in the start zone (aboard) or past the ride.</summary>
         private static bool Arms(ZoneRide r, Vector3 p)
         {
             if (r.Rule == Rule.Past) return Meets(r, p);
@@ -237,7 +203,6 @@ namespace ClimbTogether.Game.Interact
             ? RideMath.WaitText(r.Label, missing, "leave", "get in")
             : RideMath.WaitText(r.Label, missing, "fall", "get past it");
 
-        // ============================== every frame ==============================
 
         internal static void Tick()
         {
@@ -246,7 +211,6 @@ namespace ClimbTogether.Game.Interact
             foreach (var r in _byId.Values)
             {
                 if (r.Departed || r.Zone == null) continue;
-                // cut brakes (replicated presses, every machine): the ride left by its own chain
                 foreach (var (c, at) in r.Counters)
                     if (c != null && CountOf(c) >= at)
                     {
@@ -321,7 +285,6 @@ namespace ClimbTogether.Game.Interact
             catch (Exception e) { CtLog.Warn($"[Rides] {r} chain: {e.Message}"); }
         }
 
-        /// <summary>Client: the host's start (RideGoMsg with a zone id). False: not a zone ride indexed here.</summary>
         public static bool TryApplyGo(NetId id)
         {
             if (!_byId.TryGetValue(id, out var r)) return false;
@@ -333,7 +296,6 @@ namespace ClimbTogether.Game.Interact
             return true;
         }
 
-        /// <summary>Host: a client indexed <paramref name="level"/>: the zone rides of it that already left.</summary>
         public static void OnQuery(ushort level, byte peer)
         {
             ushort key = NetId.LevelInstanceKey(level);
@@ -352,7 +314,6 @@ namespace ClimbTogether.Game.Interact
             return sb.ToString();
         }
 
-        /// <summary>Dev (tpzoneride [up]): to the centre of the nearest zone ride's start zone (+ up metres).</summary>
         public static string DevGo(ENT_Player player, float up)
         {
             ZoneRide best = null; float bd = float.MaxValue;

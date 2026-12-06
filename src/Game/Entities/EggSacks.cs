@@ -5,16 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// ENV_TickEggSack across peers (static, level-placed sacks only; identified by <see cref="StaticIds"/>).
-    /// <list type="bullet">
-    /// <item>Client hit (<c>Damage</c>): applied locally for instant feedback and forwarded to the host
-    /// (<see cref="EggSackMsg.KindHitRequest"/>), which applies it to its copy (its onDamageEvent spawns the ticks,
-    /// announced by SpawnCapture).</item>
-    /// <item>Host: a damage or a proximity burst start is broadcast; clients replay the UnityEvent on their copy as
-    /// presentation (their SpawnTicks stays skipped, see <c>TickEggSackPatches</c>).</item>
-    /// </list>
-    /// </summary>
     public static class EggSacks
     {
         public const float MaxHitDistance = 90f;
@@ -47,7 +37,7 @@ namespace ClimbTogether.Game.Entities
                     var info = Damageable.DamageInfo.CreateDamageInfo(1f, "");
                     info.sourceEntity = sender.Entity;
                     info.position = sack.transform.position;
-                    if (sack.Damage(info)) HitsApplied++; // postfix broadcasts KindDamaged
+                    if (sack.Damage(info)) HitsApplied++;
                     return;
                 }
                 if (!ctx.FromHost || Net.IsHost) return;
@@ -55,7 +45,7 @@ namespace ClimbTogether.Game.Entities
                 {
                     if (m.Kind == EggSackMsg.KindDamaged)
                     {
-                        if (!sack.canSpawn) return; // already burst locally (own hit)
+                        if (!sack.canSpawn) return;
                         sack.Damage(Damageable.DamageInfo.CreateDamageInfo(1f, ""));
                     }
                     else if (m.Kind == EggSackMsg.KindSpawnStart && !HasSpawned(sack))
@@ -87,7 +77,6 @@ namespace ClimbTogether.Game.Entities
             EggSacks.Send(__instance, Net.IsHost ? EggSackMsg.KindDamaged : EggSackMsg.KindHitRequest);
         }
 
-        /// <summary>Host: the proximity check flipped hasSpawned (the burst coroutine starts) → tell clients.</summary>
         [HarmonyPatch(typeof(ENV_TickEggSack), "Update")]
         [HarmonyPrefix]
         private static void UpdatePrefix(ENV_TickEggSack __instance, out bool __state)

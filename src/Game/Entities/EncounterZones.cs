@@ -9,20 +9,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Host: player trigger zones that start host-simulated encounters also fire for remote players.
-    /// <para>A <c>UT_TriggerZone</c> fires from Unity's OnTriggerEnter, i.e. only for the host's own CharacterController:
-    /// a teammate's <see cref="RemotePlayerProxy"/> is a trigger without a Rigidbody and never sets a level trigger off.
-    /// Encounters that live on the host therefore waited for the HOST to walk in. Core play test
-    /// (M6_Core_Interrupt_04, host dead): <c>Trigger_StartWalls</c> → <c>DEN_DeathwallManager.StartIfNoneActive</c> never ran
-    /// on the host (a dead host's body has its collider off), so the wall-mounted mass never moved for the client (the
-    /// client's own copy of the zone only starts its puppet walls; the manager runs on the host).</para>
-    /// <para>The host now checks each living remote player against the zones whose UnityEvent chain reaches entity
-    /// world state (deathwalls, denizens, spawners, objects holding denizens) and runs the vanilla
-    /// <c>OnTriggerEnter</c> / <c>OnTriggerExit</c> with that player's proxy collider, as if the proxy had walked in:
-    /// run-once, tags, door gating and <c>TriggerActor</c> behave as for a real entry. Zones reaching the death mass are
-    /// left to <see cref="MassGate"/> (per-player scripts reported by the owner).</para>
-    /// </summary>
     internal static class EncounterZones
     {
         private static readonly MethodInfo EnterM = AccessTools.Method(typeof(UT_TriggerZone), "OnTriggerEnter", new[] { typeof(Collider) });
@@ -33,15 +19,8 @@ namespace ClimbTogether.Game.Entities
         private static readonly HashSet<(int zone, byte peer)> _inside = new HashSet<(int, byte)>();
         private static float _nextScan, _nextTick;
         public static int Enters, Exits;
-        /// <summary>Dev switch ("encounters off") to reproduce the vanilla behaviour.</summary>
         public static bool Enabled = true;
 
-        /// <summary>
-        /// Only a fallback: <see cref="Interact.ZoneRelay"/> (client reports its own entry, host runs the zone for it)
-        /// covers the same zones and also refuses chains that act on the local player / camera / world loader, which
-        /// this host-side poll does not check. Running both would fire repeating zones twice, so this one only runs
-        /// when the relay is switched off (<c>-ct-no-zonerelay</c>).
-        /// </summary>
         private static bool Active => Enabled && Interact.ZoneRelay.Disabled;
 
         internal static void Tick()
@@ -57,7 +36,7 @@ namespace ClimbTogether.Game.Entities
                 var z = _zones[i];
                 if (z == null || !z.isActiveAndEnabled) continue;
                 var col = z.GetComponent<Collider>();
-                if (col == null || !col.enabled || col.attachedRigidbody != null) continue; // a rigidbody zone gets real events
+                if (col == null || !col.enabled || col.attachedRigidbody != null) continue;
                 int id = z.GetInstanceID();
                 for (int k = 0; k < all.Count; k++)
                 {
@@ -80,7 +59,7 @@ namespace ClimbTogether.Game.Entities
             {
                 var pt = feet + Vector3.up * (0.2f + i);
                 if (!b.Contains(pt)) continue;
-                if (col is MeshCollider mc && !mc.convex) return true; // ClosestPoint needs convex geometry: bounds only
+                if (col is MeshCollider mc && !mc.convex) return true;
                 if ((col.ClosestPoint(pt) - pt).sqrMagnitude < 0.0025f) return true;
             }
             return false;
@@ -110,7 +89,6 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
-        /// <summary>Does this zone's enter/exit chain start host-simulated entity state (and not the death mass)?</summary>
         internal static bool Reaches(UT_TriggerZone z)
         {
             int key = z.GetInstanceID();

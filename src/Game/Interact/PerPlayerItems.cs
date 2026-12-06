@@ -7,26 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Every player gets their own set of the guaranteed equipment.
-    ///
-    /// Vanilla places story/guaranteed tools as plain <see cref="Item_Object"/>s inside level prefabs (no spawner):
-    /// e.g. <c>Campaign_Interlude_Chute_To_Habitation</c> (flashlight + flare gun + 3 flares, before the Service Shaft),
-    /// <c>Campaign_Interlude_Duct_To_Abyss_01</c> (flashlight + flare gun), <c>Campaign_Interlude_Abyss_To_Nest_01_SafeArea</c>
-    /// and <c>Campaign_Interlude_Diver_To_Nest_SafeArea_01</c> (handgun + 2×10mm ammo and the trinket pouch
-    /// <c>Item_Trinket_Pouch</c>, which is used at once on pickup: one extra bag pouch each, before the Nest), the endless
-    /// start levels. Random loot comes from <c>UT_SPT_Spawner</c> tables and <c>UT_SpawnChance</c>-gated placements of
-    /// consumables, and stays shared. See docs/STATUS.md and the dev action <c>itemscan</c>.
-    ///
-    /// The host groups the level's placed items whose prefab is in <c>[Items] PerPlayerItems</c> by (parent, prefab)
-    /// into clusters. Once the cluster's level has been active for a moment (so UT_SpawnChance / respawn limits have
-    /// decided), it counts the originals that are present and spawns copies from the item prefab until the cluster
-    /// holds one per player (up to 4). Items of <c>[Items] PerPlayerCompanions</c> (ammo) that lie next to such an item
-    /// (same parent) are copied with each extra kit. Copies are ordinary runtime items: the item adoption announces them
-    /// (dynamic NetId, ItemObject spawn kind), so pickups, races, despawns and join sync are the normal world-item paths.
-    /// Clients never run this; they only receive the host's copies. When a player joins later, clusters that are not
-    /// below every player are topped up to the new player count.
-    /// </summary>
     public sealed class PerPlayerItemsModule : CtModule
     {
         public override string Name => "PerPlayerItems";
@@ -45,7 +25,6 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsHost && PerPlayerItems.TickHost()) PerPlayerReserve.TickHost();
         }
 
-        // levels are generated (and indexed) before sceneLoaded fires: only drop clusters of destroyed levels here
         public override void OnSceneLoaded(string sceneName) { PerPlayerItems.Prune(); PerPlayerReserve.Reset(); }
         public override void OnSessionStarted() => PerPlayerReserve.Reset();
         public override void OnSessionEnded(string reason) { PerPlayerItems.Reset(); PerPlayerReserve.Reset(); }
@@ -61,7 +40,6 @@ namespace ClimbTogether.Game.Interact
     public static class PerPlayerItems
     {
         public const string DefaultItems = "Item_Flashlight,Item_Flaregun,Item_Handgun,Item_EntityScanner,Item_Cryogun,Item_Trinket_Pouch";
-        /// <summary>Defaults of earlier versions: a config still holding one of them gets the current default (new items).</summary>
         private static readonly string[] OldDefaultItems = { "Item_Flashlight,Item_Flaregun,Item_Handgun,Item_EntityScanner,Item_Cryogun" };
         public const string DefaultCompanions = "Item_10mm_Ammo,Item_Flaregun_Ammo";
 
@@ -84,30 +62,24 @@ namespace ClimbTogether.Game.Interact
             public ushort Level;
             public Transform Parent;
             public string Prefab;
-            public Cluster Main;                 // companions: the per-player item they belong to
-            /// <summary>Start-room kit: every player gets as many as there are originals (not "one each" in total).</summary>
+            public Cluster Main;
             public bool Kit;
-            /// <summary>UT_SpawnEntityByID cluster: the originals are the items the spawner created (host runtime spawns).</summary>
             public Transform Spawner;
-            /// <summary>UT_SPT_Spawner cluster (spawn table, e.g. the random greater artifact): originals captured at spawn.</summary>
             public UT_SPT_Spawner Spt;
             public readonly List<Item_Object> Originals = new List<Item_Object>();
             public readonly List<NetId> OriginalIds = new List<NetId>();
-            public float ActiveFor;              // seconds the parent has been active on the host
-            public int Present;                  // originals that exist (in the world or taken) once settled
-            public int Created;                  // copies spawned so far
+            public float ActiveFor;
+            public int Present;
+            public int Created;
             public readonly List<GameObject> Copies = new List<GameObject>();
             public readonly List<NetId> CopyIds = new List<NetId>();
-            /// <summary>Copies (instance ids) whose first id was captured: a later re-drop id is not kit (CaptureCopyIds).</summary>
             public readonly HashSet<int> CopyCaptured = new HashSet<int>();
             public bool Settled => ActiveFor >= SettleSeconds;
-            /// <summary>Items of this cluster each player is entitled to (1, or the companion count of one kit).</summary>
             public int Share => Kit ? Mathf.Max(1, Present) : Main == null ? 1 : Mathf.Max(1, Main.Present > 0 ? Present / Main.Present : Present);
         }
 
         private const float SettleSeconds = 1.5f;
         private const float TickInterval = 0.5f;
-        /// <summary>A cluster is still "ahead" of a player when it is no more than this far below them.</summary>
         private const float AheadMargin = 25f;
 
         private static readonly List<Cluster> _clusters = new List<Cluster>();
@@ -171,10 +143,8 @@ namespace ClimbTogether.Game.Interact
 
         internal static void Prune() { _clusters.RemoveAll(c => c.Parent == null); _lastTick = 0f; }
 
-        /// <summary>Host: re-check every cluster on the next tick (a player joined).</summary>
         internal static void RequestTopUp() => _nextTick = 0f;
 
-        // ------------------------------------------------------------------ discovery
 
         internal static void OnLevelIndexed(ushort level, Transform root)
         {
@@ -187,7 +157,6 @@ namespace ClimbTogether.Game.Interact
                 var all = root.GetComponentsInChildren<Item_Object>(true);
                 foreach (var io in all) TryAdd(io, level, byKey, companion: false, kit: start);
                 if (!start) foreach (var io in all) TryAdd(io, level, byKey, companion: true, kit: false);
-                // items created at runtime by UT_SpawnEntityByID: the whole start kit, or a listed prefab anywhere
                 foreach (var sp in root.GetComponentsInChildren<UT_SpawnEntityByID>(true))
                 {
                     if (sp == null || string.IsNullOrEmpty(sp.idToSpawn)) continue;
@@ -201,7 +170,6 @@ namespace ClimbTogether.Game.Interact
                     byKey[(sp.GetInstanceID(), "spawner")] = cl;
                     _clusters.Add(cl);
                 }
-                // spawn-table spawners of a per-player table (random greater artifact): originals captured when they spawn
                 foreach (var spt in root.GetComponentsInChildren<UT_SPT_Spawner>(true))
                 {
                     if (spt == null || spt.spawnTable == null || !_tables.Contains(spt.spawnTable.name)) continue;
@@ -223,13 +191,12 @@ namespace ClimbTogether.Game.Interact
             var prefab = io != null && io.itemData != null ? io.itemData.prefabName : null;
             if (string.IsNullOrEmpty(prefab) || io.transform.parent == null) return;
             if (!kit && (companion ? !_companions.Contains(prefab) : !_items.Contains(prefab))) return;
-            if (io.GetComponentInParent<UT_SpawnEntityByID>(true) != null) return;   // a spawner's product: its own cluster
+            if (io.GetComponentInParent<UT_SpawnEntityByID>(true) != null) return;
             if (io.GetComponent<AIGameEntity>() != null) return;
             var parent = io.transform.parent;
             Cluster main = null;
             if (companion)
             {
-                // a companion belongs to a per-player item lying under the same parent
                 foreach (var c in byKey.Values) if (c.Main == null && c.Parent == parent) { main = c; break; }
                 if (main == null) return;
             }
@@ -247,9 +214,7 @@ namespace ClimbTogether.Game.Interact
 
         internal static void OnLevelForgotten(ushort level) => _clusters.RemoveAll(c => c.Level == level);
 
-        // ------------------------------------------------------------------ host tick
 
-        /// <summary>Host, every frame; returns true when the (0.5 s) cluster tick ran.</summary>
         internal static bool TickHost()
         {
             if (!Net.Active || !Enabled || _clusters.Count == 0) return false;
@@ -259,7 +224,6 @@ namespace ClimbTogether.Game.Interact
             _lastTick = now;
             _nextTick = now + TickInterval;
             int players = Mathf.Clamp(Net.PlayerCount, 1, NetConst.MaxPlayers);
-            // main items first, so their companions see this tick's copies
             for (int pass = 0; pass < 2; pass++)
                 for (int i = _clusters.Count - 1; i >= 0; i--)
                 {
@@ -284,7 +248,7 @@ namespace ClimbTogether.Game.Interact
 
             int present = 0;
             for (int i = 0; i < c.Originals.Count; i++) if (Exists(c.Originals[i], c.OriginalIds[i])) present++;
-            if (present > c.Present) c.Present = present;   // an original enabled later by a level event counts too
+            if (present > c.Present) c.Present = present;
             if (c.Present == 0) return;
 
             int wanted = c.Kit ? c.Present * (players - 1)
@@ -306,7 +270,6 @@ namespace ClimbTogether.Game.Interact
             while (c.Created < wanted)
             {
                 var src = sources[c.Created % sources.Count];
-                // the prefab the original actually is (a spawner's item may have been replaced, e.g. handgun -> crossbow)
                 string prefab = (c.Spt != null ? RollTablePrefab(c, c.Created) : null)
                     ?? (src.itemData != null && !string.IsNullOrEmpty(src.itemData.prefabName) ? src.itemData.prefabName : c.Prefab);
                 var asset = CL_AssetManager.GetItemObjectPrefab(prefab);
@@ -332,7 +295,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        // ---- UT_SPT_Spawner capture (host): which items did this spawn create? ----
         private static Cluster _sptCapture;
         private static readonly HashSet<int> _sptBefore = new HashSet<int>();
 
@@ -364,10 +326,6 @@ namespace ClimbTogether.Game.Interact
             _sptBefore.Clear();
         }
 
-        /// <summary>
-        /// The spawner often runs (its Start) before the level is indexed, so the spawn was not seen: adopt the runtime
-        /// item of one of the table's prefabs lying at the spawn location instead.
-        /// </summary>
         private static void FindSptOriginals(Cluster c)
         {
             var s = c.Spt; var table = s.spawnTable;
@@ -386,14 +344,13 @@ namespace ClimbTogether.Game.Interact
             {
                 if (io?.itemData == null || !names.Contains(io.itemData.prefabName) || io.itemData.inventory != null) continue;
                 if (_copyIds.Contains(io.gameObject.GetInstanceID()) || (io.transform.position - at).sqrMagnitude > r * r) continue;
-                if (StaticIds.TryGet(io.transform, out var sid) && sid.IsStatic) continue;   // placed in the level, not this spawn
+                if (StaticIds.TryGet(io.transform, out var sid) && sid.IsStatic) continue;
                 c.Originals.Add(io);
                 c.OriginalIds.Add(NetId.None);
                 CtLog.Info($"[PerPlayer] {s.name} ({c.Prefab}) spawned {io.itemData.prefabName} (found at the spawner): per player");
             }
         }
 
-        /// <summary>Prefab of a spawn-table cluster's next copy: rolled from the table (own stream), else the original's.</summary>
         private static string RollTablePrefab(Cluster c, int copyIndex)
         {
             var table = c.Spt != null ? c.Spt.spawnTable : null;
@@ -411,7 +368,6 @@ namespace ClimbTogether.Game.Interact
             return null;
         }
 
-        /// <summary>Fill in the ids of originals that registered since (spawners' items announce a frame later).</summary>
         private static void RefreshIds(Cluster c)
         {
             for (int i = 0; i < c.Originals.Count; i++)
@@ -422,12 +378,11 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Spawner cluster: adopt the items the spawner has created so far as originals (ids once registered).</summary>
         private static void RefreshSpawned(Cluster c)
         {
             foreach (var io in c.Spawner.GetComponentsInChildren<Item_Object>(true))
             {
-                if (io == null || _copyIds.Contains(io.gameObject.GetInstanceID())) continue;   // our own copies are never originals
+                if (io == null || _copyIds.Contains(io.gameObject.GetInstanceID())) continue;
                 int i = c.Originals.IndexOf(io);
                 var ni = io.GetComponent<NetItem>();
                 var id = ni != null && ni.IsRegistered ? ni.Id : NetId.None;
@@ -436,10 +391,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>
-        /// The room the run starts in: the first level of the root branch (Endless gamemodes by default), or a level
-        /// named in <c>PerPlayerStartLevels</c>.
-        /// </summary>
         private static bool IsStartRoom(Transform root)
         {
             var ml = root.GetComponent<M_Level>();
@@ -458,7 +409,6 @@ namespace ClimbTogether.Game.Interact
                     if (b == null) continue;
                     var first = b.levelTracker != null && b.levelTracker.Count > 0 ? b.levelTracker[0].GetLevel() : null;
                     why.Append($"branch {b.id} parent={(b.parentLevel != null ? "yes" : "no")} first={(first != null ? first.name : "-")}; ");
-                    // the run's first level is indexed before the root branch's tracker lists it (empty tracker)
                     if (b.parentLevel == null) { CtLog.Debug($"[PerPlayer] start room check {root.name}: {why}"); return first == null || first == ml; }
                 }
             }
@@ -467,13 +417,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>
-        /// The id each copy got when it was announced; captured once per copy. A copy that a player took and later dropped
-        /// keeps its GameObject but is re-announced under a NEW id: that is a dropped item now (handed over, thrown away),
-        /// no longer kit. Capturing the new id too counted it as kit lying in the world while its taker kept the credit for
-        /// the old id, so the reservation refused it to a teammate (0.3.10 play test: "items from the host can't be
-        /// picked up"; the client log showed "refused pickup of Item_Flashlight(Clone) NetId(dyn 0:271)").
-        /// </summary>
         internal static void CaptureCopyIds(Cluster c)
         {
             foreach (var g in c.Copies)
@@ -496,7 +439,6 @@ namespace ClimbTogether.Game.Interact
             return io.gameObject.activeInHierarchy;
         }
 
-        /// <summary>Some player is not yet past the room: at most <see cref="AheadMargin"/> metres above its items.</summary>
         private static bool IsAhead(Cluster c)
         {
             var all = PlayerRegistry.All;
@@ -511,25 +453,17 @@ namespace ClimbTogether.Game.Interact
         {
             var parent = InteractScope.LevelParent(level);
             var io = UnityEngine.Object.Instantiate(asset, pos, src.transform.rotation, parent);
-            io.transform.localScale = asset.transform.localScale;   // same as the clients' spawn factory
+            io.transform.localScale = asset.transform.localScale;
             io.name = asset.name + " (per-player)";
             var srcRb = src.GetComponent<Rigidbody>();
             var rb = io.GetComponent<Rigidbody>();
-            // same physics state as the original: a kinematic original may hang on a wall mount or sit high on a
-            // ledge (Shaft_Intro's flashlight), where a falling copy would end up far away
             if (srcRb != null && rb != null) rb.isKinematic = srcRb.isKinematic;
-            // The item adoption (Item_Object.Start → Items.TickAdoption) announces it next frame as a host runtime item.
             return io.gameObject;
         }
 
-        // ------------------------------------------------------------------ placement
 
         private static readonly Vector3[] Dirs = new Vector3[8];
 
-        /// <summary>
-        /// A free spot on the same surface beside the original (rings of 8 directions, item-sized steps, no walls in
-        /// between, no overlap with geometry or other items). Falls back to stacking on top of the original.
-        /// </summary>
         internal static Vector3 FindSpot(Item_Object src, int stackIndex, List<Vector3> taken, out bool stacked)
         {
             stacked = false;
@@ -541,7 +475,6 @@ namespace ClimbTogether.Game.Interact
             if (fwd == Vector3.zero) fwd = Vector3.Cross(right, Vector3.up).normalized;
             Dirs[0] = right; Dirs[1] = -right; Dirs[2] = fwd; Dirs[3] = -fwd;
             Dirs[4] = (right + fwd).normalized; Dirs[5] = (right - fwd).normalized; Dirs[6] = (-right + fwd).normalized; Dirs[7] = (-right - fwd).normalized;
-            // from the item's centre: a ray starting inside the shelf collider (bounds dip into it) would miss it
             bool hasSupport = Support(src.transform, b.center, b.extents.y + 0.6f, out float supportY);
             int nNear = 0, nWall = 0, nFloor = 0, nHeight = 0, nOverlap = 0;
             for (int ring = 1; ring <= 3; ring++)
@@ -557,7 +490,7 @@ namespace ClimbTogether.Game.Interact
                     {
                         if (!Support(src.transform, new Vector3(c.x, b.max.y + 0.05f, c.z), b.size.y + 0.35f, out float y2)) { nFloor++; continue; }
                         dy = y2 - supportY;
-                        if (Mathf.Abs(dy) > 0.12f) { nHeight++; continue; }   // other height = off the shelf / different surface
+                        if (Mathf.Abs(dy) > 0.12f) { nHeight++; continue; }
                     }
                     var center = c + Vector3.up * (dy + 0.02f);
                     if (Overlaps(src.transform, center, b.extents * 0.85f)) { nOverlap++; continue; }
@@ -587,7 +520,6 @@ namespace ClimbTogether.Game.Interact
             return b;
         }
 
-        /// <summary>Colliders that do not count as world geometry: the item itself, players and their proxies.</summary>
         private static bool Ignored(Collider col, Transform self)
         {
             if (col == null || col.isTrigger) return true;
@@ -624,7 +556,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        // ------------------------------------------------------------------ debug
 
         private static string Describe(IEnumerable<Cluster> cs)
         {
@@ -633,7 +564,6 @@ namespace ClimbTogether.Game.Interact
             return sb.ToString().Trim();
         }
 
-        /// <summary>Dev action <c>ppitems</c>: host clusters and the listed items around the local player.</summary>
         public static string Report(Vector3 around, float radius)
         {
             var sb = new StringBuilder();
@@ -663,7 +593,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>UT_SPT_Spawner.Spawn(string): note which items a per-player spawn-table spawner created (host).</summary>
     [HarmonyLib.HarmonyPatch(typeof(UT_SPT_Spawner), nameof(UT_SPT_Spawner.Spawn), new[] { typeof(string) })]
     internal static class Patch_UT_SPT_Spawner_Spawn_PerPlayer
     {

@@ -7,21 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Remaining world devices (see also <see cref="WorldStates"/>, <see cref="Ropes"/>, <see cref="Traps"/>):
-    /// <list type="bullet">
-    /// <item><b>ENV_WarpFissure</b>: peek/open is monotonic world state (client reports, host records and broadcasts).
-    /// Blinking through it (OnBlinkStart/End/Teleport) is the blinker's own experience; other peers only hear
-    /// "fissure:use" and learn who used it.</item>
-    /// <item><b>Computer apps</b>: App_Unlocker / App_FrequencyUnlocker play "unlock" on their computer's
-    /// UT_EventController (doors, lifts). That event is replicated (host validates, re-runs, relays). Their flags go
-    /// through FlagSync (World) and roach costs through the shared pool (Economy).</item>
-    /// <item><b>App_ItemPrinter / ENV_ItemPrinter</b>: a client's print is executed by the host (items spawned there
-    /// and replicated by runtime adoption); crafts left are host state.</item>
-    /// <item><b>ENV_JumpPad</b>: launching is local physics of whoever touches it; a remote player's proxy must not
-    /// be launched (the force would be forwarded to its owner, who already jumped locally).</item>
-    /// </list>
-    /// </summary>
     public static class Devices2
     {
         internal static readonly AccessTools.FieldRef<ENV_WarpFissure, ENV_WarpFissure.FissureState> FissureStateOf =
@@ -32,7 +17,6 @@ namespace ClimbTogether.Game.Interact
         internal static readonly AccessTools.FieldRef<OS_Window, OS_Manager> WindowOs = AccessTools.FieldRefAccess<OS_Window, OS_Manager>("os");
 
         private static readonly HashSet<string> AllowedComputerEvents = new HashSet<string> { "unlock" };
-        /// <summary>App_FrequencyUnlocker instances whose unlock flag was already active (sent or pre-existing).</summary>
         private static readonly Dictionary<int, bool> _freqKnown = new Dictionary<int, bool>();
 
         public static int FissureReports, FissureUses, ComputerEvents, Prints, JumpPadSkips;
@@ -46,12 +30,10 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() => _freqKnown.Clear();
 
-        // ======================= warp fissure =======================
 
         private static int Level(ENV_WarpFissure.FissureState s)
             => s == ENV_WarpFissure.FissureState.none ? 0 : s == ENV_WarpFissure.FissureState.peeked ? 1 : 2;
 
-        /// <summary>Peek/Open postfix. <paramref name="before"/> = fissure level before the call.</summary>
         internal static void AfterFissureChange(ENV_WarpFissure f, int before, FissureEventKind kind)
         {
             if (!Net.Active || f == null) return;
@@ -65,7 +47,6 @@ namespace ClimbTogether.Game.Interact
 
         internal static int FissureLevel(ENV_WarpFissure f) => f == null ? 0 : Level(FissureStateOf(f));
 
-        /// <summary>Client: apply the host's fissure level (called inside WorldStates' apply scope).</summary>
         internal static bool ApplyFissure(ENV_WarpFissure f, int value)
         {
             if (f == null) return false;
@@ -76,7 +57,6 @@ namespace ClimbTogether.Game.Interact
             return Level(FissureStateOf(f)) != cur;
         }
 
-        /// <summary>OnBlinkTeleport postfix: the local player went through.</summary>
         internal static void AfterBlinkTeleport(ENV_WarpFissure f)
         {
             if (!Net.Active || Net.Suppressed || f == null || f.fissureOpen <= 0.1f || !StaticIds.TryGet(f.transform, out var id)) return;
@@ -100,7 +80,7 @@ namespace ClimbTogether.Game.Interact
                 }
                 using (InteractScope.Apply())
                 {
-                    try { if (m.Kind == FissureEventKind.Peek) f.PeekFissure(); else f.OpenFissure(); }   // postfix records + broadcasts
+                    try { if (m.Kind == FissureEventKind.Peek) f.PeekFissure(); else f.OpenFissure(); }
                     catch (Exception e) { CtLog.Warn("[Fissure] apply: " + e.Message); }
                 }
                 return;
@@ -115,7 +95,6 @@ namespace ClimbTogether.Game.Interact
             try { f.clipHandler?.PlaySound("fissure:use"); } catch { }
         }
 
-        // ======================= computers =======================
 
         private static OS_Computer_Interface ComputerOf(OS_Window w)
         {
@@ -124,7 +103,6 @@ namespace ClimbTogether.Game.Interact
             return os != null ? os.worldInterface : null;
         }
 
-        /// <summary>App_Unlocker.Unlock postfix.</summary>
         internal static void AfterUnlock(App_Unlocker app, bool wasUnlocked)
         {
             if (!Net.Active || Net.Suppressed || wasUnlocked || app == null || !UnlockerUnlocked(app)) return;
@@ -137,7 +115,6 @@ namespace ClimbTogether.Game.Interact
             _freqKnown[app.GetInstanceID()] = !string.IsNullOrEmpty(app.unlockTargetFlag) && CL_GameManager.HasActiveFlag(app.unlockTargetFlag);
         }
 
-        /// <summary>App_FrequencyUnlocker.Update postfix: the scan coroutine set the unlock flag → its "unlock" event ran.</summary>
         internal static void FrequencyTick(App_FrequencyUnlocker app)
         {
             if (!Net.Active || app == null || string.IsNullOrEmpty(app.unlockTargetFlag)) return;
@@ -171,9 +148,7 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsHost) Net.Send(m, Target.AllExcept(ctx.Sender));
         }
 
-        // ======================= item printer =======================
 
-        /// <summary>ENV_ItemPrinter.CreateItem prefix. True = run vanilla (host / single player).</summary>
         internal static bool BeforePrinterCreate(ENV_ItemPrinter p, GameObject itemObject)
         {
             if (!Net.IsClient) return true;
@@ -198,7 +173,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>ENV_ItemPrinter.CreateItem postfix (host): crafts left.</summary>
         internal static void AfterPrinterCreate(ENV_ItemPrinter p)
         {
             if (Net.IsHost && p != null) WorldStates.Record(p, WorldStateKind.PrinterCrafts, WorldStates.PrinterCrafts(p));
@@ -218,13 +192,11 @@ namespace ClimbTogether.Game.Interact
                 WorldStates.PrinterCrafts(p)--;
             }
             Prints++;
-            try { p.CreateItem(rec.items[m.Item].gameObject); }      // host spawn → runtime adoption replicates it
+            try { p.CreateItem(rec.items[m.Item].gameObject); }
             catch (Exception e) { CtLog.Warn("[Printer] create: " + e.Message); }
         }
 
-        // ======================= jump pad =======================
 
-        /// <summary>ENV_JumpPad.Jump prefix. True = run vanilla.</summary>
         internal static bool BeforeJump(ENV_JumpPad pad, Transform t)
         {
             if (!Net.Active || t == null || t.GetComponentInParent<RemotePlayerProxy>() == null) return true;

@@ -4,12 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// NetSpawner implementation. Every peer keeps a table of the live dynamic spawns it knows (kind, info, extra,
-    /// local instance): receivers use it to run the right despawner, the host replays it to joining peers.
-    /// Spawns for a level that is not loaded here yet are queued until <see cref="LevelSpace"/> has it.
-    /// Clients announce/despawn through the host, which validates and forwards to the other clients.
-    /// </summary>
     public static partial class NetSpawner
     {
         private sealed class Live
@@ -27,34 +21,21 @@ namespace ClimbTogether.Networking
         private static readonly List<NetId> _tmpIds = new List<NetId>();
         private static int _materializing;
 
-        // ---- additive public API (see report) ----
 
-        /// <summary>
-        /// Game hook: true for an object the despawner must not touch (an item in the local player's inventory). The
-        /// object is still unregistered and forgotten; only the destroy / hide is skipped.
-        /// </summary>
         public static Func<GameObject, bool> KeepOnDespawn;
         public static int KeptOnDespawn;
 
-        /// <summary>Live dynamic spawns known on this machine.</summary>
         public static int LiveCount => _live.Count;
-        /// <summary>Spawns waiting for their level to load.</summary>
         public static int QueuedCount => _queue.Count;
 
-        /// <summary>The local GameObject of a dynamic spawn (null/false if unknown or destroyed).</summary>
         public static bool TryGetInstance(NetId id, out GameObject instance)
         {
             instance = _live.TryGetValue(id, out var l) ? l.Instance : null;
             return instance != null;
         }
 
-        /// <summary>
-        /// While a host-side factory runs for a client's <see cref="RequestSpawn"/>: the requesting peer (factories
-        /// can validate the request). <see cref="NetConst.InvalidPeer"/> otherwise.
-        /// </summary>
         public static byte CurrentRequester { get; private set; } = NetConst.InvalidPeer;
 
-        /// <summary>True while a spawn factory runs (announcements made meanwhile are ignored as duplicates).</summary>
         public static bool IsMaterializing => _materializing > 0;
 
         internal static void InitHandlers()
@@ -64,12 +45,11 @@ namespace ClimbTogether.Networking
             Net.On<ReplSpawnRequest>(OnSpawnRequest);
         }
 
-        // ---- contract ----
 
         static partial void AnnounceImpl(ushort kind, GameObject instance, NetObject netObj, Action<BitWriter> writeExtra, byte authority, ref NetId id)
         {
-            if (!Net.Active || _materializing > 0) return; // a factory is building the receiving copy: not a new spawn
-            if (!NetScene.IsGameplay) return;              // menu/boot scene objects are local decoration
+            if (!Net.Active || _materializing > 0) return;
+            if (!NetScene.IsGameplay) return;
             if (instance == null && netObj == null) return;
             if (!_factories.ContainsKey(kind)) CtLog.Warn($"NetSpawner.Announce: kind {kind} has no factory registered here");
 
@@ -104,7 +84,7 @@ namespace ClimbTogether.Networking
         static partial void DespawnImpl(NetId id)
         {
             if (!Net.Active || id.IsNone) return;
-            DespawnLocal(id, runDespawner: false); // the caller already removed/destroyed its object
+            DespawnLocal(id, runDespawner: false);
             var msg = new ReplDespawn { Id = id };
             if (Net.IsHost) Net.Send(msg, Target.Others, Delivery.Reliable);
             else Net.Send(msg, Target.Host, Delivery.Reliable);
@@ -116,7 +96,6 @@ namespace ClimbTogether.Networking
             var extra = WriteExtra(writeExtra, kind);
             if (!Net.Active)
             {
-                // single player: just run the factory locally
                 if (TryGetFactory(kind, out var f))
                     RunFactory(f, new SpawnInfo { Id = NetId.None, Kind = kind, Level = level, LocalPosition = localPos, Rotation = rot, Authority = NetConst.HostPeer }, extra);
                 return;
@@ -125,12 +104,11 @@ namespace ClimbTogether.Networking
             Net.Send(new ReplSpawnRequest { Kind = kind, Level = level, LocalPos = localPos, Rot = rot, Extra = extra }, Target.Host, Delivery.Reliable);
         }
 
-        // ---- handlers ----
 
         private static void OnSpawnMsg(ReplSpawn m, MessageContext ctx)
         {
             if (!Net.Active || m.Id.IsNone) return;
-            if (Known(m.Id)) { CtLog.Debug($"Spawn {m.Id} kind {m.Kind} from {ctx.Sender}: already known here"); return; } // duplicate / replay of something we have
+            if (Known(m.Id)) { CtLog.Debug($"Spawn {m.Id} kind {m.Kind} from {ctx.Sender}: already known here"); return; }
             if (Net.IsHost)
             {
                 if (ctx.Sender == Net.LocalPeer || Net.GetPeer(ctx.Sender) == null) return;
@@ -172,7 +150,6 @@ namespace ClimbTogether.Networking
             HostSpawn(ctx.Sender, m.Kind, m.Level, m.LocalPos, m.Rot, m.Extra ?? Array.Empty<byte>());
         }
 
-        // ---- internals ----
 
         private static NetId HostSpawn(byte requester, ushort kind, ushort level, Vector3 localPos, Quaternion rot, byte[] extra)
         {
@@ -194,12 +171,11 @@ namespace ClimbTogether.Networking
             return id;
         }
 
-        /// <summary>Creates the local copy of a remote spawn (or queues it until its level is loaded).</summary>
         private static void Materialize(in ReplSpawn m)
         {
             if (m.Level != LevelSpace.NoLevel && !LevelSpace.TryGetLevel(m.Level, out _)) { Enqueue(m); return; }
             if (!TryGetFactory(m.Kind, out var f)) { CtLog.Warn($"Spawn {m.Id}: no factory for kind {m.Kind}"); return; }
-            Replicator.ApplyAuthorityRecord(m.Id, m.Authority, m.Epoch, force: false); // before Register picks it up
+            Replicator.ApplyAuthorityRecord(m.Id, m.Authority, m.Epoch, force: false);
             var info = m.Info;
             var go = RunFactory(f, info, m.Extra);
             if (go == null) { CtLog.Warn($"Spawn {m.Id} kind {m.Kind} refused by factory"); return; }
@@ -238,7 +214,6 @@ namespace ClimbTogether.Networking
             CtLog.Debug($"Despawn {id}: {(go != null ? go.name : "no object")}{(runDespawner ? "" : " (forget only)")}");
             if (obj != null && obj.IsRegistered) Replicator.Unregister(obj);
             if (!runDespawner || go == null) return;
-            // central guard: a despawn (live, resync replay, level forget) never destroys what the local player carries
             if (KeepOnDespawn != null && KeepOnDespawn(go)) { KeptOnDespawn++; CtLog.Info($"Despawn {id}: {go.name} is the local player's (inventory), kept"); return; }
             var despawn = known ? GetDespawner(kind) : (g => { if (g != null) UnityEngine.Object.Destroy(g); });
             using (Net.Suppress())
@@ -268,7 +243,6 @@ namespace ClimbTogether.Networking
 
         private static void RemoveQueued(NetId id) => _queue.RemoveAll(q => q.Msg.Id == id);
 
-        /// <summary>Per frame: materialize queued spawns whose level arrived, drop expired ones.</summary>
         internal static void Tick(double now)
         {
             for (int i = 0; i < _queue.Count;)
@@ -296,7 +270,6 @@ namespace ClimbTogether.Networking
             if (n > 0) CtLog.Debug($"Dropped {n} queued spawns of forgotten level {level}");
         }
 
-        /// <summary>Forgets live entries whose object was destroyed without a Despawn (silently).</summary>
         internal static void Housekeeping()
         {
             _tmpIds.Clear();
@@ -304,7 +277,6 @@ namespace ClimbTogether.Networking
             foreach (var id in _tmpIds) _live.Remove(id);
         }
 
-        /// <summary>Host: resend every live spawn (current transform) to a joining peer. Returns the count.</summary>
         internal static int ReplayTo(byte peer)
         {
             Housekeeping();

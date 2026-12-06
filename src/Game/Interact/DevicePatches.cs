@@ -4,14 +4,13 @@ using HarmonyLib;
 
 namespace ClimbTogether.Game.Interact
 {
-    // ======================= vending machine =======================
 
     [HarmonyPatch(typeof(ENV_VendingMachine), nameof(ENV_VendingMachine.Buy), new[] { typeof(int), typeof(bool), typeof(bool) })]
     internal static class Patch_ENV_VendingMachine_Buy
     {
         private static bool Prefix(ENV_VendingMachine __instance, int i, bool force, out int __state)
         {
-            __state = Machines.PredictVend(__instance, i, force);   // host: sound to replay on clients
+            __state = Machines.PredictVend(__instance, i, force);
             return Devices.BeforeBuy(__instance, i, force);
         }
 
@@ -42,7 +41,6 @@ namespace ClimbTogether.Game.Interact
         private static void Postfix(ENV_VendingMachine __instance) { if (Net.IsHost) Devices.Broadcast(__instance, DeviceKind.Vending); }
     }
 
-    // ======================= host-only spawning devices (skipped on clients) =======================
 
     [HarmonyPatch(typeof(ENV_Vendor_Disk), nameof(ENV_Vendor_Disk.SpawnDisk))]
     internal static class Patch_ENV_Vendor_Disk_SpawnDisk
@@ -53,13 +51,12 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(ENV_Recycler), "Update")]
     internal static class Patch_ENV_Recycler_Update
     {
-        private static bool Prefix() => !Net.IsClient;   // host recycles; its effect events are replayed (Machines)
+        private static bool Prefix() => !Net.IsClient;
     }
 
     [HarmonyPatch(typeof(ENV_ItemPrinter), nameof(ENV_ItemPrinter.CreateItem))]
     internal static class Patch_ENV_ItemPrinter_CreateItem
     {
-        // client: the host prints it (Devices2), the spawned item is replicated by runtime adoption
         private static bool Prefix(ENV_ItemPrinter __instance, UnityEngine.GameObject itemObject) => Devices2.BeforePrinterCreate(__instance, itemObject);
         private static void Postfix(ENV_ItemPrinter __instance) => Devices2.AfterPrinterCreate(__instance);
     }
@@ -73,7 +70,7 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(ENV_RoachTrader.RoachTradeGroup), nameof(ENV_RoachTrader.RoachTradeGroup.Spawn))]
     internal static class Patch_ENV_RoachTrader_Spawn
     {
-        private static bool Prefix() => !Net.IsClient;   // host generates trader stock (perk-dependent) and replicates it
+        private static bool Prefix() => !Net.IsClient;
 
         private static void Postfix(ENV_RoachTrader.RoachTradeGroup __instance)
         {
@@ -82,9 +79,7 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    // ENV_ArtifactDevice.Start: every player rolls their own artifacts, see ArtifactAltar.cs
 
-    // ======================= vehicles =======================
 
     [HarmonyPatch(typeof(VEH_ControlSeat), nameof(VEH_ControlSeat.StartControl))]
     internal static class Patch_VEH_ControlSeat_StartControl

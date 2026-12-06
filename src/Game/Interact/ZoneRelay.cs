@@ -9,30 +9,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Player trigger zones (UT_TriggerZone, entity tag "Player") entered by a CLIENT's player, whose chain drives
-    /// host-authoritative world state.
-    /// <para>Each machine fires level trigger zones only for its own local player: a remote player's proxy is a trigger
-    /// capsule without a Rigidbody, so static level triggers never get OnTrigger events from it (RemotePlayerProxy). The
-    /// host therefore ran a zone chain only when the HOST player walked in. Whatever such a chain does on the host only
-    /// never happened while the host was elsewhere, and never at all while the host was dead or spectating:
-    /// M6_Core_Interrupt_04's "Trigger_StartWalls" (DEN_DeathwallManager.StartIfNoneActive; clients skip the manager,
-    /// so the walls stood still on every machine), denizen / item spawners (clients skip spawners), electrifiers
-    /// (a client's local change is reconciled back to the host value), buttons made interactable (the host refuses the
-    /// press when its copy is not interactable), lifts, hatches, breakables.</para>
-    /// <list type="bullet">
-    /// <item>Classification at first use, on every machine: a zone relays its onEnter / onExit when the chain (through
-    /// the relays CloserRules follows, plus activatable controller groups) reaches a host-run target, and does NOT reach
-    /// anything that acts on the local player / camera / profile or the world loader (teleports, takeovers, item / perk
-    /// givers, game-state fades, branch generators, session events (already requested by clients), the death mass
-    /// (MassGate books each player's own scripts)). Door-closing zones are gated by <see cref="Doors"/> instead.</item>
-    /// <item>Client: when vanilla fires such a zone for the local living player, it still runs here, and the client
-    /// reports it (<see cref="ZoneRelayMsg"/>).</item>
-    /// <item>Host: validates (zone, side, sender alive and near the zone) and runs the vanilla body for that player's
-    /// proxy: run-once zones respect <c>hasRun</c> / <c>hasRunExit</c> (whoever came first, like vanilla with several
-    /// bodies), inside a <see cref="TriggerActor"/> scope for the sender.</item>
-    /// </list>
-    /// </summary>
     public static class ZoneRelay
     {
         public const float MaxZoneDistance = 30f;
@@ -40,7 +16,6 @@ namespace ClimbTogether.Game.Interact
         private static readonly AccessTools.FieldRef<UT_TriggerZone, bool> HasRun = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRun");
         private static readonly AccessTools.FieldRef<UT_TriggerZone, bool> HasRunExit = AccessTools.FieldRefAccess<UT_TriggerZone, bool>("hasRunExit");
 
-        /// <summary>Zone instance id → (relay enter, relay exit).</summary>
         private static readonly Dictionary<int, (bool enter, bool exit)> _cls = new Dictionary<int, (bool, bool)>();
 
         public static int Sent, Run, AlreadyRun, Rejected;
@@ -56,9 +31,7 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset() => _cls.Clear();
 
-        // ------------------------------------------------------------------ classification
 
-        /// <summary>Target types whose state the host owns or that only the host runs.</summary>
         private static readonly HashSet<string> HostRun = new HashSet<string>
         {
             "UT_Door", "UT_SimpleAnimatorController", "UT_PathMover", "UT_Platform",
@@ -71,8 +44,6 @@ namespace ClimbTogether.Game.Interact
             "UT_SpawnEntity", "UT_SpawnTableSpawner", "UT_MeshFaceSpawner",
         };
 
-        /// <summary>Targets that act on the local player, camera, inventory or profile, or on the world loader: a chain
-        /// with any of them is never run on the host for somebody else.</summary>
         private static readonly HashSet<string> LocalOnly = new HashSet<string>
         {
             "ENT_Player", "CL_GameManager", "CL_CameraControl", "Inventory",
@@ -84,7 +55,6 @@ namespace ClimbTogether.Game.Interact
             "UT_ItemDetector", "UT_InventoryChecker", "UT_HandholdGenerator",
         };
 
-        /// <summary>(relay enter, relay exit) for a player zone; both false when it is not relayed.</summary>
         internal static (bool enter, bool exit) Classify(UT_TriggerZone tz)
         {
             if (tz == null) return (false, false);
@@ -95,13 +65,10 @@ namespace ClimbTogether.Game.Interact
             {
                 if (TargetsPlayers(tz.entityTags) && StaticIds.TryGet(tz.transform, out var id) && id.IsStatic)
                 {
-                    // a chain that touches the death mass stays per player (MassGate books it), unless it also opens a
-                    // door: door state is the host's, so a client's run alone can never open it (the I4 prison's alt
-                    // entrance "Trigger - Disable I4 Sequence" → finishCounter → L_CargoDoor.Open stayed shut for all)
                     bool mass = MassScopes.ReachesMass(tz, tz.onEnter, tz.onExit);
                     if (!mass || OpensDoor(tz.onEnter) || OpensDoor(tz.onExit)) c = (Relayable(tz.onEnter, out _), Relayable(tz.onExit, out _));
                 }
-                else if (!StaticIds.TryGet(tz.transform, out _)) return c;   // level not indexed yet: classify later
+                else if (!StaticIds.TryGet(tz.transform, out _)) return c;
             }
             catch (Exception e) { CtLog.Debug("[ZoneRelay] classify: " + e.Message); }
             _cls[key] = c;
@@ -115,8 +82,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        /// <summary>Does the chain reach a host-run target and no local-only one? <paramref name="why"/>: the first
-        /// host-run hit, or the blocking local-only target.</summary>
         internal static bool Relayable(UnityEventBase ev, out string why)
         {
             why = null;
@@ -146,7 +111,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Does the chain (through the relays CloserRules follows) call UT_Door.Open on a door?</summary>
         internal static bool OpensDoor(UnityEventBase ev) => OpensDoor(ev, 0, new HashSet<UnityEventBase>());
 
         private static bool OpensDoor(UnityEventBase ev, int depth, HashSet<UnityEventBase> seen)
@@ -193,10 +157,7 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        // ------------------------------------------------------------------ client: report own entries
 
-        /// <summary>UT_TriggerZone enter / exit prefix, after the Doors gate let vanilla run: report a relayed zone that
-        /// vanilla is about to fire for the local living player.</summary>
         internal static void BeforeVanilla(UT_TriggerZone tz, Collider other, bool enter)
         {
             if (!Net.IsClient || Disabled || Net.Suppressed || tz == null || other == null) return;
@@ -215,7 +176,6 @@ namespace ClimbTogether.Game.Interact
             CtLog.Info($"[ZoneRelay] local player {(enter ? "entered" : "left")} zone '{tz.name}' ({id}): reported to the host");
         }
 
-        // ------------------------------------------------------------------ host: run it
 
         private static void OnMsg(ZoneRelayMsg m, MessageContext ctx)
         {
@@ -239,8 +199,6 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Debug($"[ZoneRelay] zone '{tz.name}' from #{ctx.Sender}: already run here");
                 return;
             }
-            // repeating zones: first in / last out over all living players (another player inside already fired the
-            // enter, or still needs the zone: e.g. a SetInteractable(true) / (false) pair)
             if (!tz.runOnce && col != null && OtherLivingInside(col.bounds, ctx.Sender, out var who))
             {
                 AlreadyRun++;
@@ -277,9 +235,7 @@ namespace ClimbTogether.Game.Interact
 
         public static string Describe() => $"zonerelay sent={Sent} run={Run} alreadyRun={AlreadyRun} rejected={Rejected}{(Disabled ? " DISABLED" : "")}";
 
-        // ------------------------------------------------------------------ dev scan
 
-        /// <summary>Dev: every player zone in all level prefabs: relayed / blocked (local-only target) / door-gated.</summary>
         internal static string Scan(string levelFilter)
         {
             var sb = new StringBuilder();
@@ -309,7 +265,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Client → host: the local player entered (or left) relayed player zone <see cref="Id"/>.</summary>
     [NetMessage(MsgIds.InteractBase + 6, RateLimit = 20)]
     public struct ZoneRelayMsg : INetMessage
     {

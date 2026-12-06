@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// A traffic statistics provider shown by the net overlay. Session (NetStats) and replication (ReplStats) plug in
-    /// through <see cref="NetOverlay.RegisterSource"/>; the overlay never references their types.
-    /// All counters are cumulative since the source started; the overlay derives per-second rates itself.
-    /// </summary>
     public interface INetStatsSource
     {
         string Name { get; }
@@ -20,11 +15,9 @@ namespace ClimbTogether.UI
         long BytesOut { get; }
         long MessagesIn { get; }
         long MessagesOut { get; }
-        /// <summary>Optional extra cumulative counters (per message type, drops, resends...). Append to <paramref name="into"/>.</summary>
         void GetCounters(List<KeyValuePair<string, long>> into);
     }
 
-    /// <summary>Adapter so a module can register stats with lambdas instead of implementing the interface.</summary>
     public sealed class DelegateNetStatsSource : INetStatsSource
     {
         public string Name { get; }
@@ -44,11 +37,6 @@ namespace ClimbTogether.UI
         public void GetCounters(List<KeyValuePair<string, long>> into) => _counters?.Invoke(into);
     }
 
-    /// <summary>
-    /// F8 overlay: session state, per-peer RTT/loss, bytes/messages per second from registered <see cref="INetStatsSource"/>s,
-    /// and debug text sections. Debug sections come from <see cref="RegisterDebugSection"/> and, automatically, from every
-    /// static <c>Describe()</c> on a <c>ClimbTogether.*</c> type whose name ends in "Debug" (same convention as the Dev module).
-    /// </summary>
     public static class NetOverlay
     {
         private static readonly List<INetStatsSource> _sources = new List<INetStatsSource>();
@@ -67,7 +55,6 @@ namespace ClimbTogether.UI
 
         public static void UnregisterSource(INetStatsSource src) { _sources.Remove(src); _rates.Remove(src); }
 
-        /// <summary>Adds (or replaces, by name) a text block shown under the stats. Keep the text short; it is polled 4×/s.</summary>
         public static void RegisterDebugSection(string name, Func<string> describe)
         {
             if (string.IsNullOrEmpty(name) || describe == null) return;
@@ -77,11 +64,10 @@ namespace ClimbTogether.UI
 
         public static void UnregisterDebugSection(string name) => _sections.RemoveAll(kv => kv.Key == name);
 
-        // ------------------------------------------------------------- sampling
 
         private sealed class Rate
         {
-            public long BIn, BOut, MIn, MOut;   // last sample
+            public long BIn, BOut, MIn, MOut;
             public float BInPs, BOutPs, MInPs, MOutPs;
         }
 
@@ -105,7 +91,6 @@ namespace ClimbTogether.UI
                     if (!_rates.TryGetValue(s, out var r)) { _rates[s] = new Rate { BIn = bi, BOut = bo, MIn = mi, MOut = mo }; continue; }
                     if (dt > 0.01f)
                     {
-                        // Counters may be reset on a new session: clamp negative deltas to 0.
                         r.BInPs = Math.Max(0, bi - r.BIn) / dt; r.BOutPs = Math.Max(0, bo - r.BOut) / dt;
                         r.MInPs = Math.Max(0, mi - r.MIn) / dt; r.MOutPs = Math.Max(0, mo - r.MOut) / dt;
                     }

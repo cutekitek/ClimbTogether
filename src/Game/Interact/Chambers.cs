@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>Client → host: this machine loaded the chamber of that UT_ChamberLoader (host: load yours too).</summary>
     [NetMessage(MsgIds.InteractBase + 33, RateLimit = 10)]
     public struct ChamberLoadRequest : INetMessage
     {
@@ -15,27 +14,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) => Loader = NetId.Read(r);
     }
 
-    /// <summary>
-    /// Networked chambers (the roach bazaar: C_Roach_Bazaar_01 / C_Roach_Bazaar_Small_01 behind the manhole hatches
-    /// "ENV_Bazaar_Entrance*" in many Silos / Pipeworks / Abyss / Nest levels and every Endless breakroom).
-    /// <para>Vanilla: UT_ChamberLoader.LoadChamber instantiates a random chamber prefab (loader rng = level seed) at the
-    /// hatch, outside the level hierarchy (parent null), inactive; EnterChamber teleports the local player into it,
-    /// hides the world and activates it; LeaveChamber shows the world, teleports back and destroys it. So in a session
-    /// the bazaar existed only on the machines whose player went in, it was in no LevelSpace level and had no static
-    /// ids: the host never rolled stock for a client (clients skip the trader roll and wait for the host's stock), and
-    /// even the host's own stock could not be published (the stall slots had no ids). Clients saw empty stalls.</para>
-    /// <para>Now a bazaar chamber is a network level of its own: id <c>0xFFC0 | hash(loader static id)</c> (12-bit key
-    /// 4032..4095, far above real level ids), registered in LevelSpace and indexed by StaticIds right after it is
-    /// instantiated, before it ever runs Start (same hierarchy on every machine: same prefab and seed salt from the
-    /// level-seeded loader rng). A client that loads it asks the host (<see cref="ChamberLoadRequest"/>); the host
-    /// keeps its own copy <b>live</b> (active, Start rolls the stock → Bazaar publishes it) but out of the way, offset
-    /// from the hatch, and never leaves/destroys it while the session runs. Positions inside an active chamber are
-    /// chamber-local on the wire (<see cref="LevelSpace.Locate"/> wrapper), so a client standing in its bazaar is in
-    /// the host's bazaar too: button presses pass the host's range checks, the host's barterer sees the items the
-    /// client put on the counter, sold items are destroyed and bought items lose "unpurchased" for everybody through
-    /// the normal item replication. Clients keep their chamber (deactivated on leave) so re-entering keeps the same
-    /// stock.</para>
-    /// </summary>
     public static class Chambers
     {
         private sealed class Rec
@@ -44,13 +22,11 @@ namespace ClimbTogether.Game.Interact
             public NetId LoaderId;
             public M_Chamber Chamber;
             public ushort Level;
-            public Bounds Local;            // chamber-local bounds
-            public bool LocalInside;        // the local player is in it (EnterChamber .. LeaveChamber)
-            public bool HostShadow;         // host copy kept live for the others
+            public Bounds Local;
+            public bool LocalInside;
+            public bool HostShadow;
         }
 
-        /// <summary>Host: where its live copy of a chamber sits, relative to the hatch: away from the level stack, but
-        /// within 5000 m (Manhattan) of the players, or CL_Prop deactivates the sale items.</summary>
         private static readonly Vector3 HostOffset = new Vector3(2000f, 0f, 0f);
 
         private static readonly AccessTools.FieldRef<UT_ChamberLoader, M_Chamber> Spawned = AccessTools.FieldRefAccess<UT_ChamberLoader, M_Chamber>("spawnedChamber");
@@ -74,7 +50,6 @@ namespace ClimbTogether.Game.Interact
             _byLevel.Clear(); _byLoader.Clear();
         }
 
-        /// <summary>A loader whose chambers are bazaars (only those are networked; other chambers stay vanilla).</summary>
         internal static bool IsNetworked(UT_ChamberLoader l)
         {
             if (l == null || l.chambers == null) return false;
@@ -91,9 +66,7 @@ namespace ClimbTogether.Game.Interact
             return (ushort)(0xFFC0 | (int)(h >> 26));
         }
 
-        // ------------------------------------------------------------------ vanilla hooks
 
-        /// <summary>LoadChamber prefix. Host (session, bazaar loader): build the live copy at the offset; false = skip vanilla.</summary>
         internal static bool BeforeLoad(UT_ChamberLoader l)
         {
             if (!Net.IsHost || !IsNetworked(l) || l.chambers.Count == 0) return true;
@@ -107,13 +80,12 @@ namespace ClimbTogether.Game.Interact
             Spawned(l) = ch;
             var rec = Register(l, ch);
             if (rec != null) rec.HostShadow = true;
-            ch.gameObject.SetActive(true);     // live: the trader's Start rolls the stock, the barterer scans its counter
+            ch.gameObject.SetActive(true);
             HostLoads++;
             CtLog.Info($"[Chambers] host loaded {ch.name} for {(rec != null ? rec.LoaderId.ToString() : "?")} as level {(rec != null ? rec.Level : 0)} (live, offset)");
             return false;
         }
 
-        /// <summary>LoadChamber postfix (clients): index the fresh chamber and ask the host to load its copy.</summary>
         internal static void AfterLoad(UT_ChamberLoader l)
         {
             if (!Net.IsClient || !IsNetworked(l)) return;
@@ -130,10 +102,6 @@ namespace ClimbTogether.Game.Interact
             if (l != null && _byLoader.TryGetValue(l, out var r)) { r.LocalInside = true; CtLog.Info($"[Chambers] local player entered {r.Chamber?.name} (level {r.Level})"); }
         }
 
-        /// <summary>
-        /// LeaveChamber prefix. Not inside (e.g. the host's live copy hears the local player's death): ignore. Host: leave
-        /// without destroying (others may be inside). Client: leave but keep the chamber (deactivated).
-        /// </summary>
         internal static bool BeforeLeave(UT_ChamberLoader l)
         {
             if (!Net.Active || l == null || !_byLoader.TryGetValue(l, out var r)) return true;
@@ -147,7 +115,7 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Info($"[Chambers] local player left {r.Chamber?.name}; kept live for the others");
                 return false;
             }
-            l.destroyChamberOnExit = false;      // re-entering finds the same chamber and stock
+            l.destroyChamberOnExit = false;
             return true;
         }
 
@@ -157,11 +125,10 @@ namespace ClimbTogether.Game.Interact
             if (!StaticIds.TryResolve(m.Loader, out var t) || t == null) { CtLog.Warn($"[Chambers] request for unknown loader {m.Loader}"); return; }
             var l = t.GetComponent<UT_ChamberLoader>();
             if (l == null || !IsNetworked(l)) return;
-            if (Spawned(l) != null) return;      // already live
+            if (Spawned(l) != null) return;
             try { l.LoadChamber(); } catch (Exception e) { CtLog.Error("[Chambers] host load", e); }
         }
 
-        // ------------------------------------------------------------------ registration
 
         private static Rec Register(UT_ChamberLoader l, M_Chamber ch)
         {
@@ -194,7 +161,6 @@ namespace ClimbTogether.Game.Interact
         private static Bounds LocalBounds(Transform root)
         {
             bool any = false; var b = new Bounds(Vector3.zero, Vector3.zero);
-            // from mesh data (renderer world bounds are stale right after Instantiate): chamber-local and the same everywhere
             foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf == null || mf.sharedMesh == null || mf.GetComponent<MeshRenderer>() == null) continue;
@@ -203,7 +169,7 @@ namespace ClimbTogether.Game.Interact
                 {
                     var c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
                     var p = root.InverseTransformPoint(mf.transform.TransformPoint(c));
-                    if (p.sqrMagnitude > 250f * 250f) continue;      // stray far-away helper meshes
+                    if (p.sqrMagnitude > 250f * 250f) continue;
                     if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
                 }
             }
@@ -212,7 +178,6 @@ namespace ClimbTogether.Game.Interact
             return b;
         }
 
-        /// <summary>Positions inside an active chamber are chamber-local on the wire (players, drops, avatars).</summary>
         private static void WrapLocate()
         {
             if (_myLocate != null && LevelSpace.Locate == _myLocate) return;
@@ -224,19 +189,18 @@ namespace ClimbTogether.Game.Interact
                     if (r.Chamber == null || !r.Chamber.gameObject.activeInHierarchy) continue;
                     if (r.Local.Contains(r.Chamber.transform.InverseTransformPoint(p))) return r.Level;
                 }
-                ushort pc = PrivateChambers.Locate(p);      // per-player chambers (Rho artifact rooms)
+                ushort pc = PrivateChambers.Locate(p);
                 if (pc != LevelSpace.NoLevel) return pc;
                 return _innerLocate != null ? _innerLocate(p) : LevelSpace.NoLevel;
             };
             LevelSpace.Locate = _myLocate;
         }
 
-        /// <summary>Install the Locate wrapper (also used by PrivateChambers).</summary>
         internal static void EnsureLocate() => WrapLocate();
 
         internal static void Tick()
         {
-            if (_myLocate != null && LevelSpace.Locate != _myLocate) WrapLocate();   // World re-set its delegate
+            if (_myLocate != null && LevelSpace.Locate != _myLocate) WrapLocate();
             if (_byLevel.Count == 0) return;
             List<Rec> gone = null;
             foreach (var r in _byLevel.Values) if (r.Chamber == null) (gone ?? (gone = new List<Rec>())).Add(r);
@@ -251,7 +215,6 @@ namespace ClimbTogether.Game.Interact
             return sb.Append(" | ").Append(BazaarSales.Describe()).ToString();
         }
 
-        /// <summary>Dev: the nearest bazaar loader (any distance).</summary>
         internal static UT_ChamberLoader NearestLoader(Vector3 p)
         {
             UT_ChamberLoader best = null; float bd = float.MaxValue;
@@ -289,7 +252,6 @@ namespace ClimbTogether.Game.Interact
         private static void Postfix(UT_ChamberLoader __instance) { try { Chambers.AfterLoad(__instance); } catch (Exception e) { CtLog.Error("[Chambers] load", e); } }
     }
 
-    /// <summary>Host → everybody: these sale items were bought (no longer "unpurchased" / "ItemLocked").</summary>
     [NetMessage(MsgIds.InteractBase + 34, HostOnly = true)]
     public struct BazaarSold : INetMessage
     {
@@ -309,18 +271,11 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>
-    /// Purchases. The host's barterer decides (TryPurchase is host-only); the item a player carried to the counter is a
-    /// dropped item owned by that player, so its "unpurchased" state does not flow back through the item replication
-    /// (the owner sends it). The host therefore announces what was bought; every machine (and late joiners, from the
-    /// host's list) removes "unpurchased"/"ItemLocked" from those items. The items given in exchange are destroyed by
-    /// the trader's sweep on the host (normal item removal).
-    /// </summary>
     public static class BazaarSales
     {
         private static readonly AccessTools.FieldRef<ENV_Barterer, int> Value = AccessTools.FieldRefAccess<ENV_Barterer, int>("currentValue");
-        private static readonly HashSet<NetId> _sold = new HashSet<NetId>();        // host: everything sold this run
-        private static readonly HashSet<NetId> _pending = new HashSet<NetId>();     // client: not resolvable yet
+        private static readonly HashSet<NetId> _sold = new HashSet<NetId>();
+        private static readonly HashSet<NetId> _pending = new HashSet<NetId>();
         public static int Sales, Applied;
 
         internal static void Init()
@@ -330,7 +285,6 @@ namespace ClimbTogether.Game.Interact
 
         internal static void Reset() { _sold.Clear(); _pending.Clear(); _payments.Clear(); _lastPayments = null; }
 
-        /// <summary>Host: items given in exchange, destroyed if the trader's sweep (an animation event) does not.</summary>
         private static readonly List<(Item_Object io, float at)> _payments = new List<(Item_Object, float)>();
         private static List<Item_Object> _lastPayments;
 
@@ -374,7 +328,6 @@ namespace ClimbTogether.Game.Interact
             Net.Send(new BazaarSold { Ids = sold }, Target.Others);
         }
 
-        /// <summary>Host: a joiner gets the sold list after its join sync.</summary>
         internal static void SendTo(byte peer)
         {
             if (!Net.IsHost || _sold.Count == 0) return;
@@ -390,8 +343,6 @@ namespace ClimbTogether.Game.Interact
 
         internal static void Tick()
         {
-            // host: the trader's sweep is an animation event, which does not fire while its animator is culled (nobody
-            // looks at it on the host): take the payment ourselves
             for (int i = _payments.Count - 1; i >= 0; i--)
             {
                 var (io, at) = _payments[i];

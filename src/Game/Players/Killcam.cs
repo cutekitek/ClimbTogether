@@ -4,31 +4,16 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Killcam for a local death in a session (first phase of <see cref="Spectator"/>): for <see cref="Duration"/>
-    /// seconds the camera leaves the head, pulls back and slowly orbits so it frames the death spot (a lying puppet of
-    /// the local player marks the corpse) and, if known, the killer. Then the spectator follows a living teammate.
-    ///
-    /// Killer: <c>Damageable.DamageInfo.sourceEntity</c> / <c>sourceObject</c> of the killing blow (ENT_Player.Kill's
-    /// argument; forwarded proxy hits on this machine carry the replicated attacker as sourceEntity), else of the last
-    /// hit taken within <see cref="LastHitWindow"/> s (ENT_Player.Damage runs Kill from inside, so the hit is recorded in
-    /// a Damage prefix), else the death mass (DEN_DeathFloor kills with Kill(objectType) and no info) when its surface is
-    /// near the corpse, else the last hit's position. The vanilla death message for the death type is shown too.
-    /// Purely local and camera-only: the dead body stays parked where DeathFlow wants it.
-    /// </summary>
     internal static class Killcam
     {
         public const float Duration = 3.5f;
         public const float LastHitWindow = 4f;
 
-        // last hit (local player)
         private static GameEntity _lastEntity;
         private static GameObject _lastObject;
         private static Vector3 _lastPos;
         private static float _lastTime = -100f;
 
-        // current killcam
-        /// <summary>True during the killcam phase; expires by itself after <see cref="Duration"/> (no camera needed).</summary>
         public static bool Active
         {
             get
@@ -41,7 +26,7 @@ namespace ClimbTogether.Game.Players
         public static string KillerName { get; private set; }
         public static string DeathMessage { get; private set; }
         private static float _start;
-        private static Vector3 _corpse;          // death spot, world (refreshed from the level-local copy every frame)
+        private static Vector3 _corpse;
         private static ushort _corpseLevel = LevelSpace.NoLevel;
         private static Vector3 _corpseLocal;
         private static Vector3 _corpseRootOffset;
@@ -56,7 +41,6 @@ namespace ClimbTogether.Game.Players
 
         public static float Remaining => Active ? Mathf.Max(0f, Duration - (Time.unscaledTime - _start)) : 0f;
 
-        /// <summary>ENT_Player.Damage prefix (local player, session only).</summary>
         public static void RecordHit(Damageable.DamageInfo info)
         {
             if (info == null) return;
@@ -92,20 +76,14 @@ namespace ClimbTogether.Game.Players
             CtLog.Info($"[Players] killcam: {type} killer={(KillerName ?? "unknown")}");
         }
 
-        /// <summary>Killcam phase over (time up, skipped, respawn, game over or scene change).</summary>
         public static void Finish() { _active = false; }
 
-        /// <summary>
-        /// Every LateUpdate while spectating: keep the death spot (and the corpse marker, which stays until respawn)
-        /// glued to its level across floating-origin shifts.
-        /// </summary>
         public static void Tick()
         {
             if (_corpseLevel != LevelSpace.NoLevel && LevelSpace.TryToWorld(_corpseLevel, _corpseLocal, out var w)) _corpse = w;
             if (_corpseAvatar?.Root != null) _corpseAvatar.Root.transform.position = _corpse + _corpseRootOffset;
         }
 
-        /// <summary>Removes the corpse marker as well (respawn / scene change / session end).</summary>
         public static void End()
         {
             _active = false;
@@ -171,7 +149,6 @@ namespace ClimbTogether.Game.Players
             return d > 0.3f && d < 60f && !float.IsNaN(d);
         }
 
-        /// <summary>Places the camera (world space). Returns false once the killcam is over.</summary>
         public static bool UpdateCamera(Transform cam, int ignoreLayer)
         {
             if (!Active || cam == null) return false;
@@ -184,7 +161,6 @@ namespace ClimbTogether.Game.Players
             Vector3 focus, desired;
             if (TryKiller(out var killer))
             {
-                // Over the corpse's shoulder, opposite the killer, so both are in frame; slow orbit.
                 Vector3 sep = killer - corpse;
                 Vector3 flat = new Vector3(sep.x, 0f, sep.z);
                 Vector3 away = flat.sqrMagnitude > 0.01f ? -flat.normalized : Quaternion.Euler(0f, _yaw, 0f) * Vector3.back;
@@ -195,13 +171,11 @@ namespace ClimbTogether.Game.Players
             }
             else
             {
-                // No known killer: rise above the body and orbit it.
                 float yaw = _yaw + 180f + t * 22f;
                 focus = corpse;
                 desired = corpse + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * Mathf.Lerp(1.5f, 3.8f, ease) + Vector3.up * Mathf.Lerp(1.4f, 2.6f, ease);
             }
 
-            // Keep the camera out of walls.
             Vector3 dir = desired - focus;
             float len = dir.magnitude;
             if (len > 0.01f)

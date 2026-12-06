@@ -10,21 +10,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of the rejoin / co-op save pass (-ct-do / -ct-menu-do, reached from DevModule's default branch).
-    /// Returns null for an action it does not know.
-    /// <list type="bullet">
-    /// <item><c>records</c>: the host's player records (one per Steam id / name) for this run.</item>
-    /// <item><c>myrecord</c>: what this machine would report now (position, health, inventory summary) + restore state.</item>
-    /// <item><c>giveitem Prefab [hand|bag]</c>: put a fresh item into the local player's hand 0 (default) or bag.</item>
-    /// <item><c>opendoor [R]</c>: open the nearest closed door within R m (default 30) as this machine.</item>
-    /// <item><c>coopsave</c>: host: write the co-op save now (what SAVE AND CLOSE does).</item>
-    /// <item><c>coopcontinue [GM_Asset]</c>: host, main menu: continue the co-op save of that gamemode (default GM_Campaign).</item>
-    /// <item><c>coopsaves</c>: the co-op save files and their players.</item>
-    /// <item><c>spsave</c>: the single-player session saves (Sessions/*.session): size, time, SHA-256 prefix.</item>
-    /// <item><c>disklives</c> / <c>addlife [capacity]</c>: the team's disk lives; add one at the local player's spot.</item>
-    /// </list>
-    /// </summary>
     internal static class RejoinDev
     {
         public static string Run(string[] parts, ENT_Player p)
@@ -78,7 +63,7 @@ namespace ClimbTogether.Dev
                     best.Open();
                     return $"opened {best.name}{id} at {best.transform.position} ({Mathf.Sqrt(bd):F1} m), now {(best.IsOpen() ? "open" : "closed")}";
                 }
-                case "doorsopen":   // doorsopen [R]: the open doors within R m (default everywhere) with their ids
+                case "doorsopen":
                 {
                     float r = parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1e6f;
                     var sb = new StringBuilder();
@@ -142,7 +127,6 @@ namespace ClimbTogether.Dev
             return null;
         }
 
-        /// <summary>First item prefab of the asset databases whose name contains the fragment (as DevModule's spawnitem).</summary>
         private static Item_Object FindItemPrefab(string frag)
         {
             var dbs = HarmonyLib.AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as System.Collections.IEnumerable;

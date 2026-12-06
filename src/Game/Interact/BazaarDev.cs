@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Dev actions for the bazaar (scripted tests, see DevModule):
-    /// <c>bazaarput</c> takes the cheapest sale item near the local player, drops it on the counter and drops a payment
-    /// of the same value next to it, like a player would; <c>bazaarpress</c> presses the counter's buy button.
-    /// </summary>
     internal static class BazaarDev
     {
         internal static string Run(string what, ENT_Player player)
@@ -19,7 +14,6 @@ namespace ClimbTogether.Game.Interact
             var zone = barterer.inputZone.transform.TransformPoint(barterer.inputZone.center);
             if (what == "bazaarput")
             {
-                // walk up to the counter like a player (host range checks: buttons 10 m, pickups 12 m)
                 var away = player.transform.position - zone; away.y = 0f;
                 if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
                 player.Teleport(zone + away.normalized * 1.5f + Vector3.up * 0.2f);
@@ -36,7 +30,6 @@ namespace ClimbTogether.Game.Interact
             }
             if (what == "bazaarpress")
             {
-                // which components call ENV_Barterer.TryPurchase (persistent UnityEvent listeners)?
                 var wired = new StringBuilder();
                 CL_Button wiredButton = null;
                 foreach (var mb in barterer.transform.root.GetComponentsInChildren<MonoBehaviour>(true))
@@ -57,14 +50,14 @@ namespace ClimbTogether.Game.Interact
                 if (wiredButton != null)
                 {
                     StaticIds.TryGet(wiredButton.transform, out var wid);
-                    wiredButton.Interact(Clickable.InteractionInfo.CreateNewInfo(player, player.hands[0], "dev"));   // the player path (replicated)
+                    wiredButton.Interact(Clickable.InteractionInfo.CreateNewInfo(player, player.hands[0], "dev"));
                     return $"pressed {wiredButton.name} {wid} (TryPurchase callers: {wired})";
                 }
                 CL_Button best = null; float bd = float.MaxValue; var sb = new StringBuilder("TryPurchase callers: " + wired + " | buttons: ");
                 foreach (var b in barterer.transform.root.GetComponentsInChildren<CL_Button>(false))
                 {
                     sb.Append(b.name).Append(' ');
-                    if (!b.name.StartsWith("Prop_Button")) continue;          // the counter's buy button
+                    if (!b.name.StartsWith("Prop_Button")) continue;
                     float d = (b.transform.position - zone).sqrMagnitude;
                     if (d < bd) { bd = d; best = b; }
                 }
@@ -73,7 +66,6 @@ namespace ClimbTogether.Game.Interact
                 best.Interact(Clickable.InteractionInfo.CreateNewInfo(player, player.hands[0], "dev"));
                 return $"pressed {best.name} {id} ({Mathf.Sqrt(bd):F1} m from the counter; buttons: {sb})";
             }
-            // bazaarput
             Item_Object sale = null;
             foreach (var io in Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
@@ -88,7 +80,6 @@ namespace ClimbTogether.Game.Interact
             Inventory.instance.AddItemToHand(item, player.hands[0]);
             if (item.inventory == null) return "pickup of " + saleDesc + " refused";
             sale.gameObject.SetActive(false);
-            // carry it for a moment (the host grants the pickup), then put it on the counter with the payment
             CL_GameManager.gMan.StartCoroutine(PutLater(player, item, barterer, zone, saleDesc));
             return $"took {saleDesc}; putting it on the counter at {zone} in 1.5 s";
         }
@@ -97,12 +88,11 @@ namespace ClimbTogether.Game.Interact
         {
             yield return new WaitForSecondsRealtime(1.5f);
             int hand = Inventory.instance.itemHands[0].currentItem == item ? 0 : 1;
-            player.hands[hand].DropItem(zone + Vector3.up * 0.15f);           // like the player's drop key
+            player.hands[hand].DropItem(zone + Vector3.up * 0.15f);
             if (item.inventory != null) { CtLog.Warn($"[Dev] bazaarput: could not drop {saleDesc} on the counter"); yield break; }
             var rb = item.GetDropObject()?.GetComponent<Rigidbody>();
-            if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true; }   // stays on the counter
+            if (rb != null) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true; }
             item.GetDropObject().transform.position = zone;
-            // payment: a plain copy of the same item (worth == price), dropped on the counter
             var asset = CL_AssetManager.GetItemObjectPrefab(item.prefabName);
             string pay = "none";
             if (asset != null)

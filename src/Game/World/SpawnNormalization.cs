@@ -7,13 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Safety net: SpawnSettings.GetEffectiveSpawnChance reads per-profile state (unlockAll setting, progression
-    /// unlocks, local save flags). Clients never generate the level list (the host chain is authoritative), but any
-    /// spawn roll that still runs on a client is evaluated with the host's inputs from <see cref="SessionConfig"/>.
-    /// This is a faithful re-implementation of the vanilla method with only those inputs substituted; if any member
-    /// cannot be resolved it falls back to vanilla.
-    /// </summary>
     [HarmonyPatch(typeof(SpawnTable.SpawnSettings), nameof(SpawnTable.SpawnSettings.GetEffectiveSpawnChance))]
     internal static class Patch_SpawnSettings_GetEffectiveSpawnChance
     {

@@ -11,7 +11,6 @@ using UnityEngine.UI;
 
 namespace ClimbTogether.UI.Lobby
 {
-    /// <summary>Developer helpers for the gamemode lobby (dev actions in DevModule: gm*, trinketscan, uidump).</summary>
     internal static class LobbyDev
     {
         private static string LogDir
@@ -24,7 +23,6 @@ namespace ClimbTogether.UI.Lobby
             }
         }
 
-        /// <summary>Every M_Gamemode in the asset databases.</summary>
         internal static IEnumerable<M_Gamemode> AllGamemodes()
         {
             var dbs = AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) as IEnumerable;
@@ -61,13 +59,12 @@ namespace ClimbTogether.UI.Lobby
             return null;
         }
 
-        /// <summary>Opens the vanilla gamemode screen for a mode, then its new-game setup sub-panel (as the user would).</summary>
         internal static void OpenSetup(string name)
         {
             var gm = FindGamemode(name);
             var screen = UI_GamemodeScreen.instance;
             if (gm == null || screen == null) { CtLog.Warn($"[Lobby] dev: cannot open '{name}' (mode {(gm != null)}, screen {(screen != null)})"); return; }
-            GmScreen.EnsureMenuPageOpen(); // like clicking the main menu's Play first (else nothing on the page is clickable)
+            GmScreen.EnsureMenuPageOpen();
             screen.Initialize(gm);
             var panel = GmScreen.CurrentPanel();
             if (panel != null && gm.useGamemodeSettings) panel.StartNewGame();

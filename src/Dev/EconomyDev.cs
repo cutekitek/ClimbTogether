@@ -12,22 +12,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of the economy pass (-ct-do / -ct-menu-do, reached from DevModule's default branch). Returns null for
-    /// an action it does not know.
-    /// <list type="bullet">
-    /// <item><c>perkdump</c>: every perk and trinket asset with its fields and modules, the gamemodes' trinket lists and
-    ///   every loaded SSM_PerkChecker spawn-setting module -> <c>ct-logs/perkdump.txt</c>.</item>
-    /// <item><c>giveperk idFragment [n]</c>: give the local player a perk (vanilla AddPerk; banned perks are refused).</item>
-    /// <item><c>dropperk idFragment</c>: remove a perk from the local player.</item>
-    /// <item><c>roachgain N</c>: AddRoaches(N) as gameplay income on this machine (client: a RoachDelta request).</item>
-    /// <item><c>economy</c>: multiplier, run roaches, the host's mass/roach perk effects.</item>
-    /// <item><c>perkoffers</c>: the perks the perk page could offer now (pool after the session filter).</item>
-    /// <item><c>massprobe S</c>: log the death floor's speed multipliers every 2 s for S s.</item>
-    /// <item><c>respawnlist</c> / <c>respawnreq peer</c> / <c>usecomputer</c> / <c>respawnapp</c> / <c>respawnpress a|close</c>: break-room
-    ///   respawn (see RespawnComputer).</item>
-    /// </list>
-    /// </summary>
     internal static class EconomyDev
     {
         private static string LogDir
@@ -74,8 +58,6 @@ namespace ClimbTogether.Dev
                 case "perkoffers": return PerkOffers();
                 case "masstest":
                 {
-                    // host: "masstest DY S": the mass active DY m relative to the local player, constant speed multiplier S,
-                    // rubber band off, so its climb rate only changes with the speed buffs (massprobe measures it)
                     var f = DEN_DeathFloor.instance;
                     if (f == null || p == null) return "no death mass / player";
                     var ci = System.Globalization.CultureInfo.InvariantCulture;
@@ -88,7 +70,6 @@ namespace ClimbTogether.Dev
                 }
                 case "loadoutadd":
                 {
-                    // menu: put a trinket into the saved Campaign loadout directly (not through the picker)
                     var gm = UI.Lobby.LobbyDev.FindGamemode(parts.Length > 2 ? parts[2] : "GM_Campaign");
                     if (gm == null || StatManager.saveData == null || parts.Length < 2) return "loadoutadd TrinketName [mode]";
                     var list = StatManager.saveData.GetGamemodeTrinkets(gm.GetGamemodeName());
@@ -111,7 +92,7 @@ namespace ClimbTogether.Dev
                 case "respawnapp": return RespawnComputer.DevOpenApp();
                 case "respawnpress": return RespawnComputer.DevOpenApp(parts.Length > 1 ? parts[1] : "a");
             }
-            return RespawnDev.Run(parts, p);   // respawn button pass: Dev/RespawnDev.cs
+            return RespawnDev.Run(parts, p);
         }
 
         private static Perk FindPerk(string frag)
@@ -131,7 +112,6 @@ namespace ClimbTogether.Dev
             return $"offerable {ok.Count}: {string.Join(",", ok)} | banned now: {string.Join(",", banned)}";
         }
 
-        /// <summary>SPT_Roaches: every entry's prefab and its effective spawn chance on this peer now.</summary>
         private static string RoachTable()
         {
             var sb = new StringBuilder();
@@ -150,7 +130,6 @@ namespace ClimbTogether.Dev
             return sb.Length > 0 ? sb.ToString() : "SPT_Roaches not loaded";
         }
 
-        /// <summary>Roaches (DEN_Roach) in the scene by prefab name, and the total.</summary>
         private static string RoachCount()
         {
             var counts = new SortedDictionary<string, int>();
@@ -176,7 +155,6 @@ namespace ClimbTogether.Dev
             }
         }
 
-        // ================================================================== dump
 
         private static string PerkDump()
         {
@@ -250,7 +228,7 @@ namespace ClimbTogether.Dev
                 sb.AppendLine($"  {path}: {Fields(pc, 1)}");
                 return;
             }
-            if (depth > 0 && o is UnityEngine.Object) return;    // only walk into serialized plain data
+            if (depth > 0 && o is UnityEngine.Object) return;
             for (var ty = t; ty != null && ty.Assembly == asm; ty = ty.BaseType)
                 foreach (var f in ty.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                 {

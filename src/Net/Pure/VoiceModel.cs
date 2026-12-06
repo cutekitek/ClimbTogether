@@ -7,18 +7,13 @@ namespace ClimbTogether.Networking
 {
     public enum VoiceInputMode : byte { VoiceActivity = 0, PushToTalk = 1, Off = 2 }
 
-    /// <summary>
-    /// Voice activity gate: opens at once when a frame's level reaches the threshold, stays open for
-    /// <see cref="HangFrames"/> frames after the level drops (so word endings and short pauses are not cut).
-    /// </summary>
     public sealed class VoiceGate
     {
         public float ThresholdDb = -42f;
-        public int HangFrames = 10; // 400 ms
+        public int HangFrames = 10;
         private int _hang;
         public bool Open { get; private set; }
 
-        /// <summary>Feeds one frame's level; returns whether the frame is sent and whether it starts a talk spurt.</summary>
         public bool Feed(float levelDb, out bool spurtStart)
         {
             bool was = Open;
@@ -32,16 +27,10 @@ namespace ClimbTogether.Networking
         public void Reset() { _hang = 0; Open = false; }
     }
 
-    /// <summary>Distance attenuation for proximity voice (also used by the host's range cut-off).</summary>
     public static class VoiceGain
     {
-        /// <summary>Full volume up to this distance (metres).</summary>
         public const float NearDistance = 2f;
 
-        /// <summary>
-        /// 1 within <see cref="NearDistance"/>, 0 at and beyond <paramref name="range"/>, in between (1 - t)^rolloff
-        /// with t the normalized distance (rolloff 1 = linear, 1.5 default, higher = falls off sooner).
-        /// </summary>
         public static float Distance(float d, float range, float rolloff)
         {
             if (float.IsNaN(d)) return 0f;
@@ -53,42 +42,24 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>What the host knows about one participant when routing a frame.</summary>
     public struct VoicePeerState
     {
         public byte Peer;
-        /// <summary>Connected, finished loading and has voice enabled locally (wants to hear voice).</summary>
         public bool Listening;
-        /// <summary>In the run (false in the main menu / loading).</summary>
         public bool InRun;
         public bool Alive;
-        /// <summary>Position known (host's world space).</summary>
         public bool HasPos;
         public float X, Y, Z;
-        /// <summary>Bit per speaker peer this listener has muted (the host skips those frames).</summary>
         public uint MutedMask;
     }
 
     public enum VoiceRoute : byte
     {
         Skip = 0,
-        /// <summary>Spatial: played from the speaker's avatar with distance attenuation.</summary>
         Spatial = 1,
-        /// <summary>Flat (2D) at full volume: main menu / lobby, or a dead listener (spectators hear everyone).</summary>
         Flat = 2,
     }
 
-    /// <summary>
-    /// Host routing rule for one speaker → one listener (pure, unit-tested):
-    /// <list type="bullet">
-    /// <item>voice off by the host, the listener not listening, or the listener has muted the speaker → skip;</item>
-    /// <item>both outside a run (main menu lobby) → flat, everyone hears everyone;</item>
-    /// <item>one in a run and the other not (loading, menu) → skip;</item>
-    /// <item>dead speaker → only dead listeners hear them (flat);</item>
-    /// <item>dead listener → hears every speaker (flat), whatever the distance;</item>
-    /// <item>both alive → spatial if within range (+ a small margin so the receiver's own fade reaches zero), else skip.</item>
-    /// </list>
-    /// </summary>
     public static class VoiceRouting
     {
         public const float RangeMargin = 3f;
@@ -109,7 +80,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Per-player voice preferences (volume 0..4 = 0-400 %, mute), persisted as one config string.</summary>
     public sealed class VoicePlayerPrefs
     {
         public struct Entry { public float Volume; public bool Muted; }
@@ -119,7 +89,6 @@ namespace ClimbTogether.Networking
 
         public int Count => _map.Count;
 
-        /// <summary>Stable key: the SteamID when known, else the name.</summary>
         public static string KeyFor(ulong steamId, string name) =>
             steamId != 0 ? "s" + steamId.ToString(CultureInfo.InvariantCulture) : "n" + Clean(name ?? "");
 
@@ -145,7 +114,6 @@ namespace ClimbTogether.Networking
             else _map[key] = new Entry { Volume = volume, Muted = muted };
         }
 
-        /// <summary>Format: <c>key=volume,mute;key=volume,mute</c> (volume with 2 decimals, mute 0/1).</summary>
         public string Serialize()
         {
             var keys = new List<string>(_map.Keys);
@@ -179,12 +147,10 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>The host's session voice settings (replicated, also to late joiners).</summary>
     public struct VoiceSessionSettings
     {
         public bool Enabled;
         public float Range;
-        /// <summary>Every listening peer can decode Steam voice: senders with Steam may use it.</summary>
         public bool SteamCodec;
         public uint Revision;
 
@@ -193,15 +159,12 @@ namespace ClimbTogether.Networking
         public static float ClampRange(float r) => float.IsNaN(r) ? DefaultRange : Math.Max(MinRange, Math.Min(MaxRange, r));
     }
 
-    /// <summary>Client → host: one encoded voice frame of the sender (unreliable).</summary>
     [NetMessage(MsgIds.UiBase + 8, RateLimit = 60)]
     public struct VoiceUpMsg : INetMessage
     {
         public ushort Seq;
         public VoiceCodecId Codec;
         public bool SpurtStart;
-        /// <summary>Gain the receiver applies to the decoded PCM (<see cref="VoiceRxGain"/>, 32 = 1.0): the sender's mic gain for
-        /// Steam frames, 1.0 for ADPCM (amplified before encoding).</summary>
         public byte RxGain;
         public byte[] Payload;
         public int Length;
@@ -221,7 +184,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Host → one listener: a speaker's frame (forwarded or the host's own), with the host's routing decision.</summary>
     [NetMessage(MsgIds.UiBase + 9, HostOnly = true, RateLimit = 250)]
     public struct VoiceFrameMsg : INetMessage
     {
@@ -229,8 +191,6 @@ namespace ClimbTogether.Networking
         public ushort Seq;
         public VoiceCodecId Codec;
         public bool SpurtStart;
-        /// <summary>Gain the receiver applies to the decoded PCM (<see cref="VoiceRxGain"/>, 32 = 1.0): the sender's mic gain for
-        /// Steam frames, 1.0 for ADPCM (amplified before encoding).</summary>
         public byte RxGain;
         public VoiceRoute Route;
         public byte[] Payload;
@@ -252,7 +212,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Host → all: the session voice settings (on change and to every joining peer).</summary>
     [NetMessage(MsgIds.UiBase + 10, HostOnly = true, RateLimit = 20)]
     public struct VoiceSettingsMsg : INetMessage
     {
@@ -270,7 +229,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>Any peer → host: this player's local voice state (whether it listens, Steam decode support, mutes).</summary>
     [NetMessage(MsgIds.UiBase + 11, RateLimit = 10)]
     public struct VoiceClientStateMsg : INetMessage
     {
@@ -292,10 +250,6 @@ namespace ClimbTogether.Networking
         }
     }
 
-    /// <summary>
-    /// Host → all: who is speaking right now (any range) and who has voice / the microphone on, for the player list.
-    /// Sent on change, at most every 100 ms.
-    /// </summary>
     [NetMessage(MsgIds.UiBase + 12, HostOnly = true, RateLimit = 30)]
     public struct VoiceTalkMsg : INetMessage
     {

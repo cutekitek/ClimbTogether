@@ -8,23 +8,10 @@ using UnityEngine.SceneManagement;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Host-driven run lifecycle.
-    /// <list type="bullet">
-    /// <item>Start / restart: every run start on the host (CL_GameManager.InitializeGlobals, whatever triggered the scene
-    /// load: menu, restart, console, dev autoplay) captures a <see cref="SessionConfig"/> and sends RunStart to every
-    /// client, which loads the same gamemode scene with the host's seed and settings.</item>
-    /// <item>Join-in-progress: a peer that joins (or asks) while the host is in a run gets RunStart with the host's
-    /// current chain; when its world is built it reports WorldReady and the host runs JoinSync.SendTo(peer).</item>
-    /// <item>Return to menu: the host loading Main-Menu sends everyone back.</item>
-    /// <item>Clients cannot start or restart runs themselves (RestartScene / Ctrl+; / LoadScene are blocked).</item>
-    /// </list>
-    /// </summary>
     public static class RunLifecycle
     {
         public const string MenuScene = "Main-Menu";
 
-        // ---- host ----
         public static bool HostRunActive { get; private set; }
         public static uint RunId { get; private set; }
         public static SessionConfig HostConfig { get; private set; }
@@ -33,8 +20,6 @@ namespace ClimbTogether.Game.World
         private static SessionConfig _capturing;
         private static bool _hostSelfInGame;
 
-        // ---- client ----
-        /// <summary>Client: the host run this client is loading/playing (null when not following a run).</summary>
         public static SessionConfig ClientConfig { get; private set; }
         public static bool ClientFollowing { get; private set; }
         public static bool ClientWorldBuilt { get; private set; }
@@ -46,10 +31,8 @@ namespace ClimbTogether.Game.World
         private static float _noStrayUntil;
         private static bool _clientReleaseReceived;
 
-        /// <summary>For the UI: a client in a session must not start runs from the menu (the host does).</summary>
         public static bool LocalMayStartRun => !Net.IsClient;
 
-        /// <summary>UI hook: a client at the menu asks to (re)join the host's current run.</summary>
         public static void RequestJoinHostRun() { if (Net.IsClient) Net.Send(new RequestRunMsg(), Target.Host); }
 
         internal static void Init()
@@ -69,7 +52,6 @@ namespace ClimbTogether.Game.World
             };
         }
 
-        // =============================================================== host
 
         internal static void HostBeginRun(SessionConfig cfg)
         {
@@ -136,7 +118,7 @@ namespace ClimbTogether.Game.World
             var gm = CL_GameManager.gMan;
             if (gm == null || CL_GameManager.runHasEnded) return;
             CtLog.Info($"[World] peer {ctx.Sender} reached the win condition");
-            gm.Win(); // host postfix broadcasts RunWin
+            gm.Win();
         }
 
         internal static void HostUpdate()
@@ -174,7 +156,6 @@ namespace ClimbTogether.Game.World
         internal static void HostSessionStarted()
         {
             if (CL_GameManager.gMan == null || WorldLoader.instance == null || IsMenuGamemode()) return;
-            // Hosting from inside a run: the current run becomes the session's run.
             var cfg = _lastConfig ?? new SessionConfig();
             HostBeginRun(cfg);
             StartGate.Reset();
@@ -205,9 +186,7 @@ namespace ClimbTogether.Game.World
             if (info != null) info.InGame = m.InGame;
         }
 
-        // =============================================================== client
 
-        /// <summary>The main menu runs as its own gamemode (GM_MainMenu, scene Main-Menu); it is never a session run.</summary>
         internal static bool IsMenuGamemode()
         {
             var gm = CL_GameManager.gamemode;
@@ -218,7 +197,6 @@ namespace ClimbTogether.Game.World
         private static RunStartMsg? _deferredRunStart;
         private static float _deferredSince;
 
-        /// <summary>Retries a RunStart that arrived before CL_AssetManager's databases were loaded (boot/intro scenes).</summary>
         internal static void RetryDeferredRunStart()
         {
             if (_deferredRunStart == null || !Net.IsClient) { _deferredRunStart = null; return; }
@@ -254,11 +232,7 @@ namespace ClimbTogether.Game.World
             _strayRunSince = -1f;
             _clientReleaseReceived = false;
             LevelChain.Pending.Clear();
-            // The old run's world stays loaded until LoadScene takes effect (next frame, longer from the end screen).
-            // Without this, ClientDriveChunks fed the new run's first chain chunk into that old WorldLoader (seen after
-            // a host restart: "duplicate level id 1", the new world never built, start gate held until the host's 30 s
-            // timeout and the player stood in an empty world the host could not place its avatar in).
-            LevelChain.HoldForNewWorld = true;   // cleared by the new scene's WorldLoader.Awake (LevelChain.ClearAll)
+            LevelChain.HoldForNewWorld = true;
             if (m.Initial != null && m.Initial.Entries.Count > 0) LevelChain.Pending.Add((m.Initial, Time.realtimeSinceStartup));
             foreach (var (run, chunk) in WorldModule.EarlyChunks)
                 if (run == cfg.RunId && chunk.Entries.Count > 0) LevelChain.Pending.Add((chunk, Time.realtimeSinceStartup));
@@ -289,7 +263,7 @@ namespace ClimbTogether.Game.World
         private static void OnStartRelease(StartReleaseMsg m, MessageContext ctx)
         {
             if (!ctx.FromHost || ClientConfig == null || m.RunId != ClientConfig.RunId) return;
-            _clientReleaseReceived = true; // may arrive before this client armed its gate (host timed out)
+            _clientReleaseReceived = true;
             StartGate.Release("host released the start");
         }
 
@@ -340,7 +314,6 @@ namespace ClimbTogether.Game.World
             {
                 if (ClientFollowing && !_menuByHost)
                 {
-                    // The client went to the menu by itself (pause menu, end screen): it left the run.
                     Net.Send(new ClientLeftRunMsg { RunId = ClientConfig?.RunId ?? 0 }, Target.Host);
                     ClientFollowing = false;
                     ClientConfig = null;
@@ -355,7 +328,6 @@ namespace ClimbTogether.Game.World
         internal static void ClientUpdate()
         {
             if (!Net.IsClient) return;
-            // A run started locally without the host (e.g. the gamemode screen): ask for the host's run, else leave.
             if (!ClientFollowing && CL_GameManager.gMan != null && Time.realtimeSinceStartup > _noStrayUntil && SceneManager.GetActiveScene().name != MenuScene)
             {
                 if (_strayRunSince < 0f)
@@ -370,7 +342,6 @@ namespace ClimbTogether.Game.World
                     ClientAbortToMenu("the host is not in a run");
                 }
             }
-            // Join-in-progress fallback: release the start freeze even if the join sync never completes.
             if (StartGate.Holding && _clientAlreadyRunning && ClientWorldBuilt && Time.realtimeSinceStartup - _clientBuiltAt > 15f)
                 StartGate.Release("join sync timeout");
             if (StartGate.Holding && StartGate.Elapsed > 120f) StartGate.Release("start timeout");
@@ -394,7 +365,6 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        // =============================================================== InitializeGlobals / Start hooks
 
         private static SessionConfig _lastConfig;
 
@@ -402,7 +372,6 @@ namespace ClimbTogether.Game.World
         {
             _capturing = SessionConfig.CaptureBeforeInit(gm);
             if (!Net.Active) return;
-            // Sessions never resume a single-player session save; the host may continue a co-op save (CoopSaves).
             if (!(Net.IsHost && CoopSaves.ContinueLoading))
             {
                 CL_SaveManager.loadSessionSaveOnLoad = false;
@@ -430,7 +399,7 @@ namespace ClimbTogether.Game.World
             cfg.CaptureAfterInit();
             _lastConfig = cfg;
             if (!Net.Active) return;
-            if (IsMenuGamemode()) return; // the main menu is itself a gamemode scene (GM_MainMenu): not a run
+            if (IsMenuGamemode()) return;
             WorldLoader.customSeed = true;
             if (Net.IsHost) { HostBeginRun(cfg); return; }
             if (ClientFollowing && ClientConfig != null)
@@ -445,15 +414,7 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    // ====================================================================== start gate
 
-    /// <summary>
-    /// Start freeze. CL_GameManager.LoadIn already freezes the game (SetTimescale(0), loading screen) until
-    /// WorldLoader.isLoaded; in a session the freeze is extended until every following peer reported its world loaded
-    /// (host, 30 s timeout) or the host released it (client). Implemented by wrapping the LoadIn coroutine (it waits
-    /// before the step that would observe isLoaded and fade in) and by RefreshTimescale returning 0 while holding.
-    /// A join-in-progress client only holds itself until its join sync completed; the host never waits for joiners.
-    /// </summary>
     public static class StartGate
     {
         private static bool _armed, _released;
@@ -488,7 +449,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    // ====================================================================== patches
 
     [CriticalPatch]
     [HarmonyPatch(typeof(CL_GameManager), "InitializeGlobals")]
@@ -501,11 +461,9 @@ namespace ClimbTogether.Game.World
     [HarmonyPatch(typeof(WorldLoader), "Awake")]
     internal static class Patch_WorldLoader_Awake
     {
-        // A new WorldLoader means a new world: drop records of the previous scene (pending host chunks are kept).
         private static void Prefix() => LevelChain.ClearAll();
     }
 
-    /// <summary>Client Start: run under Net.Suppress (it mirrors the host's start-of-run flags); then drop profile flags.</summary>
     [HarmonyPatch(typeof(CL_GameManager), "Start")]
     internal static class Patch_CL_GameManager_Start
     {
@@ -537,7 +495,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Clients cannot restart (Ctrl+;, console restart, end screen restart, ChangeState("restart")).</summary>
     [CriticalPatch]
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.RestartScene))]
     internal static class Patch_CL_GameManager_RestartScene
@@ -550,7 +507,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Clients may only load the main menu by themselves (leaving the run); runs come from the host.</summary>
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.LoadScene), new[] { typeof(string), typeof(bool) })]
     internal static class Patch_CL_GameManager_LoadScene
     {
@@ -562,7 +518,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Win is host-authoritative: a client asks, the host wins and broadcasts.</summary>
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.Win))]
     internal static class Patch_CL_GameManager_Win
     {

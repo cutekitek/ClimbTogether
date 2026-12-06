@@ -5,23 +5,15 @@ namespace ClimbTogether
 {
     public enum TransportKind { Steam, Local }
 
-    /// <summary>Fixed co-op rules for this mod (decided by the design, not user-configurable).</summary>
     public static class GameRules
     {
-        /// <summary>Players including the host.</summary>
-        public const int MaxPlayers = Networking.NetConst.MaxPlayers; // 4
-        /// <summary>A dead player comes back only when a teammate presses RESPAWN on a computer (host rule
-        /// <c>[Rules] RespawnMethod</c>; the host's ct_respawn and team disk lives stay).</summary>
+        public const int MaxPlayers = Networking.NetConst.MaxPlayers;
         public const bool RespawnFromComputerButton = true;
-        /// <summary>The run ends (game over for everyone) only when all players are dead at the same time.</summary>
         public const bool GameOverWhenAllDead = true;
-        /// <summary>The death mass (DEN_DeathFloor) follows the lowest living player (the nearest one in the Abyss).</summary>
         public const bool MassChasesLowestPlayer = true;
-        /// <summary>No tether: players may be any distance apart.</summary>
         public const bool FreeRoaming = true;
     }
 
-    /// <summary>BepInEx config + command-line overrides.</summary>
     public static class CtConfig
     {
         public static ConfigEntry<string> PlayerName;
@@ -34,16 +26,12 @@ namespace ClimbTogether
         public static ConfigEntry<bool> Verbose;
         public static ConfigEntry<bool> ShowNetOverlay;
         public static ConfigEntry<UnityEngine.KeyCode> MenuKey;
-        /// <summary>Host setting (the host decides respawns).</summary>
         public static ConfigEntry<Networking.RespawnMethod> Respawn;
 
-        /// <summary>From command line: "-ct-host" / "-ct-join [addr]" auto-start a session (dev/testing).</summary>
-        public static string AutoStart; // null | "host" | "join"
+        public static string AutoStart;
         public static string AutoJoinAddress;
-        /// <summary>"-ct-nosteam": run without Steam networking (second local instance).</summary>
         public static bool NoSteam;
 
-        // Command-line overrides never write back into the config file.
         private static TransportKind? _transportOverride;
         private static int? _portOverride;
         private static string _nameOverride;
@@ -51,7 +39,6 @@ namespace ClimbTogether
         public static int EffectivePort => _portOverride ?? LocalPort.Value;
         public static string EffectiveName => _nameOverride ?? PlayerName.Value;
         public static Networking.RespawnMethod? RespawnOverride;
-        // Network simulation overrides (testing): -ct-sim-latency MS, -ct-sim-jitter MS, -ct-sim-loss PERCENT
         private static int? _simLatency, _simJitter; private static float? _simLoss;
         public static int EffectiveSimLatencyMs => _simLatency ?? SimLatencyMs.Value;
         public static int EffectiveSimJitterMs => _simJitter ?? SimJitterMs.Value;
@@ -70,8 +57,6 @@ namespace ClimbTogether
             Verbose = cfg.Bind("Debug", "VerboseLogging", false, "Log debug output.");
             ShowNetOverlay = cfg.Bind("Debug", "ShowNetOverlay", false, "Show the network stats overlay (toggle in game with F8).");
             MenuKey = cfg.Bind("General", "MenuKey", UnityEngine.KeyCode.F7, "Opens the ClimbTogether multiplayer menu.");
-            // New key (0.3.13): the 0.3.4-0.3.12 key "RespawnRule" is in every config file with the old default, which would
-            // pin the automatic break-room respawn on. That key is no longer read.
             Respawn = cfg.Bind("Rules", "RespawnMethod", Networking.RespawnMethod.ComputerButtonOnly,
                 "Host only. How dead players come back. ComputerButtonOnly (default): only when a living teammate presses RESPAWN on a " +
                 "computer (they appear next to that player). WhenTeammateReachesBreakroom: also automatically at the next break room above " +

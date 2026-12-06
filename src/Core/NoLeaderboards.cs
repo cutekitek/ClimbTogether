@@ -5,14 +5,6 @@ using HarmonyLib;
 
 namespace ClimbTogether
 {
-    /// <summary>
-    /// Runs played with ClimbTogether installed (single player included, and every test run) are never submitted to
-    /// the Steam leaderboards. The upload itself (the only LeaderboardApi implementation,
-    /// SteamManager.SteamLeaderboardApi.PlaceScore) is skipped unconditionally; the rest of the run end is the game's.
-    /// If that anchor can't be patched, the game's own switch (WK_Leaderboard_Core.disableLeaderboards) is used instead.
-    /// Applied first and on its own, before any other patch, so it can't be lost to another patch's failure.
-    /// The in-session guards in World/ProgressionGuards stay as a second layer.
-    /// </summary>
     internal static class NoLeaderboards
     {
         internal static bool UploadPatched { get; private set; }
@@ -34,7 +26,6 @@ namespace ClimbTogether
             }
         }
 
-        /// <summary>Uses the game's own kill switch (also skips the win bonus, so it's only the fallback).</summary>
         private static void SwitchOff(string why)
         {
             try

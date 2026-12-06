@@ -6,19 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// The doorway of a door component as a <see cref="Doorway"/> (Net/Pure/DoorwayRule.cs):
-    /// <list type="bullet">
-    /// <item>The panel: the corners of every non-trigger collider under the door object (box, mesh, sphere, capsule),
-    /// or of its meshes when it has no collider, in the door object's own frame. A UT_Door moves its own transform, so
-    /// these points ride with it.</item>
-    /// <item>UT_Door: the closed pose is the pose Initialize() captured (private startPos / startRot, in the door's
-    /// <c>space</c>); the doorway is the panel at the closed pose plus the panel at the current pose and midway (the
-    /// sweep), in the closed pose's frame. Before Initialize() the current pose is the closed one.</item>
-    /// <item>Animator doors (HabBlue bulkheads, sewer doors): no pose is known, the whole object (frame and panels) is the
-    /// doorway, in the animated object's frame.</item>
-    /// </list>
-    /// </summary>
     internal static class DoorwayGeometry
     {
         private static readonly AccessTools.FieldRef<UT_Door, bool> Initialized = Ref<bool>("initialized");
@@ -34,7 +21,6 @@ namespace ClimbTogether.Game.Interact
         public static Vec3 V(Vector3 v) => new Vec3(v.x, v.y, v.z);
         public static Vector3 U(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
 
-        /// <summary>Panel corners in the door object's local space (null when it has no geometry).</summary>
         public static List<Vector3> LocalCorners(Transform root)
         {
             var pts = new List<Vector3>();
@@ -72,7 +58,6 @@ namespace ClimbTogether.Game.Interact
                 pts.Add(m.MultiplyPoint3x4(c + new Vector3((i & 1) != 0 ? e.x : -e.x, (i & 2) != 0 ? e.y : -e.y, (i & 4) != 0 ? e.z : -e.z)));
         }
 
-        /// <summary>World matrix of a UT_Door at its closed pose (lerp 0); null = the current pose is the closed one.</summary>
         private static Matrix4x4? ClosedPose(UT_Door d)
         {
             if (Initialized == null || StartPos == null || StartRot == null || !Initialized(d)) return null;
@@ -87,7 +72,6 @@ namespace ClimbTogether.Game.Interact
             return Matrix4x4.TRS(pos, rot, t.lossyScale);
         }
 
-        /// <summary>The doorway of a closing target; false when it has no geometry or is not door-sized.</summary>
         public static bool TryGet(Component door, out Doorway d)
         {
             d = default;
@@ -114,7 +98,6 @@ namespace ClimbTogether.Game.Interact
             return DoorwayRule.Build(V(ax), V(ay), V(az), closed, swept, out d);
         }
 
-        /// <summary>Is the closed panel big enough to pass (prefabs too: uses only local geometry)?</summary>
         public static bool DoorSized(Component door, out Vector3 size)
         {
             size = Vector3.zero;

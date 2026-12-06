@@ -10,18 +10,6 @@ using Object = UnityEngine.Object;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Instantiate wrappers swapped into spawner methods by <see cref="Transpile"/>.
-    /// <list type="bullet">
-    /// <item>Host: instantiate, then queue the object for <c>SpawnRouting.Announce</c> (flushed at the end of the frame
-    /// so the spawner's own setup — parenting, data, forces — is applied first).</item>
-    /// <item>Client: if the prefab is replicated by some module (denizen, prop, item) return null (the host's copy
-    /// arrives through NetSpawner); decoration and local scares are instantiated normally. Only used at call sites
-    /// whose result is discarded or null-safe; other spawners are skipped on clients by a prefix.</item>
-    /// </list>
-    /// Seeded rng consumption is unchanged (the prefab argument is still evaluated), so later local spawns of the
-    /// same spawner stay deterministic.
-    /// </summary>
     public static class SpawnCapture
     {
         private static readonly List<GameObject> _queue = new List<GameObject>();
@@ -30,10 +18,9 @@ namespace ClimbTogether.Game.Entities
         public static void Queue(GameObject go)
         {
             if (go != null && Net.IsHost && !_queue.Contains(go)) _queue.Add(go);
-            Game.Interact.WorldFxSpawns.NoteQueued(go);   // spawned inside a host-only spawner (presentation replay)
+            Game.Interact.WorldFxSpawns.NoteQueued(go);
         }
 
-        /// <summary>Called from the module every Update/LateUpdate.</summary>
         internal static void Flush()
         {
             if (_queue.Count == 0) return;
@@ -81,10 +68,6 @@ namespace ClimbTogether.Game.Entities
         private static readonly MethodInfo M3 = AccessTools.Method(typeof(SpawnCapture), nameof(Inst3));
         private static readonly MethodInfo M4 = AccessTools.Method(typeof(SpawnCapture), nameof(Inst4));
 
-        /// <summary>
-        /// Replaces every generic <c>Object.Instantiate&lt;T&gt;</c> call with the matching wrapper. Logs (and leaves the
-        /// method vanilla) when no call was found, so a game update that changes the spawner fails safe.
-        /// </summary>
         public static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             var list = instructions.ToList();
@@ -109,9 +92,7 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    // ------------------------------------------------------------------------ spawner patches
 
-    /// <summary>Spawners whose Instantiate result is discarded: run on every peer, gated per prefab.</summary>
     [HarmonyPatch]
     internal static class GatedSpawnersPatch
     {
@@ -139,7 +120,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>UT_SPT_Spawner (loot/denizen tables, uses unseeded jitter): host only, spawns announced.</summary>
     [HarmonyPatch(typeof(UT_SPT_Spawner), nameof(UT_SPT_Spawner.Spawn), new[] { typeof(string) })]
     internal static class SptSpawnerPatch
     {
@@ -149,7 +129,6 @@ namespace ClimbTogether.Game.Entities
             => SpawnCapture.Transpile(instructions, __originalMethod);
     }
 
-    /// <summary>UT_SpawnEntity.SpawnCustom: clients skip replicated prefabs (rng still consumed), host announces.</summary>
     [HarmonyPatch(typeof(UT_SpawnEntity), nameof(UT_SpawnEntity.SpawnCustom))]
     internal static class SpawnEntityPatch
     {
@@ -159,7 +138,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.IsClient || !EntityFamilies.IsReplicatedPrefab(__0)) return true;
             ref var rng = ref Rng(__instance);
-            rng.InsideUnitSphere(); rng.InsideUnitSphere(); // keep the seeded sequence aligned with the host
+            rng.InsideUnitSphere(); rng.InsideUnitSphere();
             SpawnCapture.Skipped++;
             return false;
         }
@@ -168,7 +147,6 @@ namespace ClimbTogether.Game.Entities
             => SpawnCapture.Transpile(instructions, __originalMethod);
     }
 
-    /// <summary>UT_SpawnEntityByID.SpawnCustom: clients skip replicated assets.</summary>
     [HarmonyPatch(typeof(UT_SpawnEntityByID), nameof(UT_SpawnEntityByID.SpawnCustom))]
     internal static class SpawnEntityByIdPatch
     {
@@ -183,17 +161,11 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>
-    /// UT_SpawnEntityByID instantiates inside a compiler-generated coroutine (local function WaitToSpawn): resolved
-    /// dynamically; if the shape changed the patch fails alone (host spawns there are then not replicated).
-    /// </summary>
     [HarmonyPatch]
     internal static class SpawnEntityByIdCoroutinePatch
     {
         private static MethodBase TargetMethod()
         {
-            // The iterator is a local function of SpawnCustom, nested two levels deep:
-            // UT_SpawnEntityByID.<>c__DisplayClassN_0.<<SpawnCustom>g__WaitToSpawn|0>d
             var inner = GatedSpawnersPatch.FindNested(typeof(UT_SpawnEntityByID), t => t.Name.Contains("WaitToSpawn"));
             return inner != null ? AccessTools.Method(inner, "MoveNext") : null;
         }
@@ -202,10 +174,6 @@ namespace ClimbTogether.Game.Entities
             => SpawnCapture.Transpile(instructions, __originalMethod);
     }
 
-    /// <summary>
-    /// ENV_DenizenWaveZone: host only. "Player in zone" / "distance from player" consider every living player; the
-    /// huntPlayer steering target is redirected by <see cref="AIPlayerRedirectPatch"/> (nearest player to the zone).
-    /// </summary>
     [HarmonyPatch]
     internal static class WaveZonePatches
     {
@@ -250,7 +218,6 @@ namespace ClimbTogether.Game.Entities
             => SpawnCapture.Transpile(instructions, __originalMethod);
     }
 
-    /// <summary>ENV_TickEggSack: proximity check and tick spawning run on the host only (ticks announced).</summary>
     [HarmonyPatch]
     internal static class TickEggSackPatches
     {
@@ -267,7 +234,6 @@ namespace ClimbTogether.Game.Entities
         private static IEnumerable<CodeInstruction> SpawnTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
             => SpawnCapture.Transpile(instructions, __originalMethod);
 
-        /// <summary>Host: "a player is near" = any living player.</summary>
         [HarmonyPatch(typeof(ENV_TickEggSack), nameof(ENV_TickEggSack.CheckForPlayer))]
         [HarmonyPrefix]
         private static bool CheckPrefix(ENV_TickEggSack __instance, ref bool __result)
@@ -283,7 +249,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>CL_GameManager.PlayerDistance → distance to the nearest living player (session only).</summary>
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.PlayerDistance))]
     internal static class PlayerDistancePatch
     {
@@ -294,7 +259,7 @@ namespace ClimbTogether.Game.Entities
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
                 if (all[i].Alive) best = Mathf.Min(best, Vector3.Distance(all[i].Position, __0));
-            if (float.IsPositiveInfinity(best)) return true; // nobody alive / registry empty: vanilla
+            if (float.IsPositiveInfinity(best)) return true;
             __result = best;
             return false;
         }

@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>Dev helpers for barnacles and the mass (called from the Dev module's -ct-do actions).</summary>
     public static partial class EntitiesDebug
     {
         private static BarnacleNet NearestBarnacle(Vector3 pos, bool grabbingOnly = false)
@@ -27,7 +26,6 @@ namespace ClimbTogether.Game.Entities
             return -1;
         }
 
-        /// <summary>Per-tongue state of the barnacles within <paramref name="radius"/>.</summary>
         public static string Barnacles(Vector3 near, float radius)
         {
             var sb = new StringBuilder();
@@ -50,7 +48,6 @@ namespace ClimbTogether.Game.Entities
             return sb.Length == 0 ? "no barnacle within " + radius + " m" : sb.ToString();
         }
 
-        /// <summary>Teleports the local player onto the nearest barnacle's tongue line (half way down), so it grabs.</summary>
         public static string TeleportToBarnacle(ENT_Player p)
         {
             if (p == null) return "no local player";
@@ -64,20 +61,14 @@ namespace ClimbTogether.Game.Entities
                 if ((dest - t.tongue.position).sqrMagnitude < 1f) dest = t.tongue.position + t.tongue.forward * 2.5f;
                 break;
             }
-            // stand on the floor below that point (a mid-air teleport just falls), so the tongue can grab us
             if (Physics.Raycast(dest, Vector3.down, out var hit, 60f, ~0, QueryTriggerInteraction.Ignore)) dest = hit.point + Vector3.up * 1.1f;
             p.Teleport(dest);
             return $"teleported to barnacle '{b.name}' level {LevelSpace.LevelOf(b.transform)} at {dest}";
         }
 
-        /// <summary>
-        /// Hits the tongue of the nearest barnacle that is grabbing somebody, as the local player's hammer would
-        /// (UT_Damage.Damage with the local player as source): forwarded from a puppet, applied on the host.
-        /// </summary>
         public static string HitGrabbingTongue(ENT_Player p, float amount)
         {
             if (p == null) return "no local player";
-            // puppets mirror the replicated tongue state, so "grabbing" is meaningful on every machine
             var b = NearestBarnacle(p.transform.position, grabbingOnly: true) ?? NearestBarnacle(p.transform.position);
             if (b == null) return "no barnacle";
             int ti = Grabbing(b);
@@ -95,7 +86,6 @@ namespace ClimbTogether.Game.Entities
             return $"hit {b.name} tongue {ti} ({t.GetState()}) for {amount}: {(b.HasAuthority ? $"applied, health {d.health:0.##}, killed={killed}" : "forwarded to host")}";
         }
 
-        /// <summary>Vanilla self-release path (teleport / blink eye / spear shot all call ClearGrapple).</summary>
         public static string ClearGrapple(ENT_Player p)
         {
             if (p == null) return "no local player";

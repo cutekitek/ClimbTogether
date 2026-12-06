@@ -6,24 +6,6 @@ using UnityEngine.Audio;
 
 namespace ClimbTogether.UI.Voice
 {
-    /// <summary>
-    /// Dev measurement of the game's final audio mix (<c>voicemixprobe [seconds] [windows]</c>). A tap on the
-    /// AudioListener (<see cref="ListenerTap"/>: OnAudioFilterRead on the listener sees the mixed output) measures the
-    /// total power and the amplitude at given frequencies. In quiet test instances the tap clears the buffer after
-    /// measuring, so nothing is ever heard.
-    /// <para>Four probe tones of the same known level (sine amplitude 0.1 = -23 dBFS RMS, 2D, ignoring the pause) play
-    /// at once, each through a different route: no mixer group (1000 Hz), the UI group (1250 Hz), the game effects group
-    /// (1500 Hz) and the music group (1750 Hz). The synthetic voices are 440 / 660 Hz tones. Everything is compared
-    /// within the same window, so the ratios hold even though quiet instances keep switching AudioListener.volume
-    /// between 0 and the game's master volume:</para>
-    /// <list type="bullet">
-    /// <item>each group's gain relative to no group;</item>
-    /// <item>the game's own sound (total power minus the tones) relative to the no-group probe, i.e. the RMS a 2D source
-    /// without mixer group would need to be as loud as the game;</item>
-    /// <item>each voice tone relative to the game's sound.</item>
-    /// </list>
-    /// Also logs AudioListener.volume and every exposed mixer parameter the game uses.
-    /// </summary>
     internal static class VoiceMixProbe
     {
         private const float ProbeAmp = 0.1f;
@@ -58,12 +40,11 @@ namespace ClimbTogether.UI.Voice
             StartTones();
             _report.Clear();
             _window = 0;
-            _windowEnd = Time.unscaledTime + 0.5f; // let the tones start
+            _windowEnd = Time.unscaledTime + 0.5f;
             CtLog.Info("[Voice] mix probe: " + Levels() + $" | tap on '{listener.name}' clear={_tap.Clear} rate {_tap.Rate}");
             return "probe started on " + listener.name;
         }
 
-        /// <summary>The game's volume state: listener volume / pause and every exposed mixer parameter it uses.</summary>
         internal static string Levels()
         {
             var sb = new StringBuilder();
@@ -102,7 +83,7 @@ namespace ClimbTogether.UI.Voice
             for (int k = 0; k < 4; k++)
             {
                 float f = Freqs[FirstProbe + k];
-                var data = new float[rate]; // 1 s loop, whole cycles
+                var data = new float[rate];
                 for (int i = 0; i < rate; i++) data[i] = ProbeAmp * Mathf.Sin(2f * Mathf.PI * f * i / rate);
                 _clips[k] = AudioClip.Create("ct_probe_" + f, rate, 1, rate, false);
                 _clips[k].SetData(data, 0);
@@ -123,11 +104,10 @@ namespace ClimbTogether.UI.Voice
             if (_tap == null) { Stop("listener gone"); return; }
             if (Time.unscaledTime < _windowEnd) return;
             var r = _tap.Take();
-            if (_window > 0) // window 0 = settling
+            if (_window > 0)
             {
                 float none = r.ToneDb[FirstProbe];
                 float probeRms = VoiceDsp.ToDb(ProbeAmp / Mathf.Sqrt(2f));
-                // the game's own sound: total power minus the tones
                 float tones = 0f;
                 foreach (var d in r.ToneDb) tones += Pow(d);
                 float game = Pow(r.TotalDb) - tones;
@@ -140,7 +120,6 @@ namespace ClimbTogether.UI.Voice
                                $" (= {probeRms + r.ToneDb[0] - none:0.0} / {probeRms + r.ToneDb[1] - none:0.0} dBFS-equivalent)");
                 if (_split)
                 {
-                    // game power relative to the no-group probe, per window: all / no ambience / no effects / no music
                     int slot = (_window - 1) % 4;
                     _splitPow[slot] += game / Mathf.Max(1e-12f, Pow(none));
                     _splitN[slot]++;
@@ -153,14 +132,12 @@ namespace ClimbTogether.UI.Voice
             _windowEnd = Time.unscaledTime + WindowSeconds;
         }
 
-        // ---------------------------------------------------------------- split: the game's sound by mixer part
         private static readonly string[] SplitNames = { "all", "ambience muted", "effects muted", "music muted" };
         private static bool _split;
         private static readonly float[] _splitPow = new float[4];
         private static readonly int[] _splitN = new int[4];
         private static float _ambience0, _effects0, _music0;
 
-        /// <summary>Dev: windows cycle through all / AmbienceVolume -80 / EffectsVolume -80 / music -80 (restored after).</summary>
         internal static string StartSplit(float seconds, int rounds)
         {
             var am = AudioManager.instance;
@@ -201,7 +178,7 @@ namespace ClimbTogether.UI.Voice
 
         private static void Stop(string why)
         {
-            if (_split) ApplySplit(0); // restore the game's mixer values
+            if (_split) ApplySplit(0);
             CtLog.Info("[Voice] mix probe result" + (why != null ? " (" + why + ")" : "") + ":" + _report + SplitReport() + "\n  " + Levels());
             _split = false;
             _window = -1;
@@ -211,7 +188,6 @@ namespace ClimbTogether.UI.Voice
             if (_tap != null) { UnityEngine.Object.Destroy(_tap); _tap = null; }
         }
 
-        /// <summary>Audio-thread tap on the AudioListener: total RMS and DFT amplitude at a few frequencies.</summary>
         internal sealed class ListenerTap : MonoBehaviour
         {
             public volatile int Rate = 48000;
@@ -220,7 +196,7 @@ namespace ClimbTogether.UI.Voice
             private readonly object _lock = new object();
             private double _sq; private long _n;
             private double[] _re = new double[0], _im = new double[0];
-            private long _t; // sample index for the DFT phase
+            private long _t;
 
             public struct Result { public float TotalDb; public long Frames; public float[] ToneDb; }
 
@@ -235,7 +211,7 @@ namespace ClimbTogether.UI.Voice
                     for (int k = 0; k < Freqs.Length && k < _re.Length; k++)
                     {
                         double amp = _n > 0 ? 2.0 * Math.Sqrt(_re[k] * _re[k] + _im[k] * _im[k]) / _n : 0;
-                        r.ToneDb[k] = VoiceDsp.ToDb((float)(amp / Math.Sqrt(2.0))); // as the RMS of that sine
+                        r.ToneDb[k] = VoiceDsp.ToDb((float)(amp / Math.Sqrt(2.0)));
                     }
                     _sq = 0; _n = 0;
                     for (int k = 0; k < _re.Length; k++) { _re[k] = 0; _im[k] = 0; }
@@ -267,7 +243,7 @@ namespace ClimbTogether.UI.Voice
                     _n += frames;
                     _t += frames;
                 }
-                if (Clear) Array.Clear(data, 0, data.Length); // quiet test instance: measured, never heard
+                if (Clear) Array.Clear(data, 0, data.Length);
             }
         }
     }

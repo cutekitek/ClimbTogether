@@ -7,41 +7,17 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Roaches put on a bazaar counter by another player ("beetles placed on the counter by a client wander off").
-    /// <para>Vanilla: <c>ENV_Barterer.ScanForItems</c> (every frame, every machine) finds what lies on the counter with an
-    /// OverlapBox on its layer mask, and for a roach sets <c>speed = 0, runSpeed = 0.2, canSquish = false,
-    /// sightDistance = 0.4</c>: it stays put. A dropped item is on <c>Item.customDropLayer</c> ("Interactable No Collide",
-    /// set by <c>Inventory.DropItemIntoWorld</c>); a roach prefab is on "CreaturePassthrough", which the mask does not
-    /// contain.</para>
-    /// <para>In a session the dropped roach is a replicated world item (NetItem). The other machines build their copy from
-    /// the prefab, so it kept "CreaturePassthrough": the host's counter never saw it (nor valued it as payment). One
-    /// second after the drop the item settles and its authority returns to the host, whose roach AI then walked it off
-    /// the counter at its normal speed, and every other copy followed. Meanwhile the non-authority copies also ran their
-    /// own roach AI on top of the replicated pose.</para>
-    /// <para>Even with the counter freezing it, the handover broke it: the roach crawls with tiny surface raycasts
-    /// (0.02-0.15 m), and the host's copy started from the replicated (quantized) pose without the dropper's surface
-    /// contact, so its first AI frame fell 0.37 m through the counter top and then crawled away along its underside.</para>
-    /// <para>Fix: (1) the dropper announces the vanilla drop layer of a dropped item whose layer differs from its
-    /// prefab's (<see cref="ItemDropLayerMsg"/>) and every copy gets it (root + renderers, like vanilla), so every counter
-    /// sees, values and freezes the roach; (2) a roach a client dropped stays simulated by that client (vanilla AI and
-    /// counter, exactly as for a local player; the settle handover to the host is postponed while it lies in the
-    /// world); (3) a roach that is a replicated item runs its AI only on its authority, the others follow the
-    /// replicated pose.</para>
-    /// </summary>
     public static class RoachCounter
     {
         public static int LayersSent, LayersApplied, LayersPending, AiSkippedFrames;
 
         private static readonly Dictionary<NetId, (byte layer, float until)> _pending = new Dictionary<NetId, (byte, float)>();
-        /// <summary>Roach items this client dropped and still simulates.</summary>
         private static readonly List<NetItem> _kept = new List<NetItem>();
 
         public static void Init() => Net.On<ItemDropLayerMsg>(OnLayer);
 
         internal static void Clear() { _pending.Clear(); _kept.Clear(); }
 
-        /// <summary>Inventory.DropItemIntoWorld postfix (after the item sync announced the drop).</summary>
         internal static void AfterDrop(Inventory inv, Item item)
         {
             if (!Net.Active || Net.Suppressed || item == null || inv != Inventory.instance) return;
@@ -68,10 +44,8 @@ namespace ClimbTogether.Game.Entities
             else { _pending[m.Id] = (m.Layer, Time.time + 10f); LayersPending++; }
         }
 
-        /// <summary>Module Update: layers announced before the item's spawn arrived.</summary>
         internal static void Tick()
         {
-            // a roach this client dropped stays simulated here (see the class comment): never hand it to the host
             for (int i = _kept.Count - 1; i >= 0; i--)
             {
                 var ni = _kept[i];
@@ -94,12 +68,11 @@ namespace ClimbTogether.Game.Entities
             int scanner = LayerMask.NameToLayer("Scanner");
             go.layer = layer;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
-                if (r.gameObject.layer != scanner) r.gameObject.layer = layer;   // same as vanilla DropItemIntoWorld
+                if (r.gameObject.layer != scanner) r.gameObject.layer = layer;
             LayersApplied++;
             CtLog.Info($"[Entities] {go.name} {id}: drop layer {LayerMask.LayerToName(layer)} applied");
         }
 
-        /// <summary>DEN_Roach.Update prefix: a roach that is a replicated item is simulated by its authority only.</summary>
         internal static bool RunsAi(DEN_Roach roach)
         {
             if (!Net.Active || roach == null) return true;
@@ -117,7 +90,7 @@ namespace ClimbTogether.Game.Entities
     {
         [HarmonyPatch(typeof(Inventory), nameof(Inventory.DropItemIntoWorld))]
         [HarmonyPostfix]
-        [HarmonyPriority(Priority.Low)]   // after the item sync's postfix registered the drop
+        [HarmonyPriority(Priority.Low)]
         private static void DropPostfix(Inventory __instance, Item item)
         {
             try { RoachCounter.AfterDrop(__instance, item); }

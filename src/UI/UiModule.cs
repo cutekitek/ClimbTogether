@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// UI workstream entry point: multiplayer menu, menu-button injection, chat, toasts and the net overlay.
-    /// Everything here works offline and touches no game state while closed (except drawing chat/toasts).
-    /// </summary>
     public sealed class UiModule : CtModule
     {
         public override string Name => "UI";
@@ -27,7 +23,7 @@ namespace ClimbTogether.UI
             NetOverlay.Visible = CtConfig.ShowNetOverlay != null && CtConfig.ShowNetOverlay.Value;
             MenuInjector.OnClicked = fromPause => MultiplayerMenu.Open();
             MultiplayerMenu.RegisterTab("keys", "KEY BINDINGS", KeyBindsTab.Draw);
-            Game.Players.SpectateKeys.Ensure();   // [Spectator] key entries exist in the config file from the start
+            Game.Players.SpectateKeys.Ensure();
             SessionControl.StateChanged += OnStateChanged;
 
             if (!PatchVerifier.MultiplayerSafe)
@@ -53,8 +49,8 @@ namespace ClimbTogether.UI
 
         private static void HandleHotkeys()
         {
-            if (ChatFeed.IsTyping) return; // the chat field owns the keyboard (Enter/Esc handled there)
-            if (KeyBinds.BlocksHotkeys) return; // a key binding is being captured (KEY BINDINGS tab)
+            if (ChatFeed.IsTyping) return;
+            if (KeyBinds.BlocksHotkeys) return;
             bool gameText = UiInput.GameTextInputActive();
 
             var menuKey = CtConfig.MenuKey != null ? CtConfig.MenuKey.Value : KeyCode.F7;

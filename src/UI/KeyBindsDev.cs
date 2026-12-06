@@ -5,13 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// Dev actions for the KEY BINDINGS tab (from DevModule's default branch; work in <c>-ct-menu-do</c> and <c>-ct-do</c>):
-    /// <c>keystab [keys|session]</c> (open the multiplayer window on that tab), <c>menuclose</c>, <c>binds</c> (every action,
-    /// its keys, conflicts), <c>bindcapture ACTION [SLOT]</c> (click that slot), <c>presskey KEY [HOLD_S]</c> (simulate a key /
-    /// mouse button press: quiet instances have no keyboard; reaches the capture and every mod hotkey), <c>bindset ACTION SLOT
-    /// KEY</c>, <c>bindclear ACTION SLOT</c>, <c>bindreset ACTION|all</c>. The game's pause menu: the existing <c>pause</c>.
-    /// </summary>
     internal static class KeyBindsDev
     {
         public static string Run(string[] parts)

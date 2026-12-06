@@ -9,7 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>Dev helpers for the interactable-entity audit (play-test 5): prefab/scene scan, moth riding, gantry aim.</summary>
     public static partial class EntitiesDebug
     {
         private static string Physical(GameObject go)
@@ -36,10 +35,6 @@ namespace ClimbTogether.Game.Entities
             return sb.ToString();
         }
 
-        /// <summary>
-        /// Every entity prefab in the asset databases (and every AI entity type placed in the loaded levels) with the
-        /// physical interaction surfaces a player can use: props, handholds (+modules), items, vehicles, clickables.
-        /// </summary>
         public static string InteractScan()
         {
             var sb = new StringBuilder();
@@ -75,7 +70,6 @@ namespace ClimbTogether.Game.Entities
             return $"{n} entity prefabs, {types.Count} placed AI types:{sb}";
         }
 
-        /// <summary>Persistent UnityEvent wiring inside an entity prefab (component.field → target.method).</summary>
         public static string EventScan(string fragment)
         {
             GameObject prefab = null;
@@ -109,7 +103,6 @@ namespace ClimbTogether.Game.Entities
             return sb.ToString();
         }
 
-        // ------------------------------------------------------------------ carriable denizens
 
         private static EntityNet NearestCarriable(Vector3 pos)
         {
@@ -123,7 +116,6 @@ namespace ClimbTogether.Game.Entities
             return best;
         }
 
-        /// <summary>Hand 0 grabs the nearest carriable denizen's prop (ENT_Player.Interact "Pickupable" path).</summary>
         public static string GrabEntityProp(ENT_Player player)
         {
             var n = NearestCarriable(player.transform.position);
@@ -156,7 +148,6 @@ namespace ClimbTogether.Game.Entities
             return sb.Length == 0 ? " none" : sb.ToString();
         }
 
-        /// <summary>Replicated entities whose type or name contains <paramref name="frag"/>, with active / authority state.</summary>
         public static string Ents(string frag, Vector3 near)
         {
             var sb = new StringBuilder();
@@ -171,7 +162,6 @@ namespace ClimbTogether.Game.Entities
             return sb.Length == 0 ? " none" : sb.ToString();
         }
 
-        /// <summary>"pickupent frag [tp]": teleport onto (tp) or pick up (vanilla AddItemToHand) the nearest denizen-item.</summary>
         public static string PickupEntity(ENT_Player player, string frag, bool teleport)
         {
             EntityNet best = null; float bd = float.MaxValue;
@@ -193,7 +183,6 @@ namespace ClimbTogether.Game.Entities
             return $"picked up {best.name} {best.Id} ({Mathf.Sqrt(bd):0.0} m)";
         }
 
-        /// <summary>The nearest gantry's powercell counter (the end of the vanilla battery chain) on this machine.</summary>
         public static string PullBattery(ENT_Player player)
         {
             DEN_GantryTurret best = null; float bd = float.MaxValue;
@@ -215,7 +204,6 @@ namespace ClimbTogether.Game.Entities
             return $"OnRemoveBattery on {best.name}";
         }
 
-        // ------------------------------------------------------------------ moths
 
         private static RideAuthority NearestRide(Vector3 pos, out CL_Handhold hold)
         {
@@ -233,7 +221,6 @@ namespace ClimbTogether.Game.Entities
             return best;
         }
 
-        /// <summary>Teleport under the nearest rideable flier and hang from its steering handhold with both hands.</summary>
         public static string GrabMoth(ENT_Player player)
         {
             var r = NearestRide(player.transform.position, out var h);
@@ -263,7 +250,6 @@ namespace ClimbTogether.Game.Entities
             return (sb.Length == 0 ? " none" : sb.ToString()) + " | " + RideAuthority.Describe();
         }
 
-        /// <summary>Gantry / turret-module aim segments near the player.</summary>
         public static string Aims(Vector3 near, float radius)
         {
             var sb = new StringBuilder();

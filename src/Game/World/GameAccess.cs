@@ -7,13 +7,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Cached reflection access to private game members used by the World module. Every accessor is resolved
-    /// defensively: a missing member logs once and yields a null/default instead of throwing a type initializer error.
-    /// </summary>
     internal static class GameAccess
     {
-        // ---- WorldLoader ----
         public static readonly AccessTools.FieldRef<WorldLoader, bool> WL_loading = Ref<WorldLoader, bool>("loading");
         public static readonly AccessTools.FieldRef<WorldLoader, int> WL_idCounter = Ref<WorldLoader, int>("idCounter");
         public static readonly AccessTools.FieldRef<WorldLoader, List<WorldLoader.BranchInfo>> WL_branches = Ref<WorldLoader, List<WorldLoader.BranchInfo>>("branches");
@@ -24,13 +19,11 @@ namespace ClimbTogether.Game.World
         public static readonly MethodInfo WL_GenerateLevels = Method(typeof(WorldLoader), "GenerateLevels");
         public static readonly MethodInfo WL_UnloadAllLevels = Method(typeof(WorldLoader), "UnloadAllLevels");
 
-        // ---- M_Level ----
         public static readonly AccessTools.FieldRef<M_Level, bool> ML_flipped = Ref<M_Level, bool>("flipped");
         public static readonly AccessTools.FieldRef<M_Level, bool> ML_isPausingGeneration = Ref<M_Level, bool>("isPausingGeneration");
         public static readonly AccessTools.FieldRef<M_Level, int> ML_levelSeed = Ref<M_Level, int>("levelSeed");
         public static readonly AccessTools.FieldRef<M_Level, int> ML_safeAreaID = Ref<M_Level, int>("safeAreaID");
 
-        // ---- CL_GameManager ----
         public static readonly AccessTools.FieldRef<CL_GameManager, float> GM_currentWorldOffset = Ref<CL_GameManager, float>("currentWorldOffset");
         public static readonly AccessTools.FieldRef<CL_GameManager, Dictionary<string, CL_GameManager.SessionFlag>> GM_sessionFlagDict =
             Ref<CL_GameManager, Dictionary<string, CL_GameManager.SessionFlag>>("sessionFlagDict");
@@ -41,7 +34,6 @@ namespace ClimbTogether.Game.World
         private static readonly MethodInfo GM_RebuildSessionFlagDictionary = Method(typeof(CL_GameManager), "RebuildSessionFlagDictionary");
         private static readonly PropertyInfo GM_showCursor = AccessTools.Property(typeof(CL_GameManager), "showCursor");
 
-        // ---- CL_ProgressionManager ----
         private static readonly FieldInfo PM_progressionDict = Field(typeof(CL_ProgressionManager), "progressionDict");
 
         public static bool WorldLoaderLoading(WorldLoader wl) => wl != null && WL_loading != null && WL_loading(wl);
@@ -75,7 +67,6 @@ namespace ClimbTogether.Game.World
 
         public static float WorldOffset(CL_GameManager gm) => gm != null && GM_currentWorldOffset != null ? GM_currentWorldOffset(gm) : 0f;
 
-        /// <summary>Game-side level instance id of a LevelInfo (WorldLoader idCounter value), -1 if unknown.</summary>
         public static int GameId(WorldLoader.LevelInfo li)
         {
             if (li == null || LI_levelID == null) return -1;
@@ -93,7 +84,6 @@ namespace ClimbTogether.Game.World
             if (!sawCurrent && wl.currentBranch != null) yield return wl.currentBranch;
         }
 
-        // ---- helpers ----
         private static AccessTools.FieldRef<T, F> Ref<T, F>(string name)
         {
             try { return AccessTools.FieldRefAccess<T, F>(name); }

@@ -8,23 +8,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Generic transpiler: inside AI code, redirects reads of the single local player to <see cref="AIPlayer"/>.
-    ///
-    /// Redirected patterns (instance methods only, <c>this</c> = the AI/zone/module):
-    /// <list type="bullet">
-    /// <item><c>call ENT_Player.GetPlayer()</c> / <c>ldsfld ENT_Player.playerObject</c> → <c>AIPlayer.Get(this)</c></item>
-    /// <item><c>ldfld CL_GameManager.localPlayer</c> → <c>AIPlayer.FromGMan(gm, this)</c></item>
-    /// <item><c>(player).cCon.velocity</c> → <c>AIPlayer.VelocityOf(this)</c></item>
-    /// </list>
-    /// A site is only redirected when a small forward stack scan proves the value's consumer accepts any GameEntity
-    /// (Component/GameEntity members such as <c>.transform</c>, <c>.dead</c>, <c>.curBuffs</c>, <c>Damage</c>, <c>Kill</c>,
-    /// <c>AddForce</c>, a GameEntity-typed local, a null test, a pop). Sites that need ENT_Player-only members
-    /// (<c>cam</c>, <c>DropHang</c>, <c>DamageGripStrength</c>, ...) and identity comparisons (<c>x == GetPlayer()</c>)
-    /// stay vanilla: on the host they keep meaning "the host's own player", which is correct for camera / grip /
-    /// "is this MY player" checks (remote victims get those effects through their proxy or not at all; see report).
-    /// If anything about a method's IL looks unexpected the method is returned unchanged.
-    /// </summary>
     public static class AIPlayerRewriter
     {
         public sealed class SiteStat
@@ -46,7 +29,6 @@ namespace ClimbTogether.Game.Entities
         private static readonly MethodInfo GManHelper = AccessTools.Method(typeof(AIPlayer), nameof(AIPlayer.FromGMan));
         private static readonly MethodInfo VelHelper = AccessTools.Method(typeof(AIPlayer), nameof(AIPlayer.VelocityOf));
 
-        /// <summary>Methods handled by dedicated prefixes (not rewritten).</summary>
         private static readonly HashSet<string> SkipNames = new HashSet<string> { "IsPlayerInWaveZone", "GetManhattenDistanceFromPlayer", "CheckForPlayer" };
 
         public static bool IsPlayerRead(CodeInstruction ci) =>
@@ -54,7 +36,6 @@ namespace ClimbTogether.Game.Entities
             (ci.opcode == OpCodes.Ldsfld && ci.operand is FieldInfo f && f == PlayerObjectF) ||
             (ci.opcode == OpCodes.Ldfld && ci.operand is FieldInfo g && g == LocalPlayerF);
 
-        /// <summary>True if the method's original IL reads the local player at all.</summary>
         public static bool HasSites(MethodBase m)
         {
             try
@@ -68,7 +49,6 @@ namespace ClimbTogether.Game.Entities
             catch { return false; }
         }
 
-        /// <summary>Candidate methods: every declared method of the given types that reads the local player.</summary>
         public static IEnumerable<MethodBase> CandidateMethods(IEnumerable<Type> types)
         {
             const BindingFlags F = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -99,11 +79,10 @@ namespace ClimbTogether.Game.Entities
                     bool isLocalField = ci.opcode == OpCodes.Ldfld && ci.operand is FieldInfo lf && lf == LocalPlayerF;
                     if (!isGet && !isObj && !isLocalField) { code.Add(ci); continue; }
 
-                    // velocity pattern: player ; ldfld cCon ; callvirt get_velocity
                     if (i + 2 < src.Count && src[i + 1].opcode == OpCodes.Ldfld && src[i + 1].operand is FieldInfo cf && cf == CConF &&
                         (src[i + 2].opcode == OpCodes.Callvirt || src[i + 2].opcode == OpCodes.Call) && src[i + 2].operand is MethodInfo vg && vg == VelGetter)
                     {
-                        if (isLocalField) code.Add(new CodeInstruction(OpCodes.Pop)); // drop gMan
+                        if (isLocalField) code.Add(new CodeInstruction(OpCodes.Pop));
                         var a = new CodeInstruction(OpCodes.Ldarg_0);
                         a.MoveLabelsFrom(ci); a.MoveBlocksFrom(ci);
                         code.Add(a);
@@ -143,18 +122,14 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
-        /// <summary>
-        /// Forward scan from <paramref name="start"/>: does the value just pushed end up consumed by something that
-        /// accepts any GameEntity? Conservative: anything not understood returns false.
-        /// </summary>
         internal static bool SafeConsumer(List<CodeInstruction> code, int start, IList<LocalVariableInfo> locals)
         {
-            int depth = 0; // values pushed above ours
+            int depth = 0;
             for (int k = start; k < code.Count && k < start + 12; k++)
             {
                 var ins = code[k];
                 var op = ins.opcode;
-                if (HasLabels(ins)) return false; // control flow joins: give up
+                if (HasLabels(ins)) return false;
 
                 if (IsPush(op)) { depth++; continue; }
 
@@ -162,7 +137,7 @@ namespace ClimbTogether.Game.Entities
                 {
                     if (depth == 0)
                         return op == OpCodes.Ldfld && ins.operand is FieldInfo f && f.DeclaringType != null && f.DeclaringType.IsAssignableFrom(typeof(GameEntity));
-                    continue; // consumes one, pushes one
+                    continue;
                 }
 
                 if (op == OpCodes.Call || op == OpCodes.Callvirt || op == OpCodes.Newobj)
@@ -178,9 +153,8 @@ namespace ClimbTogether.Game.Entities
                         if (returns) depth++;
                         continue;
                     }
-                    // our value is consumed here
                     if (m.Name == "op_Equality" || m.Name == "op_Inequality" || m.Name == "Equals" || m.Name == "ReferenceEquals")
-                        return false; // identity checks ("is this MY player") stay vanilla
+                        return false;
                     int idx = needed - 1 - depth;
                     Type pt = inst ? (idx == 0 ? m.DeclaringType : ps[idx - 1].ParameterType) : ps[idx].ParameterType;
                     if (pt == null || pt.IsByRef) return false;
@@ -201,21 +175,18 @@ namespace ClimbTogether.Game.Entities
                 }
 
                 if (op == OpCodes.Brtrue || op == OpCodes.Brtrue_S || op == OpCodes.Brfalse || op == OpCodes.Brfalse_S)
-                    return depth == 0; // null test of our value
+                    return depth == 0;
 
                 return false;
             }
             return false;
         }
 
-        // Harmony's Label/ILGenerator types live in mscorlib, which this netstandard build does not reference
-        // directly: touch them only through reflection / Harmony extension methods.
         private static readonly FieldInfo LabelsF = AccessTools.Field(typeof(CodeInstruction), "labels");
         private static MethodInfo _getOriginal;
 
         internal static bool HasLabels(CodeInstruction ci) => LabelsF?.GetValue(ci) is System.Collections.ICollection c && c.Count > 0;
 
-        /// <summary>PatchProcessor.GetOriginalInstructions(MethodBase, ILGenerator = null) via reflection.</summary>
         internal static List<CodeInstruction> OriginalInstructions(MethodBase m)
         {
             if (_getOriginal == null)
@@ -249,17 +220,13 @@ namespace ClimbTogether.Game.Entities
                 if (ins.operand is LocalBuilder lb) index = lb.LocalIndex;
                 else if (ins.operand is int n) index = n;
                 else if (ins.operand is byte b) index = b;
-                else return true; // unknown operand form: index stays -1 -> caller rejects
+                else return true;
             }
             else return false;
             return true;
         }
     }
 
-    /// <summary>
-    /// Applies <see cref="AIPlayerRewriter"/> to every AI method (host-simulated families only, local scares excluded)
-    /// that reads the local player. One patch class, many targets; each target is rewritten independently.
-    /// </summary>
     [HarmonyPatch]
     internal static class AIPlayerRedirectPatch
     {
@@ -272,7 +239,7 @@ namespace ClimbTogether.Game.Entities
             foreach (var t in EntityFamilies.GameTypes())
             {
                 if (typeof(DenizenMovementModule).IsAssignableFrom(t) || typeof(DenizenAttackModule).IsAssignableFrom(t)) types.Add(t);
-                if (t.DeclaringType != null && typeof(DenizenAttackModule).IsAssignableFrom(t.DeclaringType)) types.Add(t); // AttackClass
+                if (t.DeclaringType != null && typeof(DenizenAttackModule).IsAssignableFrom(t.DeclaringType)) types.Add(t);
             }
             var list = AIPlayerRewriter.CandidateMethods(types).ToList();
             CtLog.Info($"[Entities] AIPlayer redirect: {list.Count} AI methods read the local player");

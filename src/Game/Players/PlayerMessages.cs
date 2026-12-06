@@ -4,12 +4,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>Wire ids of the Players module (MsgIds.PlayersBase + 0..63).</summary>
     internal static class PlayerMsgIds
     {
         public const ushort Pose = MsgIds.PlayersBase + 0;
         public const ushort HandEvent = MsgIds.PlayersBase + 1;
-        // PlayersBase + 2 (old HeldItemMsg, prefab name only) is retired: see HeldVisual.
         public const ushort DamageTaken = MsgIds.PlayersBase + 3;
         public const ushort Teleported = MsgIds.PlayersBase + 4;
         public const ushort Died = MsgIds.PlayersBase + 5;
@@ -24,12 +22,10 @@ namespace ClimbTogether.Game.Players
         public const ushort ProxyBuff = MsgIds.PlayersBase + 14;
         public const ushort ProxyKill = MsgIds.PlayersBase + 15;
         public const ushort HeldVisual = MsgIds.PlayersBase + 32;
-        // Sprite hands (HandLook): +33..+40 reserved, +35..+40 still free.
         public const ushort HandSkin = MsgIds.PlayersBase + 33;
         public const ushort HandAnim = MsgIds.PlayersBase + 34;
     }
 
-    /// <summary>Owner → others, unreliable, ~30 Hz on change + 2 s keyframe. Stamp = ctx.SentTime (host session time).</summary>
     [NetMessage(PlayerMsgIds.Pose, RateLimit = 90)]
     public struct PoseMsg : INetMessage
     {
@@ -38,16 +34,15 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { State = default; State.Read(r); }
     }
 
-    /// <summary>Owner → others, reliable: a hand grabbed/released something (crisp puppet hand snap).</summary>
     [NetMessage(PlayerMsgIds.HandEvent, RateLimit = 60)]
     public struct HandEventMsg : INetMessage
     {
-        public byte Hand;          // 0/1
-        public bool Grab;          // false = release
-        public byte State;         // ENT_Player.InteractType
-        public NetId Handhold;     // StaticIds id of the hold target transform, None if unknown/dynamic
+        public byte Hand;
+        public bool Grab;
+        public byte State;
+        public NetId Handhold;
         public ushort Level;
-        public Vector3 LocalPos;   // hold point, level-local
+        public Vector3 LocalPos;
 
         public void Write(BitWriter w)
         {
@@ -64,18 +59,16 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Owner → others, reliable: the real player took damage (puppet flash / log).</summary>
     [NetMessage(PlayerMsgIds.DamageTaken, RateLimit = 30)]
     public struct DamageTakenMsg : INetMessage
     {
         public float Amount;
         public string Type;
-        public float HealthAfter; // 0..1
+        public float HealthAfter;
         public void Write(BitWriter w) { w.WriteHalf(Amount); w.WriteString(Type, 32); w.WriteRanged(HealthAfter, 0f, 1f, 7); }
         public void Read(BitReader r) { Amount = r.ReadHalf(); Type = r.ReadString(32); HealthAfter = r.ReadRanged(0f, 1f, 7); }
     }
 
-    /// <summary>Owner → others, reliable: the real player teleported (puppet snaps, no interpolation).</summary>
     [NetMessage(PlayerMsgIds.Teleported, RateLimit = 10)]
     public struct TeleportedMsg : INetMessage
     {
@@ -85,7 +78,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    /// <summary>Owner → all (incl. itself), reliable: the owner's player died at (Level, LocalPos).</summary>
     [NetMessage(PlayerMsgIds.Died, RateLimit = 5)]
     public struct DiedMsg : INetMessage
     {
@@ -96,7 +88,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Type = r.ReadString(32); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    /// <summary>Owner → all, reliable: the owner's player is alive again at (Level, LocalPos).</summary>
     [NetMessage(PlayerMsgIds.Respawned, RateLimit = 5)]
     public struct RespawnedMsg : INetMessage
     {
@@ -106,7 +97,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    /// <summary>Host → dead peer, reliable: respawn at this spot (a breakroom above the death point) once its level is loaded.</summary>
     [NetMessage(PlayerMsgIds.RespawnAssign, HostOnly = true, RateLimit = 10)]
     public struct RespawnAssignMsg : INetMessage
     {
@@ -117,7 +107,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); Yaw = r.ReadAngle(); }
     }
 
-    /// <summary>Host → all, reliable: authoritative alive/dead state of every player.</summary>
     [NetMessage(PlayerMsgIds.Roster, HostOnly = true, RateLimit = 20)]
     public struct RosterMsg : INetMessage
     {
@@ -150,7 +139,6 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Host → all (incl. itself), reliable: every player is dead → run the vanilla game-over flow.</summary>
     [NetMessage(PlayerMsgIds.GameOver, HostOnly = true, RateLimit = 2)]
     public struct GameOverMsg : INetMessage
     {
@@ -159,24 +147,22 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Type = r.ReadString(32);
     }
 
-    // ---------------- Proxy → owner forwarding (any peer → owning peer) ----------------
 
-    /// <summary>Damage dealt to a RemotePlayerProxy; the owner applies it to its real ENT_Player.</summary>
     [NetMessage(PlayerMsgIds.ProxyHit, RateLimit = 60)]
     public struct ProxyHitMsg : INetMessage
     {
         public float Amount;
         public string Type;
         public List<string> Tags;
-        public ushort Level;          // frame of Position
+        public ushort Level;
         public bool HasPosition;
-        public Vector3 Position;      // level-local
-        public Vector3 Force;         // world (rotation-identical on every machine)
+        public Vector3 Position;
+        public Vector3 Force;
         public Vector3 Direction;
         public float Intensity;
         public bool IsLight;
-        public float Fire, Shock, Wet; // hitEffects
-        public NetId Source;          // NetObject id of the attacker, None if unknown
+        public float Fire, Shock, Wet;
+        public NetId Source;
 
         public void Write(BitWriter w)
         {
@@ -217,12 +203,11 @@ namespace ClimbTogether.Game.Players
 
     public enum ProxyForceKind : byte { AddForce = 0, AddForceMaxVel = 1, TonguePull = 2, SetForce = 3, Acceleration = 4 }
 
-    /// <summary>Force/pull applied to a proxy (coalesced per frame for AddForce/TonguePull).</summary>
     [NetMessage(PlayerMsgIds.ProxyForce, RateLimit = 120)]
     public struct ProxyForceMsg : INetMessage
     {
         public ProxyForceKind Kind;
-        public Vector3 Force;     // world
+        public Vector3 Force;
         public float MaxVel;
         public float MaxVelScale;
         public string Source;
@@ -261,7 +246,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Effect = r.ReadString(16); Amount = r.ReadFloat(); }
     }
 
-    /// <summary>A BuffContainer added to a proxy (JsonUtility of the container).</summary>
     [NetMessage(PlayerMsgIds.ProxyBuff, RateLimit = 20)]
     public struct ProxyBuffMsg : INetMessage
     {
@@ -270,7 +254,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Json = r.ReadString(2048);
     }
 
-    /// <summary>Something called Kill() on a proxy (scripted instant kills).</summary>
     [NetMessage(PlayerMsgIds.ProxyKill, RateLimit = 5)]
     public struct ProxyKillMsg : INetMessage
     {

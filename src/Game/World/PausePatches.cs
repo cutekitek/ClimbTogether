@@ -4,25 +4,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Pause in a session is shared: opening the pause menu on any machine freezes the world for everybody
-    /// (<see cref="SessionPause"/>: Time.timeScale 0 and audio paused on every peer) until every player who paused has
-    /// closed their menu. isPaused is not set (the pause key keeps toggling this machine's own menu).
-    /// <para>Time scale policy while Net.Active (RefreshTimescale):</para>
-    /// <list type="bullet">
-    /// <item>start gate holding or session paused → 0;</item>
-    /// <item>run ended (vanilla game-over / win sequence, runHasEnded) → vanilla (end-screen slow motion is local and the
-    /// shared simulation is over anyway);</item>
-    /// <item>host → 1 always: the host simulates the world for everybody, so console timescale, the player's slow-time
-    /// buff and hit-stop (FreezeForTime is skipped on the host) are ignored;</item>
-    /// <item>client → only the short hit-stop (tempTimeScaleMult) is kept: it is local feedback lasting ~0.1 s and the
-    /// client only renders host-driven puppets, so nobody else is affected.</item>
-    /// </list>
-    /// Vanilla behaviour is untouched when not in a session.
-    /// </summary>
     public static class WorldPause
     {
-        /// <summary>True while this machine shows the pause menu in a session (game input should be blocked: WS-H).</summary>
         public static bool MenuOpen { get; internal set; }
         internal static int LastUnpauseFrame = -1;
     }
@@ -33,8 +16,8 @@ namespace ClimbTogether.Game.World
         private static bool Prefix(CL_GameManager __instance)
         {
             if (!Net.Active) return true;
-            if (Time.frameCount == WorldPause.LastUnpauseFrame) return false; // the key that closed the menu
-            if (WorldPause.MenuOpen) { __instance.UnPause(); return false; } // pause key toggles
+            if (Time.frameCount == WorldPause.LastUnpauseFrame) return false;
+            if (WorldPause.MenuOpen) { __instance.UnPause(); return false; }
             Cursor.lockState = CursorLockMode.None;
             GameAccess.SetShowCursor(true);
             if (__instance.pauseMenu != null) __instance.pauseMenu.SetActive(true);
@@ -80,43 +63,25 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Hit-stop would freeze the host's simulation for everyone: skipped on the host, kept local on clients.</summary>
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.FreezeForTime))]
     internal static class Patch_CL_GameManager_FreezeForTime
     {
         private static bool Prefix() => !Net.IsHost;
     }
 
-    /// <summary>
-    /// Shared pause, host-authoritative.
-    /// <list type="bullet">
-    /// <item>Every peer reports whether its own pause menu is open (on change, and every <see cref="HeartbeatSeconds"/> s).
-    /// The host keeps the reported set and broadcasts the <b>effective</b> set: only peers that are connected, in the run
-    /// (<c>InGame</c>: not loading, not in the menu, not on the way out after END RUN) and that reported within
-    /// <see cref="StaleSeconds"/> s. Every machine runs at timeScale 0 with audio paused while the effective set is not
-    /// empty and the run has not ended.</item>
-    /// <item>The host re-broadcasts the set every <see cref="HeartbeatSeconds"/> s while it is not empty; a client that hears
-    /// nothing for <see cref="StaleSeconds"/> s drops it (a missed unpause can never freeze it).</item>
-    /// <item>Every frame each machine checks its own menu: a pause menu that is gone or hidden (scene change, END RUN /
-    /// RESTART / main menu buttons, any path that skips UnPause) or a local death closes the local pause. A scene load and
-    /// a new host run clear it too.</item>
-    /// </list>
-    /// </summary>
     public static class SessionPause
     {
         public const float HeartbeatSeconds = 2f;
         public const float StaleSeconds = 7f;
 
-        private static uint _hostRaw;                 // host: peers that reported "menu open"
+        private static uint _hostRaw;
         private static readonly float[] _lastReport = new float[32];
         private static float _nextHostTick, _nextHeartbeat, _nextReport, _lastStateAt;
         private static bool _audioPausedByUs, _wasDead;
 
-        /// <summary>Peers (bit per peer id) that currently freeze the world (host: effective set; client: the host's last word).</summary>
         public static uint Mask { get; private set; }
         public static bool Active => Net.Active && Mask != 0 && !CL_GameManager.runHasEnded && CL_GameManager.gMan != null;
         public static int Broadcasts, Dropped, Healed;
-        /// <summary>Dev (pausemute): the host sends no pause state until then (a lost / missed unpause).</summary>
         internal static float DevMuteUntil;
 
         internal static void Init()
@@ -162,7 +127,7 @@ namespace ClimbTogether.Game.World
                 uint bit = 1u << i;
                 if ((_hostRaw & bit) == 0) continue;
                 if (Eligible((byte)i, now)) { eff |= bit; continue; }
-                _hostRaw &= ~bit;   // left, loading, back in the menu, or silent: never wait for it again
+                _hostRaw &= ~bit;
                 Dropped++;
                 CtLog.Info($"[World] pause: peer {i} no longer counts (left / not in the run / no report for {StaleSeconds:0} s): dropped");
             }
@@ -197,7 +162,6 @@ namespace ClimbTogether.Game.World
             SyncAudio();
         }
 
-        /// <summary>Audio follows <see cref="Active"/>; only what this class paused is un-paused (vanilla owns the rest).</summary>
         private static void SyncAudio()
         {
             bool want = Active;
@@ -205,13 +169,11 @@ namespace ClimbTogether.Game.World
             else if (!want && _audioPausedByUs) { AudioListener.pause = false; _audioPausedByUs = false; }
         }
 
-        /// <summary>Every frame (WorldModule.Update): local menu check, reports / heartbeats, the client watchdog.</summary>
         internal static void Tick()
         {
             if (!Net.Active) return;
             float now = Time.unscaledTime;
             var gm = CL_GameManager.gMan;
-            // the local menu: closed by something that skipped UnPause (END RUN, RESTART, main menu, scene change...)
             if (WorldPause.MenuOpen)
             {
                 var menu = gm != null ? gm.pauseMenu : null;
@@ -229,10 +191,9 @@ namespace ClimbTogether.Game.World
             {
                 CtLog.Info("[World] pause: the local player died with the pause menu open: closing it");
                 Healed++;
-                gm.UnPause();   // our patch: hides the menu, reports "resumed"
+                gm.UnPause();
             }
             _wasDead = dead;
-            // reports: on change (SetLocal) and every few seconds, so a lost or skipped one heals
             if (now >= _nextReport) SetLocal(WorldPause.MenuOpen);
             if (Net.IsHost)
             {
@@ -253,7 +214,6 @@ namespace ClimbTogether.Game.World
             SyncAudio();
         }
 
-        /// <summary>A scene load: the old pause menu is gone, whatever closed it.</summary>
         internal static void OnSceneLoaded()
         {
             WorldPause.MenuOpen = false;
@@ -263,7 +223,6 @@ namespace ClimbTogether.Game.World
             SyncAudio();
         }
 
-        /// <summary>Host: a new run starts. Nobody pauses a run they have not seen yet.</summary>
         internal static void HostRunStarted()
         {
             if (!Net.IsHost) return;
@@ -278,7 +237,6 @@ namespace ClimbTogether.Game.World
             HostRecompute(false);
         }
 
-        /// <summary>Joiners get the current state.</summary>
         internal static void PeerJoined(byte peer)
         {
             if (Net.IsHost && Mask != 0) Net.Send(new PauseStateMsg { Mask = Mask }, Target.ToPeer(peer));
@@ -318,7 +276,6 @@ namespace ClimbTogether.Game.World
         }
     }
 
-    /// <summary>Client → host: this player's pause menu opened/closed.</summary>
     [NetMessage(MsgIds.WorldBase + 16, RateLimit = 10)]
     public struct PauseRequestMsg : INetMessage
     {
@@ -327,7 +284,6 @@ namespace ClimbTogether.Game.World
         public void Read(BitReader r) => Open = r.ReadBool();
     }
 
-    /// <summary>Host → all: peers with the pause menu open (world frozen while non-zero).</summary>
     [NetMessage(MsgIds.WorldBase + 17, HostOnly = true)]
     public struct PauseStateMsg : INetMessage
     {

@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>UI-only settings (section "UI"). The menu key and overlay default live in <see cref="CtConfig"/>.</summary>
     public static class UiConfig
     {
         public static ConfigEntry<KeyCode> ChatKey;
@@ -41,7 +40,6 @@ namespace ClimbTogether.UI
             UiScale = cfg.Bind("UI", "UiScale", 1f, new ConfigDescription("Extra scale factor for the mod's UI (on top of resolution scaling).", new AcceptableValueRange<float>(0.5f, 3f)));
         }
 
-        // Safe accessors: the UI keeps working with defaults if binding failed.
         public static KeyCode ChatKeyValue => ChatKey?.Value ?? KeyCode.T;
         public static KeyCode OverlayKeyValue => OverlayKey?.Value ?? KeyCode.F8;
         public static int ChatLinesValue => ChatLines?.Value ?? 8;

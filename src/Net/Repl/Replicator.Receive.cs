@@ -2,7 +2,6 @@ using System;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>Replicator implementation, part 3: message handlers, applying remote state, join-sync full state.</summary>
     public static partial class Replicator
     {
         private static readonly BitReader _reader = new BitReader();
@@ -19,7 +18,6 @@ namespace ClimbTogether.Networking
             Net.On<ReplNeedState>(OnNeedState);
         }
 
-        /// <summary>Host: any connected client. Client: only the host.</summary>
         private static bool ValidSender(in MessageContext ctx)
         {
             if (!Net.Active) return false;
@@ -31,7 +29,7 @@ namespace ClimbTogether.Networking
         {
             if (!ValidSender(ctx) || m.Body == null) return;
             var ch = GetChannel(ctx.Sender);
-            if (!ch.Incoming.Receive(m.Seq)) { ReplStats.Rejected.Add(); return; } // duplicate or ancient
+            if (!ch.Incoming.Receive(m.Seq)) { ReplStats.Rejected.Add(); return; }
             ReplStats.SnapshotsRecv.Add();
             ReplStats.BytesRecv.Add(m.Body.Length + PacketOverhead);
 
@@ -49,11 +47,6 @@ namespace ClimbTogether.Networking
             }
         }
 
-        /// <summary>
-        /// One incoming object state. Host: accepted only from the object's current authority under the current epoch,
-        /// stored for relay and applied. Client: from the host, dropped if sent under an older epoch.
-        /// Unknown ids go to the pending store. Returns true if accepted.
-        /// </summary>
         private static bool ReceiveEntry(byte sender, NetId id, ushort epoch, double time, byte[] data)
         {
             if (id.IsNone || data == null) return false;
@@ -70,8 +63,6 @@ namespace ClimbTogether.Networking
             }
             if (!Net.IsHost && e.Obj.Authority == Net.LocalPeer)
             {
-                // We still think we own it, but the sender is ahead: the (reliable) authority change is in flight.
-                // Keep the state; ApplyAuthorityLocal applies it once the change lands (it was acked already).
                 if (SeqMath.Newer(epoch, _auth.EpochOf(id))) _pending.Put(id, data, time, epoch, Net.Time);
                 return true;
             }
@@ -90,7 +81,7 @@ namespace ClimbTogether.Networking
         {
             var obj = e.Obj;
             if (obj == null || obj.Authority == Net.LocalPeer) return;
-            if (time < e.LastApplied) { ReplStats.Rejected.Add(); return; } // reordered older datagram
+            if (time < e.LastApplied) { ReplStats.Rejected.Add(); return; }
             e.LastApplied = time;
             _reader.SetBuffer(data, 0, data.Length);
             using (Net.Suppress())
@@ -115,7 +106,6 @@ namespace ClimbTogether.Networking
             ReplStats.BytesRecv.Add(m.Data.Length + PacketOverhead);
             if (!ReceiveEntry(ctx.Sender, m.Id, m.Epoch, m.Time, m.Data)) return;
             if (!Net.IsHost) return;
-            // a client-owned ReliableState object: the host relays the change to the other clients
             bool reliableObj = !_entries.TryGetValue(m.Id, out var e) || e.Obj == null || e.Obj.ReliableState;
             if (reliableObj) SendToClients(in m, ctx.Sender, Delivery.Reliable);
         }
@@ -144,14 +134,10 @@ namespace ClimbTogether.Networking
             SetAuthorityImpl(m.Id, NetConst.HostPeer);
         }
 
-        /// <summary>
-        /// The sender registered objects it holds no state for. Host: forget that client's baseline (or resend the
-        /// reliable state). Client: same for objects it owns, towards the host.
-        /// </summary>
         private static void OnNeedState(ReplNeedState m, MessageContext ctx)
         {
             if (!ValidSender(ctx) || m.Ids == null) return;
-            if (Net.IsHost) _syncedPeers.Add(ctx.Sender); // it registers objects, so its world exists: start snapshots
+            if (Net.IsHost) _syncedPeers.Add(ctx.Sender);
             foreach (var id in m.Ids)
             {
                 if (!_entries.TryGetValue(id, out var e) || e.Obj == null) continue;
@@ -171,19 +157,13 @@ namespace ClimbTogether.Networking
             }
         }
 
-        // ---- join sync: full state ----
 
-        /// <summary>
-        /// Host: send the full state (and authority) of every registered object to <paramref name="peer"/> reliably,
-        /// set those bytes as that peer's baseline and start including the peer in snapshots. Returns the state count.
-        /// Entry = { id, authority u8, epoch, timeOffsetMs, len+1 (0 = no state), bytes }.
-        /// </summary>
         internal static int SendFullStateTo(byte peer)
         {
             var ch = GetChannel(peer);
             ch.ResetBaselines();
             _syncedPeers.Add(peer);
-            _tickId++; // fresh WriteState for everything
+            _tickId++;
             double now = Net.Time;
             var w = new BitWriter(ReplLimits.MaxBatchBody + 1024);
             int states = 0;
@@ -244,7 +224,7 @@ namespace ClimbTogether.Networking
                 if (r.Overflow || lenPlus1 > (uint)(r.BitsRemaining / 8) + 1) { CtLog.Warn("Malformed join state batch"); break; }
                 byte[] data = lenPlus1 > 0 ? r.ReadBytes((int)(lenPlus1 - 1)) : null;
                 if (r.Overflow || id.IsNone) break;
-                ApplyAuthorityRecord(id, auth, epoch, force: true); // join sync is authoritative
+                ApplyAuthorityRecord(id, auth, epoch, force: true);
                 if (data != null) ReceiveEntry(NetConst.HostPeer, id, epoch, m.Time - off / 1000.0, data);
             }
         }

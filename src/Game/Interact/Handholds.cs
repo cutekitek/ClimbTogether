@@ -5,13 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Handhold world state: breakable holds breaking, piton hammering / loosening / breaking, and runtime pitons
-    /// (dynamic spawn kind Piton) so other players can grab them. Per-hand effects (icy slip, damage holds, grip) stay
-    /// local to whoever holds the handhold; only the resulting world change is replicated. Remote avatars never call
-    /// CL_Handhold.Interact, so hold timers only run on the holder's machine and the first peer to break a hold
-    /// reports it (host validates existence, applies, relays, records it in the join ledger).
-    /// </summary>
     public static class Handholds
     {
         internal static readonly AccessTools.FieldRef<CL_Handhold, float> OffsetAmount = AccessTools.FieldRefAccess<CL_Handhold, float>("offsetAmount");
@@ -28,7 +21,6 @@ namespace ClimbTogether.Game.Interact
             NetSpawner.RegisterKind(SpawnKinds.Piton, PitonFactory);
         }
 
-        // ---------------- break ----------------
 
         internal static void AfterBreak(CL_Handhold_Breakable hh)
         {
@@ -38,7 +30,6 @@ namespace ClimbTogether.Game.Interact
             Report(new HandholdEvent { Id = id, Kind = HandholdEventKind.Break }, hh.hideOnBreak);
         }
 
-        /// <summary>CL_Handhold.FixedUpdate prefix: does this tick break the piton?</summary>
         internal static bool WillPitonBreak(CL_Handhold hh)
             => Net.Active && !hh.secure && InUse(hh) && !SkipFixedUpdate(hh) && hh.secureAmount < 0f;
 
@@ -67,7 +58,7 @@ namespace ClimbTogether.Game.Interact
             var hh = InteractScope.Resolve<CL_Handhold>(m.Id);
             if (Net.IsHost)
             {
-                if (hh == null) return;                    // unknown / already gone: nothing to relay
+                if (hh == null) return;
                 bool permanent = m.Kind == HandholdEventKind.PitonBreak || (hh is CL_Handhold_Breakable b && b.hideOnBreak);
                 Apply(hh, m.Kind);
                 if (permanent) Ledger.Record(m.Id, LedgerKind.HandholdBroken);
@@ -100,23 +91,21 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Join ledger: the handhold is already broken (no sound / effects).</summary>
         internal static void ApplyBrokenSilently(Transform t)
         {
             var hh = t.GetComponent<CL_Handhold>();
             if (hh == null) { t.gameObject.SetActive(false); return; }
             hh.ForceDropHands();
-            if (hh is CL_Handhold_Breakable b && !b.hideOnBreak) return;   // slip-only breakables have no lasting state
+            if (hh is CL_Handhold_Breakable b && !b.hideOnBreak) return;
             t.gameObject.SetActive(false);
         }
 
-        // ---------------- hammer / loosen ----------------
 
         internal static void AfterHammer(CL_Handhold hh, float amount) => SendSecure(hh, amount);
 
         internal static void AfterStopInteract(CL_Handhold hh)
         {
-            if (hh.secure || hh.secureAmount >= 1f) return;    // only loosening pitons change while held
+            if (hh.secure || hh.secureAmount >= 1f) return;
             SendSecure(hh, 0f);
         }
 
@@ -153,7 +142,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ---------------- runtime pitons ----------------
 
         internal struct PitonState { public Transform Root; public int Count; public bool UsedBefore; }
 

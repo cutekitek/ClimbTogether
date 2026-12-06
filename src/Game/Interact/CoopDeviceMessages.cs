@@ -3,9 +3,7 @@ using ClimbTogether.Networking;
 
 namespace ClimbTogether.Game.Interact
 {
-    // ---------------- doors / gated trigger zones, machine effects, bazaar stock (24..29) ----------------
 
-    /// <summary>Client → host: the sender's own player entered (Enter) or left a gated trigger zone.</summary>
     [NetMessage(MsgIds.InteractBase + 24, RateLimit = 30)]
     public struct ZoneReport : INetMessage
     {
@@ -14,7 +12,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Enter = r.ReadBool(); }
     }
 
-    /// <summary>Host → others: a gated zone fired its onEnter (Exit = false) or onExit (Exit = true) chain.</summary>
     [NetMessage(MsgIds.InteractBase + 25, HostOnly = true)]
     public struct ZoneFired : INetMessage
     {
@@ -23,8 +20,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Exit = r.ReadBool(); }
     }
 
-    /// <summary>Client → host: a local (non-replicated) chain opened door <see cref="Id"/> here; open it for everyone.
-    /// <see cref="Trigger"/>: the chain came from the sender's own player trigger (proximity door).</summary>
     [NetMessage(MsgIds.InteractBase + 26, RateLimit = 20)]
     public struct DoorRequest : INetMessage
     {
@@ -35,7 +30,7 @@ namespace ClimbTogether.Game.Interact
 
     public enum MachineFxKind : byte
     {
-        RecyclerRecycle = 0,   // Arg: -1 = recycleEvent (item recycled / entity damaged), i = recycleEvents[i] (tag-specific)
+        RecyclerRecycle = 0,
         RecyclerCash = 1,
         BarterSuccess = 2,
         BarterFailure = 3,
@@ -44,7 +39,6 @@ namespace ClimbTogether.Game.Interact
         VendBroken = 6,
     }
 
-    /// <summary>Host → others: a host-simulated machine played an effect event (visuals/sounds only on receivers).</summary>
     [NetMessage(MsgIds.InteractBase + 27, HostOnly = true)]
     public struct MachineFx : INetMessage
     {
@@ -53,19 +47,14 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Id = NetId.Read(r); Kind = (MachineFxKind)r.ReadByte(); Arg = r.ReadVarInt(); }
     }
 
-    /// <summary>One item for sale at a bazaar (roach trader) spawn location.</summary>
     public struct StockEntry
     {
-        /// <summary>Static id of the trader's spawn-location transform.</summary>
         public NetId Slot;
-        /// <summary>Dynamic id the host registered the sale item under.</summary>
         public NetId Item;
         public string Prefab;
-        /// <summary>Item save json (tags incl. "unpurchased", worth = price).</summary>
         public string Json;
     }
 
-    /// <summary>Host → clients: items for sale at bazaar slots (live, level requests, join).</summary>
     [NetMessage(MsgIds.InteractBase + 28, HostOnly = true)]
     public struct BazaarStock : INetMessage
     {

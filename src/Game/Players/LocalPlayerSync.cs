@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// The local player: PlayerRegistry.Local maintenance, the pose sender (~30 Hz, only on change, keyframe every 2 s),
-    /// reliable hand events (held items: HeldItems), and owner-side application of everything forwarded from remote proxies.
-    /// </summary>
     internal static class LocalPlayerSync
     {
         public const float SendInterval = 1f / NetConst.TickRate;
@@ -21,7 +17,6 @@ namespace ClimbTogether.Game.Players
         private static readonly BitWriter _cmpA = new BitWriter(128), _cmpB = new BitWriter(128);
         private static float _ascent;
 
-        /// <summary>Force a keyframe + held-item resend (peer joined, respawn...).</summary>
         public static void ForceResend()
         {
             _hasLastSent = false;
@@ -32,10 +27,8 @@ namespace ClimbTogether.Game.Players
 
         public static void ResetRun() { _ascent = 0f; ForceResend(); }
 
-        /// <summary>Pose messages sent (debug: rate in HandSpritesDebug).</summary>
         public static int PosesSent;
 
-        // ---------------- registry ----------------
 
         public static void UpdateRegistry()
         {
@@ -58,7 +51,7 @@ namespace ClimbTogether.Game.Players
             e.TargetObject = p.gameObject;
             e.Entity = p;
             e.Alive = !p.dead && !Spectator.Active;
-            e.Position = p.transform.position; // while spectating the body follows the spectated teammate (see Spectator)
+            e.Position = p.transform.position;
             e.Level = LevelSpace.Locate(e.Position);
             if (!p.dead)
             {
@@ -70,7 +63,6 @@ namespace ClimbTogether.Game.Players
             EnsureSubscribed(p);
         }
 
-        // ---------------- hand events (no patches: the player's own multicast delegates) ----------------
 
         private static void EnsureSubscribed(ENT_Player p)
         {
@@ -110,7 +102,6 @@ namespace ClimbTogether.Game.Players
             catch (Exception e) { CtLog.Debug("[Players] hand event: " + e.Message); }
         }
 
-        // ---------------- pose sender ----------------
 
         public static void TickSend()
         {
@@ -160,7 +151,6 @@ namespace ClimbTogether.Game.Players
             {
                 s.H0 = SampleHand(p, p.hands[0], s.Level, s.Pos);
                 s.H1 = SampleHand(p, p.hands[1], s.Level, s.Pos);
-                // HandAnimation: handSprite.color = buff tint (alpha untouched by the cosmetic swap's opacity on RGB)
                 try { if (p.hands[0].handSprite != null) { s.Tint = (Color32)p.hands[0].handSprite.color; s.Tint.a = 255; } } catch { }
             }
             return s;
@@ -181,7 +171,6 @@ namespace ClimbTogether.Game.Players
             return hp;
         }
 
-        // ---------------- owner side: things done to my proxy on other machines ----------------
 
         private static bool CanApply(MessageContext ctx, out ENT_Player p)
         {

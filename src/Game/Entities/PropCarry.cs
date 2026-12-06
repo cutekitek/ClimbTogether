@@ -4,33 +4,15 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Carrying a replicated denizen that is also a grabbable prop: a CL_Prop on the entity's own GameObject, not an
-    /// item pickup ("Pickupable": ENT_Player.Interact → CL_Prop.Interact, then ENT_Player.GrabPropUpdate drags the
-    /// rigidbody every frame). Audit (play-test 5): DEN_Turret (basic / heavy / rocket), bloodbugs, drones (gun, heavy,
-    /// pulser, core, buddy), adenocells, sprider hoarders / swarmers. First written for turrets (play-test 3), now on
-    /// every EntityNet with such a prop.
-    /// <para>Play-test bug: on a client the entity is a puppet. Its rigidbody is kinematic and EntityNet re-applies the
-    /// host's snapshot pose every frame, so a client's grab could never move it (hits still worked: they are forwarded).</para>
-    /// <para>Fix (the host keeps simulating the turret AI): while the local player holds the turret, and afterwards until
-    /// it has settled, the client simulates the body locally (non-kinematic, snapshots buffered but not applied) and
-    /// streams the pose to the host (<see cref="TurretCarryMsg"/>, 20 Hz, final sample reliable). The host makes its
-    /// body kinematic, follows the pose (its turret aims, shoots, gets knocked over from it), replicates it to everyone
-    /// in its snapshots, and restores physics with the carrier's last velocity when the carry ends (or 1.5 s after the
-    /// last sample). A stuck (wall-mounted) turret is unstuck by the vanilla grab strain on the client
-    /// (CL_Prop.AddBreakingVelocity → Unstick); the first carry sample unsticks it on the host.</para>
-    /// </summary>
     public partial class EntityNet
     {
         private enum Carry : byte { None, Holding, Settling }
 
         public static int CarrySent, CarryApplied, CarryRejected;
 
-        // client (puppet) side
         private Carry _carry;
         private float _carryNext, _settleStart, _still, _ignoreSnapsUntil;
 
-        // host (authority) side
         private byte _driver = NetConst.InvalidPeer;
         private float _driveLast;
         private bool _driveFinal;
@@ -41,7 +23,6 @@ namespace ClimbTogether.Game.Entities
         private const float DriverTimeout = 1.5f;
         private const float MaxCarryReach = 12f;
 
-        /// <summary>Root CL_Prop a player can grab and drag (not item pickups); null = not carriable.</summary>
         internal CL_Prop CarryProp { get; private set; }
 
         internal bool CarryActive => HasAuthority ? _driver != NetConst.InvalidPeer : _carry != Carry.None;
@@ -72,7 +53,6 @@ namespace ClimbTogether.Game.Entities
             _driveFinal = false;
         }
 
-        /// <summary>Is a hand of the local player dragging this entity's prop?</summary>
         private bool HeldBy(ENT_Player p)
         {
             if (p == null || p.hands == null) return false;
@@ -81,7 +61,6 @@ namespace ClimbTogether.Game.Entities
             return false;
         }
 
-        // ---------------------------------------------------------------- client: carrier
 
         private void ClientCarryUpdate()
         {
@@ -120,7 +99,7 @@ namespace ClimbTogether.Game.Entities
             }
             if (!final) return;
             _carry = Carry.None;
-            if (rb != null) rb.isKinematic = true;   // puppet again: follow the host from here
+            if (rb != null) rb.isKinematic = true;
             ClearSnapshots();
             _ignoreSnapsUntil = Time.time + 0.2f;
             CtLog.Info($"[Entities] carry {name} carry ended: settled at {DescribePose()} (sent {CarrySent})");
@@ -148,7 +127,6 @@ namespace ClimbTogether.Game.Entities
             CarrySent++;
         }
 
-        // ---------------------------------------------------------------- host: follows the carrier
 
         internal static void OnCarryMsg(TurretCarryMsg m, MessageContext ctx)
         {
@@ -163,7 +141,7 @@ namespace ClimbTogether.Game.Entities
             var sender = PlayerRegistry.Get(peer);
             if (sender == null || !sender.Alive) { CarryRejected++; return; }
             if (_driver != NetConst.InvalidPeer && _driver != peer && Time.time - _driveLast < DriverTimeout) { CarryRejected++; return; }
-            if (HeldBy(ENT_Player.GetPlayer())) { CarryRejected++; return; }    // the host's own hand has it
+            if (HeldBy(ENT_Player.GetPlayer())) { CarryRejected++; return; }
             if (!LevelSpace.TryToWorld(m.Level, m.LocalPos, out var world)) { CarryRejected++; return; }
             if (Vector3.Distance(sender.Position, world) > MaxCarryReach || (_driver == NetConst.InvalidPeer && Vector3.Distance(sender.Position, transform.position) > MaxCarryReach))
             {
@@ -222,7 +200,6 @@ namespace ClimbTogether.Game.Entities
             CtLog.Info($"[Entities] carry {name} carry by #{was} ended at {DescribePose()} (samples {CarryApplied}, rejected {CarryRejected})");
         }
 
-        // ---------------------------------------------------------------- debug
 
         internal string DescribePose()
         {

@@ -7,24 +7,6 @@ using Object = UnityEngine.Object;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Presentation objects spawned by HOST-ONLY spawners, replayed on every client.
-    /// <para>Root cause (play test "Deadman's Handle": clients saw the lightning but no explosion / flash): the Abyss
-    /// "Nuke Trigger" chain (M4_Abyss_Handle_01..03, Hand_01) starts <c>SessionEvent_Abyss_Nuke</c>, whose first module is
-    /// a <c>SessionEventModule_LocatorSpawner</c> instantiating <c>Event_Nuke_FX</c> (the blast: flash, light, particles,
-    /// shake, sound) at the "abyss-hab-distant" locator. Locator spawners run on the host only in a session (the spawn is
-    /// placed around the trigger player with the event rng) and every spawn is handed to <c>SpawnRouting.Announce</c>.
-    /// Only denizens, items and props have a SpawnRouting handler, so a pure FX prefab was never created on clients.
-    /// The lightning is driven by the level's own timer chain (FX_ZoneAnim_Lightning), which runs on every peer.</para>
-    /// <para>Fix: inside the host-only spawners (event locator spawner, UT_SPT_Spawner) a last-resort SpawnRouting
-    /// handler announces objects nobody else replicates if they are presentation only (no GameEntity, item, prop,
-    /// clickable, handhold, saveable object or replicated object inside). Clients instantiate the same prefab under the
-    /// same static parent (locator) or at the same level-local pose; it then runs its own Start/OnEnable effects on that
-    /// machine, so screen flash / shake / UI effects hit each player locally and explosions damage each peer's own
-    /// player (Explosions "ambient"). The host's destroy is mirrored. Gated spawners (UT_RadiusSpawner, UT_ObjectSpawner,
-    /// UT_TriggerSpawner...) already instantiate their decoration on every peer and are not routed here.</para>
-    /// Disable with <c>-ct-no-worldfx</c> (dev: before/after comparisons).
-    /// </summary>
     public sealed class WorldFxModule : CtModule
     {
         public override string Name => "WorldFx";
@@ -41,18 +23,17 @@ namespace ClimbTogether.Game.Interact
         public override void OnSessionEnded(string reason) => WorldFxSpawns.Clear();
     }
 
-    /// <summary>Host → clients: instantiate presentation prefab <see cref="Prefab"/> (handle <see cref="Handle"/>).</summary>
     [NetMessage(MsgIds.InteractBase + 60, HostOnly = true, RateLimit = 60)]
     public struct WorldFxSpawnMsg : INetMessage
     {
         public uint Handle;
         public string Prefab;
-        public ushort Children;      // child transform count: disambiguates prefabs with the same name
-        public NetId Parent;         // static parent (locator), or None
-        public ushort Level;         // level instance of the pose when there is no static parent
-        public Vector3 Pos;          // parent-local or level-local
+        public ushort Children;
+        public NetId Parent;
+        public ushort Level;
+        public Vector3 Pos;
         public Quaternion Rot;
-        public Vector3 Scale;        // local scale
+        public Vector3 Scale;
 
         public void Write(BitWriter w)
         {
@@ -67,7 +48,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Host → clients: the host's copy of world FX <see cref="Handle"/> was destroyed.</summary>
     [NetMessage(MsgIds.InteractBase + 61, HostOnly = true, RateLimit = 60)]
     public struct WorldFxDespawnMsg : INetMessage
     {
@@ -76,7 +56,6 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) => Handle = r.ReadVarUInt();
     }
 
-    /// <summary>Host-side marker: mirrors the destroy of a replayed FX object.</summary>
     public sealed class WorldFxHostMark : MonoBehaviour
     {
         public uint Handle;
@@ -111,15 +90,12 @@ namespace ClimbTogether.Game.Interact
             _prefabs = null;
         }
 
-        /// <summary>A host-only spawner runs: what it instantiates is not created on clients by anything else.</summary>
         internal static void EnterHostOnly() => _hostOnlyScope++;
         internal static void ExitHostOnly() { if (_hostOnlyScope > 0) _hostOnlyScope--; }
         internal static bool InHostOnly => _hostOnlyScope > 0;
 
-        /// <summary>SpawnCapture queues spawns and announces them at the end of the frame: remember the scope.</summary>
         internal static void NoteQueued(GameObject go) { if (_hostOnlyScope > 0 && go != null) _marked.Add(go); }
 
-        /// <summary>Last-resort SpawnRouting handler (host).</summary>
         private static bool Route(GameObject go)
         {
             if (Disabled || go == null || !Net.IsHost) return false;
@@ -160,7 +136,6 @@ namespace ClimbTogether.Game.Interact
             return true;
         }
 
-        /// <summary>No simulated / interactive / saved state inside: safe to run as an independent local copy.</summary>
         internal static bool PresentationOnly(GameObject go, out string why)
         {
             why = null;
@@ -186,7 +161,6 @@ namespace ClimbTogether.Game.Interact
             return n;
         }
 
-        // ------------------------------------------------------------------ client
 
         private static void OnSpawn(WorldFxSpawnMsg m, MessageContext ctx)
         {
@@ -225,7 +199,6 @@ namespace ClimbTogether.Game.Interact
             if (go != null) { Object.Destroy(go); Despawned++; }
         }
 
-        /// <summary>Prefab (asset, not a scene object) by name; the child count picks among equally named ones.</summary>
         private static GameObject FindPrefab(string name, int children)
         {
             if (string.IsNullOrEmpty(name)) return null;
@@ -253,7 +226,6 @@ namespace ClimbTogether.Game.Interact
         public static string Describe() => $"worldfx sent {Sent} spawned {Spawned} despawned {Despawned} rejected {Rejected} missing {Missing} last {Last}{(Disabled ? " (DISABLED)" : "")}";
     }
 
-    /// <summary>Host-only spawner (session event locator spawner): its spawns exist only on the host unless routed.</summary>
     [HarmonyPatch(typeof(SessionEventModule_LocatorSpawner), nameof(SessionEventModule_LocatorSpawner.Spawn))]
     internal static class WorldFxScope_LocatorSpawner
     {
@@ -262,7 +234,6 @@ namespace ClimbTogether.Game.Interact
         private static Exception Finalizer(bool __state, Exception __exception) { if (__state) WorldFxSpawns.ExitHostOnly(); return __exception; }
     }
 
-    /// <summary>Host-only spawner (UT_SPT_Spawner, skipped on clients by the Entities spawner patch).</summary>
     [HarmonyPatch(typeof(UT_SPT_Spawner), nameof(UT_SPT_Spawner.Spawn), new[] { typeof(string) })]
     internal static class WorldFxScope_SptSpawner
     {

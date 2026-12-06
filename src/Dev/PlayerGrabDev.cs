@@ -7,21 +7,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions of player grabbing (-ct-do). Returns null for an action it does not know.
-    /// <list type="bullet">
-    /// <item><c>grabinfo</c>: layers, link table, load, local position / velocity / grip, grab bodies.</item>
-    /// <item><c>tpgrab [0|1|both] [below] [back]</c>: stand behind / below the nearest remote player and grab their body.</item>
-    /// <item><c>grabplayer [0|1|both] [force]</c>: grab the nearest remote body within reach ("force" skips the local loop check).</item>
-    /// <item><c>catch [height]</c>: teleport height m (default 3) above the nearest remote player and grab them when falling past.</item>
-    /// <item><c>grabdrop</c> (hands on players let go), <c>letgo</c> (every hand), <c>jump</c> (a jump now).</item>
-    /// <item><c>movefor X Y Z S</c>: move the local player by (X,Y,Z) m/s for S s (a stand-in for climbing / a lift).</item>
-    /// <item><c>climbfor S [camY]</c>: hold the climb input for S s, looking up (camY, default -45).</item>
-    /// <item><c>tpwall [maxDist] [0|1|both]</c>: hang with both hands (or one) from the nearest free level handhold (no floor below).</item>
-    /// <item><c>grabtoggle on|off</c>: the PlayerGrabbing config (live; the host's value is the session's).</item>
-    /// <item><c>grablog S [interval]</c>: log position, velocity, grip and load every interval (0.25 s) for S s.</item>
-    /// </list>
-    /// </summary>
     internal static class PlayerGrabDev
     {
         private static float F(string[] parts, int i, float def) =>
@@ -122,7 +107,6 @@ namespace ClimbTogether.Dev
             if (!force && !PlayerGrab.CanGrab(b.Peer, out string why)) return $"refused locally: {why}";
             if (b.Hold != null && !force)
             {
-                // the vanilla gate (CL_Handhold.CanInteract -> modules) as the real grab input would see it
                 foreach (var m in b.Hold.modules) if (!m.CanInteract(p, p.hands[0])) return "refused by the handhold rule";
             }
             var cam = p.cam.transform;
@@ -161,10 +145,6 @@ namespace ClimbTogether.Dev
             return "teleported below #" + b.Peer + ": " + Grab(p, which, false);
         }
 
-        /// <summary>
-        /// Hang with both hands on the nearest vertical climbable surface (any level handhold collider, ropes and grab
-        /// bodies excluded) within <paramref name="maxDist"/> m that has room for a player in front of it.
-        /// </summary>
         private static string TpWall(ENT_Player p, float maxDist, int which = -1)
         {
             var origin = p.transform.position;
@@ -178,7 +158,7 @@ namespace ClimbTogether.Dev
                 var col = hh.GetComponent<Collider>();
                 if (col == null || col.isTrigger || !col.enabled) continue;
                 var b = col.bounds;
-                if (b.size.magnitude > 12f) continue;   // a grip or ledge, not a whole climbable building
+                if (b.size.magnitude > 12f) continue;
                 float d = (b.ClosestPoint(origin) - origin).magnitude;
                 if (d <= maxDist) cands.Add((d, col, hh));
             }
@@ -193,7 +173,6 @@ namespace ClimbTogether.Dev
                 {
                     var dir = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward;
                     var body = top + dir * 0.6f + Vector3.down * 1.1f;
-                    // room for this player hanging there and for a second one below it, and no floor within 2.5 m
                     if (Blocked(body - Vector3.up * 0.6f, body + Vector3.up * 0.6f, col)) continue;
                     if (Blocked(body + dir * 0.3f - Vector3.up * 2.2f, body + dir * 0.3f - Vector3.up * 0.9f, col)) continue;
                     if (Physics.Raycast(body, Vector3.down, 3.5f, ~0, QueryTriggerInteraction.Ignore)) continue;

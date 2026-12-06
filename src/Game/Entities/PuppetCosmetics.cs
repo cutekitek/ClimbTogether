@@ -8,11 +8,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Swarms (DEN_BasicDenizen_Flier_Swarm): the root is replicated; the sub-objects (separate ENT_Hitbox objects)
-    /// are a pure function of root velocity + Perlin noise, computed in the swarm's FixedUpdate, which puppets skip.
-    /// The puppet runs the same formula every frame with the interpolated root velocity.
-    /// </summary>
     public class SwarmNet : EntityNet
     {
         public override float SendRateHz => 10f;
@@ -69,11 +64,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>
-    /// DEN_Teeth: the replicated transform is the navigation body; the visible model (<c>geoRoot</c>) is placed, rotated
-    /// and animated by the private <c>Animation()</c>, which only runs inside the skipped Update. The puppet feeds it
-    /// the interpolated velocity plus the replicated aggression/speed/lock flags and runs it every frame.
-    /// </summary>
     public class TeethNet : SingletonNet
     {
         private static readonly AccessTools.FieldRef<DEN_Teeth, Vector3> Velocity = AccessTools.FieldRefAccess<DEN_Teeth, Vector3>("velocity");
@@ -137,11 +127,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>
-    /// DEN_Face: the head is replicated; the body segments follow a position history that the skipped
-    /// FixedUpdate/Update maintain. The puppet rebuilds the history from the interpolated head, animates the segments,
-    /// drives the bite/distance animator parameters and the local player's screen effect.
-    /// </summary>
     public class FaceNet : SingletonNet
     {
         private static readonly AccessTools.FieldRef<DEN_Face, float> HeadDistance = AccessTools.FieldRefAccess<DEN_Face, float>("headDistance");

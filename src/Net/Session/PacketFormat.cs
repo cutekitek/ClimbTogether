@@ -4,26 +4,11 @@ using ClimbTogether.Networking.Transport;
 
 namespace ClimbTogether.Networking.Session
 {
-    /// <summary>
-    /// Packet layout (all byte aligned, little endian):
-    /// <code>
-    /// Packet  = magic u16 | protocol u8 | flags u8 | Entry*
-    /// Entry   = Context | Message
-    /// Context = varuint 0 | origin u8 | targetKind u8 | targetPeer u8 | sentTimeMs varuint
-    /// Message = varuint (id + 1) | length varuint | payload[length]
-    /// </code>
-    /// A Context applies to every following Message until the next Context. It carries the peer that originally
-    /// sent the messages (the host relays without changing it), the <see cref="Target"/> the sender chose (so the
-    /// host can route client messages) and the sender's host-session time in ms.
-    /// Messages are coalesced per connection and per delivery channel and flushed once per frame.
-    /// </summary>
     internal static class PacketFormat
     {
         public const int HeaderBytes = 4;
         public const byte FlagReliable = 1;
-        /// <summary>Unreliable packets are cut at this size (one MTU-safe datagram).</summary>
         public const int UnreliablePacketBudget = 1200;
-        /// <summary>Reliable packets coalesce up to this size; a single larger message gets its own packet.</summary>
         public const int ReliablePacketBudget = 256 * 1024;
 
         public static void WriteHeader(BitWriter w, bool reliable)
@@ -65,7 +50,6 @@ namespace ClimbTogether.Networking.Session
         public override int GetHashCode() => Origin | ((int)Kind << 8) | (TargetPeer << 16) ^ (int)TimeMs;
     }
 
-    /// <summary>Coalesces outgoing messages for one connection and one delivery channel into packets.</summary>
     internal sealed class OutStream
     {
         private readonly bool _reliable;
@@ -86,7 +70,7 @@ namespace ClimbTogether.Networking.Session
 
         public void Append(in BlockContext ctx, ushort id, byte[] payload, int offset, int length)
         {
-            int worst = 12 + 10 + length; // context + id/len varints + payload
+            int worst = 12 + 10 + length;
             if (_messages > 0 && _w.ByteLength + worst > _budget) Cut();
             if (_w.ByteLength == 0) { PacketFormat.WriteHeader(_w, _reliable); _hasContext = false; }
             if (!_hasContext || !_ctx.Equals(ctx))
@@ -112,7 +96,6 @@ namespace ClimbTogether.Networking.Session
             _hasContext = false;
         }
 
-        /// <summary>Sends all pending packets. Returns bytes sent.</summary>
         public int Flush(ITransport t, int connectionId, out int packets)
         {
             Cut();
@@ -131,7 +114,6 @@ namespace ClimbTogether.Networking.Session
         public void Clear() { _w.Reset(); _ready.Clear(); _messages = 0; _hasContext = false; }
     }
 
-    /// <summary>Byte-level cursor used to walk a received packet's framing (payloads are decoded with BitReader).</summary>
     internal struct PacketCursor
     {
         private readonly byte[] _buf;
@@ -169,7 +151,6 @@ namespace ClimbTogether.Networking.Session
         public void Skip(int n) { if (n < 0 || n > Remaining) { Ok = false; _pos = _end; } else _pos += n; }
     }
 
-    /// <summary>Per-peer per-message-type token bucket (capacity = rate, i.e. one second of burst).</summary>
     internal sealed class RateLimiter
     {
         private struct Bucket { public double Tokens; public double Last; }

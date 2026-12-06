@@ -7,12 +7,6 @@ namespace ClimbTogether.Game.Entities
 {
     public static partial class EntitiesDebug
     {
-        /// <summary>
-        /// For every AI entity within <paramref name="radius"/> of <paramref name="near"/>: "name → target", one per line.
-        /// Target = <c>AIGameEntity.target</c> (what attacks / movement use), falling back to
-        /// <c>targetComponent.target.targetTransform</c>; shown as "local player", "proxy of peer N", another object's
-        /// name, or "none". Also tags each entity as [auth] (simulated here) or [puppet].
-        /// </summary>
         public static string Targets(Vector3 near, float radius)
         {
             var sb = new StringBuilder();

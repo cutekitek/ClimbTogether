@@ -6,12 +6,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>Dev actions for the Core play-test fixes: <c>hitbreak</c> (static breakables), <c>walls</c> (deathwalls).
-    /// <c>zonerelayscan</c> lives in Game/Interact/ZoneRelay.</summary>
     internal static class CoreDev
     {
-        /// <summary>hitbreak Frag [amount]: the local player hits the nearest active UT_Damage whose name contains Frag,
-        /// with the damage info a hammer swing builds (type Melee, tags player, source = the local player).</summary>
         public static string HitBreak(ENT_Player player, string frag, float amount)
         {
             if (player == null) return "no local player";
@@ -30,8 +26,6 @@ namespace ClimbTogether.Dev
             return $"hit '{best.name}' ({Mathf.Sqrt(bd):0.0} m) for {amount:0.##}: health {best.health:0.##} dead={Game.Interact.Breakables.Dead(best)} killedNow={killed}";
         }
 
-        /// <summary>boxstate [Frag]: every live UT_Damage whose name contains Frag (default ElectricalBox): health, dead,
-        /// its UT_Toggle, and the doors (bollards) of the controller(s) its toggle drives: closed / total.</summary>
         public static string BoxState(string frag)
         {
             var sb = new StringBuilder();
@@ -57,7 +51,6 @@ namespace ClimbTogether.Dev
             return sb.Length == 0 ? "no UT_Damage named " + frag : sb.ToString();
         }
 
-        /// <summary>hitglass [amount]: the local player hits the nearest active FX_Glass at its centre (own hit).</summary>
         public static string HitGlass(ENT_Player player, float amount)
         {
             if (player == null) return "no local player";
@@ -86,7 +79,6 @@ namespace ClimbTogether.Dev
             return $"shattered={n ?? "?"} health={h ?? "?"}";
         }
 
-        /// <summary>glassstate: shattered regions of the FX_Glass panes within 40 m.</summary>
         public static string GlassStates(ENT_Player player)
         {
             var sb = new StringBuilder();

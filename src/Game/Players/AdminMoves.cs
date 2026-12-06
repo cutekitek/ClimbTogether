@@ -11,22 +11,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Host admin moves (console <c>ct_respawn</c>, <c>ct_tp</c>, <c>ct_tpto</c>, <c>ct_players</c>; buttons in the
-    /// multiplayer menu's player list).
-    /// <list type="bullet">
-    /// <item>The host decides who moves where (<see cref="AdminMoveMsg"/>: kind, anchor player, slot). The moved player's
-    /// own machine executes it for its own ENT_Player: it finds a free floor spot next to the anchor as IT sees the
-    /// anchor (its puppet, levels around every player are kept active everywhere), on solid ground, not inside geometry,
-    /// in line of sight of the anchor and above the death mass; slots spread several movers around the anchor.</item>
-    /// <item>Respawn uses DeathFlow's own respawn (Revive keeps the inventory, spectator/killcam end, RespawnedMsg updates
-    /// the host's dead set, the roster and the mass chase).</item>
-    /// <item>The anchor can be in another branch (side branch, Hadal Diver branch): the mover's machine switches its
-    /// current branch to the anchor level's branch, as the group transit does.</item>
-    /// <item><c>ct_tpto</c>: the host always; a client only when the host allows client cheats
-    /// (<c>[Events] AllowClientCheats</c> and a cheat-enabled gamemode), validated on the host.</item>
-    /// </list>
-    /// </summary>
     internal static class AdminMoves
     {
         internal const byte KRespawn = 1, KTeleport = 2;
@@ -38,9 +22,7 @@ namespace ClimbTogether.Game.Players
             Net.On<AdminRequestMsg>(OnRequest);
         }
 
-        // ================================================================== host
 
-        /// <summary>The living player new arrivals stand next to: the host, or (host dead) the first living player.</summary>
         internal static byte DefaultAnchor()
         {
             var me = PlayerRegistry.Local;
@@ -49,7 +31,6 @@ namespace ClimbTogether.Game.Players
             return NetConst.InvalidPeer;
         }
 
-        /// <summary>Host: move <paramref name="peers"/> next to <paramref name="anchor"/>. Returns a summary for the console/menu.</summary>
         internal static string HostMove(byte kind, IEnumerable<byte> peers, byte anchor)
         {
             if (!Net.IsHost) return "only the host can do that";
@@ -92,7 +73,6 @@ namespace ClimbTogether.Game.Players
             Net.Send(new EvConsoleReplyMsg { Text = reply, Error = false }, Target.ToPeer(ctx.Sender));
         }
 
-        // ================================================================== mover's machine
 
         private static void OnMove(AdminMoveMsg m, MessageContext ctx)
         {
@@ -151,7 +131,6 @@ namespace ClimbTogether.Game.Players
             return d.sqrMagnitude < 0.01f ? 0f : Quaternion.LookRotation(d).eulerAngles.y;
         }
 
-        /// <summary>Free floor spot next to the anchor (as seen here), null while the anchor's level is not active here.</summary>
         internal static Vector3? FindSpot(AdminMoveMsg m, float since)
         {
             var anchor = AnchorWorld(m);
@@ -171,20 +150,17 @@ namespace ClimbTogether.Game.Players
                     int dirIndex = (m.Slot * 3 + k) % 8;
                     var dir = Quaternion.Euler(0f, dirIndex * 45f, 0f) * Vector3.forward;
                     var c = a + dir * radii[ri];
-                    // floor under the candidate, the body standing 0.4 m above it and not inside geometry (SpawnPlacement)
                     if (!SpawnPlacement.TryStandNear(c, out var pivot, out var g, 1.5f, 3f, mask, me)) continue;
                     if (Mathf.Abs(g.y - a.y) > 2.5f) continue;
                     if (g.y < massY + 3f) continue;
                     if (Physics.Linecast(a + Vector3.up * 0.8f, g + Vector3.up * 0.8f, mask, QueryTriggerInteraction.Ignore)) continue;
                     return pivot;
                 }
-            // No free floor around (narrow shaft, the anchor hangs on a wall...): the anchor's own floor, else the anchor.
             if (Physics.Raycast(a + Vector3.up * 0.5f, Vector3.down, out var under, 3f, mask, QueryTriggerInteraction.Ignore) && under.point.y >= massY + 3f)
                 return SpawnPlacement.StandOn(under.point, me);
             return a + Vector3.up * 0.3f;
         }
 
-        /// <summary>The anchor stands in another branch (side branch, group transit branch): this machine follows it there.</summary>
         private static void SwitchBranchTo(ushort level)
         {
             var wl = WorldLoader.instance;
@@ -196,7 +172,6 @@ namespace ClimbTogether.Game.Players
             ml.SetAsCurrentLevel();
         }
 
-        // ================================================================== console
 
         internal static string NameOf(byte peer)
         {
@@ -205,7 +180,6 @@ namespace ClimbTogether.Game.Players
             return (n.Length > 0 ? n : "Player") + "#" + peer;
         }
 
-        /// <summary>"all", "#1" / "1" (peer id) or a name prefix (case-insensitive).</summary>
         internal static List<byte> Match(string arg, out string error)
         {
             error = null;
@@ -221,7 +195,6 @@ namespace ClimbTogether.Game.Players
             return list;
         }
 
-        /// <summary>Splits "who [to target]" (or "who target").</summary>
         private static void SplitTo(string[] args, out string who, out string to)
         {
             who = null; to = null;
@@ -313,7 +286,6 @@ namespace ClimbTogether.Game.Players
         public override void Init() => AdminMoves.Init();
     }
 
-    /// <summary>Registers the admin console commands (once per CommandConsole instance).</summary>
     [HarmonyPatch(typeof(CommandConsole), "Awake")]
     internal static class Patch_CommandConsole_Awake_AdminMoves
     {
@@ -335,7 +307,6 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Host → the moved player: respawn (dead) / teleport (alive) next to the anchor player.</summary>
     [NetMessage(MsgIds.PlayersBase + 36, HostOnly = true)]
     public struct AdminMoveMsg : INetMessage
     {
@@ -344,7 +315,6 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Kind = r.ReadByte(); Anchor = r.ReadByte(); Slot = r.ReadByte(); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    /// <summary>Client → host: ct_tpto (move me next to Target), validated against the host's cheat policy.</summary>
     [NetMessage(MsgIds.PlayersBase + 37, RateLimit = 2)]
     public struct AdminRequestMsg : INetMessage
     {

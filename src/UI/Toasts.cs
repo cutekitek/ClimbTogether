@@ -3,10 +3,8 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>Alert = red text without the warning log (e.g. "Alex died").</summary>
     public enum ToastKind { Info, Success, Error, Alert }
 
-    /// <summary>Short notifications stacked at the top centre of the screen. Callable from any module.</summary>
     public static class Toasts
     {
         private sealed class Toast { public string Text; public ToastKind Kind; public float Until; public float Born; }
@@ -19,7 +17,6 @@ namespace ClimbTogether.UI
             text = UiStyle.Sanitize(text, 200);
             if (text.Length == 0) return;
             float now = Time.unscaledTime;
-            // Collapse an identical toast that is still visible instead of stacking duplicates.
             foreach (var t in _toasts)
                 if (t.Text == text && t.Kind == kind) { t.Until = now + (seconds > 0 ? seconds : UiConfig.ToastSecondsValue); return; }
             _toasts.Add(new Toast { Text = text, Kind = kind, Born = now, Until = now + (seconds > 0 ? seconds : UiConfig.ToastSecondsValue) });

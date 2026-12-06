@@ -7,16 +7,10 @@ using HarmonyLib;
 
 namespace ClimbTogether.Game.World
 {
-    /// <summary>
-    /// Everything that must match on every peer before a run's world exists. The host captures it whenever a run
-    /// starts (CL_GameManager.InitializeGlobals); clients apply it in memory only (static run state + getter
-    /// overrides on M_Gamemode settings and SpawnSettings inputs). The player's save is never written.
-    /// </summary>
     public sealed class SessionConfig
     {
         public uint RunId;
         public int Seed;
-        /// <summary>M_Gamemode asset name (unique) and display gamemodeName (settings key).</summary>
         public string GamemodeAsset = "", GamemodeName = "";
         public List<string> Args = new List<string>();
         public List<string> ActiveSettings = new List<string>();
@@ -24,7 +18,6 @@ namespace ClimbTogether.Game.World
         public float Difficulty;
         public int RunRoaches;
         public List<string> LockerItems = new List<string>();
-        /// <summary>Names of the host's unlocked progression unlocks (SpawnSettings normalization on clients).</summary>
         public List<string> Progression = new List<string>();
         public List<(string name, bool state, string data)> PresessionFlags = new List<(string, bool, string)>();
 
@@ -45,7 +38,6 @@ namespace ClimbTogether.Game.World
             return unlock != null && _progressionSet.Contains(unlock);
         }
 
-        // ------------------------------------------------------------------ wire
 
         public void Write(BitWriter w)
         {
@@ -108,9 +100,7 @@ namespace ClimbTogether.Game.World
             return list;
         }
 
-        // ------------------------------------------------------------------ capture (host, any run start)
 
-        /// <summary>Part 1, before InitializeGlobals clears the static run inputs.</summary>
         internal static SessionConfig CaptureBeforeInit(CL_GameManager gm)
         {
             var c = new SessionConfig();
@@ -128,7 +118,6 @@ namespace ClimbTogether.Game.World
             return c;
         }
 
-        /// <summary>Part 2, after InitializeGlobals: seed, settings, progression.</summary>
         internal void CaptureAfterInit()
         {
             try
@@ -175,18 +164,9 @@ namespace ClimbTogether.Game.World
             $"run {RunId} seed {Seed} mode {GamemodeName}({GamemodeAsset}) args[{Args.Count}] settings[{string.Join(",", ActiveSettings)}] hm={Hardmode} ik={IronKnuckle} comp={Competitive} unlockAll={UnlockAll} diff={Difficulty} prog={Progression.Count}";
     }
 
-    // ====================================================================== client-side getter overrides
 
-    /// <summary>
-    /// While a client follows a host run, gamemode settings come from the host's <see cref="SessionConfig"/> instead
-    /// of the local save. Only the run's own gamemode is affected (menus showing other modes keep local values).
-    /// </summary>
     internal static class ConfigOverride
     {
-        /// <summary>
-        /// UI lobby (UI/Lobby): the host's settings while a client in the main menu mirrors the host's gamemode screen,
-        /// so the vanilla setup screen shows them (read-only) without touching the client's save. A followed run wins.
-        /// </summary>
         internal static SessionConfig MenuOverride;
 
         public static SessionConfig Active => Net.IsClient ? (RunLifecycle.ClientConfig ?? MenuOverride) : null;

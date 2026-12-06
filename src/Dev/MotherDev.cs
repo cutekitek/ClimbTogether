@@ -9,19 +9,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev actions for the Nest mother (DEN_Mother in Campaign_Interlude_Abyss_To_Nest_01_Prison). See <see cref="CreatureDev"/>.
-    /// <list type="bullet">
-    /// <item><c>mother</c>: state (focus, trade, anger, hits, trades) + field counter, doors and sequence objects.</item>
-    /// <item><c>tpmother [dist]</c>: stand dist m (default 2) from her trade spot, facing her.</item>
-    /// <item><c>hitmother [n]</c>: the local player hits her n times (default 1), like a hammer.</item>
-    /// <item><c>grubkill</c>: the local player kills the nearest slug grub (like a hammer).</item>
-    /// <item><c>givemother [prefabFrag]</c>: put an item (default a slug grub, spawned in hand) into her hand.</item>
-    /// <item><c>motherready</c>: end of the greeting sequence on this machine (EndFocus, SetCanAnger, SetCanTrade).</item>
-    /// <item><c>fieldbuttons [n] [dist] [skip]</c>: press n (default 3) psychic field buttons (Prop_Button_03*) as the local
-    /// player, from dist m (default 1.2), after skipping the first skip buttons.</item>
-    /// </list>
-    /// </summary>
     internal static class MotherDev
     {
         private static readonly AccessTools.FieldRef<DEN_Mother, int> Hits = AccessTools.FieldRefAccess<DEN_Mother, int>("hits");
@@ -81,7 +68,6 @@ namespace ClimbTogether.Dev
                     return $"at {pos.ToString("F2")}, {Vector3.Distance(pos, spot):0.0} m from her trade spot";
                 }
                 case "motherready":
-                    // what the greeting sequence ends with (UT_GreetingsDialogueSequence_*: SetCanAnger / SetCanTrade), on this machine
                     if (m == null) return "no mother";
                     m.EndFocus(); m.SetCanAnger(true); m.SetCanTrade(true);
                     return State(p);
@@ -100,8 +86,6 @@ namespace ClimbTogether.Dev
                 }
                 case "grubkill":
                 {
-                    // grubkill [kill] [oN] [nK]: oN = only grubs whose world item was announced by peer N; nK = the K-th of
-                    // those by id (default: the nearest grub)
                     DEN_SlugGrub best = null; float bd = 60f * 60f;
                     int origin = -1, nth = -1;
                     foreach (var a in parts)
@@ -147,13 +131,11 @@ namespace ClimbTogether.Dev
                 }
                 case "dropdenizen":
                 {
-                    // dropdenizen [prefabFrag] [dist]: a denizen item (default a slug grub) spawned in hand and dropped dist m ahead (vanilla drop)
                     Plugin.Instance.StartCoroutine(Drop(p, parts.Length > 1 ? parts[1] : "SlugGrub", F(parts, 2, 1.5f)));
                     return "dropping";
                 }
                 case "dropheld":
                 {
-                    // drop what the local player holds (hand 0, else 1) 1.5 m ahead, through the vanilla hand drop
                     int h = p.hands[0].GetHandItem() != null ? 0 : p.hands[1].GetHandItem() != null ? 1 : -1;
                     if (h < 0) return "hands empty";
                     var fwd = p.transform.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward; fwd.Normalize();
@@ -193,7 +175,7 @@ namespace ClimbTogether.Dev
             if (asset == null) { CtLog.Warn("[Dev] dropdenizen: no item prefab " + frag); yield break; }
             var io = UnityEngine.Object.Instantiate(asset, p.transform.position + Vector3.up, Quaternion.identity, WorldLoader.GetCurrentLevelParentRoot());
             var item = io.itemData;
-            Inventory.instance.AddItemToHand(item, p.hands[0]);   // same frame: never announced as a world item
+            Inventory.instance.AddItemToHand(item, p.hands[0]);
             if (item.GetDropObject() != io) UnityEngine.Object.Destroy(io.gameObject);
             yield return new WaitForSecondsRealtime(1f);
             int hand = Inventory.instance.itemHands[0].currentItem == item ? 0 : 1;
@@ -206,7 +188,6 @@ namespace ClimbTogether.Dev
 
         private static bool KillGrub(DEN_SlugGrub g, Damageable.DamageInfo info) { g.Kill("player", info); return true; }
 
-        /// <summary>Walk up to each field button (the host checks the presser's range on its proxy), then press it.</summary>
         private static IEnumerator Press(ENT_Player p, DEN_Mother m, int n, float dist, int skip)
         {
             int done = 0;

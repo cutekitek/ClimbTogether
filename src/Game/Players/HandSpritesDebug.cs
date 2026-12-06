@@ -6,10 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Debug surface of the sprite hands (dev actions <c>handsinfo</c>, <c>handskins</c>, <c>handskin</c>, <c>hands</c>).
-    /// <see cref="Describe"/> is picked up by the self-test status line.
-    /// </summary>
     public static class HandSpritesDebug
     {
         public static string Describe() => RemoteHands.Describe();
@@ -27,7 +23,6 @@ namespace ClimbTogether.Game.Players
             return best?.Avatar.Hands[Mathf.Clamp(hand, 0, 1)];
         }
 
-        /// <summary>Dev: draw item <paramref name="prefab"/> in the nearest remote player's hand (null/"off" = their real one).</summary>
         public static string ForceItem(string prefab, int hand)
         {
             var h = NearestRemoteHand(hand);
@@ -36,7 +31,6 @@ namespace ClimbTogether.Game.Players
             return $"peer {h.Peer} hand {h.Id} item override {(h.DebugPrefab ?? "off")}";
         }
 
-        /// <summary>Live height of a remote hand's current rig (item or bare) in metres, along the rig's up axis.</summary>
         internal static float LiveHeight(RemoteHand h, out string what)
         {
             what = "-";
@@ -49,7 +43,6 @@ namespace ClimbTogether.Game.Players
             return 0f;
         }
 
-        /// <summary>Dev: put every item view model in turn into the nearest remote player's hand and log the rig sizes.</summary>
         public static string CycleItems(float interval, int hand)
         {
             var h = NearestRemoteHand(hand);
@@ -90,7 +83,6 @@ namespace ClimbTogether.Game.Players
             CtLog.Info($"[Hands] handcycle: {names.Count} items, {outliers} outside x0.4..x3.5 of the hand, bare hand {bareH:F3} m before / {bareAfter:F3} m after -> ct-logs/handcycle.txt");
         }
 
-        /// <summary>Dev: use the item in local hand <paramref name="hand"/> (fire button down, up after <paramref name="hold"/> s).</summary>
         public static string UseItem(int hand, float hold)
         {
             var inv = Inventory.instance;
@@ -108,7 +100,6 @@ namespace ClimbTogether.Game.Players
             try { if (item != null && !item.hasBeenDestroyed) item.StopUse(); } catch { }
         }
 
-        /// <summary>Dev: grab the climbable surface / handhold the camera looks at (else the nearest one) with hand 0, 1 or both (-1).</summary>
         public static string GrabHold(int which)
         {
             var p = ENT_Player.playerObject;
@@ -150,16 +141,10 @@ namespace ClimbTogether.Game.Players
             return $"grabbed '{best.name}' at {bestPt} ({dist:F2} m)";
         }
 
-        /// <summary>A level handhold or climbable surface (not a rope, not the player's grab-anywhere fake holds).</summary>
         private static bool RealHold(CL_Handhold hh) =>
             hh != null && hh.enabled && !(hh is CL_Handhold_Rope) && hh.name.IndexOf("Fake", StringComparison.OrdinalIgnoreCase) < 0
             && ClimbTogether.Networking.LevelSpace.LevelOf(hh.transform) != 0;
 
-        /// <summary>
-        /// Dev: hang in front of the nearest climbable wall: horizontal rays around the player at <paramref name="up"/> m
-        /// (then 1 and 2 m higher) up to <paramref name="radius"/> m; the nearest hit on a handhold collider is the spot.
-        /// The player is put in front of it facing the wall, looking slightly up (then "grabhold").
-        /// </summary>
         public static string TpHold(float radius, float up)
         {
             var p = ENT_Player.playerObject;
@@ -182,7 +167,6 @@ namespace ClimbTogether.Game.Players
                 p.Teleport(body);
                 p.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(-n).eulerAngles.y, 0f));
                 GameAccess.SetCamY(p, -30f);
-                // grab in the same frame (otherwise the player falls before the next action): both hands on the wall
                 var hh = best.collider.GetComponentInParent<CL_Handhold>();
                 var side = Vector3.Cross(Vector3.up, -n);
                 for (int i = 0; i < 2; i++)
@@ -199,7 +183,6 @@ namespace ClimbTogether.Game.Players
             return $"no climbable wall within {radius} m";
         }
 
-        /// <summary>Dev: stand <paramref name="dist"/> m behind the nearest remote player (their back side), facing their way.</summary>
         public static string TpBehind(float dist, float side)
         {
             var p = ENT_Player.playerObject;
@@ -220,7 +203,6 @@ namespace ClimbTogether.Game.Players
             return $"behind {best.Name} at {pos}";
         }
 
-        /// <summary>Dev: aim the local camera (yaw + pitch) at the nearest remote player's hands (or head).</summary>
         public static string LookAtRemote(bool head)
         {
             var p = ENT_Player.playerObject;
@@ -248,7 +230,6 @@ namespace ClimbTogether.Game.Players
             return $"looking at {best.Name}'s {(head ? "head" : "hands")} ({dir.magnitude:F1} m, pitch {pitch:F0})";
         }
 
-        /// <summary>Dev: remote hand rigs in detail (renderers, sprites, materials) -> ct-logs/remotehands[suffix].txt.</summary>
         public static string DumpRemote(string suffix)
         {
             var sb = new StringBuilder();
@@ -268,7 +249,6 @@ namespace ClimbTogether.Game.Players
             return "written " + file;
         }
 
-        /// <summary>Dumps the local hand rig (renderers, materials, layers, cameras, animator, cosmetics) to ct-logs/handsinfo.txt.</summary>
         public static string DumpLocalRig(string suffix = "")
         {
             var p = ENT_Player.playerObject;
@@ -359,7 +339,6 @@ namespace ClimbTogether.Game.Players
             return sb.ToString();
         }
 
-        /// <summary>Lists the hand cosmetics this machine knows (id, name, palette count).</summary>
         public static string ListSkins()
         {
             var sb = new StringBuilder();
@@ -369,7 +348,6 @@ namespace ClimbTogether.Game.Players
             return sb.ToString();
         }
 
-        /// <summary>Dev: put a hand cosmetic on the local hands (both, or hand 0/1) without touching the saved settings.</summary>
         public static string SetLocalSkin(string id, int palette, int hand)
         {
             var p = ENT_Player.playerObject;

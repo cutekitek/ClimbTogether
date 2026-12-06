@@ -5,12 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Events
 {
-    /// <summary>
-    /// JoinSync provider "events" (order 40). Host writes: cheat policy, running events (id, asset, elapsed, level,
-    /// trigger peer), Event_Cold blizzard, running Event_HerDomain countdowns, and the locator states set by events.
-    /// The joiner stashes the blob and applies it once the game scene is ready (also used by ct_resync: the client
-    /// first stops all its events, then restarts the host's set in progress, silently).
-    /// </summary>
     internal static class EventsJoinSync
     {
         private const byte Version = 1;
@@ -115,7 +109,6 @@ namespace ClimbTogether.Game.Events
             TryApply();
         }
 
-        /// <summary>Applies the stashed blob once the scene is ready (called from Read, JoinSync.Completed and Update).</summary>
         internal static void TryApply()
         {
             var s = _pending;

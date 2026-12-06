@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace ClimbTogether
 {
     [BepInPlugin(Guid, Name, Version)]
-    [BepInIncompatibility("shenxl.MultiPlayerMod")] // WhiteKnuckleTogether: patches the same systems; never load both
+    [BepInIncompatibility("shenxl.MultiPlayerMod")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "climbtogether.coop";
@@ -38,13 +38,12 @@ namespace ClimbTogether
                 CtLog.Info($"{Name} {Version} — game build {BuildInfo.GameMvid}, {msgs} message types, schema {MessageRegistry.SchemaHash():X8}");
 
                 Harmony = new Harmony(Guid);
-                NoLeaderboards.Apply(Harmony); // first and on its own: never upload a run played with this mod
+                NoLeaderboards.Apply(Harmony);
                 PatchVerifier.PatchAll(Harmony, typeof(Plugin).Assembly);
 
                 ModuleHost.Discover(typeof(Plugin).Assembly);
                 ModuleHost.InitAll();
 
-                // Runner lives on its own persistent object so it survives scene reloads (RestartScene reloads Game-Main).
                 var go = new GameObject("ClimbTogether.Runner");
                 DontDestroyOnLoad(go);
                 go.hideFlags = HideFlags.HideAndDontSave;
@@ -58,7 +57,6 @@ namespace ClimbTogether
         }
     }
 
-    /// <summary>Drives modules and the replicator from Unity's loop.</summary>
     internal sealed class Runner : MonoBehaviour
     {
         private void Update()
@@ -72,10 +70,8 @@ namespace ClimbTogether
         private void OnGUI() => ModuleHost.OnGUI();
     }
 
-    /// <summary>Version fingerprints exchanged in the handshake.</summary>
     public static class BuildInfo
     {
-        /// <summary>Assembly-CSharp MVID: changes with every game build.</summary>
         public static string GameMvid { get; private set; } = "unknown";
         public static string ModVersion => Plugin.Version;
 

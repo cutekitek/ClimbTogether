@@ -8,20 +8,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Dev tool (action <c>itemscan</c>): walks every level prefab in the asset databases (no instantiation) and
-    /// writes where items come from: Item_Objects placed in the prefab (with their UT_SpawnChance gates and
-    /// respawn limits) and every component field that references an item prefab or a spawn table with items.
-    /// Output: BepInEx/ct-logs/itemscan.txt. Used to find the guaranteed equipment spawns.
-    /// </summary>
     public static class PerPlayerItemsScan
     {
         private static readonly Dictionary<Type, FieldInfo[]> _fields = new Dictionary<Type, FieldInfo[]>();
 
-        /// <summary>
-        /// Dev (<c>compscan Type</c>): every level prefab and every chamber prefab (M_Chamber reached through a level's
-        /// UT_ChamberLoader) containing a component of that type name, with the path and the chamber loader.
-        /// </summary>
         public static string Components(string typeName)
         {
             var db = CL_AssetManager.GetFullCombinedAssetDatabase();
@@ -126,7 +116,6 @@ namespace ClimbTogether.Game.Interact
             return map;
         }
 
-        /// <summary>Region → subregion groups, start levels and transitions; subregion → start/end level ids.</summary>
         private static string RegionDump(WKAssetDatabase db)
         {
             var sb = new StringBuilder("\n==== regions ====\n");
@@ -217,7 +206,6 @@ namespace ClimbTogether.Game.Interact
             return _fields[t] = list.ToArray();
         }
 
-        /// <summary>Item prefabs referenced by a field value (prefab assets outside the level, spawn tables, nested lists).</summary>
         private static void Collect(object v, Transform root, List<string> found, int depth)
         {
             if (v == null || depth > 3) return;
@@ -256,7 +244,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Dev: where do the active world items around a point hang in the scene (path, components per node)?</summary>
         public static string Origins(Vector3 around, string fragment, float radius)
         {
             var sb = new StringBuilder();
@@ -292,7 +279,6 @@ namespace ClimbTogether.Game.Interact
             return true;
         }
 
-        /// <summary>UT_SpawnChance / flip markers on the object or its ancestors.</summary>
         private static string Gates(Transform t, Transform root)
         {
             var g = new List<string>();

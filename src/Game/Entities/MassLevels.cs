@@ -6,19 +6,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Level mass multipliers (<c>M_Level.massSpeedMult</c>, read by DEN_DeathFloor.Update for the level the chased
-    /// player is in) changed by world scripts through <c>M_Level.SetMassSpeedMult</c>.
-    /// <list type="bullet">
-    /// <item>Inside a player-location chain (e.g. M1_Intro_01 "Mass Stopper" enter 0 / exit 1, Silos safe room
-    /// "SafeRoomMassSpeedExit" → 1) the value is that player's own view of the level: the host keeps it per peer and
-    /// level and uses it while that peer is chased (a client forwards it with <see cref="MassLevelMultMsg"/>). Before,
-    /// the host's own exit trigger switched a safe room back to 1 for a teammate still standing in it, and a client's
-    /// exit never reached the host.</item>
-    /// <item>Anywhere else (button chains such as the Sink→Pipeworks "Button_Main_Seal" → 0, load states) it is a
-    /// session-wide change: the field is written on the host and older per-peer values of that level are dropped.</item>
-    /// </list>
-    /// </summary>
     public static class MassLevels
     {
         private static readonly Dictionary<(byte peer, ushort level), float> _over = new Dictionary<(byte, ushort), float>();
@@ -35,7 +22,6 @@ namespace ClimbTogether.Game.Entities
             if (rm != null) foreach (var k in rm) _over.Remove(k);
         }
 
-        /// <summary>M_Level.SetMassSpeedMult prefix. True = run vanilla (write the field).</summary>
         internal static bool BeforeSet(M_Level lvl, float f)
         {
             if (!Net.Active || lvl == null || float.IsNaN(f) || float.IsInfinity(f)) return true;
@@ -43,7 +29,6 @@ namespace ClimbTogether.Game.Entities
             bool location = !Net.Suppressed && MassGate.InLocation;
             if (Net.IsClient)
             {
-                // clients do not simulate the mass: the local field is irrelevant, the host needs this player's view
                 if (location && MassGate.LocationPeer == Net.LocalPeer && id != LevelSpace.NoLevel)
                 {
                     Forwarded++;
@@ -53,7 +38,7 @@ namespace ClimbTogether.Game.Entities
             }
             if (location)
             {
-                if (MassGate.LocationPeer != Net.LocalPeer) return false;   // proxy-fired trigger: the owner reports it
+                if (MassGate.LocationPeer != Net.LocalPeer) return false;
                 Set(Net.LocalPeer, id, f, lvl);
                 return false;
             }
@@ -83,8 +68,6 @@ namespace ClimbTogether.Game.Entities
             Set(ctx.Sender, m.Level, m.Value, t.GetComponent<M_Level>());
         }
 
-        /// <summary>Transpiled over <c>ldfld M_Level::massSpeedMult</c> in DEN_DeathFloor.Update (host): the chased
-        /// player's own value for that level if their location scripts changed it.</summary>
         public static float For(M_Level lvl)
         {
             if (lvl == null) return 1f;
@@ -99,7 +82,6 @@ namespace ClimbTogether.Game.Entities
         public static string Describe() => $"levelMult local {Local} session {Session} forwarded {Forwarded} overrides {_over.Count}";
     }
 
-    /// <summary>Client → host: a location script of this client's player set a level's mass multiplier.</summary>
     [NetMessage(MsgIds.WorldBase + 18, RateLimit = 10)]
     public struct MassLevelMultMsg : INetMessage
     {
@@ -114,10 +96,6 @@ namespace ClimbTogether.Game.Entities
         private static bool Prefix(M_Level __instance, float f) => MassLevels.BeforeSet(__instance, f);
     }
 
-    /// <summary>
-    /// Player-location scopes for <see cref="MassGate"/>: chains fired by one player's position. Priority.First so the
-    /// scope is open before other prefixes (Doors' zone gate) decide whether vanilla runs; the finalizer always closes it.
-    /// </summary>
     [HarmonyPatch(typeof(UT_TriggerZone), "OnTriggerEnter")]
     internal static class Patch_MassScope_TriggerEnter
     {

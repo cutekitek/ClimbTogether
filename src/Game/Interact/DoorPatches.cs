@@ -5,14 +5,11 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    // Every patch falls through to vanilla when !Net.Active (checked inside the helpers).
 
-    // ======================= doors =======================
 
     [HarmonyPatch(typeof(UT_Door), nameof(UT_Door.Initialize))]
     internal static class Patch_UT_Door_Initialize
     {
-        // Start-time Open()/Close() set up the prefab state on every peer: never blocked, never recorded.
         private static void Prefix() => Doors.EnterInit();
 
         private static Exception Finalizer(Exception __exception)
@@ -42,10 +39,7 @@ namespace ClimbTogether.Game.Interact
         private static void Postfix(UT_Door __instance) { if (Net.IsHost) Doors.AfterChange(__instance); }
     }
 
-    // ======================= gated player trigger zones =======================
 
-    /// <summary>Shared body of the zone enter / exit prefixes. State bit 1: a vanilla player-trigger chain runs (doors it
-    /// opens are requested from the host); bit 2: a <see cref="TriggerActor"/> scope was opened.</summary>
     internal static class ZonePatchHelper
     {
         public static bool Prefix(UT_TriggerZone zone, Collider other, bool enter, out int state)
@@ -59,7 +53,6 @@ namespace ClimbTogether.Game.Interact
                 state |= 1;
                 Doors.EnterPlayerTrigger();
                 if (TriggerActor.Push(TriggerActor.PeerOf(other), zone != null ? zone.transform : null)) state |= 2;
-                // a client's own entry into a zone whose chain the host must run too (proxies never fire level triggers)
                 try { ZoneRelay.BeforeVanilla(zone, other, enter); }
                 catch (Exception e) { CtLog.Debug("[ZoneRelay] report: " + e.Message); }
             }
@@ -88,7 +81,6 @@ namespace ClimbTogether.Game.Interact
         private static Exception Finalizer(int __state, Exception __exception) => ZonePatchHelper.Finalizer(__state, __exception);
     }
 
-    /// <summary>UT_PlayerTriggerRadius measures the local player only: its chains are the local player's.</summary>
     [HarmonyPatch(typeof(UT_PlayerTriggerRadius), "FixedUpdate")]
     internal static class Patch_UT_PlayerTriggerRadius_FixedUpdate
     {

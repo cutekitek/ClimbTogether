@@ -8,16 +8,6 @@ using UnityEngine.Events;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev-only search through the loaded game data (dev actions <c>findtext</c>, <c>leveldump</c>):
-    /// <list type="bullet">
-    /// <item><c>findtext FRAG</c>: every level prefab object, component string field, UnityEvent call / string argument and
-    /// ScriptableObject string field containing FRAG (case-insensitive) -> ct-logs/findtext.txt.</item>
-    /// <item><c>leveldump LEVEL [PATH]</c>: the full hierarchy of the first level prefab whose name contains LEVEL (or the
-    /// subtree whose path contains PATH): active flags, components and the persistent UnityEvent wiring of every
-    /// component -> ct-logs/leveldump-LEVEL.txt.</item>
-    /// </list>
-    /// </summary>
     internal static class LevelProbe
     {
         private const BindingFlags Inst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -93,7 +83,6 @@ namespace ClimbTogether.Dev
                             foreach (var o in list) { if (o is string ls && Has(ls, frag)) { sb.Append($"FIELD {where}.{f.Name}[{n}] = \"{ls}\"\n"); hits++; } if (++n > 200) break; }
                         }
                     }
-                // TextMeshPro / UI text without referencing the assemblies
                 var tp = c.GetType().GetProperty("text", BindingFlags.Instance | BindingFlags.Public);
                 if (tp != null && tp.PropertyType == typeof(string) && c is Component)
                 {
@@ -106,7 +95,6 @@ namespace ClimbTogether.Dev
             return hits;
         }
 
-        /// <summary>Dev: every serialized field of the ScriptableObjects whose name contains the fragment (lists by element name).</summary>
         public static string AssetDump(string frag)
         {
             var sb = new StringBuilder();
@@ -193,7 +181,6 @@ namespace ClimbTogether.Dev
             for (int i = 0; i < t.childCount; i++) DumpTree(sb, t.GetChild(i), root, depth + 1, pathFrag);
         }
 
-        /// <summary>Interesting scalar settings plus every persistent UnityEvent call of a component.</summary>
         internal static void DescribeComponent(StringBuilder sb, Component c, int depth)
         {
             try
@@ -233,7 +220,6 @@ namespace ClimbTogether.Dev
                                 }
                                 if (o.GetType().Assembly == typeof(M_Level).Assembly && !(o is UnityEngine.Object))
                                 {
-                                    // serializable game classes (attack definitions, hitbox events...): their scalar settings
                                     var el = new StringBuilder();
                                     foreach (var nf in o.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
                                     {
@@ -261,7 +247,6 @@ namespace ClimbTogether.Dev
             catch (Exception e) { sb.Append(' ', depth * 2 + 4).Append($"ERR {c.GetType().Name}: {e.Message}\n"); }
         }
 
-        /// <summary>Serialized plain game objects (attack / movement modules, nested settings): scalars, object refs, lists.</summary>
         private static void DescribePlain(StringBuilder sb, string label, object o, int depth, int level)
         {
             if (o == null || level > 2) return;
@@ -320,7 +305,6 @@ namespace ClimbTogether.Dev
             catch { return null; }
         }
 
-        /// <summary>"Target(Type).Method(arg)" for a persistent call.</summary>
         internal static string Call(UnityEventBase ev, int i)
         {
             var target = ev.GetPersistentTarget(i);
@@ -338,7 +322,7 @@ namespace ClimbTogether.Dev
                     if (args != null)
                     {
                         if (_fObj == null) { var at = args.GetType(); _fObj = AccessTools.Field(at, "m_ObjectArgument"); _fFloat = AccessTools.Field(at, "m_FloatArgument"); _fInt = AccessTools.Field(at, "m_IntArgument"); _fBool = AccessTools.Field(at, "m_BoolArgument"); _fString = AccessTools.Field(at, "m_StringArgument"); }
-                        switch (mode)   // PersistentListenerMode: 0 EventDefined, 1 Void, 2 Object, 3 Int, 4 Float, 5 String, 6 Bool
+                        switch (mode)
                         {
                             case 2: var o = _fObj?.GetValue(args) as UnityEngine.Object; arg = o != null ? o.name : "null"; break;
                             case 3: arg = _fInt?.GetValue(args)?.ToString(); break;

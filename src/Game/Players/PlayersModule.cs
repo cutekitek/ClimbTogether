@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    /// <summary>
-    /// Workstream D: players. PlayerRegistry maintenance (local + remotes), local pose/event sender, remote puppets
-    /// (RemoteAvatar) and AI stand-ins (RemotePlayerProxy), proxy → owner forwarding, co-op death/spectate/respawn
-    /// (DeathFlow, Spectator, Breakrooms), JoinSync provider "players" (order 15), nameplates + spectator HUD.
-    /// </summary>
     public sealed class PlayersModule : CtModule
     {
         public override string Name => "Players";
@@ -52,7 +47,7 @@ namespace ClimbTogether.Game.Players
                 w => { RosterEntry.WriteList(w, DeathFlow.BuildRoster()); HeldItems.WriteJoin(w); HandLook.WriteJoin(w); },
                 r => { DeathFlow.ApplyRoster(RosterEntry.ReadList(r)); HeldItems.ReadJoin(r); HandLook.ReadJoin(r); });
 
-            LocalPlayerSync.UpdateRegistry(); // the local entry exists in single player too
+            LocalPlayerSync.UpdateRegistry();
         }
 
         public override void OnSessionStarted()
@@ -73,7 +68,7 @@ namespace ClimbTogether.Game.Players
         {
             if (peer == null || peer.Id == Net.LocalPeer) return;
             RemotePlayers.GetOrAdd(peer.Id);
-            LocalPlayerSync.ForceResend(); // newcomer needs our held items + a keyframe now
+            LocalPlayerSync.ForceResend();
         }
 
         public override void OnPeerLeft(NetPeerInfo peer)
@@ -106,7 +101,7 @@ namespace ClimbTogether.Game.Players
         {
             if (!Net.Active)
             {
-                DeathFlow.TickLocal(); // resolves "session ended while dead" once Net.Active is false
+                DeathFlow.TickLocal();
                 return;
             }
             LocalPlayerSync.TickSend();
@@ -114,14 +109,13 @@ namespace ClimbTogether.Game.Players
             Spectator.LateUpdate();
         }
 
-        // ---------------- IMGUI: nameplates + spectator HUD ----------------
 
         private float _plateScale;
 
         public override void OnGUI()
         {
             if (!Net.Active || ENT_Player.playerObject == null) return;
-            float ui = Mathf.Max(1f, Screen.height / 1080f); // fixed pixel sizes were unreadable at 4K
+            float ui = Mathf.Max(1f, Screen.height / 1080f);
             if (_plate == null || _plateScale != ui)
             {
                 _plateScale = ui;
@@ -169,7 +163,6 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    /// <summary>Debug surface for the UI / DevModule self-test.</summary>
     public static class PlayersDebug
     {
         public static string Describe()

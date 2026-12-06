@@ -3,24 +3,12 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    /// <summary>
-    /// Sender side of object-granularity delta replication towards ONE receiver.
-    /// <list type="bullet">
-    /// <item>Every unreliable packet gets a sequence number; the objects (key + exact bytes) it carried are remembered
-    /// in a 256-slot ring until the packet is acknowledged or its slot is reused (= lost).</item>
-    /// <item>When an ack arrives, each object in the acked packet is promoted to the receiver's "acknowledged
-    /// baseline" if that packet is newer than the current baseline.</item>
-    /// <item><see cref="IsUpToDate"/> = the current bytes equal the acknowledged baseline, so nothing needs sending.</item>
-    /// </list>
-    /// Only keys that were sent at least once (or given a baseline) are tracked; <see cref="Remove"/> drops a key for
-    /// good (late acks do not resurrect it). Pure C#: unit tested.
-    /// </summary>
     public sealed class DeltaChannel<TKey>
     {
         private sealed class Baseline
         {
-            public byte[] Data;   // null = receiver has nothing we can rely on
-            public ushort Seq;    // packet sequence the Data came from (wrap-aware)
+            public byte[] Data;
+            public ushort Seq;
             public bool HasSeq;
         }
 
@@ -42,16 +30,12 @@ namespace ClimbTogether.Networking
 
         public DeltaChannel() { for (int i = 0; i < RingSize; i++) _ring[i] = new Slot(); }
 
-        /// <summary>Sequence the next packet will get.</summary>
         public ushort NextSeq => _nextSeq;
-        /// <summary>Packets sent and not yet acked or lost.</summary>
         public int InFlight { get; private set; }
         public long PacketsAcked { get; private set; }
-        /// <summary>Packets whose ring slot was reused before an ack came (treated as lost).</summary>
         public long PacketsLost { get; private set; }
         public int TrackedKeys => _baselines.Count;
 
-        /// <summary>True when <paramref name="current"/> equals what the receiver acknowledged for this key.</summary>
         public bool IsUpToDate(TKey key, byte[] current)
         {
             if (current == null) return true;
@@ -65,7 +49,6 @@ namespace ClimbTogether.Networking
             data = b.Data; return true;
         }
 
-        /// <summary>Opens a new packet and returns its sequence.</summary>
         public ushort BeginPacket()
         {
             if (_open != null) EndPacket();
@@ -79,7 +62,6 @@ namespace ClimbTogether.Networking
             return _nextSeq++;
         }
 
-        /// <summary>Records that the open packet carries <paramref name="data"/> for <paramref name="key"/>. The array must not be mutated afterwards.</summary>
         public void Add(TKey key, byte[] data)
         {
             if (_open == null) throw new InvalidOperationException("BeginPacket first");
@@ -94,7 +76,6 @@ namespace ClimbTogether.Networking
             _open = null;
         }
 
-        /// <summary>Processes an ack (newest sequence + 32-bit history). Returns the number of objects promoted.</summary>
         public int OnAck(ushort latest, uint mask)
         {
             int n = Promote(latest);
@@ -110,8 +91,8 @@ namespace ClimbTogether.Networking
             int n = 0;
             foreach (var it in slot.Items)
             {
-                if (!_baselines.TryGetValue(it.Key, out var b)) continue; // removed meanwhile
-                if (b.HasSeq && !SeqMath.Newer(seq, b.Seq)) continue;      // an even newer packet was already acked
+                if (!_baselines.TryGetValue(it.Key, out var b)) continue;
+                if (b.HasSeq && !SeqMath.Newer(seq, b.Seq)) continue;
                 b.Data = it.Data; b.Seq = seq; b.HasSeq = true;
                 n++;
             }
@@ -120,27 +101,20 @@ namespace ClimbTogether.Networking
             return n;
         }
 
-        /// <summary>
-        /// Declares that the receiver has <paramref name="data"/> (it was delivered reliably, e.g. join sync).
-        /// Acks of packets sent before this call can no longer override it.
-        /// </summary>
         public void SetBaseline(TKey key, byte[] data)
         {
             if (!_baselines.TryGetValue(key, out var b)) _baselines[key] = b = new Baseline();
             b.Data = data; b.Seq = (ushort)(_nextSeq - 1); b.HasSeq = true;
         }
 
-        /// <summary>Forces a full resend of <paramref name="key"/>: forgets the baseline and ignores acks of packets already in flight.</summary>
         public void Forget(TKey key)
         {
             if (!_baselines.TryGetValue(key, out var b)) return;
             b.Data = null; b.Seq = (ushort)(_nextSeq - 1); b.HasSeq = true;
         }
 
-        /// <summary>Stops tracking <paramref name="key"/> (object unregistered).</summary>
         public void Remove(TKey key) => _baselines.Remove(key);
 
-        /// <summary>Drops every baseline and in-flight record but keeps the sequence counter (the receiver's ack window stays valid).</summary>
         public void ResetBaselines()
         {
             _baselines.Clear();

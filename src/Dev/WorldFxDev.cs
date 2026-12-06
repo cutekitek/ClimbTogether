@@ -8,15 +8,10 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>Dev actions for scripted world effects (Deadman's Handle nuke etc.): <c>firezone</c>, <c>fxstate</c>, <c>prefabdump</c>.</summary>
     internal static class WorldFxDev
     {
         private static readonly MethodInfo ZoneEnter = AccessTools.Method(typeof(UT_TriggerZone), "OnTriggerEnter");
 
-        /// <summary>
-        /// firezone NAME... [peer]: run the nearest active UT_TriggerZone whose name contains NAME as if that player's
-        /// body entered it (the local player, or the proxy of a remote peer, exactly as physics would call it).
-        /// </summary>
         public static string FireZone(ENT_Player player, string[] parts)
         {
             int last = parts.Length;
@@ -70,7 +65,7 @@ namespace ClimbTogether.Dev
                         foreach (var f in e.Value.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                             if (f.FieldType == typeof(float)) vals.Append(f.Name).Append('=').Append(((float)f.GetValue(e.Value)).ToString("0.00")).Append(',');
                         string a = img != null ? img.color.a.ToString("0.00") : "?";
-                        if (vals.ToString().Contains("=0.00,") && a == "0.00" && vals.ToString().IndexOf("=1", StringComparison.Ordinal) < 0) continue; // idle
+                        if (vals.ToString().Contains("=0.00,") && a == "0.00" && vals.ToString().IndexOf("=1", StringComparison.Ordinal) < 0) continue;
                         sb.Append($" {e.Key}[a={a} {vals}]");
                     }
                 }

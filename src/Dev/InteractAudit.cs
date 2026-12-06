@@ -9,16 +9,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev action <c>interactaudit</c>: every interactive MonoBehaviour type of the game (anything a player can use, grab,
-    /// press, ride, carry, break, open or trigger) with where it occurs: level prefabs (395, by level), the asset
-    /// database (entity / item prefabs and every other prefab list), gamemode objects, and the scene that is loaded now
-    /// (e.g. the Developer Playground MX_Playground). Written to ct-logs/interactaudit.tsv (one row per type) and
-    /// ct-logs/interactaudit-levels.txt (type -> levels). The sync owner per type is filled in docs/analysis/09.
-    /// </summary>
     internal static class InteractAudit
     {
-        /// <summary>UT_* / misc types that a player uses or that react to players (from the decompiler inventory).</summary>
         private static readonly HashSet<string> Extra = new HashSet<string>
         {
             "UT_TriggerZone", "UT_PlayerTriggerRadius", "UT_EventZone", "UT_HandTrigger", "UT_HandDetectionZone", "UT_LookTrigger",
@@ -67,18 +59,13 @@ namespace ClimbTogether.Dev
         private static bool Selected(Type t)
         {
             if (t == null || t.IsAbstract || !typeof(MonoBehaviour).IsAssignableFrom(t)) return false;
-            if (typeof(AIGameEntity).IsAssignableFrom(t) && !t.Name.StartsWith("ENV_")) return false;   // denizens: 0.3.4 entity audit
+            if (typeof(AIGameEntity).IsAssignableFrom(t) && !t.Name.StartsWith("ENV_")) return false;
             if (typeof(Clickable).IsAssignableFrom(t) || typeof(Activatable).IsAssignableFrom(t) || typeof(SaveableObject).IsAssignableFrom(t)) return true;
             if (typeof(CL_Handhold).IsAssignableFrom(t) || typeof(Item_Object).IsAssignableFrom(t)) return true;
             if (t.Name.StartsWith("ENV_") || t.Name.StartsWith("VEH_")) return true;
             return Extra.Contains(t.Name);
         }
 
-        /// <summary>
-        /// Dev <c>eventtargets Type[,Type...]</c>: for every instance of these component types in all level prefabs, the
-        /// persistent UnityEvent calls (target type.method), aggregated with counts and example levels ->
-        /// ct-logs/eventtargets.txt. Shows what a device's chain does across the whole game.
-        /// </summary>
         public static string EventTargets(string typeList)
         {
             var names = new HashSet<string>(typeList.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));

@@ -6,30 +6,14 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// ENV_Rope swinging. The rope's verlet nodes are simulated locally on every peer from the root and the end
-    /// weight (ENV_Rope.target Rigidbody); only the end weight is replicated.
-    /// <list type="bullet">
-    /// <item>Holder = the last player who grabbed one of the rope's CL_Handhold_Rope segments (host arbitrates;
-    /// grabs are applied optimistically). The holder simulates the weight with its own swing input and streams its
-    /// pose/velocity relative to the rope root (~15 Hz, unreliable; floating-origin independent).</item>
-    /// <item>Everyone else drives the weight from the latest sample in ENV_Rope.FixedUpdate (prefix), so the rope
-    /// and the remote avatar's hands swing together. With nobody holding it, each peer lets it settle locally.</item>
-    /// <item>The game has no rope cut / re-anchor (ENV_Rope has no such state in this build), so attach/detach is
-    /// the only authoritative state. It is transient and not part of the join ledger.</item>
-    /// </list>
-    /// </summary>
     public static class Ropes
     {
         internal static readonly AccessTools.FieldRef<CL_Handhold_Rope, ENV_Rope> RopeOf = AccessTools.FieldRefAccess<CL_Handhold_Rope, ENV_Rope>("rope");
 
         private sealed class Remote { public byte Peer; public Vector3 LocalPos; public Vector3 Vel; public float Time; public bool Has; }
 
-        /// <summary>Ropes the local player holds (id, its segments).</summary>
         private static readonly Dictionary<ENV_Rope, (NetId id, CL_Handhold_Rope[] segs)> _mine = new Dictionary<ENV_Rope, (NetId, CL_Handhold_Rope[])>();
-        /// <summary>Ropes held by another peer, driven from samples.</summary>
         private static readonly Dictionary<ENV_Rope, Remote> _remote = new Dictionary<ENV_Rope, Remote>();
-        /// <summary>Host: rope id → holding peer.</summary>
         private static readonly Dictionary<NetId, byte> _holders = new Dictionary<NetId, byte>();
         private static float _nextSample;
 
@@ -58,9 +42,7 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ---------------- local grab / release ----------------
 
-        /// <summary>CL_Handhold_Rope.Interact postfix (only the local player's hands call it).</summary>
         internal static void AfterGrab(CL_Handhold_Rope seg)
         {
             if (!Net.Active || Net.Suppressed || seg == null) return;
@@ -68,7 +50,7 @@ namespace ClimbTogether.Game.Interact
             if (rope == null || _mine.ContainsKey(rope) || !StaticIds.TryGet(rope.transform, out var id)) return;
             var segs = rope.meshRoot != null ? rope.meshRoot.GetComponentsInChildren<CL_Handhold_Rope>(true) : new[] { seg };
             _mine[rope] = (id, segs);
-            _remote.Remove(rope);            // we drive it now
+            _remote.Remove(rope);
             Grabs++;
             if (Net.IsHost)
             {
@@ -119,7 +101,6 @@ namespace ClimbTogether.Game.Interact
             return false;
         }
 
-        // ---------------- network ----------------
 
         private static void OnHold(RopeHold m, MessageContext ctx)
         {
@@ -132,7 +113,7 @@ namespace ClimbTogether.Game.Interact
                 {
                     if (!InteractScope.InRange(ctx.Sender, r.transform.position, 40f)) return;
                     _holders[m.Id] = ctx.Sender;
-                    _mine.Remove(r);                     // the newest grabber drives the weight
+                    _mine.Remove(r);
                     SetRemote(r, ctx.Sender);
                     Net.Send(new RopeHold { Id = m.Id, Held = true, Peer = ctx.Sender }, Target.Others);
                 }
@@ -150,7 +131,7 @@ namespace ClimbTogether.Game.Interact
             if (rope == null) return;
             if (!m.Held || m.Peer == NetConst.InvalidPeer) { _remote.Remove(rope); return; }
             if (m.Peer == Net.LocalPeer) { _remote.Remove(rope); return; }
-            _mine.Remove(rope);                          // someone grabbed after us: they drive it, we just hang on
+            _mine.Remove(rope);
             SetRemote(rope, m.Peer);
         }
 
@@ -179,12 +160,11 @@ namespace ClimbTogether.Game.Interact
 
         private static bool Finite(Vector3 v) => !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
 
-        /// <summary>ENV_Rope.FixedUpdate prefix: pull the end weight of a remotely held rope to the holder's pose.</summary>
         internal static void BeforeRopeFixedUpdate(ENV_Rope rope)
         {
             if (_remote.Count == 0 || !_remote.TryGetValue(rope, out var s) || !s.Has) return;
             float age = Time.time - s.Time;
-            if (age > 1f) return;                               // stale: simulate locally
+            if (age > 1f) return;
             var rb = rope.GetTargetRigidbody();
             if (rb == null) return;
             var vel = rope.transform.TransformVector(s.Vel);

@@ -5,31 +5,13 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// The Nest mother (<c>DEN_Mother</c>, I4 prison <c>Campaign_Interlude_Abyss_To_Nest_01_Prison</c>).
-    /// <para>She is a grub trader, not a fighter: no spawns, no health (Damage always returns false, Kill only enrages
-    /// her). Her only attack is the "crush": <c>Enrage(crush)</c> → angerEvent (psychic look-at, the hot zone lever's
-    /// branch generator off), 6 s later the "Crush" animation, whose event calls <c>KillPlayer()</c> →
-    /// <c>ENT_Player.GetPlayer().Kill("mother")</c>. She is a per-peer local scare (EntityFamily.LocalScare): every machine
-    /// runs its own copy against its own player, the level's UnityEvents drive her focus, and trades are per player.</para>
-    /// <para>Desync: her anger was per machine. A client who hit her three times, killed a grub near her or ate one
-    /// enraged only its own copy (she stayed calm and kept trading for everyone else). Worse, a grub a client killed
-    /// dies on the host (DamageRequest), whose <c>DEN_SlugGrub.Kill</c> enraged the HOST's copy, which then crushed the
-    /// host player for the client's deed.</para>
-    /// <para>Fix: anger is shared. Whoever's copy becomes angry announces it (<see cref="MotherAngerMsg"/>, with the
-    /// offender: the local player, or the player whose hit killed the grub) and every other peer enrages its copy the
-    /// same way (vanilla Enrage, so the angry pose / crush animation play everywhere). The crush's
-    /// <c>KillPlayer</c> only kills the offender (on the offender's own machine), never the bystanders.</para>
-    /// </summary>
     public static class MotherSync
     {
         public static int Sent, Applied, Ignored, CrushSkipped, CrushApplied;
         public static bool Disabled;
 
-        /// <summary>Player whose deed enraged the mother (InvalidPeer: none / unknown, vanilla kill).</summary>
         private static byte _offender = NetConst.InvalidPeer;
         [ThreadStatic] private static bool _applying;
-        /// <summary>Set while DEN_SlugGrub.Kill runs: the player whose hit killed the grub.</summary>
         [ThreadStatic] private static byte _grubKiller;
         [ThreadStatic] private static bool _inGrubKill;
 
@@ -51,7 +33,6 @@ namespace ClimbTogether.Game.Entities
 
         internal static void AfterGrubKill() { _inGrubKill = false; _grubKiller = NetConst.InvalidPeer; }
 
-        /// <summary>DEN_Mother.Enrage postfix: she just became angry here.</summary>
         internal static void OnEnraged(DEN_Mother m, bool crush)
         {
             if (!Net.Active || Disabled || _applying) return;
@@ -81,7 +62,6 @@ namespace ClimbTogether.Game.Entities
                 mother.Enrage(m.Crush);
                 if (!mother.angry)
                 {
-                    // her copy here was still focused / not angerable (level events differ per player): same end state
                     mother.EndFocus();
                     bool could = mother.canAnger;
                     mother.canAnger = true;
@@ -94,7 +74,6 @@ namespace ClimbTogether.Game.Entities
             CtLog.Info($"[Entities] mother enraged by #{m.Offender} on #{ctx.Sender} (crush={m.Crush}): angry here too = {mother.angry}");
         }
 
-        /// <summary>DEN_Mother.KillPlayer prefix (the crush animation event): only the offender dies.</summary>
         internal static bool AllowCrush()
         {
             if (!Net.Active || Disabled || _offender == NetConst.InvalidPeer || _offender == Net.LocalPeer)

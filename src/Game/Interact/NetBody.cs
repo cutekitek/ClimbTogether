@@ -3,25 +3,18 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    /// <summary>
-    /// Replicated physics object (CL_Prop, Item_Object, VEH_Driveable). The authority simulates; everyone else keeps
-    /// the rigidbody kinematic and follows interpolated snapshots. Authority moves to a peer that grabs it (or drives
-    /// it) and returns to the host once it is released and has settled.
-    /// </summary>
     public class NetBody : NetObject
     {
         public Rigidbody Rigid;
         public CL_Prop Prop;
 
-        /// <summary>A local hand (or the local driver) is holding it.</summary>
         public bool HeldLocally;
-        /// <summary>Local grab sent an authority request; simulate locally until answered (max ~1.5 s).</summary>
         public bool AuthorityPending;
         private float _pendingSince;
 
         private float _settle;
         private float _ownedSince;
-        private bool _forced;           // we forced kinematic (non-authority)
+        private bool _forced;
         private bool _kinBeforeForce;
 
         protected struct BodyState { public ushort Level; public Vector3 Local; public Quaternion Rot; }
@@ -57,7 +50,6 @@ namespace ClimbTogether.Game.Interact
             AuthorityPending = false;
         }
 
-        // ---------------- authority side ----------------
 
         protected virtual void WriteFlags(BitWriter w) { }
         protected virtual void ReadFlags(BitReader r) { }
@@ -84,7 +76,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        // ---------------- receiving side ----------------
 
         public override void ReadState(BitReader r, double time)
         {
@@ -110,13 +101,8 @@ namespace ClimbTogether.Game.Interact
             _buf.Push(time, new BodyState { Level = level, Local = local, Rot = rot });
         }
 
-        /// <summary>Subclasses: ignore incoming state (e.g. item locally picked up, waiting for the host).</summary>
         protected virtual bool IgnoreState() => false;
 
-        /// <summary>
-        /// Subclasses: the object is not a world object here right now (an item in the local inventory): replication must
-        /// not move it, toggle it or touch its rigidbody (see <see cref="NetItem"/>).
-        /// </summary>
         protected virtual bool Detached => false;
 
         protected virtual void Update()
@@ -131,11 +117,11 @@ namespace ClimbTogether.Game.Interact
             }
             if (AuthorityPending)
             {
-                if (Time.time - _pendingSince < 1.5f) return;   // simulate locally while the request is in flight
-                AuthorityPending = false;                        // denied / lost: fall back to following the host
+                if (Time.time - _pendingSince < 1.5f) return;
+                AuthorityPending = false;
             }
             if (!_forced) ForceKinematic();
-            else if (Rigid != null && !Rigid.isKinematic) Rigid.isKinematic = true;   // game code re-enabled physics
+            else if (Rigid != null && !Rigid.isKinematic) Rigid.isKinematic = true;
             if (_buf != null && _buf.SampleNow(out var s) && LevelSpace.TryToWorld(s.Level, s.Local, out var world))
             {
                 var rot = LevelSpace.RotToWorld(s.Level, s.Rot);
@@ -156,7 +142,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        /// <summary>Local player grabbed it: ask for authority and simulate optimistically meanwhile.</summary>
         public void OnLocalGrab()
         {
             HeldLocally = true;
@@ -203,7 +188,6 @@ namespace ClimbTogether.Game.Interact
         private void ReleaseKinematic()
         {
             if (Rigid == null || !_forced) return;
-            // an item in the local inventory stays kinematic (vanilla bag items are; a dynamic one falls out of the bag)
             Rigid.isKinematic = (Prop != null && Prop.stuck) || _kinBeforeForce || Detached;
             _forced = false;
         }
@@ -212,7 +196,6 @@ namespace ClimbTogether.Game.Interact
 
         protected override void OnDestroy()
         {
-            // Host: a registered runtime object vanished (e.g. destroyed by a device) → drop it everywhere.
             if (Net.IsHost && IsRegistered && Id.IsDynamic && Time.frameCount - InteractScope.LastLevelForgetFrame > 2
                 && gameObject.scene.isLoaded)
             {
@@ -224,14 +207,11 @@ namespace ClimbTogether.Game.Interact
         public string Describe() => $"{name} {Id} auth={Authority} held={HeldLocally} pend={AuthorityPending} kinForced={_forced}";
     }
 
-    /// <summary>Replicated world item (Item_Object, usually also a CL_Prop).</summary>
     public sealed class NetItem : NetBody
     {
         public Item_Object ItemObject;
-        /// <summary>The local player picked it up and we wait for the host's verdict.</summary>
         public bool LocallyTaken;
         public float TakenAt;
-        /// <summary>Created/announced by this machine for a local action (drop); adoption leaves it alone.</summary>
         public bool LocalOrigin;
 
         public override void Setup()
@@ -240,27 +220,16 @@ namespace ClimbTogether.Game.Interact
             if (ItemObject == null) ItemObject = GetComponent<Item_Object>();
         }
 
-        /// <summary>The item is in the local player's inventory (hand, bag or pouch).</summary>
         public bool InLocalInventory => ItemObject != null && ItemObject.itemData != null && ItemObject.itemData.inventory != null;
 
-        /// <summary>
-        /// A pending pickup or an item in the local inventory is not a world object here. In the bag the world object IS
-        /// the bag visual (Inventory.AddItemToInventoryScreen re-parents Item.dropObject under Inventory.itemRoot, layer
-        /// "Inventory"): following the host's last world pose would pin it to the pickup spot, where only the inventory
-        /// view draws it (play-test: "only visible when I open the inventory and look at the spot I picked it up from").
-        /// </summary>
         protected override bool Detached => Items.FixesOn && (LocallyTaken || InLocalInventory);
 
         protected override bool IgnoreState() => LocallyTaken || Detached;
 
-        /// <summary>Stale registrations of items in the local inventory that were dropped.</summary>
         public static int StaleUnregistered;
 
         protected override void Update()
         {
-            // An item that is ours (in the local inventory, no pickup pending) must not stay replicated: the host
-            // already counts it as taken, and a registration that survived (or came back) would keep feeding it world
-            // state. Drop it here (OnNetUnregistered keeps it kinematic).
             if (Items.FixesOn && Net.Active && IsRegistered && !LocallyTaken && InLocalInventory && !HasAuthority)
             {
                 StaleUnregistered++;
@@ -271,7 +240,6 @@ namespace ClimbTogether.Game.Interact
             base.Update();
         }
 
-        // 'unpurchased' (shop item not yet bought) is world state changed by the host's barterer.
         protected override void WriteFlags(BitWriter w)
         {
             bool unpurchased = ItemObject != null && ItemObject.itemData != null && ItemObject.itemData.HasTag("unpurchased");
@@ -293,7 +261,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    /// <summary>Id-only replicated object (placed pitons): no state, used so events can address it.</summary>
     public sealed class NetAnchor : NetObject
     {
         public override bool ReliableState => true;

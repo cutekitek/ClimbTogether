@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Events
 {
-    /// <summary>
-    /// Workstream G: session events (host-rolled, replicated), event world controllers, announcements and console.
-    /// See README.md in this folder for the module classification and hook list.
-    /// </summary>
     public sealed class EventsModule : CtModule
     {
         public override string Name => "Events";
@@ -77,8 +73,6 @@ namespace ClimbTogether.Game.Events
 
         public override void OnSceneLoaded(string sceneName)
         {
-            // Scene reload resets CL_EventManager statics (its Start) – drop all per-run bookkeeping with it.
-            // Host messages / the join blob that arrived while loading are kept (applied once the scene is ready).
             ResetRun(sceneOnly: true);
             EventsRuntime.ClearCaches();
         }
@@ -90,7 +84,6 @@ namespace ClimbTogether.Game.Events
             {
                 var pol = EventsConsole.CurrentPolicy();
                 _lastAllow = pol.AllowClientCheats; _lastGamemode = pol.GamemodeAllowsCheats;
-                // Events already running in the host's world when the session opens are part of the join blob.
                 if (EventsRuntime.LiveDict != null)
                     foreach (var kv in EventsRuntime.LiveDict)
                         if (kv.Value != null && !EventsRuntime.Live.ContainsKey(kv.Key))
@@ -131,7 +124,6 @@ namespace ClimbTogether.Game.Events
         }
     }
 
-    /// <summary>Debug surface (picked up by the Dev self-test).</summary>
     public static class EventsDebug
     {
         public static string Describe()

@@ -2,13 +2,6 @@ using UnityEngine;
 
 namespace ClimbTogether.UI
 {
-    /// <summary>
-    /// The KEY BINDINGS tab of the multiplayer window (<see cref="MultiplayerMenu"/>): one row per action of
-    /// <see cref="KeyBinds"/> with its name, its key slots and a Default button. Click a slot, then press a key or mouse
-    /// button (Esc cancels); "x" unbinds a slot; "Default" resets the row; RESET ALL resets every key. While a slot waits,
-    /// every other control is disabled, so the click that is captured can't also press a button of the window.
-    /// Conflicts with other mod keys and the game's own bindings are shown under the row.
-    /// </summary>
     internal static class KeyBindsTab
     {
         private static Vector2 _scroll;
@@ -57,7 +50,7 @@ namespace ClimbTogether.UI
             GUILayout.Label(new GUIContent(a.Label, a.Help), UiStyle.Label, GUILayout.Width(200));
             for (int i = 0; i < 3; i++)
             {
-                if (i >= a.SlotCount) { GUILayout.Space(156); continue; }   // slot button + x + gaps (with button margins)
+                if (i >= a.SlotCount) { GUILayout.Space(156); continue; }
                 bool mine = capturing && KeyBinds.CaptureAction == a && KeyBinds.CaptureSlot == i;
                 var key = a.Get(i);
                 GUI.enabled = !capturing || mine;
@@ -82,7 +75,6 @@ namespace ClimbTogether.UI
             GUI.enabled = true;
             GUILayout.EndHorizontal();
 
-            // warnings: other mod actions with the same key, the game's own bindings
             var sb = new System.Text.StringBuilder();
             for (int i = 0; i < a.SlotCount; i++)
             {

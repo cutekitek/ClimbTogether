@@ -5,14 +5,8 @@ using UnityEngine;
 
 namespace ClimbTogether.Dev
 {
-    /// <summary>
-    /// Dev helpers for the Endless Abyss fixes (door closers, start, skyboxes): trigger zone probing and teleports into
-    /// zones. Dev actions <c>tpzone</c>, <c>zones</c>, <c>skyboxes</c>, <c>doorclosers</c> (see DevModule).
-    /// </summary>
     internal static class AbyssDev
     {
-        /// <summary>Teleport onto the floor of the nearest active trigger zone whose name contains the fragment (bottom
-        /// centre of its collider bounds, shifted by fz metres along the zone's forward axis).</summary>
         public static string TeleportIntoZone(ENT_Player player, string frag, float fz)
         {
             UT_TriggerZone best = null; float bd = float.MaxValue;
@@ -32,7 +26,6 @@ namespace ClimbTogether.Dev
             return $"teleported into zone '{best.name}' at {dest} (bounds {(col != null ? col.bounds.ToString() : "-")}, level {LevelSpace.LevelOf(best.transform)})";
         }
 
-        /// <summary>Active player trigger zones within r metres: bounds, run-once state and whether Doors gates them.</summary>
         public static string Zones(Vector3 from, float r)
         {
             var sb = new StringBuilder();
@@ -64,7 +57,6 @@ namespace ClimbTogether.Dev
 
         private static Vector3? _lookedAt;
 
-        /// <summary>Teleport to the entrance of the first loaded level whose name contains the fragment, fwd metres in.</summary>
         public static string TeleportToEntrance(ENT_Player player, string frag, float fwd)
         {
             var wl = WorldLoader.instance;
@@ -87,8 +79,6 @@ namespace ClimbTogether.Dev
             return "no level matching " + frag;
         }
 
-        /// <summary>Turn toward the nearest object (any, inactive included) whose name contains the fragment, and remember
-        /// that spot for <see cref="LookBack"/>.</summary>
         public static string LookAtNamed(ENT_Player player, string frag)
         {
             Transform best = null; float bd = float.MaxValue;
@@ -117,7 +107,6 @@ namespace ClimbTogether.Dev
             player.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z)).eulerAngles.y, 0f));
         }
 
-        /// <summary>Components of a type (by name): position, hierarchy root, level.</summary>
         public static string Components(string typeName)
         {
             var sb = new StringBuilder();
@@ -133,7 +122,6 @@ namespace ClimbTogether.Dev
             return $"{n} {typeName}" + sb;
         }
 
-        /// <summary>Warp fissures (Endless Abyss start): state and open amount; console cheat flag (blocks OpenFissure).</summary>
         public static string Fissures()
         {
             var sb = new StringBuilder($"hasCheated={CommandConsole.hasCheated} ");
@@ -142,7 +130,6 @@ namespace ClimbTogether.Dev
             return sb.ToString();
         }
 
-        /// <summary>WorldLoader skyboxes (UT_Skybox objects re-parented under WORLD-NullParent).</summary>
         public static string Skyboxes()
         {
             var sb = new StringBuilder();

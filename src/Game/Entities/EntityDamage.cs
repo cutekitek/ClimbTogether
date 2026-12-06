@@ -9,29 +9,12 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    /// <summary>
-    /// Host-authoritative entity health.
-    /// <list type="bullet">
-    /// <item>Non-authority: <c>GameEntity.Damage</c> / <c>ENT_Hitbox.Damage</c> on a puppet never applies. If the hit came
-    /// from the local player it becomes a <see cref="DamageRequestMsg"/> to the entity's authority (hitbox index kept so
-    /// armor / independent hitbox health apply on the authority). Fire ticks, traps, drowning etc. are ignored on puppets
-    /// (the authority's own copy experiences them).</item>
-    /// <item>Authority: validates the request (entity exists and alive, attacker's player within reach) and applies it
-    /// through the real Damage path; deaths are broadcast by the Kill postfix.</item>
-    /// <item><c>Kill</c> on a puppet only runs when replaying the authority's <see cref="EntityKilledMsg"/>.</item>
-    /// </list>
-    /// Player damage caused by entities is NOT handled here: the host's AI hits the remote player's proxy and WS-D
-    /// forwards it to the victim, who applies it once (we never touch ENT_Player.Damage).
-    /// </summary>
     public static class EntityKills
     {
-        /// <summary>Max distance between the attacker's player and the entity for a DamageRequest to be accepted.</summary>
         public const float MaxHitDistance = 90f;
 
-        /// <summary>Static entities killed this run (NetId values), replayed to joiners.</summary>
         public static readonly HashSet<uint> StaticKillLedger = new HashSet<uint>();
 
-        /// <summary>Ledger entries received at join for levels not indexed yet.</summary>
         internal static readonly HashSet<uint> PendingLedger = new HashSet<uint>();
 
         [ThreadStatic] internal static bool ApplyingRemote;
@@ -40,7 +23,6 @@ namespace ClimbTogether.Game.Entities
 
         internal static readonly Dictionary<EntityNet, float> _hurtThrottle = new Dictionary<EntityNet, float>();
 
-        /// <summary>Entities whose GameEntity.Start ran (via CL_GameManager.gameEntityOnStart, EntitiesModule).</summary>
         private static readonly HashSet<int> _started = new HashSet<int>();
         private sealed class Deferred { public string Type; public byte Killer; public float Since; public int ActiveTicks; }
         private static readonly Dictionary<EntityNet, Deferred> _deferred = new Dictionary<EntityNet, Deferred>();
@@ -48,13 +30,9 @@ namespace ClimbTogether.Game.Entities
 
         internal static void MarkStarted(GameEntity e) { if (e != null) _started.Add(e.GetInstanceID()); }
 
-        /// <summary>A remote kill for an entity whose Start has not run yet (level just built, a joiner's ledger replay) waits:
-        /// vanilla Kill overrides use fields set in Start (DEN_Barnacle: clipHandler, tongueInterface) and threw halfway
-        /// through, after dead was already set (no tongue kill, no death animation).</summary>
         public static void ApplyRemoteKill(EntityNet net, string type, byte killer)
         {
             if (net == null || net.Entity == null || net.Entity.dead) return;
-            // a denizen item the local player carries (hand / bag) is theirs: a remote / replayed kill never reaches it
             if (Interact.Items.FixesOn && Interact.Items.IsInLocalInventory(net.Entity.gameObject)) { Interact.Items.ResyncKept++; return; }
             if (!_started.Contains(net.Entity.GetInstanceID()))
             {
@@ -68,8 +46,6 @@ namespace ClimbTogether.Game.Entities
             KillNow(net, type, killer);
         }
 
-        /// <summary>Runs deferred kills once the entity started, or has been active for two ticks (Start always runs before
-        /// an enabled object's first Update), or after 30 s.</summary>
         internal static void TickDeferred()
         {
             if (_deferred.Count == 0) return;
@@ -112,7 +88,7 @@ namespace ClimbTogether.Game.Entities
             var net = EntityNet.Resolve(m.Id);
             if (net == null)
             {
-                if (m.Id.IsStatic) PendingLedger.Add(m.Id.Value); // level not loaded here yet
+                if (m.Id.IsStatic) PendingLedger.Add(m.Id.Value);
                 return;
             }
             if (ctx.Sender != net.WireAuthority && ctx.Sender != net.Authority && !ctx.FromHost) return;
@@ -166,17 +142,15 @@ namespace ClimbTogether.Game.Entities
             return (short)i;
         }
 
-        /// <summary>Non-authority: forward the local player's hit. Returns true if it was forwarded.</summary>
         internal static bool Forward(EntityNet net, short hitbox, Damageable.DamageInfo info)
         {
             if (info == null || net == null || !net.IsWired) return false;
             var lp = ENT_Player.GetPlayer();
             bool own = lp != null && info.sourceEntity != null && info.sourceEntity == (GameEntity)lp;
-            if (!own && !Explosions.ForwardingOwned) return false; // owned explosions forward sourceless hits too
+            if (!own && !Explosions.ForwardingOwned) return false;
             var msg = DamageWire.From(net.WireId, hitbox, info);
             Net.Send(msg, Target.ToPeer(net.WireAuthority), Delivery.Reliable);
             RequestsSent++;
-            // optimistic cosmetic feedback
             try
             {
                 var e = net.Entity;
@@ -193,7 +167,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>GameEntity.Damage + every replicated denizen override.</summary>
     [HarmonyPatch]
     internal static class EntityDamagePatch
     {
@@ -229,7 +202,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>ENT_Hitbox.Damage on a puppet: forward with the hitbox index (armor / sub-health stay authoritative).</summary>
     [HarmonyPatch(typeof(ENT_Hitbox), nameof(ENT_Hitbox.Damage), new[] { typeof(Damageable.DamageInfo) })]
     internal static class HitboxDamagePatch
     {
@@ -245,7 +217,6 @@ namespace ClimbTogether.Game.Entities
         }
     }
 
-    /// <summary>GameEntity.Kill + overrides: blocked on puppets (unless replaying), broadcast by the authority.</summary>
     [HarmonyPatch]
     internal static class EntityKillPatch
     {
@@ -274,18 +245,13 @@ namespace ClimbTogether.Game.Entities
             if (net == null || !net.HasAuthority || !net.IsWired || net.KillSent) return;
             net.KillSent = true;
             byte killer = __1 != null ? AIPlayer.PeerOf(__1.sourceEntity) : NetConst.InvalidPeer;
-            var id = net.WireId;   // a denizen item (grub, roach...) is addressed by its world item id
+            var id = net.WireId;
             if (id.IsStatic) EntityKills.StaticKillLedger.Add(id.Value);
             Net.Send(new EntityKilledMsg { Id = id, Type = __0 ?? "", Killer = killer }, Target.Others, Delivery.Reliable);
             EntityKills.KillsSent++;
         }
     }
 
-    /// <summary>
-    /// Kill drops: the object GameEntity.Kill instantiates (destroyObject). On the authority, replicated content
-    /// inside it (items, props) is announced through SpawnRouting; when a puppet replays a remote kill, that content
-    /// is stripped from the local copy so loot exists once.
-    /// </summary>
     [HarmonyPatch(typeof(GameEntity), nameof(GameEntity.Kill), new[] { typeof(string), typeof(Damageable.DamageInfo) })]
     internal static class KillDropsPatch
     {
@@ -307,7 +273,6 @@ namespace ClimbTogether.Game.Entities
             return list;
         }
 
-        /// <summary>Entity whose base GameEntity.Kill is running (kill drops are attributed to it).</summary>
         [ThreadStatic] private static GameEntity _killing;
 
         private static void Prefix(GameEntity __instance, out GameEntity __state) { __state = _killing; _killing = __instance; }
@@ -319,7 +284,6 @@ namespace ClimbTogether.Game.Entities
             if (!Net.Active || go == null) return go;
             try
             {
-                // explosions in the drop: the authority's copy applies damage, replayed copies are presentation
                 if (EntityKills.ApplyingRemote) Explosions.MarkSpawned(go, Explosions.Mode.Echo);
                 else
                 {

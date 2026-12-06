@@ -14,10 +14,9 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS1591</NoWarn>
 
-    <!-- Override on the command line if your paths differ: -p:GameDir="..." -p:ProfileDir="..." -->
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\White Knuckle</GameDir>
     <ManagedDir>$(GameDir)\White Knuckle_Data\Managed</ManagedDir>
-    <!-- r2modman profile that runs ClimbTogether (BepInEx 5.4.23 lives here, not in the game folder). -->
+
     <ProfileDir Condition="'$(ProfileDir)' == ''">$(APPDATA)\r2modmanPlus-local\WhiteKnuckle\profiles\game</ProfileDir>
     <BepInExCore>$(ProfileDir)\BepInEx\core</BepInExCore>
     <DeployDir>$(ProfileDir)\BepInEx\plugins\ClimbTogether</DeployDir>
@@ -31,7 +30,7 @@
   <ItemGroup>
     <Reference Include="BepInEx"><HintPath>$(BepInExCore)\BepInEx.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="0Harmony"><HintPath>$(BepInExCore)\0Harmony.dll</HintPath><Private>false</Private></Reference>
-    <!-- Every game assembly except the BCL copies Unity ships (the netstandard2.1 reference pack covers those). -->
+
     <Reference Include="$(ManagedDir)\*.dll" Exclude="$(ManagedDir)\System*.dll;$(ManagedDir)\mscorlib.dll;$(ManagedDir)\netstandard.dll;$(ManagedDir)\Mono.*.dll;$(ManagedDir)\Microsoft.*.dll"><Private>false</Private></Reference>
   </ItemGroup>
 
