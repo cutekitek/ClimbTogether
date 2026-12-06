@@ -68,7 +68,7 @@ namespace ClimbTogether.Game.World
                     var names = new HashSet<string>();
                     foreach (var f in saved) if (f != null && f.name != null) names.Add(f.name);
                     int removed = gm.sessionFlags.RemoveAll(f => f != null && names.Contains(f.name));
-                    GameAccess.RebuildSessionFlagDictionary(gm);
+                    WorldAccess.RebuildSessionFlagDictionary(gm);
                     CtLog.Debug($"[World] removed {removed} profile flags from the client session");
                 }
             }
@@ -139,7 +139,7 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.IsClient || !RunLifecycle.ClientFollowing || string.IsNullOrEmpty(name)) return true;
             var gm = CL_GameManager.gMan;
-            var dict = gm != null && GameAccess.GM_sessionFlagDict != null ? GameAccess.GM_sessionFlagDict(gm) : null;
+            var dict = gm != null && WorldAccess.GM_sessionFlagDict != null ? WorldAccess.GM_sessionFlagDict(gm) : null;
             if (dict == null) return true;
             __result = dict.TryGetValue(name, out var f) && f != null && f.state;
             return false;

@@ -193,9 +193,9 @@ namespace ClimbTogether.Game.Players
 
         public override void SetGrappled(bool b, AIGameEntity.Grappler grappler = null)
         {
-            bool before = GameAccess.EntityGrappled(this);
+            bool before = PlayerAccess.EntityGrappled(this);
             base.SetGrappled(b, grappler);
-            bool after = GameAccess.EntityGrappled(this);
+            bool after = PlayerAccess.EntityGrappled(this);
             if (before != after || b) Forward(new ProxyGrappleMsg { Grappled = after });
         }
 

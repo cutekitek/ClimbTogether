@@ -41,9 +41,7 @@ namespace ClimbTogether
         {
             try
             {
-                Type[] types;
-                try { types = typeof(Diagnostics).Assembly.GetTypes(); }
-                catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+                var types = LoadableTypes.Of(typeof(Diagnostics).Assembly);
                 return types
                     .Where(t => t.Name.EndsWith(ConventionSuffix) && t.Namespace != null && t.Namespace.StartsWith("ClimbTogether"))
                     .Select(t => (t, m: t.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null)))

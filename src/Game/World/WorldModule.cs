@@ -17,7 +17,7 @@ namespace ClimbTogether.Game.World
         public override void Init()
         {
             LevelSpace.Locate = LevelChain.Locate;
-            LevelSpace.WorldOffset = () => Vector3.up * GameAccess.WorldOffset(CL_GameManager.gMan);
+            LevelSpace.WorldOffset = () => Vector3.up * WorldAccess.WorldOffset(CL_GameManager.gMan);
 
             RunLifecycle.Init();
             FlagSync.Init();
@@ -184,7 +184,7 @@ namespace ClimbTogether.Game.World
         private static void Recenter(WorldLoader wl)
         {
             var gm = CL_GameManager.gMan;
-            if (gm == null || wl == null || !WorldLoader.isLoaded || GameAccess.WorldLoaderLoading(wl) || LevelChain.GenRunning > 0) return;
+            if (gm == null || wl == null || !WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl) || LevelChain.GenRunning > 0) return;
             var cur = wl.currentBranch?.currentLevel?.GetLevel();
             if (cur == null) return;
             float y = cur.transform.position.y;
@@ -209,8 +209,8 @@ namespace ClimbTogether.Game.World
             {
                 int total = 0, active = 0;
                 foreach (var li in LevelChain.AllLevelInfos(wl)) { total++; var l = li.GetLevel(); if (l != null && l.gameObject.activeInHierarchy) active++; }
-                sb.Append($" chain={total} active={active} indexed={LevelChain.Indexed.Count} keep={Streaming.KeepCount} seed={wl.seed} offset={GameAccess.WorldOffset(CL_GameManager.gMan):F0}");
-                sb.Append($" gen={(GameAccess.WorldLoaderLoading(wl) ? "busy" : "idle")}");
+                sb.Append($" chain={total} active={active} indexed={LevelChain.Indexed.Count} keep={Streaming.KeepCount} seed={wl.seed} offset={WorldAccess.WorldOffset(CL_GameManager.gMan):F0}");
+                sb.Append($" gen={(WorldAccess.WorldLoaderLoading(wl) ? "busy" : "idle")}");
             }
             sb.Append(" players=[");
             foreach (var p in PlayerRegistry.All) sb.Append($"{p.Peer}:L{p.Level} ");

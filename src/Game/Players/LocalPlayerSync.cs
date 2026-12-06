@@ -130,10 +130,10 @@ namespace ClimbTogether.Game.Players
             Vector3 pos = p.transform.position;
             s.Level = LevelSpace.ToLocal(pos, out s.Pos);
             s.Yaw = p.transform.eulerAngles.y;
-            float pitch = GameAccess.CamY(p);
+            float pitch = PlayerAccess.CamY(p);
             if (pitch > 180f) pitch -= 360f;
             s.Pitch = pitch;
-            s.Vel = p.dead ? Vector3.zero : GameAccess.Velocity(p);
+            s.Vel = p.dead ? Vector3.zero : PlayerAccess.Velocity(p);
             var f = PoseFlags.None;
             if (p.IsCrouching()) f |= PoseFlags.Crouch;
             if (p.IsSprinting()) f |= PoseFlags.Sprint;
@@ -162,7 +162,7 @@ namespace ClimbTogether.Game.Players
             var hp = new HandPose
             {
                 State = (byte)h.interactState,
-                Pose = GameAccess.PoseId(h),
+                Pose = PlayerAccess.PoseId(h),
             };
             try { hp.Grip = Mathf.Clamp01(h.GetGripStrengthPercent()); } catch { hp.Grip = 1f; }
             try { hp.RelPos = LevelSpace.ToLocal(level, h.GetHoldWorldPosition()) - bodyLocal; } catch { hp.RelPos = Vector3.zero; }

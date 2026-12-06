@@ -404,7 +404,7 @@ namespace ClimbTogether.Game.Interact
             var why = new StringBuilder();
             try
             {
-                foreach (var b in World.DevWorldAccess.Branches(WorldLoader.instance))
+                foreach (var b in World.WorldAccess.Branches(WorldLoader.instance))
                 {
                     if (b == null) continue;
                     var first = b.levelTracker != null && b.levelTracker.Count > 0 ? b.levelTracker[0].GetLevel() : null;

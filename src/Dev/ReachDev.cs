@@ -22,11 +22,11 @@ namespace ClimbTogether.Dev
                     bool virt = System.Array.IndexOf(parts, "virtual") > 0;
                     if (which != "1") { PlayerReach.DevHoldUntil[0] = until; PlayerReach.DevVirtual[0] = virt; }
                     if (which != "0") { PlayerReach.DevHoldUntil[1] = until; PlayerReach.DevVirtual[1] = virt; }
-                    if (System.Array.IndexOf(parts, "down") > 0 && p != null) GameAccess.SetCamY(p, 75f);
+                    if (System.Array.IndexOf(parts, "down") > 0 && p != null) PlayerAccess.SetCamY(p, 75f);
                     if (System.Array.IndexOf(parts, "away") > 0 && p != null)
                     {
                         p.SetPlayerRotation(new Vector3(0f, p.transform.eulerAngles.y + 180f, 0f));
-                        GameAccess.SetCamY(p, -70f);
+                        PlayerAccess.SetCamY(p, -70f);
                     }
                     return which == "off" ? "released the grab inputs" : $"holding the grab input of hand {which} for {s:0.0} s; {Hands(p)}";
                 }
@@ -87,7 +87,7 @@ namespace ClimbTogether.Dev
             var flat = new Vector3(d.x, 0f, d.z);
             if (flat.sqrMagnitude > 1e-4f) p.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(flat).eulerAngles.y, 0f));
             float pitch = -Mathf.Atan2(d.y, flat.magnitude) * Mathf.Rad2Deg;
-            GameAccess.SetCamY(p, pitch);
+            PlayerAccess.SetCamY(p, pitch);
         }
 
         private static IEnumerator GrabAt(ENT_Player p, string part, int hand, float seconds, bool teleport)

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.World
 {
-    internal static class GameAccess
+    internal static class WorldAccess
     {
         public static readonly AccessTools.FieldRef<WorldLoader, bool> WL_loading = GameReflection.Ref<WorldLoader, bool>("loading");
         public static readonly AccessTools.FieldRef<WorldLoader, int> WL_idCounter = GameReflection.Ref<WorldLoader, int>("idCounter");

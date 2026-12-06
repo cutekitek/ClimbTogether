@@ -348,7 +348,7 @@ namespace ClimbTogether.Game.Players
             rec.Level = lvl; rec.LevelName = LevelName(lvl);
             rec.X = local.x; rec.Y = local.y; rec.Z = local.z;
             rec.Yaw = p.transform.eulerAngles.y;
-            float pitch = GameAccess.CamY(p); if (pitch > 180f) pitch -= 360f; rec.Pitch = pitch;
+            float pitch = PlayerAccess.CamY(p); if (pitch > 180f) pitch -= 360f; rec.Pitch = pitch;
             rec.Health = p.health; rec.MaxHealth = p.maxHealth;
             if (withState)
             {
@@ -503,7 +503,7 @@ namespace ClimbTogether.Game.Players
                 var rot = Quaternion.Euler(0f, rec.Yaw, 0f);
                 p.Teleport(world, rot);
                 p.SetPlayerRotation(new Vector3(0f, rec.Yaw, 0f));
-                GameAccess.SetCamY(p, rec.Pitch < 0f ? rec.Pitch + 360f : rec.Pitch);
+                PlayerAccess.SetCamY(p, rec.Pitch < 0f ? rec.Pitch + 360f : rec.Pitch);
                 _guardPos = world; _guardRot = rot; _guardUntil = Time.unscaledTime + 15f; _guardFixes = 0;
             }
             catch (Exception e) { CtLog.Error("[Rejoin] applying the host's record", e); }

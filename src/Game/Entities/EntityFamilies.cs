@@ -81,9 +81,7 @@ namespace ClimbTogether.Game.Entities
         public static IEnumerable<Type> GameTypes()
         {
             if (_gameTypes != null) return _gameTypes;
-            Type[] types;
-            try { types = typeof(GameEntity).Assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException e) { types = e.Types.Where(x => x != null).ToArray(); }
+            var types = LoadableTypes.Of(typeof(GameEntity).Assembly);
             _gameTypes = types.ToList();
             return _gameTypes;
         }

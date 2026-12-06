@@ -92,7 +92,7 @@ namespace ClimbTogether.Game.World
 
         public static void HostContinueForRemotes(WorldLoader wl)
         {
-            if (!Net.IsHost || wl == null || !WorldLoader.isLoaded || GameAccess.WorldLoaderLoading(wl) || LevelChain.GenRunning > 0) return;
+            if (!Net.IsHost || wl == null || !WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl) || LevelChain.GenRunning > 0) return;
             RebuildMaps(wl);
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
@@ -109,7 +109,7 @@ namespace ClimbTogether.Game.World
                 wl.seed++;
                 CtLog.Info($"[World] continuing generation for remote player {p.Peer} (last region {gp.lastRegion})");
                 try { wl.UnloadPreviousLevels(5); } catch (Exception e) { CtLog.Error("[World] UnloadPreviousLevels", e); }
-                var it = GameAccess.GenerateLevels(wl, br, gp);
+                var it = WorldAccess.GenerateLevels(wl, br, gp);
                 if (it != null) wl.StartCoroutine(it);
                 return;
             }

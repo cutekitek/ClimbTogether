@@ -112,7 +112,7 @@ namespace ClimbTogether.Game.Players
             };
             if (h.CustomSprite) { h.BgHash = r.ReadUInt(); h.FgHash = r.ReadUInt(); }
             if (h.State > 4) h.State = 0;
-            if (h.Pose >= GameAccess.PoseNames.Length) h.Pose = 0;
+            if (h.Pose >= PlayerAccess.PoseNames.Length) h.Pose = 0;
             if (!Valid(h.RelPos) || h.RelPos.sqrMagnitude > 64f * 1.01f) h.RelPos = Vector3.zero;
             return h;
         }

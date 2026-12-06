@@ -19,8 +19,7 @@ namespace ClimbTogether
 
         public static void PatchAll(Harmony harmony, Assembly asm)
         {
-            Type[] types;
-            try { types = asm.GetTypes(); } catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+            var types = LoadableTypes.Of(asm);
 
             foreach (var t in types)
             {

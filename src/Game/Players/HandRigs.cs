@@ -124,7 +124,7 @@ namespace ClimbTogether.Game.Players
         {
             public GameObject Root;
             public SpriteRenderer Bg, Fg;
-            public Sprite[] Poses = new Sprite[GameAccess.PoseNames.Length];
+            public Sprite[] Poses = new Sprite[PlayerAccess.PoseNames.Length];
             public Hand_SpriteController[] Controllers;
             public SpriteRenderer[] Renderers;
             public float SpriteHeight = 1f;
@@ -174,8 +174,8 @@ namespace ClimbTogether.Game.Players
                     rig.Fg = fgT != null ? fgT.GetComponent<SpriteRenderer>() : null;
                 }
                 if (hand.handPoses != null)
-                    for (int i = 0; i < GameAccess.PoseNames.Length; i++)
-                        rig.Poses[i] = hand.GetPoseSprite(GameAccess.PoseNames[i]);
+                    for (int i = 0; i < PlayerAccess.PoseNames.Length; i++)
+                        rig.Poses[i] = hand.GetPoseSprite(PlayerAccess.PoseNames[i]);
                 var normal = rig.Poses[0];
                 if (normal != null) rig.SpriteHeight = Mathf.Max(0.05f, normal.bounds.size.y);
                 rig.Controllers = holder.GetComponentsInChildren<Hand_SpriteController>(true);

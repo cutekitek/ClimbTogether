@@ -167,7 +167,7 @@ namespace ClimbTogether.Dev
                 var body = best.point + n * 0.55f + Vector3.down * 1.0f;
                 p.Teleport(body);
                 p.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(-n).eulerAngles.y, 0f));
-                GameAccess.SetCamY(p, -30f);
+                PlayerAccess.SetCamY(p, -30f);
                 var hh = best.collider.GetComponentInParent<CL_Handhold>();
                 var side = Vector3.Cross(Vector3.up, -n);
                 for (int i = 0; i < 2; i++)
@@ -227,7 +227,7 @@ namespace ClimbTogether.Dev
             float yaw = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z)).eulerAngles.y;
             float pitch = -Mathf.Atan2(dir.y, new Vector2(dir.x, dir.z).magnitude) * Mathf.Rad2Deg;
             p.SetPlayerRotation(new Vector3(0f, yaw, 0f));
-            GameAccess.SetCamY(p, pitch);
+            PlayerAccess.SetCamY(p, pitch);
             return $"looking at {best.Name}'s {(head ? "head" : "hands")} ({dir.magnitude:F1} m, pitch {pitch:F0})";
         }
 
@@ -262,7 +262,7 @@ namespace ClimbTogether.Dev
             foreach (var h in p.hands)
             {
                 if (h == null) continue;
-                sb.AppendLine($"=== hand {h.id} state={h.interactState} pose={GameAccess.PoseId(h)} grip={h.gripStrength:F2}");
+                sb.AppendLine($"=== hand {h.id} state={h.interactState} pose={PlayerAccess.PoseId(h)} grip={h.gripStrength:F2}");
                 sb.AppendLine($"handModel={Path(h.handModel)} lossy={h.handModel.lossyScale} local={h.handModel.localScale} dist={(cam != null ? Vector3.Distance(cam.position, h.handModel.position) : -1f):F2}");
                 sb.AppendLine($"handSprite={Path(h.handSprite?.transform)} fg={Path(h.handForegroundSprite?.transform)} handBase={Path(h.handBase?.transform)} accessoryBase={Path(h.accessoryBase?.transform)}");
                 if (h.handPoses != null) foreach (var hp in h.handPoses) sb.AppendLine($"  pose {hp.id} = {hp.sprite?.name}");

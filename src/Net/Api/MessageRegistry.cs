@@ -62,8 +62,7 @@ namespace ClimbTogether.Networking
         public static int ScanAssembly(Assembly asm)
         {
             int n = 0;
-            Type[] types;
-            try { types = asm.GetTypes(); } catch (ReflectionTypeLoadException e) { types = Array.FindAll(e.Types, t => t != null); }
+            var types = LoadableTypes.Of(asm);
             var m = typeof(MessageRegistry).GetMethod(nameof(Register), BindingFlags.Public | BindingFlags.Static);
             foreach (var t in types)
             {

@@ -332,7 +332,7 @@ namespace ClimbTogether.Game.World
                 if (wl == null) yield break;
                 int others = OtherBranches(wl, b), free = 0;
                 if (others == 0) break;
-                foreach (var o in GameAccess.Branches(wl)) if (o != b && !BranchSync.Occupied(wl, o)) free++;
+                foreach (var o in WorldAccess.Branches(wl)) if (o != b && !BranchSync.Occupied(wl, o)) free++;
                 if (free == 0) continue;
                 int before = others;
                 wl.DeleteOtherBranches(b.id);
@@ -345,7 +345,7 @@ namespace ClimbTogether.Game.World
         {
             int n = 0;
             if (wl == null) return 0;
-            foreach (var o in GameAccess.Branches(wl)) if (o != null && o != b) n++;
+            foreach (var o in WorldAccess.Branches(wl)) if (o != null && o != b) n++;
             return n;
         }
 

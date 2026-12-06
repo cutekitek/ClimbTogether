@@ -59,7 +59,7 @@ namespace ClimbTogether.Game.World
 
         public static IEnumerable<LevelInfo> AllLevelInfos(WorldLoader wl)
         {
-            foreach (var b in GameAccess.Branches(wl))
+            foreach (var b in WorldAccess.Branches(wl))
                 if (b.levelTracker != null)
                     foreach (var li in b.levelTracker)
                         if (li != null) yield return li;
@@ -74,11 +74,11 @@ namespace ClimbTogether.Game.World
 
         public static LevelInfo FindByGameId(WorldLoader wl, int id)
         {
-            foreach (var li in AllLevelInfos(wl)) if (GameAccess.GameId(li) == id) return li;
+            foreach (var li in AllLevelInfos(wl)) if (WorldAccess.GameId(li) == id) return li;
             return null;
         }
 
-        public static ushort NetLevelOf(LevelInfo li) => li == null ? LevelSpace.NoLevel : ToNetLevel(GameAccess.GameId(li));
+        public static ushort NetLevelOf(LevelInfo li) => li == null ? LevelSpace.NoLevel : ToNetLevel(WorldAccess.GameId(li));
 
         public static bool TryGetLevel(ushort id, out M_Level lvl)
         {
@@ -154,7 +154,7 @@ namespace ClimbTogether.Game.World
                 if (lvl == null) continue;
                 if (!_recs.TryGetValue(lvl, out var rec))
                 {
-                    rec = new LevelRec { Level = lvl, GameId = GameAccess.GameId(li), Initialized = true, FlipCalled = GameAccess.ML_flipped != null && GameAccess.ML_flipped(lvl) };
+                    rec = new LevelRec { Level = lvl, GameId = WorldAccess.GameId(li), Initialized = true, FlipCalled = WorldAccess.ML_flipped != null && WorldAccess.ML_flipped(lvl) };
                     rec.Flipped = rec.FlipCalled;
                     _recs[lvl] = rec;
                 }
@@ -223,7 +223,7 @@ namespace ClimbTogether.Game.World
                     CtLog.Error($"[World] no host chunk for branch {branch?.id} (parent level {parentKey}) after {waited:F0}s; dropping the branch here");
                     try
                     {
-                        var list = GameAccess.WL_branches?.Invoke(wl);
+                        var list = WorldAccess.WL_branches?.Invoke(wl);
                         if (branch != null && branch.levelTracker != null && branch.levelTracker.Count == 0)
                         {
                             list?.Remove(branch);
@@ -272,7 +272,7 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.IsClient || !InitialGenDone || HoldForNewWorld || GenRunning > 0 || Pending.Count == 0) return;
             var wl = WorldLoader.instance;
-            if (wl == null || !WorldLoader.isLoaded || GameAccess.WorldLoaderLoading(wl)) return;
+            if (wl == null || !WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl)) return;
 
             for (int i = Pending.Count - 1; i >= 0; i--)
                 if (Pending[i].chunk.ParentLevel != LevelSpace.NoLevel && Time.realtimeSinceStartup - Pending[i].time > 120f)
@@ -291,7 +291,7 @@ namespace ClimbTogether.Game.World
             if (chunk.Reset)
             {
                 CtLog.Info("[World] host regenerated its world: rebuilding");
-                try { GameAccess.WL_UnloadAllLevels?.Invoke(wl, null); } catch (Exception e) { CtLog.Error("[World] UnloadAllLevels", e); }
+                try { WorldAccess.WL_UnloadAllLevels?.Invoke(wl, null); } catch (Exception e) { CtLog.Error("[World] UnloadAllLevels", e); }
                 branch = wl.currentBranch;
             }
             else
@@ -333,7 +333,7 @@ namespace ClimbTogether.Game.World
             GenRunning++;
             CtLog.Info($"[World] building {entries.Count} host levels (#{entries[0].Id}..#{entries[entries.Count - 1].Id}) into branch {branch.id}");
             IEnumerator inner = null;
-            try { inner = GameAccess.GenerateLevels(wl, branch, p); }
+            try { inner = WorldAccess.GenerateLevels(wl, branch, p); }
             catch (Exception e) { CtLog.Error("[World] GenerateLevels invoke", e); }
             try
             {
@@ -354,7 +354,7 @@ namespace ClimbTogether.Game.World
             {
                 rec.Gen = null;
                 if (rec.Level == null || rec.Forced == null) continue;
-                if (GameAccess.ML_isPausingGeneration != null) GameAccess.ML_isPausingGeneration(rec.Level) = rec.Forced.Pausing;
+                if (WorldAccess.ML_isPausingGeneration != null) WorldAccess.ML_isPausingGeneration(rec.Level) = rec.Forced.Pausing;
                 var li = FindLevelInfo(wl, rec.Level);
                 if (li != null) li.stopLevel = rec.Forced.StopLevel;
                 if (!rec.Indexed) Index(rec);
@@ -375,15 +375,15 @@ namespace ClimbTogether.Game.World
             for (int i = 0; i < _activeGens.Count && gen == null; i++)
             {
                 var g = _activeGens[i];
-                if (g.Queue.Count == 0 || GameAccess.BI_levelIDs == null) continue;
-                var ids = GameAccess.BI_levelIDs(g.Branch);
+                if (g.Queue.Count == 0 || WorldAccess.BI_levelIDs == null) continue;
+                var ids = WorldAccess.BI_levelIDs(g.Branch);
                 var last = ids != null && ids.Count > 0 ? ids[ids.Count - 1] : null;
                 if (last != null && !g.Fixed.Contains(last)) { gen = g; levelId = last; }
             }
 
             if (gen == null)
             {
-                rec.GameId = wl != null && GameAccess.WL_idCounter != null ? GameAccess.WL_idCounter(wl) - 1 : -1;
+                rec.GameId = wl != null && WorldAccess.WL_idCounter != null ? WorldAccess.WL_idCounter(wl) - 1 : -1;
                 return;
             }
 
@@ -392,7 +392,7 @@ namespace ClimbTogether.Game.World
             gen.Recs.Add(rec);
             rec.Forced = e; rec.Gen = gen; rec.GameId = e.Id;
             levelId.id = e.Id; levelId.level = e.Level; levelId.region = e.Region ?? ""; levelId.subRegion = e.SubRegion ?? "";
-            if (wl != null && GameAccess.WL_idCounter != null) GameAccess.WL_idCounter(wl) = e.Id + 1;
+            if (wl != null && WorldAccess.WL_idCounter != null) WorldAccess.WL_idCounter(wl) = e.Id + 1;
             if (!string.IsNullOrEmpty(e.Region)) { var ra = CL_AssetManager.GetRegionAsset(e.Region); if (ra != null) r = ra; }
             if (!string.IsNullOrEmpty(e.SubRegion)) { var sa = CL_AssetManager.GetSubregionAsset(e.SubRegion); if (sa != null) s = sa; }
             if (gen.First && gen.Recs.Count == 1 && gen.Chunk.HasAnchor)
@@ -408,8 +408,8 @@ namespace ClimbTogether.Game.World
             var rec = Rec(lvl);
             if (rec?.Forced == null) return;
             var e = rec.Forced;
-            if (GameAccess.ML_safeAreaID != null) GameAccess.ML_safeAreaID(lvl) = e.SafeAreaId;
-            if (GameAccess.SafeAreaCount < e.SafeAreaId) GameAccess.SafeAreaCount = e.SafeAreaId;
+            if (WorldAccess.ML_safeAreaID != null) WorldAccess.ML_safeAreaID(lvl) = e.SafeAreaId;
+            if (WorldAccess.SafeAreaCount < e.SafeAreaId) WorldAccess.SafeAreaCount = e.SafeAreaId;
             if (e.FlipCalled)
             {
                 lvl.transform.localScale = e.Flipped ? new Vector3(-1f, 1f, 1f) : Vector3.one;
@@ -443,7 +443,7 @@ namespace ClimbTogether.Game.World
             if (rec.ApplyAnchor)
             {
                 rec.ApplyAnchor = false;
-                float off = GameAccess.WorldOffset(CL_GameManager.gMan);
+                float off = WorldAccess.WorldOffset(CL_GameManager.gMan);
                 lvl.transform.SetPositionAndRotation(rec.AnchorPos + Vector3.up * off, rec.AnchorRot);
                 CtLog.Info($"[World] anchored first level #{rec.GameId} at host pose {rec.AnchorPos}");
             }
@@ -476,27 +476,27 @@ namespace ClimbTogether.Game.World
         public static ChainEntry BuildEntry(LevelInfo li, LevelRec rec)
         {
             var lvl = li.GetLevel();
-            var id = GameAccess.LI_levelID?.Invoke(li);
+            var id = WorldAccess.LI_levelID?.Invoke(li);
             return new ChainEntry
             {
                 Id = id != null ? id.id : rec.GameId,
                 Level = id?.level ?? "",
                 Region = id?.region ?? "",
                 SubRegion = id?.subRegion ?? "",
-                Flipped = GameAccess.ML_flipped != null ? GameAccess.ML_flipped(lvl) : rec.Flipped,
+                Flipped = WorldAccess.ML_flipped != null ? WorldAccess.ML_flipped(lvl) : rec.Flipped,
                 FlipCalled = rec.FlipCalled,
                 StopLevel = li.stopLevel,
-                Pausing = GameAccess.ML_isPausingGeneration != null && GameAccess.ML_isPausingGeneration(lvl),
-                LevelSeed = GameAccess.ML_levelSeed != null ? GameAccess.ML_levelSeed(lvl) : 0,
-                SafeAreaId = GameAccess.ML_safeAreaID != null ? GameAccess.ML_safeAreaID(lvl) : 0,
+                Pausing = WorldAccess.ML_isPausingGeneration != null && WorldAccess.ML_isPausingGeneration(lvl),
+                LevelSeed = WorldAccess.ML_levelSeed != null ? WorldAccess.ML_levelSeed(lvl) : 0,
+                SafeAreaId = WorldAccess.ML_safeAreaID != null ? WorldAccess.ML_safeAreaID(lvl) : 0,
             };
         }
 
         public static List<ChainChunk> HostCollect(WorldLoader wl)
         {
             List<ChainChunk> result = null;
-            if (wl == null || GameAccess.WorldLoaderLoading(wl)) return null;
-            foreach (var b in GameAccess.Branches(wl))
+            if (wl == null || WorldAccess.WorldLoaderLoading(wl)) return null;
+            foreach (var b in WorldAccess.Branches(wl))
             {
                 var t = b.levelTracker;
                 if (t == null) continue;
@@ -511,7 +511,7 @@ namespace ClimbTogether.Game.World
                     {
                         cur = new ChainChunk
                         {
-                            PrevId = i > 0 ? GameAccess.GameId(t[i - 1]) : -1,
+                            PrevId = i > 0 ? WorldAccess.GameId(t[i - 1]) : -1,
                             ParentLevel = b.parentLevel != null ? NetLevelOf(b.parentLevel) : LevelSpace.NoLevel,
                         };
                         if (HostResetPending && b == wl.currentBranch && i == 0) { cur.Reset = true; HostResetPending = false; }
@@ -530,7 +530,7 @@ namespace ClimbTogether.Game.World
             var chunk = new ChainChunk();
             var b = wl?.currentBranch;
             if (b?.levelTracker == null) return chunk;
-            float off = GameAccess.WorldOffset(CL_GameManager.gMan);
+            float off = WorldAccess.WorldOffset(CL_GameManager.gMan);
             foreach (var li in b.levelTracker)
             {
                 var lvl = li?.GetLevel();
@@ -568,7 +568,7 @@ namespace ClimbTogether.Game.World
             Mismatches++;
             string mine = _byNet.TryGetValue(m.Level, out var rec) && rec.Forced != null ? rec.Forced.ToString() : "(not built from a host entry)";
             string live = rec?.Level != null
-                ? $"live flip={(GameAccess.ML_flipped != null && GameAccess.ML_flipped(rec.Level) ? 1 : 0)} seed={(GameAccess.ML_levelSeed != null ? GameAccess.ML_levelSeed(rec.Level) : 0)}"
+                ? $"live flip={(WorldAccess.ML_flipped != null && WorldAccess.ML_flipped(rec.Level) ? 1 : 0)} seed={(WorldAccess.ML_levelSeed != null ? WorldAccess.ML_levelSeed(rec.Level) : 0)}"
                 : "level not present";
             CtLog.Error($"[World] !!! host reports structure mismatch on level {m.Level}: host {m.HostHash:X8} vs mine {m.ClientHash:X8}. host entry {m.HostEntry}; my entry {mine}; {live}");
         }

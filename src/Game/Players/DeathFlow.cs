@@ -374,9 +374,9 @@ namespace ClimbTogether.Game.Players
         {
             var gm = CL_GameManager.gMan;
             if (gm == null) return;
-            if (GameAccess.GameManagerDead) return;
+            if (PlayerAccess.GameManagerDead) return;
             type = (type ?? "").ToLowerInvariant();
-            GameAccess.GameManagerDead = true;
+            PlayerAccess.GameManagerDead = true;
             try { CL_GameManager._onPlayerDeath?.Invoke(); } catch (Exception e) { CtLog.Warn("[Players] _onPlayerDeath: " + e.Message); }
             try { StatManager.sessionStats.UpdateStatistic("deaths", 1, StatManager.Statistic.DataType.Int, StatManager.Statistic.ModType.Add); } catch { }
             try
@@ -392,7 +392,7 @@ namespace ClimbTogether.Game.Players
                 if (screen != null) { screen.SetDeathText(text); screen.SetTip(gm.GetReleventTip()); }
             }
             catch (Exception e) { CtLog.Warn("[Players] death text: " + e.Message); }
-            if (!GameAccess.StartEndGameSequence(gm, false)) CtLog.Error("[Players] could not start EndGameSequence");
+            if (!PlayerAccess.StartEndGameSequence(gm, false)) CtLog.Error("[Players] could not start EndGameSequence");
             try { gm.localPlayer?.KillEffects(type); } catch { }
         }
     }

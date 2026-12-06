@@ -19,7 +19,7 @@ namespace ClimbTogether.Game.World
             if (Time.frameCount == WorldPause.LastUnpauseFrame) return false;
             if (WorldPause.MenuOpen) { __instance.UnPause(); return false; }
             Cursor.lockState = CursorLockMode.None;
-            GameAccess.SetShowCursor(true);
+            WorldAccess.SetShowCursor(true);
             if (__instance.pauseMenu != null) __instance.pauseMenu.SetActive(true);
             WorldPause.MenuOpen = true;
             SessionPause.SetLocal(true);
@@ -36,7 +36,7 @@ namespace ClimbTogether.Game.World
             if (!CL_GameManager.isDead())
             {
                 Cursor.lockState = CursorLockMode.Locked;
-                GameAccess.SetShowCursor(false);
+                WorldAccess.SetShowCursor(false);
             }
             if (__instance.pauseMenu != null) __instance.pauseMenu.SetActive(false);
             CommandConsole.HideConsole();
@@ -56,9 +56,9 @@ namespace ClimbTogether.Game.World
             float ts;
             if (StartGate.Holding || SessionPause.Active) ts = 0f;
             else if (Net.IsHost) ts = 1f;
-            else ts = Mathf.Clamp01(GameAccess.TempTimeScaleMult);
+            else ts = Mathf.Clamp01(WorldAccess.TempTimeScaleMult);
             Time.timeScale = ts;
-            GameAccess.SetPlayerPerceivedTimeScale(1f);
+            WorldAccess.SetPlayerPerceivedTimeScale(1f);
             return false;
         }
     }

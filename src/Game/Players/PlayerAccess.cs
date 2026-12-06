@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    internal static class GameAccess
+    internal static class PlayerAccess
     {
         private static readonly AccessTools.FieldRef<ENT_Player, float> _camY = GameReflection.Ref<ENT_Player, float>("camY");
         private static readonly AccessTools.FieldRef<ENT_Player, Vector3> _vel = GameReflection.Ref<ENT_Player, Vector3>("vel");

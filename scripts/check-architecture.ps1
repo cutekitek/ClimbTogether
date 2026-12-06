@@ -25,7 +25,7 @@ $layerRules = @(
     @{ Name = 'ui-does-not-use-integration'; From = '^src/(UI|Game)/'; Forbidden = 'ClimbTogether\.Integration\b' }
 )
 
-$pureFolders = '^src/(Net/(Api|Wire|Pure|Session)/|Net/Transport/(?!Steam/)|Core/CtLog\.cs$)'
+$pureFolders = '^src/(Net/(Api|Wire|Pure|Session)/|Net/Transport/(?!Steam/)|Core/(CtLog|LoadableTypes)\.cs$)'
 $unityTokens = '\b(UnityEngine|BepInEx|HarmonyLib|Steamworks)\b'
 
 $registry = [IO.File]::ReadAllText((Join-Path $src 'Net\Api\MessageRegistry.cs'))

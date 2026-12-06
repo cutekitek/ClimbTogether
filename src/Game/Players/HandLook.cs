@@ -234,7 +234,7 @@ namespace ClimbTogether.Game.Players
                 }
                 if (hi != null) hp.Hidden = !hi.gameObject.activeInHierarchy;
                 else hp.Hidden = h.handSprite == null || !h.handSprite.enabled || !h.handSprite.gameObject.activeInHierarchy;
-                if (hi == null && !GameAccess.IsPoseSprite(h))
+                if (hi == null && !PlayerAccess.IsPoseSprite(h))
                 {
                     hp.CustomSprite = true;
                     hp.BgHash = HandRigs.NameHash(h.curBackgroundSprite);

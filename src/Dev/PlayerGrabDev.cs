@@ -41,7 +41,7 @@ namespace ClimbTogether.Dev
                     return "PlayerGrabbing = " + GrabConfig.Local;
                 case "climbfor":
                     PlayerGrabPatches.DevClimbUntil = Time.time + DevArgs.F(parts, 1, 2f);
-                    GameAccess.SetCamY(p, DevArgs.F(parts, 2, -45f));
+                    PlayerAccess.SetCamY(p, DevArgs.F(parts, 2, -45f));
                     return $"holding the climb input for {DevArgs.F(parts, 1, 2f):0.0} s at {State(p)}";
                 case "grablog":
                     Plugin.Instance.StartCoroutine(Log(DevArgs.F(parts, 1, 5f), DevArgs.F(parts, 2, 0.25f)));
@@ -138,7 +138,7 @@ namespace ClimbTogether.Dev
             p.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(fwd).eulerAngles.y, 0f));
             var cam = p.cam.transform;
             float pitch = -Mathf.Asin(Mathf.Clamp((b.transform.position - cam.position).normalized.y, -1f, 1f)) * Mathf.Rad2Deg;
-            GameAccess.SetCamY(p, pitch);
+            PlayerAccess.SetCamY(p, pitch);
             return "teleported below #" + b.Peer + ": " + Grab(p, which, false);
         }
 
@@ -175,7 +175,7 @@ namespace ClimbTogether.Dev
                     if (Physics.Raycast(body, Vector3.down, 3.5f, ~0, QueryTriggerInteraction.Ignore)) continue;
                     p.Teleport(body);
                     p.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(-dir).eulerAngles.y, 0f));
-                    GameAccess.SetCamY(p, -35f);
+                    PlayerAccess.SetCamY(p, -35f);
                     var side = Vector3.Cross(Vector3.up, -dir);
                     for (int i = 0; i < 2; i++)
                     {
@@ -222,7 +222,7 @@ namespace ClimbTogether.Dev
                 if (d < 1.4f && PlayerGrabPatches.Vel(p).y < 0f)
                 {
                     CtLog.Info($"[Dev] catch: falling past at {d:0.00} m, vel {PlayerGrabPatches.Vel(p).y * PlayerGrab.VelScale:0.00} m/s");
-                    GameAccess.SetCamY(p, 60f);
+                    PlayerAccess.SetCamY(p, 60f);
                     CtLog.Info("[Dev] catch: " + Grab(p, -1, false));
                     yield break;
                 }

@@ -232,9 +232,9 @@ namespace ClimbTogether.Game.World
             StartGate.Reset();
 
             CL_GameManager.gamemode = gm;
-            var args = GameAccess.GamemodeArgs;
+            var args = WorldAccess.GamemodeArgs;
             if (args != null) { args.Clear(); args.AddRange(cfg.Args); }
-            GameAccess.SetPresetSeed(cfg.Seed);
+            WorldAccess.SetPresetSeed(cfg.Seed);
             CL_SaveManager.loadSessionSaveOnLoad = false;
             CL_SaveManager.isSavedRun = false;
             CtLog.Info($"[World] following host run: {cfg}; loading scene {gm.gamemodeScene} ({(m.Initial?.Entries.Count ?? 0)} levels already built, running={m.AlreadyRunning})");
@@ -372,9 +372,9 @@ namespace ClimbTogether.Game.World
             {
                 var gmAsset = CL_AssetManager.GetGamemodeAsset(ClientConfig.GamemodeAsset);
                 if (gmAsset != null) CL_GameManager.gamemode = gmAsset;
-                var args = GameAccess.GamemodeArgs;
+                var args = WorldAccess.GamemodeArgs;
                 if (args != null) { args.Clear(); args.AddRange(ClientConfig.Args); }
-                GameAccess.SetPresetSeed(ClientConfig.Seed);
+                WorldAccess.SetPresetSeed(ClientConfig.Seed);
                 var pre = new List<CL_GameManager.SessionFlag>();
                 foreach (var f in ClientConfig.PresessionFlags) pre.Add(new CL_GameManager.SessionFlag { name = f.name, state = f.state, data = f.data });
                 CL_GameManager.presessionFlags = pre;

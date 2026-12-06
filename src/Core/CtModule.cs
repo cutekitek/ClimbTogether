@@ -29,8 +29,7 @@ namespace ClimbTogether
 
         internal static void Discover(Assembly asm)
         {
-            Type[] types;
-            try { types = asm.GetTypes(); } catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+            var types = LoadableTypes.Of(asm);
             foreach (var t in types)
             {
                 if (t.IsAbstract || !typeof(CtModule).IsAssignableFrom(t)) continue;

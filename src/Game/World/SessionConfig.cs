@@ -108,7 +108,7 @@ namespace ClimbTogether.Game.World
             {
                 var mode = CL_GameManager.gamemode != null ? CL_GameManager.gamemode : gm != null ? gm.defaultGamemode : null;
                 if (mode != null) { c.GamemodeAsset = mode.name; c.GamemodeName = mode.gamemodeName; }
-                var args = GameAccess.GamemodeArgs;
+                var args = WorldAccess.GamemodeArgs;
                 if (args != null) c.Args.AddRange(args);
                 if (CL_GameManager.presessionFlags != null)
                     foreach (var f in CL_GameManager.presessionFlags)
@@ -150,7 +150,7 @@ namespace ClimbTogether.Game.World
 
         private static void CaptureProgression(List<string> into)
         {
-            var dict = GameAccess.ProgressionDict;
+            var dict = WorldAccess.ProgressionDict;
             if (dict == null) return;
             foreach (DictionaryEntry kv in dict)
             {

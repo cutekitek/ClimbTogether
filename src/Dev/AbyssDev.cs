@@ -44,7 +44,7 @@ namespace ClimbTogether.Dev
             }
             var wl = WorldLoader.instance;
             if (wl != null)
-                foreach (var b in Game.World.DevWorldAccess.Branches(wl))
+                foreach (var b in Game.World.WorldAccess.Branches(wl))
                     for (int i = 0; b.levelTracker != null && i < b.levelTracker.Count; i++)
                     {
                         var li = b.levelTracker[i];
@@ -61,7 +61,7 @@ namespace ClimbTogether.Dev
         {
             var wl = WorldLoader.instance;
             if (wl == null) return "no world";
-            foreach (var b in Game.World.DevWorldAccess.Branches(wl))
+            foreach (var b in Game.World.WorldAccess.Branches(wl))
                 if (b.levelTracker != null)
                     foreach (var li in b.levelTracker)
                     {

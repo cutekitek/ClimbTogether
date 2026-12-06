@@ -202,7 +202,7 @@ namespace ClimbTogether.Dev
             Vector3 dir = aimAt - cam.position;
             p.SetPlayerRotation(new Vector3(0f, Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z)).eulerAngles.y, 0f));
             float pitch = Mathf.Asin(Mathf.Clamp(dir.normalized.y, -1f, 1f)) * Mathf.Rad2Deg;
-            Game.Players.GameAccess.SetCamY(p, -pitch);
+            Game.Players.PlayerAccess.SetCamY(p, -pitch);
             Plugin.Instance.StartCoroutine(ThrowNextFrame(p, prefab, proj, hand, b, aimAt));
             return $"aiming {prefab.name} ({proj.name}) at '{b.name}' ({dir.magnitude:0.0} m, pitch {pitch:0}, hit ways {HitWays(b)}) {Info(b)}";
         }

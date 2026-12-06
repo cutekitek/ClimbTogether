@@ -286,7 +286,7 @@ namespace ClimbTogether.Game.World
             float t0 = Time.realtimeSinceStartup;
             BranchInfo b;
             while (wl == null || (b = FindBranch(wl, branchId)) == null || b.levelTracker == null || b.levelTracker.Count == 0
-                   || CL_GameManager.IsLoading() || GameAccess.WorldLoaderLoading(wl) || !WorldLoader.isLoaded)
+                   || CL_GameManager.IsLoading() || WorldAccess.WorldLoaderLoading(wl) || !WorldLoader.isLoaded)
             {
                 if (!Net.Active || Time.realtimeSinceStartup - t0 > 90f)
                 {
@@ -331,7 +331,7 @@ namespace ClimbTogether.Game.World
 
         internal static BranchInfo FindBranch(WorldLoader wl, string id)
         {
-            foreach (var b in GameAccess.Branches(wl)) if (b.id == id) return b;
+            foreach (var b in WorldAccess.Branches(wl)) if (b.id == id) return b;
             return null;
         }
 
@@ -352,7 +352,7 @@ namespace ClimbTogether.Game.World
 
         public static void SafeDeleteOthers(WorldLoader wl, Func<BranchInfo, bool> keep, bool ignoreCurrentLevel)
         {
-            var list = GameAccess.WL_branches != null ? GameAccess.WL_branches(wl) : null;
+            var list = WorldAccess.WL_branches != null ? WorldAccess.WL_branches(wl) : null;
             if (list == null) return;
             for (int i = list.Count - 1; i >= 0; i--)
             {
@@ -408,13 +408,5 @@ namespace ClimbTogether.Game.World
         public uint RunId; public NetId Generator; public byte Index; public string BranchId;
         public void Write(BitWriter w) { w.WriteVarUInt(RunId); Generator.Write(w); w.WriteByte(Index); w.WriteString(BranchId ?? "", 128); }
         public void Read(BitReader r) { RunId = r.ReadVarUInt(); Generator = NetId.Read(r); Index = r.ReadByte(); BranchId = r.ReadString(128); }
-    }
-}
-
-namespace ClimbTogether.Game.World
-{
-    public static class DevWorldAccess
-    {
-        public static System.Collections.Generic.IEnumerable<WorldLoader.BranchInfo> Branches(WorldLoader wl) => GameAccess.Branches(wl);
     }
 }

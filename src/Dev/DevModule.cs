@@ -426,7 +426,7 @@ namespace ClimbTogether.Dev
                     {
                         var wl = WorldLoader.instance;
                         if (wl == null) return;
-                        foreach (var b in ClimbTogether.Game.World.DevWorldAccess.Branches(wl))
+                        foreach (var b in Game.World.WorldAccess.Branches(wl))
                             CtLog.Info($"[Dev] branch {b.id}: {b.levelTracker?.Count ?? 0} levels{(b == wl.currentBranch ? " (current)" : "")} parent={(b.parentLevel != null && b.parentLevel.GetLevel() != null ? b.parentLevel.GetLevel().name : "-")}");
                         break;
                     }

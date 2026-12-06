@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Include="$(Src)Core\CtLog.cs" />
+    <Compile Include="$(Src)Core\LoadableTypes.cs" />
     <Compile Include="$(Src)Net\Api\**\*.cs" />
     <Compile Include="$(Src)Net\Wire\**\*.cs" />
     <Compile Include="$(Src)Net\Pure\**\*.cs" />

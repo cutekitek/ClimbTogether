@@ -43,7 +43,7 @@ namespace ClimbTogether.Dev
 
         internal static string State(ENT_Player p)
         {
-            var v = GameAccess.Velocity(p);
+            var v = PlayerAccess.Velocity(p);
             return $"pos {p.transform.position.ToString("F2")} vel {v.ToString("F2")} grounded {p.IsGrounded()}";
         }
 
@@ -192,7 +192,7 @@ namespace ClimbTogether.Dev
             while (Time.time < until && p != null)
             {
                 yield return new WaitForFixedUpdate();
-                var v = GameAccess.Velocity(p);
+                var v = PlayerAccess.Velocity(p);
                 if (v.magnitude > maxSpeed) { maxSpeed = v.magnitude; maxVel = v; }
                 if (v.y > maxUp) maxUp = v.y;
                 float rise = p.transform.position.y - start.y;
