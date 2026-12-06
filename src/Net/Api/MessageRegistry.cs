@@ -9,12 +9,14 @@ namespace ClimbTogether.Networking
         public const ushort CoreBase = 0;
         public const ushort ReplBase = 64;
         public const ushort WorldBase = 128;
-        public const ushort PlayersBase = 192;
-        public const ushort EntitiesBase = 256;
-        public const ushort InteractBase = 320;
-        public const ushort EconomyBase = 384;
-        public const ushort EventsBase = 416;
-        public const ushort UiBase = 448;
+        public const ushort PlayersBase = 256;
+        public const ushort EntitiesBase = 384;
+        public const ushort InteractBase = 512;
+        public const ushort EconomyBase = 640;
+        public const ushort EventsBase = 704;
+        public const ushort UiBase = 768;
+        public const ushort VoiceBase = 832;
+        public const ushort IntegrationBase = 896;
         public const ushort ExternalBase = 1024;
     }
 

@@ -4,29 +4,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    internal static class PlayerMsgIds
-    {
-        public const ushort Pose = MsgIds.PlayersBase + 0;
-        public const ushort HandEvent = MsgIds.PlayersBase + 1;
-        public const ushort DamageTaken = MsgIds.PlayersBase + 3;
-        public const ushort Teleported = MsgIds.PlayersBase + 4;
-        public const ushort Died = MsgIds.PlayersBase + 5;
-        public const ushort Respawned = MsgIds.PlayersBase + 6;
-        public const ushort RespawnAssign = MsgIds.PlayersBase + 7;
-        public const ushort Roster = MsgIds.PlayersBase + 8;
-        public const ushort GameOver = MsgIds.PlayersBase + 9;
-        public const ushort ProxyHit = MsgIds.PlayersBase + 10;
-        public const ushort ProxyForce = MsgIds.PlayersBase + 11;
-        public const ushort ProxyGrapple = MsgIds.PlayersBase + 12;
-        public const ushort ProxyEffect = MsgIds.PlayersBase + 13;
-        public const ushort ProxyBuff = MsgIds.PlayersBase + 14;
-        public const ushort ProxyKill = MsgIds.PlayersBase + 15;
-        public const ushort HeldVisual = MsgIds.PlayersBase + 32;
-        public const ushort HandSkin = MsgIds.PlayersBase + 33;
-        public const ushort HandAnim = MsgIds.PlayersBase + 34;
-    }
-
-    [NetMessage(PlayerMsgIds.Pose, RateLimit = 90)]
+    [NetMessage(MsgIds.PlayersBase + 0, RateLimit = 90)]
     public struct PoseMsg : INetMessage
     {
         public PoseState State;
@@ -34,7 +12,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { State = default; State.Read(r); }
     }
 
-    [NetMessage(PlayerMsgIds.HandEvent, RateLimit = 60)]
+    [NetMessage(MsgIds.PlayersBase + 1, RateLimit = 60)]
     public struct HandEventMsg : INetMessage
     {
         public byte Hand;
@@ -59,7 +37,7 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    [NetMessage(PlayerMsgIds.DamageTaken, RateLimit = 30)]
+    [NetMessage(MsgIds.PlayersBase + 3, RateLimit = 30)]
     public struct DamageTakenMsg : INetMessage
     {
         public float Amount;
@@ -69,7 +47,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Amount = r.ReadHalf(); Type = r.ReadString(32); HealthAfter = r.ReadRanged(0f, 1f, 7); }
     }
 
-    [NetMessage(PlayerMsgIds.Teleported, RateLimit = 10)]
+    [NetMessage(MsgIds.PlayersBase + 4, RateLimit = 10)]
     public struct TeleportedMsg : INetMessage
     {
         public ushort Level;
@@ -78,7 +56,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    [NetMessage(PlayerMsgIds.Died, RateLimit = 5)]
+    [NetMessage(MsgIds.PlayersBase + 5, RateLimit = 5)]
     public struct DiedMsg : INetMessage
     {
         public string Type;
@@ -88,7 +66,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Type = r.ReadString(32); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    [NetMessage(PlayerMsgIds.Respawned, RateLimit = 5)]
+    [NetMessage(MsgIds.PlayersBase + 6, RateLimit = 5)]
     public struct RespawnedMsg : INetMessage
     {
         public ushort Level;
@@ -97,7 +75,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    [NetMessage(PlayerMsgIds.RespawnAssign, HostOnly = true, RateLimit = 10)]
+    [NetMessage(MsgIds.PlayersBase + 7, HostOnly = true, RateLimit = 10)]
     public struct RespawnAssignMsg : INetMessage
     {
         public ushort Level;
@@ -107,7 +85,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); Yaw = r.ReadAngle(); }
     }
 
-    [NetMessage(PlayerMsgIds.Roster, HostOnly = true, RateLimit = 20)]
+    [NetMessage(MsgIds.PlayersBase + 8, HostOnly = true, RateLimit = 20)]
     public struct RosterMsg : INetMessage
     {
         public List<RosterEntry> Entries;
@@ -139,7 +117,7 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    [NetMessage(PlayerMsgIds.GameOver, HostOnly = true, RateLimit = 2)]
+    [NetMessage(MsgIds.PlayersBase + 9, HostOnly = true, RateLimit = 2)]
     public struct GameOverMsg : INetMessage
     {
         public string Type;
@@ -148,7 +126,7 @@ namespace ClimbTogether.Game.Players
     }
 
 
-    [NetMessage(PlayerMsgIds.ProxyHit, RateLimit = 60)]
+    [NetMessage(MsgIds.PlayersBase + 10, RateLimit = 60)]
     public struct ProxyHitMsg : INetMessage
     {
         public float Amount;
@@ -203,7 +181,7 @@ namespace ClimbTogether.Game.Players
 
     public enum ProxyForceKind : byte { AddForce = 0, AddForceMaxVel = 1, TonguePull = 2, SetForce = 3, Acceleration = 4 }
 
-    [NetMessage(PlayerMsgIds.ProxyForce, RateLimit = 120)]
+    [NetMessage(MsgIds.PlayersBase + 11, RateLimit = 120)]
     public struct ProxyForceMsg : INetMessage
     {
         public ProxyForceKind Kind;
@@ -229,7 +207,7 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    [NetMessage(PlayerMsgIds.ProxyGrapple, RateLimit = 30)]
+    [NetMessage(MsgIds.PlayersBase + 12, RateLimit = 30)]
     public struct ProxyGrappleMsg : INetMessage
     {
         public bool Grappled;
@@ -237,7 +215,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Grappled = r.ReadBool();
     }
 
-    [NetMessage(PlayerMsgIds.ProxyEffect, RateLimit = 30)]
+    [NetMessage(MsgIds.PlayersBase + 13, RateLimit = 30)]
     public struct ProxyEffectMsg : INetMessage
     {
         public string Effect;
@@ -246,7 +224,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Effect = r.ReadString(16); Amount = r.ReadFloat(); }
     }
 
-    [NetMessage(PlayerMsgIds.ProxyBuff, RateLimit = 20)]
+    [NetMessage(MsgIds.PlayersBase + 14, RateLimit = 20)]
     public struct ProxyBuffMsg : INetMessage
     {
         public string Json;
@@ -254,7 +232,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Json = r.ReadString(2048);
     }
 
-    [NetMessage(PlayerMsgIds.ProxyKill, RateLimit = 5)]
+    [NetMessage(MsgIds.PlayersBase + 15, RateLimit = 5)]
     public struct ProxyKillMsg : INetMessage
     {
         public string Type;

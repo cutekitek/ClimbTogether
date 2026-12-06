@@ -82,7 +82,7 @@ namespace ClimbTogether.Game.Entities
         public static string Describe() => $"levelMult local {Local} session {Session} forwarded {Forwarded} overrides {_over.Count}";
     }
 
-    [NetMessage(MsgIds.WorldBase + 18, RateLimit = 10)]
+    [NetMessage(MsgIds.EntitiesBase + 12, RateLimit = 10)]
     public struct MassLevelMultMsg : INetMessage
     {
         public ushort Level; public float Value;

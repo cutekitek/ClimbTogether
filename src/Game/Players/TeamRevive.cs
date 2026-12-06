@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    [NetMessage(MsgIds.WorldBase + 25, RateLimit = 20)]
+    [NetMessage(MsgIds.PlayersBase + 47, RateLimit = 20)]
     public struct DiskSaveAddedMsg : INetMessage
     {
         public string Computer; public int Capacity; public ushort Level; public Vector3 LocalPos; public float GooRelative;
@@ -16,7 +16,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Computer = r.ReadString(96); Capacity = r.ReadVarInt(); Level = r.ReadUShort(); LocalPos = new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat()); GooRelative = r.ReadFloat(); }
     }
 
-    [NetMessage(MsgIds.WorldBase + 26, HostOnly = true, RateLimit = 20)]
+    [NetMessage(MsgIds.PlayersBase + 48, HostOnly = true, RateLimit = 20)]
     public struct DiskLivesMsg : INetMessage
     {
         public byte[] Data;
@@ -24,7 +24,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Data = r.ReadBlob(16 * 1024);
     }
 
-    [NetMessage(MsgIds.WorldBase + 27, HostOnly = true, RateLimit = 5)]
+    [NetMessage(MsgIds.PlayersBase + 49, HostOnly = true, RateLimit = 5)]
     public struct TeamReviveMsg : INetMessage
     {
         public string Computer; public int LivesLeft; public ushort Level;

@@ -28,6 +28,28 @@ $layerRules = @(
 $pureFolders = '^src/(Net/(Api|Wire|Pure|Session)/|Net/Transport/(?!Steam/)|Core/CtLog\.cs$)'
 $unityTokens = '\b(UnityEngine|BepInEx|HarmonyLib|Steamworks)\b'
 
+$registry = [IO.File]::ReadAllText((Join-Path $src 'Net\Api\MessageRegistry.cs'))
+$bases = [regex]::Matches($registry, 'const ushort (\w+Base) = (\d+);') | ForEach-Object { [pscustomobject]@{ Name = $_.Groups[1].Value; Value = [int]$_.Groups[2].Value } } | Sort-Object Value
+$ranges = @{}
+for ($i = 0; $i -lt $bases.Count; $i++) {
+    $size = if ($i + 1 -lt $bases.Count) { $bases[$i + 1].Value - $bases[$i].Value } else { 65536 - $bases[$i].Value }
+    $ranges[$bases[$i].Name] = $size
+}
+$rangeOwners = @(
+    @{ Folder = '^src/Net/(Session|Api)/'; Base = 'CoreBase' },
+    @{ Folder = '^src/Net/Repl/'; Base = 'ReplBase' },
+    @{ Folder = '^src/Net/Pure/Voice'; Base = 'VoiceBase' },
+    @{ Folder = '^src/Game/World/'; Base = 'WorldBase' },
+    @{ Folder = '^src/Game/Players/'; Base = 'PlayersBase' },
+    @{ Folder = '^src/Game/Entities/'; Base = 'EntitiesBase' },
+    @{ Folder = '^src/Game/Interact/'; Base = 'InteractBase' },
+    @{ Folder = '^src/Game/Economy/'; Base = 'EconomyBase' },
+    @{ Folder = '^src/Game/Events/'; Base = 'EventsBase' },
+    @{ Folder = '^src/UI/'; Base = 'UiBase' },
+    @{ Folder = '^src/Integration/'; Base = 'IntegrationBase' }
+)
+$messageIds = @{}
+
 foreach ($f in $csFiles) {
     $code = Remove-Strings $f.Text
 
@@ -42,6 +64,21 @@ foreach ($f in $csFiles) {
     if ($f.Text -match '"\d+\.\d+\.\d+"' -and $f.Rel -match '^src/Core/') { Add-Failure 'single-version' "$($f.Rel) hard-codes a version string" }
 
     if ([IO.Path]::GetFileNameWithoutExtension($f.Path) -match '\D\d+$') { Add-Failure 'file-naming' "$($f.Rel) has a numbered file name" }
+
+    $owner = $null
+    foreach ($o in $rangeOwners) { if ($f.Rel -match $o.Folder) { $owner = $o.Base; break } }
+    foreach ($m in [regex]::Matches($code, 'MsgIds\.(\w+Base)\s*\+\s*(\d+)')) {
+        $base = $m.Groups[1].Value; $n = [int]$m.Groups[2].Value
+        if (-not $ranges.ContainsKey($base)) { Add-Failure 'message-ids' "$($f.Rel) uses unknown range $base"; continue }
+        if ($base -ne $owner) { Add-Failure 'message-ids' "$($f.Rel) uses $base + $n but its folder owns $(if ($owner) { $owner } else { 'no range' })" }
+        if ($n -ge $ranges[$base]) { Add-Failure 'message-ids' "$($f.Rel) uses $base + $n past the end of the range (size $($ranges[$base]))" }
+        $key = "$base+$n"
+        if ($code -match ('\[NetMessage\(MsgIds\.' + $base + '\s*\+\s*' + $n + '\b') -or $f.Rel -match '^src/Net/Session/') {
+            if ($messageIds.ContainsKey($key) -and $messageIds[$key] -ne $f.Rel) { Add-Failure 'message-ids' "$key is used by $($messageIds[$key]) and $($f.Rel)" }
+            $messageIds[$key] = $f.Rel
+        }
+    }
+    if ($code -match '\[NetMessage\((?!MsgIds\.\w+Base\s*\+\s*\d+\s*[,)])(?!CoreIds\.)') { Add-Failure 'message-ids' "$($f.Rel) declares a message id that is not MsgIds.<Range>Base + n" }
 }
 
 foreach ($s in Get-ChildItem -Path (Join-Path $root 'scripts') -Recurse -Filter *.ps1) {

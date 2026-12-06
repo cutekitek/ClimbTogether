@@ -550,7 +550,7 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    [NetMessage(MsgIds.WorldBase + 19, HostOnly = true)]
+    [NetMessage(MsgIds.InteractBase + 64, HostOnly = true)]
     public struct LiftMsg : INetMessage
     {
         public const byte KindStart = 0, KindSync = 1;

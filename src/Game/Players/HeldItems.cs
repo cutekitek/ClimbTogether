@@ -34,7 +34,7 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    [NetMessage(PlayerMsgIds.HeldVisual, RateLimit = 40)]
+    [NetMessage(MsgIds.PlayersBase + 32, RateLimit = 40)]
     public struct HeldVisualMsg : INetMessage
     {
         public byte Slot;

@@ -159,7 +159,7 @@ namespace ClimbTogether.Networking
         public static float ClampRange(float r) => float.IsNaN(r) ? DefaultRange : Math.Max(MinRange, Math.Min(MaxRange, r));
     }
 
-    [NetMessage(MsgIds.UiBase + 8, RateLimit = 60)]
+    [NetMessage(MsgIds.VoiceBase + 0, RateLimit = 60)]
     public struct VoiceUpMsg : INetMessage
     {
         public ushort Seq;
@@ -184,7 +184,7 @@ namespace ClimbTogether.Networking
         }
     }
 
-    [NetMessage(MsgIds.UiBase + 9, HostOnly = true, RateLimit = 250)]
+    [NetMessage(MsgIds.VoiceBase + 1, HostOnly = true, RateLimit = 250)]
     public struct VoiceFrameMsg : INetMessage
     {
         public byte Speaker;
@@ -212,7 +212,7 @@ namespace ClimbTogether.Networking
         }
     }
 
-    [NetMessage(MsgIds.UiBase + 10, HostOnly = true, RateLimit = 20)]
+    [NetMessage(MsgIds.VoiceBase + 2, HostOnly = true, RateLimit = 20)]
     public struct VoiceSettingsMsg : INetMessage
     {
         public VoiceSessionSettings Settings;
@@ -229,7 +229,7 @@ namespace ClimbTogether.Networking
         }
     }
 
-    [NetMessage(MsgIds.UiBase + 11, RateLimit = 10)]
+    [NetMessage(MsgIds.VoiceBase + 3, RateLimit = 10)]
     public struct VoiceClientStateMsg : INetMessage
     {
         public bool Listening;
@@ -250,7 +250,7 @@ namespace ClimbTogether.Networking
         }
     }
 
-    [NetMessage(MsgIds.UiBase + 12, HostOnly = true, RateLimit = 30)]
+    [NetMessage(MsgIds.VoiceBase + 4, HostOnly = true, RateLimit = 30)]
     public struct VoiceTalkMsg : INetMessage
     {
         public uint Speaking, Listening, MicOn;

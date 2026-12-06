@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players
 {
-    [NetMessage(MsgIds.EconomyBase + 9, RateLimit = 4)]
+    [NetMessage(MsgIds.PlayersBase + 50, RateLimit = 4)]
     public struct ComputerRespawnRequestMsg : INetMessage
     {
         public byte Target; public ushort Level; public Vector3 LocalPos;
@@ -20,7 +20,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Target = r.ReadByte(); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
     }
 
-    [NetMessage(MsgIds.EconomyBase + 10, HostOnly = true, RateLimit = 10)]
+    [NetMessage(MsgIds.PlayersBase + 51, HostOnly = true, RateLimit = 10)]
     public struct ComputerRespawnResultMsg : INetMessage
     {
         public bool Ok; public byte Target; public string Text;

@@ -115,7 +115,7 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    [NetMessage(MsgIds.EconomyBase + 12, HostOnly = true, RateLimit = 10)]
+    [NetMessage(MsgIds.PlayersBase + 52, HostOnly = true, RateLimit = 10)]
     public struct RespawnRulesMsg : INetMessage
     {
         public byte Method;

@@ -117,7 +117,7 @@ namespace ClimbTogether.Integration
             $"probes {DesyncMonitorModule.ProbesSent} reports {DesyncMonitorModule.Reports} mismatches {DesyncMonitorModule.Mismatches} resyncs {DesyncMonitorModule.Resyncs} last {DesyncMonitorModule.LastMismatch}";
     }
 
-    [NetMessage(MsgIds.ReplBase + 48, HostOnly = true)]
+    [NetMessage(MsgIds.IntegrationBase + 0, HostOnly = true)]
     public struct DesyncProbe : INetMessage
     {
         public uint Seq; public ushort ChainHead; public uint AliveMask; public int Roaches; public uint FlagsHash;
@@ -125,7 +125,7 @@ namespace ClimbTogether.Integration
         public void Read(BitReader r) { Seq = r.ReadVarUInt(); ChainHead = r.ReadUShort(); AliveMask = r.ReadUInt(); Roaches = r.ReadVarInt(); FlagsHash = r.ReadUInt(); }
     }
 
-    [NetMessage(MsgIds.ReplBase + 49, RateLimit = 4)]
+    [NetMessage(MsgIds.IntegrationBase + 1, RateLimit = 4)]
     public struct DesyncReport : INetMessage
     {
         public uint Seq; public byte Diff;

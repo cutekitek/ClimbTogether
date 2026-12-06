@@ -177,7 +177,7 @@ namespace ClimbTogether.Game.Players
         public void Clear() { Prefab = ""; ItemCosmetics = new string[0]; Layers = new Layer[0]; ParamTypes = new byte[0]; Params = new float[0]; RendererCount = 0; Visible = 0; Version++; }
     }
 
-    [NetMessage(PlayerMsgIds.HandSkin, RateLimit = 20)]
+    [NetMessage(MsgIds.PlayersBase + 33, RateLimit = 20)]
     public struct HandSkinMsg : INetMessage
     {
         public HandSkin Skin;
@@ -185,7 +185,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Skin = new HandSkin(); Skin.Read(r); }
     }
 
-    [NetMessage(PlayerMsgIds.HandAnim, RateLimit = 90)]
+    [NetMessage(MsgIds.PlayersBase + 34, RateLimit = 90)]
     public struct HandAnimMsg : INetMessage
     {
         public byte Hand;
