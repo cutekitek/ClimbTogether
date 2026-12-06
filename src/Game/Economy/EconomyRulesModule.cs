@@ -16,23 +16,20 @@ namespace ClimbTogether.Game.Economy
         {
             var cfg = Plugin.Instance.Config;
             RoachIncome.Bind(cfg);
-            RespawnComputer.Bind(cfg);
             SessionBans.Bind(cfg);
-            RespawnComputer.Init();
             SharedPerkEffects.Init();
             Net.On<EconomyStateMsg>(OnState);
-            Net.On<RespawnedMsg>((m, ctx) => RespawnComputer.OnRespawned(ctx.Sender));
         }
 
         public override void OnSessionStarted() { Reset(); SharedPerkEffects.Reset(); }
         public override void OnSessionEnded(string reason) { Reset(); SharedPerkEffects.Reset(); }
         public override void OnPeerJoined(NetPeerInfo peer) { _lastSig = ""; _nextCheck = 0f; Perks.Republish(); SharedPerkEffects.OnPeerJoined(); }
-        public override void OnPeerLeft(NetPeerInfo peer) { _lastSig = ""; _nextCheck = 0f; RespawnComputer.OnPeerLeft(peer.Id); }
+        public override void OnPeerLeft(NetPeerInfo peer) { _lastSig = ""; _nextCheck = 0f; }
 
         private static void Reset()
         {
             _lastSig = ""; _nextCheck = 0f;
-            RoachIncome.Reset(); RespawnComputer.Reset();
+            RoachIncome.Reset();
         }
 
         public override void Update()
@@ -66,6 +63,6 @@ namespace ClimbTogether.Game.Economy
 
     public static class EconomyRulesDebug
     {
-        public static string Describe() => RoachIncome.Describe() + "; " + SessionBans.Describe() + "; " + RespawnComputer.Describe();
+        public static string Describe() => RoachIncome.Describe() + "; " + SessionBans.Describe();
     }
 }

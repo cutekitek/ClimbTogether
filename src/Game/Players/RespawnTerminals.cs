@@ -103,9 +103,18 @@ namespace ClimbTogether.Game.Players
 
         public static RespawnMethod Method => !Net.Active || Net.IsHost ? CtConfig.EffectiveRespawnMethod : _host;
 
-        public override void Init() => Net.On<RespawnRulesMsg>(OnRules);
-        public override void OnSessionStarted() { _sent = null; _host = RespawnMethod.ComputerButtonOnly; }
-        public override void OnSessionEnded(string reason) { _sent = null; _host = RespawnMethod.ComputerButtonOnly; }
+        public override void Init()
+        {
+            RespawnComputer.Bind(Plugin.Instance.Config);
+            RespawnComputer.Init();
+            Net.On<RespawnRulesMsg>(OnRules);
+            Diagnostics.Register("RespawnComputer", RespawnComputer.Describe);
+            Net.On<RespawnedMsg>((m, ctx) => RespawnComputer.OnRespawned(ctx.Sender));
+        }
+
+        public override void OnSessionStarted() { _sent = null; _host = RespawnMethod.ComputerButtonOnly; RespawnComputer.Reset(); }
+        public override void OnSessionEnded(string reason) { _sent = null; _host = RespawnMethod.ComputerButtonOnly; RespawnComputer.Reset(); }
+        public override void OnPeerLeft(NetPeerInfo peer) => RespawnComputer.OnPeerLeft(peer.Id);
         public override void OnPeerJoined(NetPeerInfo peer) { if (Net.IsHost) _sent = null; }
 
         public override void Update()
