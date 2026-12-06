@@ -1,71 +1,410 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using ClimbTogether.Networking;
+using ClimbTogether.UI.Voice;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace ClimbTogether.UI
 {
     internal static class MultiplayerMenu
     {
-        private const int WindowId = 0x5C7A11;
-        private static Rect _rect = new Rect(0, 0, 820, 640);
-        private static bool _placed;
-        private static string _address;
-        private static string _steamCode = "";
-        private static string _name;
-        private static string _copiedNote;
+        private static GameUiKit _kit;
+        private static string _tab = "session";
+        private static Button _tabSession, _tabKeys;
+        private static GameObject _sessionPage, _keysPage;
+
+        private static RectTransform _offline, _online;
+        private static TMP_InputField _name, _target;
+        private static TMP_Text _targetLabel, _transportLabel, _voiceHeader, _warn, _state, _code, _voiceStatus, _players;
+        private static Button _steam, _local, _host, _join, _copy, _invite, _leave;
+        private static RectTransform _transportRow, _codeRow, _voiceHostRow;
+        private static Toggle _voiceOn;
+        private static DarkMachine.UI.SubmitSlider _voiceRange;
+        private static TMP_Text _voiceRangeValue;
         private static float _copiedUntil;
-        private static Vector2 _scroll;
-        private static bool _focusPending;
+        private static bool _nameDirty;
+        private static bool _lastSteam;
+        private static string _steamCode = "", _address;
+
+        private sealed class Row
+        {
+            public RectTransform Root;
+            public TMP_Text Name, Ping, Status;
+            public Button Kick, Respawn, Bring, GoTo;
+            public byte Peer;
+        }
+        private static readonly List<Row> _rows = new List<Row>();
 
         public static bool IsOpen { get; private set; }
 
-        private sealed class Tab { public string Id, Title; public Action Draw; }
-        private static readonly System.Collections.Generic.List<Tab> _tabs = new System.Collections.Generic.List<Tab>
-        {
-            new Tab { Id = "session", Title = "SESSION" },
-        };
-        private static int _tab;
-
-        public static void RegisterTab(string id, string title, Action draw)
-        {
-            foreach (var t in _tabs) if (t.Id == id) return;
-            _tabs.Add(new Tab { Id = id, Title = title, Draw = draw });
-        }
-
-        public static string CurrentTab => _tabs[Mathf.Clamp(_tab, 0, _tabs.Count - 1)].Id;
+        public static string CurrentTab => _tab;
 
         public static bool SelectTab(string id)
         {
-            for (int i = 0; i < _tabs.Count; i++)
-                if (string.Equals(_tabs[i].Id, id, StringComparison.OrdinalIgnoreCase))
-                {
-                    if (i != _tab) KeyBinds.CancelCapture("tab changed");
-                    _tab = i;
-                    return true;
-                }
-            return false;
+            string t = string.Equals(id, "keys", StringComparison.OrdinalIgnoreCase) ? "keys"
+                     : string.Equals(id, "session", StringComparison.OrdinalIgnoreCase) ? "session" : null;
+            if (t == null) return false;
+            if (t != _tab) KeyBinds.CancelCapture("tab changed");
+            _tab = t;
+            ApplyTab();
+            return true;
         }
 
         public static void Open()
         {
             if (IsOpen) return;
+            if (!Ensure()) return;
             IsOpen = true;
-            _focusPending = true;
             if (_address == null) _address = DefaultAddress();
-            if (_name == null) _name = CtConfig.PlayerName?.Value ?? "";
+            _lastSteam = !IsSteam;
+            if (_kit.Source == null) Rebind();
+            GameUi.ApplyScale(_kit);
+            _kit.Canvas.gameObject.SetActive(true);
+            _name.SetTextWithoutNotify(CtConfig.PlayerName?.Value ?? "");
+            _nameDirty = false;
+            ApplyTab();
             UiInput.SetMenuOpen(true);
+            try { EventSystem.current?.SetSelectedGameObject(null); } catch { }
+            Refresh();
         }
 
         public static void Close()
         {
             if (!IsOpen) return;
             KeyBinds.CancelCapture("the menu closed");
+            SaveName();
             IsOpen = false;
-            GUIUtility.keyboardControl = 0;
+            if (_kit != null && _kit.Canvas != null) _kit.Canvas.gameObject.SetActive(false);
+            try { EventSystem.current?.SetSelectedGameObject(null); } catch { }
             UiInput.SetMenuOpen(false);
         }
 
         public static void Toggle() { if (IsOpen) Close(); else Open(); }
+
+        internal static void Update()
+        {
+            if (!IsOpen) return;
+            if (_kit == null || _kit.Canvas == null) { IsOpen = false; UiInput.SetMenuOpen(false); return; }
+            try { Refresh(); }
+            catch (Exception e) { CtLog.Debug("[UI] menu refresh: " + e.Message); }
+        }
+
+        private static bool Ensure()
+        {
+            if (_kit != null && _kit.Canvas != null) return true;
+            _kit = GameUi.EnsureKit();
+            if (_kit == null)
+            {
+                Toasts.Error("Multiplayer menu unavailable: " + (GameUi.LastError ?? "the game UI is not loaded yet"));
+                return false;
+            }
+            _rows.Clear();
+            try { Build(); }
+            catch (Exception e)
+            {
+                CtLog.Error("[UI] multiplayer menu build", e);
+                UnityEngine.Object.Destroy(_kit.Canvas.gameObject);
+                _kit = null;
+                return false;
+            }
+            _kit.Canvas.gameObject.SetActive(false);
+            CtLog.Info("[UI] multiplayer menu built from the game's settings window");
+            return true;
+        }
+
+        private static void Build()
+        {
+            GameUi.Set(_kit.Title, "MULTIPLAYER");
+            if (_kit.Close != null) _kit.Close.onClick.AddListener(Close);
+            if (_kit.Bar != null)
+            {
+                _tabSession = GameUi.Button(_kit.Bar, true, "Session", 180f, 50f, () => SelectTab("session"));
+                _tabKeys = GameUi.Button(_kit.Bar, true, "Key Bindings", 180f, 50f, () => SelectTab("keys"));
+                var flex = new GameObject("CT_Flex", typeof(RectTransform));
+                flex.transform.SetParent(_kit.Bar, false);
+                GameUi.Size(flex.transform, -1f, 1f);
+            }
+
+            _sessionPage = Page("Session");
+            BuildSession(_sessionPage.transform);
+            _keysPage = Page("Keys");
+            KeyBindsTab.Build(_keysPage.transform, _kit.Bar);
+        }
+
+        private static void Rebind()
+        {
+            foreach (var m in Resources.FindObjectsOfTypeAll<UI_SettingsMenu>())
+                if (m != null && m.gameObject.scene.IsValid()) { _kit.Source = m.transform; return; }
+        }
+
+        private static GameObject Page(string name)
+        {
+            var go = new GameObject("CT_Page" + name, typeof(RectTransform));
+            go.transform.SetParent(_kit.Content, false);
+            GameUi.Stretch((RectTransform)go.transform);
+            return go;
+        }
+
+        private static void ApplyTab()
+        {
+            if (_kit == null) return;
+            bool keys = _tab == "keys";
+            GameUi.Show(_sessionPage?.transform, !keys);
+            GameUi.Show(_keysPage?.transform, keys);
+            GameUi.Select(_tabSession, !keys, true);
+            GameUi.Select(_tabKeys, keys, true);
+            GameUi.Set(_kit.PageTitle, keys ? "KEY BINDINGS" : "SESSION");
+            KeyBindsTab.SetVisible(keys);
+        }
+
+        private static void BuildSession(Transform page)
+        {
+            var cols = GameUi.Box(page, false, 48f, "Columns");
+            GameUi.Stretch(cols);
+            cols.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+
+            var left = GameUi.Box(cols, true, 6f, "Left");
+            GameUi.Size(left, 380f, -1f);
+            var right = GameUi.Box(cols, true, 6f, "Right");
+            GameUi.Size(right, -1f, -1f);
+
+            _offline = GameUi.Box(left, true, 6f, "Offline");
+            GameUi.Size(_offline, 380f, -1f);
+            GameUi.Header(_offline, "Session");
+            Label(_offline, "Name");
+            _name = GameUi.Input(_offline, "Steam name", 24, 380f, 38f);
+            _name.onValueChanged.AddListener(_ => _nameDirty = true);
+            _name.onEndEdit.AddListener(_ => SaveName());
+
+            _transportLabel = Label(_offline, "Connection");
+            _transportRow = GameUi.Box(_offline, false, 10f, "Transport");
+            _steam = GameUi.Button(_transportRow, false, "Steam", 185f, 40f, () => SetTransport(TransportKind.Steam));
+            _local = GameUi.Button(_transportRow, false, "Local", 185f, 40f, () => SetTransport(TransportKind.Local));
+
+            GameUi.Space(_offline, 6f);
+            _host = GameUi.Button(_offline, true, "Host", 380f, 50f, () => { SaveName(); SessionControl.Host(); });
+            GameUi.Space(_offline, 4f);
+            _targetLabel = Label(_offline, "Lobby code");
+            var joinRow = GameUi.Box(_offline, false, 10f, "Join");
+            _target = GameUi.Input(joinRow, "", 64, 250f, 44f);
+            _target.onValueChanged.AddListener(v => { if (IsSteam) _steamCode = v; else _address = v; });
+            _join = GameUi.Button(joinRow, true, "Join", 120f, 50f, Join);
+
+            _online = GameUi.Box(left, true, 6f, "Online");
+            GameUi.Size(_online, 380f, -1f);
+            _state = GameUi.Header(_online, "");
+            _codeRow = GameUi.Box(_online, false, 10f, "Code");
+            var codeLabel = Label(_codeRow, "Join code");
+            GameUi.Size(codeLabel, 90f, 40f);
+            _code = GameUi.Text(_codeRow, "", 22f, GameUi.White);
+            GameUi.Size(_code, 170f, 40f);
+            _copy = GameUi.Button(_codeRow, false, "Copy", 100f, 40f, CopyCode);
+            GameUi.Space(_online, 4f);
+            _invite = GameUi.Button(_online, true, "Invite Friends", 380f, 50f, SessionControl.InviteFriends);
+            _leave = GameUi.Button(_online, true, "Leave", 380f, 50f, SessionControl.Leave);
+            GameUi.Space(_online, 10f);
+            _voiceHeader = GameUi.Header(_online, "Voice Chat");
+            _voiceHostRow = GameUi.Box(_online, true, 2f, "VoiceHost");
+            _voiceOn = GameUi.Toggle(_voiceHostRow, "Enabled", 380f, on => { if (VoiceConfig.HostEnabled != null) VoiceConfig.HostEnabled.Value = on; });
+            _voiceRange = GameUi.SliderRow(_voiceHostRow, "Range", 380f, out _voiceRangeValue);
+            if (_voiceRange != null)
+            {
+                _voiceRange.minValue = VoiceSessionSettings.MinRange;
+                _voiceRange.maxValue = VoiceSessionSettings.MaxRange;
+                _voiceRange.wholeNumbers = true;
+                _voiceRange.onValueChanged.AddListener(v => { if (VoiceConfig.HostRange != null) VoiceConfig.HostRange.Value = VoiceSessionSettings.ClampRange(v); });
+            }
+            _voiceStatus = Label(_online, "");
+
+            _warn = GameUi.Text(left, "", 17f, GameUi.Bad, TextAlignmentOptions.TopLeft);
+            _warn.textWrappingMode = TextWrappingModes.Normal;
+            _warn.overflowMode = TextOverflowModes.Overflow;
+            GameUi.Size(_warn, 380f, -1f);
+
+            _players = GameUi.Header(right, "Players");
+            for (int i = 0; i < NetConst.MaxPlayers; i++) _rows.Add(PlayerRow(right));
+        }
+
+        private static TMP_Text Label(Transform parent, string s)
+        {
+            var t = GameUi.Text(parent, s, 18f, GameUi.Dim);
+            GameUi.Size(t, -1f, 24f);
+            return t;
+        }
+
+        private static Row PlayerRow(Transform parent)
+        {
+            var r = new Row { Root = GameUi.Box(parent, false, 8f, "Player") };
+            GameUi.Size(r.Root, -1f, 38f);
+            r.Name = GameUi.Text(r.Root, "", 20f, GameUi.White);
+            GameUi.Size(r.Name, 170f, 36f);
+            r.Ping = GameUi.Text(r.Root, "", 17f, GameUi.Dim, TextAlignmentOptions.MidlineRight);
+            GameUi.Size(r.Ping, 62f, 36f);
+            r.Status = GameUi.Text(r.Root, "", 17f, GameUi.Dim);
+            GameUi.Size(r.Status, 58f, 36f);
+            r.Kick = GameUi.Button(r.Root, false, "Kick", 74f, 32f, () => { if (Net.IsHost) Net.Kick(r.Peer, "Kicked by host"); });
+            r.Respawn = GameUi.Button(r.Root, false, "Revive", 74f, 32f,
+                () => Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KRespawn, new[] { r.Peer }, Game.Players.AdminMoves.DefaultAnchor())));
+            r.Bring = GameUi.Button(r.Root, false, "Bring", 74f, 32f,
+                () => Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KTeleport, new[] { r.Peer }, Net.LocalPeer)));
+            r.GoTo = GameUi.Button(r.Root, false, "Go To", 74f, 32f,
+                () => Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KTeleport, new[] { Net.LocalPeer }, r.Peer)));
+            return r;
+        }
+
+        private static void Refresh()
+        {
+            KeyBindsTab.Refresh();
+            if (_tab == "keys") return;
+            var state = SessionControl.State;
+            bool offline = state == SessionState.Offline;
+            GameUi.Show(_offline, offline);
+            GameUi.Show(_online, !offline);
+            if (offline) RefreshOffline(); else RefreshOnline(state);
+
+            var warn = new List<string>();
+            if (!PatchVerifier.MultiplayerSafe)
+                warn.Add($"Multiplayer is disabled: {PatchVerifier.FailedCritical.Count} critical patch(es) failed for this game version. Update ClimbTogether.");
+            string err = SessionControl.LastError;
+            if (!string.IsNullOrEmpty(err)) warn.Add(UiStyle.Sanitize(err, 200));
+            GameUi.Set(_warn, string.Join("\n", warn));
+            GameUi.Show(_warn, warn.Count > 0);
+
+            RefreshPlayers();
+        }
+
+        private static void RefreshOffline()
+        {
+            bool safe = PatchVerifier.MultiplayerSafe;
+            bool steam = IsSteam;
+            bool hasTransport = CtConfig.Transport != null;
+            GameUi.Show(_transportLabel, hasTransport);
+            GameUi.Show(_transportRow, hasTransport);
+            if (hasTransport)
+            {
+                GameUi.Select(_steam, CtConfig.EffectiveTransport == TransportKind.Steam, false);
+                GameUi.Select(_local, CtConfig.EffectiveTransport == TransportKind.Local, false);
+            }
+            if (steam != _lastSteam)
+            {
+                _lastSteam = steam;
+                GameUi.Set(_targetLabel, steam ? "Lobby code" : "Address");
+                _target.SetTextWithoutNotify(steam ? _steamCode ?? "" : _address ?? "");
+                if (_target.placeholder is TMP_Text ph) ph.text = steam ? "Paste a lobby code" : DefaultAddress();
+            }
+            _host.interactable = safe;
+            _join.interactable = safe && (!steam || !string.IsNullOrWhiteSpace(_target.text));
+        }
+
+        private static void RefreshOnline(SessionState state)
+        {
+            bool live = state == SessionState.Hosting || state == SessionState.Connected;
+            GameUi.Set(_state, StateText(state), live ? GameUi.Good : GameUi.Accent);
+
+            string code = SessionControl.JoinCode;
+            GameUi.Show(_codeRow, !string.IsNullOrEmpty(code));
+            GameUi.Set(_code, code ?? "");
+            GameUi.SetLabel(_copy, Time.unscaledTime < _copiedUntil ? "Copied" : "Copy");
+
+            GameUi.Show(_invite, IsSteam && live);
+            GameUi.SetLabel(_leave, state == SessionState.Hosting ? "Stop Hosting"
+                : state == SessionState.Connecting || state == SessionState.Starting ? "Cancel" : "Leave");
+            _leave.interactable = state != SessionState.Disconnecting;
+
+            bool voice = Net.Active;
+            bool hostCtl = voice && Net.IsHost && VoiceConfig.HostEnabled != null;
+            GameUi.Show(_voiceHostRow, hostCtl);
+            GameUi.Show(_voiceStatus, voice && !hostCtl);
+            GameUi.Show(_voiceHeader, voice);
+            if (hostCtl)
+            {
+                if (_voiceOn.isOn != VoiceConfig.HostEnabledValue) _voiceOn.SetIsOnWithoutNotify(VoiceConfig.HostEnabledValue);
+                float r = VoiceConfig.HostRangeValue;
+                if (_voiceRange != null && Mathf.Abs(_voiceRange.value - r) > 0.5f) _voiceRange.SetValueWithoutNotify(r);
+                GameUi.Set(_voiceRangeValue, r.ToString("0") + " m");
+                if (_voiceRange != null) GameUi.Show(_voiceRange.transform.parent.parent, VoiceConfig.HostEnabledValue);
+            }
+            else if (voice) GameUi.Set(_voiceStatus, VoiceStatus());
+        }
+
+        private static string VoiceStatus()
+        {
+            if (!VoiceChat.SettingsKnown) return "Waiting for the host";
+            if (!VoiceChat.Settings.Enabled) return "Disabled by the host";
+            if (!VoiceConfig.EnabledValue) return "Off on this PC";
+            return $"On, range {VoiceChat.Settings.Range:0} m";
+        }
+
+        private static void RefreshPlayers()
+        {
+            GameUi.Set(_players, $"Players {Math.Max(1, Net.PlayerCount)}/{NetConst.MaxPlayers}");
+            int n = 0;
+            if (!Net.Active)
+            {
+                string nm = UiStyle.Sanitize(CtConfig.EffectiveName, 20);
+                FillRow(_rows[n++], nm.Length > 0 ? nm : "You", GameUi.Accent, "", "", false, 0, false, false, false, false);
+            }
+            else
+            {
+                foreach (var p in Net.Peers.Take(_rows.Count))
+                {
+                    var np = PlayerRegistry.Get(p.Id);
+                    string status = !p.InGame ? "loading" : np == null ? "" : np.Alive ? "alive" : "dead";
+                    string name = UiStyle.Sanitize(p.Name, 20);
+                    if (name.Length == 0) name = "Player " + p.Id;
+                    if (p.IsHost) name += "  (host)";
+                    bool host = Net.IsHost, ready = host && np != null && p.InGame;
+                    FillRow(_rows[n++], name, p.IsLocal ? GameUi.Accent : GameUi.White, p.IsLocal ? "" : p.RttMs.ToString("0") + " ms",
+                        status, np != null && np.Alive, p.Id,
+                        host && !p.IsLocal, ready && !np.Alive, ready && !p.IsLocal && np.Alive, ready && !p.IsLocal && np.Alive);
+                }
+            }
+            for (int i = 0; i < _rows.Count; i++) GameUi.Show(_rows[i].Root, i < n);
+        }
+
+        private static void FillRow(Row r, string name, Color nameColor, string ping, string status, bool alive, byte peer, bool kick, bool respawn, bool bring, bool goTo)
+        {
+            r.Peer = peer;
+            GameUi.Set(r.Name, name, nameColor);
+            GameUi.Set(r.Ping, ping);
+            GameUi.Set(r.Status, status, status == "dead" ? GameUi.Bad : alive ? GameUi.Good : GameUi.Dim);
+            GameUi.Show(r.Kick, kick);
+            GameUi.Show(r.Respawn, respawn);
+            GameUi.Show(r.Bring, bring);
+            GameUi.Show(r.GoTo, goTo);
+        }
+
+        private static void SetTransport(TransportKind k)
+        {
+            if (CtConfig.Transport != null && CtConfig.Transport.Value != k) CtConfig.Transport.Value = k;
+        }
+
+        private static void Join()
+        {
+            SaveName();
+            string t = (_target.text ?? "").Trim();
+            if (IsSteam) { if (t.Length > 0) SessionControl.Join(t); }
+            else SessionControl.Join(t.Length == 0 ? null : t);
+        }
+
+        private static void CopyCode()
+        {
+            string code = SessionControl.JoinCode;
+            if (string.IsNullOrEmpty(code)) return;
+            GUIUtility.systemCopyBuffer = code;
+            _copiedUntil = Time.unscaledTime + 2f;
+        }
+
+        private static void SaveName()
+        {
+            if (CtConfig.PlayerName == null || _name == null || !_nameDirty) return;
+            string n = UiStyle.Sanitize(_name.text, 24);
+            if (n != CtConfig.PlayerName.Value) CtConfig.PlayerName.Value = n;
+        }
 
         private static string DefaultAddress()
         {
@@ -79,263 +418,24 @@ namespace ClimbTogether.UI
                 ? (SessionControl.TransportName ?? "").IndexOf("steam", StringComparison.OrdinalIgnoreCase) >= 0
                 : CtConfig.Transport != null && CtConfig.EffectiveTransport == TransportKind.Steam;
 
-        internal static void Draw()
-        {
-            if (!IsOpen) return;
-            if (!_placed)
-            {
-                _placed = true;
-                _rect.x = (UiStyle.Width - _rect.width) * 0.5f;
-                _rect.y = Mathf.Max(20f, (UiStyle.Height - _rect.height) * 0.5f);
-            }
-            _rect = GUI.Window(WindowId, _rect, DrawWindow, GUIContent.none, UiStyle.Window);
-            _rect.x = Mathf.Clamp(_rect.x, 0f, Mathf.Max(0f, UiStyle.Width - _rect.width));
-            _rect.y = Mathf.Clamp(_rect.y, 0f, Mathf.Max(0f, UiStyle.Height - 40f));
-            if (_focusPending) { _focusPending = false; GUI.FocusWindow(WindowId); }
-        }
-
-        private static void DrawWindow(int id)
-        {
-            var state = SessionControl.State;
-            bool offline = state == SessionState.Offline;
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("CLIMBTOGETHER // MULTIPLAYER", UiStyle.Title);
-            GUILayout.FlexibleSpace();
-            GUI.enabled = !KeyBinds.Capturing;
-            if (GUILayout.Button("X", UiStyle.Button, GUILayout.Width(34))) Close();
-            GUILayout.EndHorizontal();
-            GUILayout.Space(4);
-
-            GUILayout.BeginHorizontal();
-            for (int i = 0; i < _tabs.Count; i++)
-            {
-                bool sel = i == _tab;
-                if (GUILayout.Button(sel ? "[" + _tabs[i].Title + "]" : _tabs[i].Title, UiStyle.Button, GUILayout.Width(190)) && !sel)
-                    SelectTab(_tabs[i].Id);
-            }
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
-            GUI.enabled = true;
-            GUILayout.Space(6);
-
-            var tab = _tabs[Mathf.Clamp(_tab, 0, _tabs.Count - 1)];
-            if (tab.Draw != null)
-            {
-                try { tab.Draw(); }
-                catch (Exception e) { CtLog.Debug("[UI] tab " + tab.Id + ": " + e.Message); }
-            }
-            else DrawSessionTab(state, offline);
-
-            GUILayout.FlexibleSpace();
-            GUILayout.Label($"{KeyBinds.Name(CtConfig.MenuKey != null ? CtConfig.MenuKey.Value : KeyCode.F7)} menu  |  {KeyBinds.Name(UiConfig.ChatKeyValue)} chat  |  {KeyBinds.Name(UiConfig.OverlayKeyValue)} net stats  |  Esc close", UiStyle.Small);
-            GUI.DragWindow(new Rect(0, 0, 10000, 36));
-        }
-
-        private static void DrawSessionTab(SessionState state, bool offline)
-        {
-            GUILayout.BeginHorizontal();
-            UiStyle.ColorLabel("STATE  " + StateText(state), StateColor(state), UiStyle.Header);
-            GUILayout.FlexibleSpace();
-            GUILayout.Label("transport: " + (offline ? CtConfig.EffectiveTransport.ToString() : SessionControl.TransportName), UiStyle.Small);
-            GUILayout.EndHorizontal();
-
-            if (!PatchVerifier.MultiplayerSafe)
-            {
-                GUILayout.Space(4);
-                UiStyle.ColorLabel($"MULTIPLAYER DISABLED: {PatchVerifier.FailedCritical.Count} critical patch(es) failed for this game version. " +
-                                   "Update ClimbTogether. Single player is unaffected.", UiStyle.Bad, UiStyle.Warn);
-            }
-
-            string err = SessionControl.LastError;
-            if (!string.IsNullOrEmpty(err))
-            {
-                GUILayout.Space(2);
-                UiStyle.ColorLabel("Last error: " + UiStyle.Sanitize(err, 200), UiStyle.Bad, UiStyle.Warn);
-            }
-
-            GUILayout.Space(8);
-            if (offline) DrawOfflineControls();
-            else { DrawSessionControls(state); Voice.VoiceUi.DrawHostSettings(); }
-
-            GUILayout.Space(10);
-            DrawPlayers();
-        }
-
-        private static void DrawOfflineControls()
-        {
-            bool safe = PatchVerifier.MultiplayerSafe;
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Name", UiStyle.Label, GUILayout.Width(110));
-            _name = GUILayout.TextField(_name ?? "", 24, UiStyle.Field, GUILayout.Width(260));
-            GUILayout.Label(string.IsNullOrEmpty(_name) ? "(empty = Steam name)" : "", UiStyle.Small);
-            GUILayout.EndHorizontal();
-
-            if (CtConfig.Transport != null)
-            {
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("Transport", UiStyle.Label, GUILayout.Width(110));
-                foreach (TransportKind k in new[] { TransportKind.Steam, TransportKind.Local })
-                {
-                    bool sel = CtConfig.Transport.Value == k;
-                    if (GUILayout.Button(sel ? "[" + k + "]" : k.ToString(), UiStyle.Button, GUILayout.Width(110)) && !sel)
-                        CtConfig.Transport.Value = k;
-                }
-                if (CtConfig.EffectiveTransport != CtConfig.Transport.Value)
-                    GUILayout.Label("(command line: " + CtConfig.EffectiveTransport + ")", UiStyle.Small);
-                GUILayout.EndHorizontal();
-            }
-
-            GUILayout.Space(6);
-            GUI.enabled = safe;
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("HOST", UiStyle.Button, GUILayout.Width(160), GUILayout.Height(32)))
-            {
-                SaveName();
-                SessionControl.Host();
-            }
-            GUILayout.Label(IsSteam ? "Creates a Steam lobby (friends can join)." : "Listens on port " + (CtConfig.LocalPort != null ? CtConfig.EffectivePort : 27777) + ".", UiStyle.Small);
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(4);
-            GUILayout.BeginHorizontal();
-            if (IsSteam)
-            {
-                GUILayout.Label("Lobby / code", UiStyle.Label, GUILayout.Width(110));
-                _steamCode = GUILayout.TextField(_steamCode ?? "", 40, UiStyle.Field, GUILayout.Width(260));
-                if (GUILayout.Button("Paste", UiStyle.Button, GUILayout.Width(70))) _steamCode = UiStyle.Sanitize(GUIUtility.systemCopyBuffer, 40);
-                if (GUILayout.Button("JOIN", UiStyle.Button, GUILayout.Width(90)) && !string.IsNullOrWhiteSpace(_steamCode))
-                {
-                    SaveName();
-                    SessionControl.Join(_steamCode.Trim());
-                }
-            }
-            else
-            {
-                GUILayout.Label("Address", UiStyle.Label, GUILayout.Width(110));
-                _address = GUILayout.TextField(_address ?? "", 64, UiStyle.Field, GUILayout.Width(260));
-                if (GUILayout.Button("Reset", UiStyle.Button, GUILayout.Width(70))) _address = DefaultAddress();
-                if (GUILayout.Button("JOIN", UiStyle.Button, GUILayout.Width(90)))
-                {
-                    SaveName();
-                    SessionControl.Join(string.IsNullOrWhiteSpace(_address) ? null : _address.Trim());
-                }
-            }
-            GUILayout.EndHorizontal();
-            if (IsSteam) GUILayout.Label("Or accept a Steam invite / use \"Join game\" on a friend in the Steam overlay.", UiStyle.Small);
-            GUI.enabled = true;
-        }
-
-        private static void SaveName()
-        {
-            if (CtConfig.PlayerName == null) return;
-            string n = UiStyle.Sanitize(_name, 24);
-            if (n != CtConfig.PlayerName.Value) CtConfig.PlayerName.Value = n;
-        }
-
-        private static void DrawSessionControls(SessionState state)
-        {
-            string code = SessionControl.JoinCode;
-            if (!string.IsNullOrEmpty(code))
-            {
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("Join code", UiStyle.Label, GUILayout.Width(110));
-                GUILayout.Label(code, UiStyle.Header);
-                if (GUILayout.Button("Copy", UiStyle.Button, GUILayout.Width(70)))
-                {
-                    GUIUtility.systemCopyBuffer = code;
-                    _copiedNote = "copied";
-                    _copiedUntil = Time.unscaledTime + 2f;
-                }
-                if (Time.unscaledTime < _copiedUntil) GUILayout.Label(_copiedNote, UiStyle.Small);
-                GUILayout.FlexibleSpace();
-                GUILayout.EndHorizontal();
-            }
-
-            GUILayout.Space(4);
-            GUILayout.BeginHorizontal();
-            if (IsSteam && (state == SessionState.Hosting || state == SessionState.Connected))
-                if (GUILayout.Button("INVITE FRIENDS", UiStyle.Button, GUILayout.Width(180), GUILayout.Height(32))) SessionControl.InviteFriends();
-            GUI.enabled = state != SessionState.Disconnecting;
-            string leave = state == SessionState.Hosting ? "STOP HOSTING" : state == SessionState.Connecting || state == SessionState.Starting ? "CANCEL" : "LEAVE";
-            if (GUILayout.Button(leave, UiStyle.Button, GUILayout.Width(160), GUILayout.Height(32))) SessionControl.Leave();
-            GUI.enabled = true;
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
-        }
-
-        private static void DrawPlayers()
-        {
-            GUILayout.Label($"PLAYERS ({Net.PlayerCount}/{NetConst.MaxPlayers})", UiStyle.Header);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("NAME", UiStyle.Small, GUILayout.Width(210));
-            GUILayout.Label("ID", UiStyle.Small, GUILayout.Width(40));
-            GUILayout.Label("RTT", UiStyle.Small, GUILayout.Width(70));
-            GUILayout.Label("LOSS", UiStyle.Small, GUILayout.Width(60));
-            GUILayout.Label("STATUS", UiStyle.Small, GUILayout.Width(90));
-            GUILayout.EndHorizontal();
-
-            _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.Height(140));
-            if (!Net.Active)
-            {
-                var local = PlayerRegistry.Local;
-                GUILayout.BeginHorizontal();
-                GUILayout.Label(UiStyle.Sanitize(CtConfig.EffectiveName, 20) is var n && n.Length > 0 ? n + " (you)" : "You", UiStyle.Label, GUILayout.Width(210));
-                GUILayout.Label("-", UiStyle.Label, GUILayout.Width(40));
-                GUILayout.Label("-", UiStyle.Label, GUILayout.Width(70));
-                GUILayout.Label("-", UiStyle.Label, GUILayout.Width(60));
-                GUILayout.Label(local == null ? "offline" : local.Alive ? "alive" : "dead", UiStyle.Label, GUILayout.Width(90));
-                GUILayout.EndHorizontal();
-            }
-            else
-            {
-                foreach (var p in Net.Peers)
-                {
-                    var np = PlayerRegistry.Get(p.Id);
-                    string status = !p.InGame ? "loading" : np == null ? "-" : np.Alive ? "alive" : "dead";
-                    var statusColor = status == "dead" ? UiStyle.Bad : status == "alive" ? UiStyle.Good : UiStyle.Dim;
-                    string name = UiStyle.Sanitize(p.Name, 20);
-                    if (name.Length == 0) name = "Player " + p.Id;
-                    GUILayout.BeginHorizontal();
-                    UiStyle.ColorLabel(name + (p.IsHost ? " [H]" : "") + (p.IsLocal ? " (you)" : ""), p.IsLocal ? UiStyle.Accent : UiStyle.Text, UiStyle.Label, GUILayout.Width(210));
-                    GUILayout.Label("#" + p.Id, UiStyle.Label, GUILayout.Width(40));
-                    GUILayout.Label(p.IsLocal ? "-" : p.RttMs.ToString("0") + " ms", UiStyle.Label, GUILayout.Width(70));
-                    GUILayout.Label(p.IsLocal ? "-" : (p.Loss * 100f).ToString("0.#") + "%", UiStyle.Label, GUILayout.Width(60));
-                    UiStyle.ColorLabel(status, statusColor, UiStyle.Label, GUILayout.Width(90));
-                    if (Net.IsHost && !p.IsLocal && GUILayout.Button("Kick", UiStyle.Button, GUILayout.Width(60)))
-                        Net.Kick(p.Id, "Kicked by host");
-                    if (Net.IsHost && np != null && p.InGame)
-                    {
-                        if (!np.Alive && GUILayout.Button("Respawn", UiStyle.Button, GUILayout.Width(80)))
-                            Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KRespawn, new[] { p.Id }, Game.Players.AdminMoves.DefaultAnchor()));
-                        if (!p.IsLocal && np.Alive && GUILayout.Button("Bring", UiStyle.Button, GUILayout.Width(64)))
-                            Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KTeleport, new[] { p.Id }, Net.LocalPeer));
-                        if (!p.IsLocal && np.Alive && GUILayout.Button("Go to", UiStyle.Button, GUILayout.Width(64)))
-                            Toasts.Show(Game.Players.AdminMoves.HostMove(Game.Players.AdminMoves.KTeleport, new[] { Net.LocalPeer }, p.Id));
-                    }
-                    GUILayout.EndHorizontal();
-                }
-            }
-            GUILayout.EndScrollView();
-        }
-
         internal static string StateText(SessionState s)
         {
             switch (s)
             {
-                case SessionState.Offline: return "OFFLINE";
-                case SessionState.Starting: return "STARTING...";
-                case SessionState.Hosting: return "HOSTING";
-                case SessionState.Connecting: return "CONNECTING...";
-                case SessionState.Connected: return "CONNECTED";
-                case SessionState.Disconnecting: return "DISCONNECTING...";
-                default: return s.ToString().ToUpperInvariant();
+                case SessionState.Offline: return "Offline";
+                case SessionState.Starting: return "Starting...";
+                case SessionState.Hosting: return "Hosting";
+                case SessionState.Connecting: return "Connecting...";
+                case SessionState.Connected: return "Connected";
+                case SessionState.Disconnecting: return "Disconnecting...";
+                default: return s.ToString();
             }
         }
 
-        private static Color StateColor(SessionState s) =>
-            s == SessionState.Hosting || s == SessionState.Connected ? UiStyle.Good
-            : s == SessionState.Offline ? UiStyle.Dim : UiStyle.Accent;
+        internal static string Describe()
+        {
+            if (_kit == null) return "menu not built";
+            return $"open={IsOpen} tab={_tab} state={SessionControl.State} name='{_name?.text}' target='{_target?.text}' rows={_rows.Count(r => r.Root.gameObject.activeSelf)}";
+        }
     }
 }

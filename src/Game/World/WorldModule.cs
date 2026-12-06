@@ -86,7 +86,6 @@ namespace ClimbTogether.Game.World
 
         public override void OnPeerJoined(NetPeerInfo peer) { RunLifecycle.PeerJoined(peer); SessionPause.PeerJoined(peer.Id); }
 
-        public override void OnGUI() { if (Net.Active) SessionPause.OnGUI(); }
 
         public override void OnPeerLeft(NetPeerInfo peer)
         {

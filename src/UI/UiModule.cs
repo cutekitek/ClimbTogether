@@ -28,7 +28,6 @@ namespace ClimbTogether.UI
             DeathNotices.Init();
             NetOverlay.Visible = CtConfig.ShowNetOverlay != null && CtConfig.ShowNetOverlay.Value;
             MenuInjector.OnClicked = fromPause => MultiplayerMenu.Open();
-            MultiplayerMenu.RegisterTab("keys", "KEY BINDINGS", KeyBindsTab.Draw);
             Game.Players.SpectateKeys.Ensure();
             SessionControl.StateChanged += OnStateChanged;
 
@@ -44,6 +43,7 @@ namespace ClimbTogether.UI
             UiInput.Tick();
             try { MenuInjector.Update(); } catch (Exception e) { CtLog.Debug("[UI] injector: " + e.Message); }
             NetOverlay.Update();
+            MultiplayerMenu.Update();
 
             string err = SessionControl.LastError;
             if (err != _lastError)
@@ -73,18 +73,12 @@ namespace ClimbTogether.UI
 
         private static void LogKey(string action, KeyCode key, string what) => CtLog.Info($"[Keys] {action} key {KeyBinds.Name(key)}: {what}");
 
-        public override void OnGUI()
+        public override void LateUpdate()
         {
-            UiStyle.Begin();
-            try
-            {
-                try { Pings.Draw(); } catch (Exception e) { CtLog.Debug("[UI] ping draw: " + e.Message); }
-                NetOverlay.Draw();
-                ChatFeed.Draw();
-                Toasts.Draw();
-                MultiplayerMenu.Draw();
-            }
-            finally { UiStyle.End(); }
+            try { Toasts.Update(); } catch (Exception e) { CtLog.Debug("[UI] toasts: " + e.Message); }
+            try { ChatFeed.Update(); } catch (Exception e) { CtLog.Debug("[UI] chat: " + e.Message); }
+            try { Pings.Draw(); } catch (Exception e) { CtLog.Debug("[UI] pings: " + e.Message); }
+            try { PlayerHud.LateUpdate(); } catch (Exception e) { CtLog.Debug("[UI] player hud: " + e.Message); }
         }
 
         public override void OnSceneLoaded(string sceneName)

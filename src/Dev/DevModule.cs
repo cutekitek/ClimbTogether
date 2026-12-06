@@ -139,7 +139,8 @@ namespace ClimbTogether.Dev
                         string doorSw = DoorSwitchDev.Run(parts, player); if (doorSw != null) { CtLog.Info("[Dev] " + parts[0] + ": " + doorSw); break; }
                         string rejoin = RejoinDev.Run(parts, player); if (rejoin != null) { CtLog.Info("[Dev] " + parts[0] + ": " + rejoin); break; }
                         string ride = RideDev.Run(parts, player); if (ride != null) { CtLog.Info("[Dev] " + parts[0] + ": " + ride); break; }
-                        if (!VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action);
+                        string ui = UiDev.Run(parts); if (ui != null) { CtLog.Info("[Dev] " + parts[0] + ": " + ui); break; }
+                        if (!VoiceDev.Run(parts))CtLog.Warn("[Dev] unknown action " + action);
                         break;
                 }
             }

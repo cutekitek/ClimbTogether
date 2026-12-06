@@ -1,7 +1,9 @@
+using TMPro;
 using System;
 using System.Collections.Generic;
 using ClimbTogether.Networking;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace ClimbTogether.UI
 {
@@ -39,7 +41,6 @@ namespace ClimbTogether.UI
         private static readonly Dictionary<byte, ushort> _seq = new Dictionary<byte, ushort>();
 
         private static Texture2D _ring, _dot, _arrow;
-        private static GUIStyle _dist, _name;
         private static AudioClip _blip;
         private static float _lastBlip;
 
@@ -188,29 +189,22 @@ namespace ClimbTogether.UI
         }
 
 
-        private static Texture2D Shape(Func<float, float, float> coverage, int size = 64)
+        private sealed class Marker
         {
-            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float a = 0f;
-                    for (int sy = 0; sy < 4; sy++)
-                        for (int sx = 0; sx < 4; sx++)
-                            a += coverage((x + (sx + 0.5f) / 4f) / size * 2f - 1f, (y + (sy + 0.5f) / 4f) / size * 2f - 1f);
-                    px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.Clamp(a / 16f * 255f, 0f, 255f));
-                }
-            t.SetPixels32(px);
-            t.Apply();
-            return t;
+            public RectTransform Root;
+            public CanvasGroup Group;
+            public Image Pulse, Shadow, Ring, Dot, Arrow, ArrowShadow;
+            public TMP_Text Dist, Who;
         }
+
+        private static readonly List<Marker> _markers = new List<Marker>();
+        private static RectTransform _layer;
 
         private static void BuildAssets()
         {
-            _ring = Shape((x, y) => { float r = Mathf.Sqrt(x * x + y * y); return r > 0.66f && r < 0.94f ? 1f : 0f; });
-            _dot = Shape((x, y) => x * x + y * y < 0.26f * 0.26f ? 1f : 0f);
-            _arrow = Shape((x, y) =>
+            _ring = Hud.Shape((x, y) => { float r = Mathf.Sqrt(x * x + y * y); return r > 0.66f && r < 0.94f ? 1f : 0f; });
+            _dot = Hud.Shape((x, y) => x * x + y * y < 0.26f * 0.26f ? 1f : 0f);
+            _arrow = Hud.Shape((x, y) =>
             {
                 if (x < -0.6f || x > 0.9f) return 0f;
                 float half = (0.9f - x) / 1.5f * 0.75f;
@@ -218,24 +212,62 @@ namespace ClimbTogether.UI
                 if (x < -0.6f + (0.75f - Mathf.Abs(y)) * 0.45f) return 0f;
                 return 1f;
             });
-            _dist = new GUIStyle(UiStyle.Label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold };
-            _name = new GUIStyle(UiStyle.Label) { alignment = TextAnchor.MiddleCenter, fontSize = 12 };
+        }
+
+        private static Marker NewMarker()
+        {
+            var m = new Marker { Root = Hud.Node(_layer, "Ping", Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34f, 34f)) };
+            m.Group = m.Root.gameObject.AddComponent<CanvasGroup>();
+            m.Group.blocksRaycasts = false;
+            Image Img(Texture2D t, float size, Vector2 off)
+            {
+                var i = Hud.Image(m.Root, Hud.Sprite(t), Color.white);
+                i.rectTransform.sizeDelta = new Vector2(size, size);
+                i.rectTransform.anchoredPosition = off;
+                return i;
+            }
+            m.Pulse = Img(_ring, 30f, Vector2.zero);
+            m.Shadow = Img(_ring, 30f, new Vector2(1.5f, -1.5f));
+            m.Ring = Img(_ring, 30f, Vector2.zero);
+            m.Dot = Img(_dot, 30f, Vector2.zero);
+            m.ArrowShadow = Img(_arrow, 34f, new Vector2(1.5f, -1.5f));
+            m.Arrow = Img(_arrow, 34f, Vector2.zero);
+            m.Dist = Hud.Text(m.Root, 15f, Color.white, TextAlignmentOptions.Center);
+            m.Dist.rectTransform.sizeDelta = new Vector2(140f, 18f);
+            m.Who = Hud.Text(m.Root, 13f, Color.white, TextAlignmentOptions.Center);
+            m.Who.rectTransform.sizeDelta = new Vector2(140f, 16f);
+            m.Who.rectTransform.anchoredPosition = new Vector2(0f, 25f);
+            _markers.Add(m);
+            return m;
         }
 
         internal static void Draw()
         {
-            if (_board.Count == 0) return;
-            if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            int used = 0;
+            try { used = Place(); }
+            finally { for (int i = used; i < _markers.Count; i++) Hud.Show(_markers[i].Root, false); }
+        }
+
+        private static int Place()
+        {
+            if (_board.Count == 0) return 0;
             _board.Prune(Time.unscaledTimeAsDouble);
-            if (_board.Count == 0) return;
+            if (_board.Count == 0) return 0;
             var cam = WorldCamera();
-            if (cam == null) return;
+            if (cam == null || !Hud.Ensure()) return 0;
             if (_ring == null) BuildAssets();
+            if (_layer == null)
+            {
+                _layer = Hud.Node(Hud.Root, "Pings", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+                _layer.anchorMax = Vector2.one;
+                _layer.SetAsFirstSibling();
+            }
 
             double now = Time.unscaledTimeAsDouble;
             Vector3 camPos = cam.transform.position;
-            float w = UiStyle.Width, h = UiStyle.Height;
+            float w = Hud.W, h = Hud.H;
             var items = _board.Items;
+            int used = 0;
             for (int i = 0; i < items.Count; i++)
             {
                 var e = items[i];
@@ -245,53 +277,52 @@ namespace ClimbTogether.UI
                 if (alpha <= 0f) continue;
                 var vp = cam.WorldToViewportPoint(world);
                 bool behind = vp.z < 0f;
-                float gx = vp.x * w, gy = (1f - vp.y) * h;
                 var col = PeerPalette.Of(e.Owner);
                 string dist = PingScreen.Distance(Vector3.Distance(camPos, world));
-                bool on = PingScreen.Place(gx, gy, behind, w, h, Margin, out float ex, out float ey, out float ang);
-                if (on) DrawMarker(ex, ey, col, alpha, dist, OwnerName(e.Owner), (float)(now - e.Born));
-                else DrawArrow(ex, ey, ang, col, alpha, dist, w, h);
+                bool on = PingScreen.Place(vp.x * w, (1f - vp.y) * h, behind, w, h, Margin, out float ex, out float ey, out float ang);
+                var m = used < _markers.Count ? _markers[used] : NewMarker();
+                used++;
+                Hud.Show(m.Root, true);
+                m.Root.anchoredPosition = new Vector2(ex, h - ey);
+                m.Group.alpha = alpha;
+                col.a = 1f;
+                Hud.Show(m.Ring, on); Hud.Show(m.Dot, on); Hud.Show(m.Shadow, on); Hud.Show(m.Who, on);
+                Hud.Show(m.Arrow, !on); Hud.Show(m.ArrowShadow, !on);
+                m.Dist.color = col;
+                GameUi.Set(m.Dist, dist);
+                if (on)
+                {
+                    float age = (float)(now - e.Born);
+                    bool pulse = age < 0.6f;
+                    Hud.Show(m.Pulse, pulse);
+                    if (pulse)
+                    {
+                        float k = age / 0.6f;
+                        float ps = Mathf.Lerp(30f, 96f, k);
+                        m.Pulse.rectTransform.sizeDelta = new Vector2(ps, ps);
+                        m.Pulse.color = new Color(col.r, col.g, col.b, (1f - k) * 0.8f);
+                    }
+                    m.Shadow.color = new Color(0f, 0f, 0f, 0.55f);
+                    m.Ring.color = col;
+                    m.Dot.color = col;
+                    GameUi.Set(m.Who, Hud.NoParse(OwnerName(e.Owner)));
+                    m.Who.color = new Color(1f, 1f, 1f, 0.85f);
+                    m.Dist.rectTransform.anchoredPosition = new Vector2(0f, -25f);
+                }
+                else
+                {
+                    Hud.Show(m.Pulse, false);
+                    var rot = Quaternion.Euler(0f, 0f, -ang);
+                    m.Arrow.rectTransform.localRotation = rot;
+                    m.ArrowShadow.rectTransform.localRotation = rot;
+                    m.Arrow.color = col;
+                    m.ArrowShadow.color = new Color(0f, 0f, 0f, 0.55f);
+                    float rad = ang * Mathf.Deg2Rad;
+                    float lx = Mathf.Clamp(ex - Mathf.Cos(rad) * 40f, 40f, w - 40f), ly = Mathf.Clamp(ey - Mathf.Sin(rad) * 28f, 12f, h - 12f);
+                    m.Dist.rectTransform.anchoredPosition = new Vector2(lx - ex, ey - ly);
+                }
             }
-        }
-
-        private static void DrawTinted(Rect r, Texture2D tex, Color c)
-        {
-            var old = GUI.color;
-            GUI.color = c;
-            GUI.DrawTexture(r, tex);
-            GUI.color = old;
-        }
-
-        private static void DrawMarker(float x, float y, Color col, float alpha, string dist, string who, float age)
-        {
-            const float size = 30f;
-            if (age < 0.6f)
-            {
-                float k = age / 0.6f;
-                float ps = Mathf.Lerp(size, size * 3.2f, k);
-                DrawTinted(new Rect(x - ps / 2f, y - ps / 2f, ps, ps), _ring, new Color(col.r, col.g, col.b, alpha * (1f - k) * 0.8f));
-            }
-            var shadow = new Color(0f, 0f, 0f, alpha * 0.55f);
-            DrawTinted(new Rect(x - size / 2f + 1.5f, y - size / 2f + 1.5f, size, size), _ring, shadow);
-            DrawTinted(new Rect(x - size / 2f, y - size / 2f, size, size), _ring, new Color(col.r, col.g, col.b, alpha));
-            DrawTinted(new Rect(x - size / 2f, y - size / 2f, size, size), _dot, new Color(col.r, col.g, col.b, alpha));
-            UiStyle.ShadowLabel(new Rect(x - 70f, y + size / 2f + 1f, 140f, 18f), dist, _dist, new Color(col.r, col.g, col.b, alpha));
-            UiStyle.ShadowLabel(new Rect(x - 70f, y - size / 2f - 18f, 140f, 16f), who, _name, new Color(1f, 1f, 1f, alpha * 0.8f));
-        }
-
-        private static void DrawArrow(float x, float y, float angle, Color col, float alpha, string dist, float w, float h)
-        {
-            const float size = 34f;
-            var old = GUI.matrix;
-            var pivot = new Vector3(x, y, 0f);
-            GUI.matrix = old * Matrix4x4.TRS(pivot, Quaternion.Euler(0f, 0f, angle), Vector3.one) * Matrix4x4.TRS(-pivot, Quaternion.identity, Vector3.one);
-            DrawTinted(new Rect(x - size / 2f + 1.5f, y - size / 2f + 1.5f, size, size), _arrow, new Color(0f, 0f, 0f, alpha * 0.55f));
-            DrawTinted(new Rect(x - size / 2f, y - size / 2f, size, size), _arrow, new Color(col.r, col.g, col.b, alpha));
-            GUI.matrix = old;
-            float rad = angle * Mathf.Deg2Rad;
-            float lx = x - Mathf.Cos(rad) * 40f, ly = y - Mathf.Sin(rad) * 28f;
-            lx = Mathf.Clamp(lx, 40f, w - 40f); ly = Mathf.Clamp(ly, 12f, h - 12f);
-            UiStyle.ShadowLabel(new Rect(lx - 50f, ly - 9f, 100f, 18f), dist, _dist, new Color(col.r, col.g, col.b, alpha));
+            return used;
         }
 
         internal static string Describe()

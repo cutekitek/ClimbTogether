@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine.UI;
 using ClimbTogether.Networking;
 using UnityEngine;
 
@@ -6,9 +9,7 @@ namespace ClimbTogether.UI.Voice
 {
     internal static class VoiceUi
     {
-        private const float PanelWidth = 610f;
         private static Texture2D _dot, _ring, _speaker;
-        private static GUIStyle _name, _pct, _tag, _btn, _slider, _thumb;
         private static int _pauseId;
         private static Transform _pauseButton;
 
@@ -77,29 +78,30 @@ namespace ClimbTogether.UI.Voice
         }
 
 
-        private static Texture2D Shape(Func<float, float, float> cov, int size = 32)
+        private sealed class Row
         {
-            var t = new Texture2D(size, size, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float a = 0f;
-                    for (int sy = 0; sy < 3; sy++)
-                        for (int sx = 0; sx < 3; sx++)
-                            a += cov((x + (sx + 0.5f) / 3f) / size * 2f - 1f, (y + (sy + 0.5f) / 3f) / size * 2f - 1f);
-                    px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.Clamp(a / 9f * 255f, 0f, 255f));
-                }
-            t.SetPixels32(px);
-            t.Apply();
-            return t;
+            public RectTransform Root;
+            public Image Swatch, Dot;
+            public TMP_Text Name, Pct;
+            public Button MuteMic, Mode, Mute;
+            public DarkMachine.UI.SubmitSlider Volume;
+            public RectTransform VolumeBox;
+            public byte Peer;
         }
 
-        private static void Build()
+        private static GameObject _panel;
+        private static RectTransform _rowsBox;
+        private static TMP_Text _status;
+        private static readonly List<Row> _rows = new List<Row>();
+        private static RectTransform _icons, _micTag;
+        private static readonly List<Image> _speakerIcons = new List<Image>();
+        private static bool _applying;
+
+        private static void BuildShapes()
         {
-            _dot = Shape((x, y) => x * x + y * y < 0.8f * 0.8f ? 1f : 0f);
-            _ring = Shape((x, y) => { float r = Mathf.Sqrt(x * x + y * y); return r > 0.6f && r < 0.9f ? 1f : 0f; });
-            _speaker = Shape((x, y) =>
+            _dot = Hud.Shape((x, y) => x * x + y * y < 0.8f * 0.8f ? 1f : 0f, 32);
+            _ring = Hud.Shape((x, y) => { float r = Mathf.Sqrt(x * x + y * y); return r > 0.6f && r < 0.9f ? 1f : 0f; }, 32);
+            _speaker = Hud.Shape((x, y) =>
             {
                 float ax = Mathf.Abs(y);
                 if (x > -0.85f && x < -0.5f && ax < 0.28f) return 1f;
@@ -108,159 +110,233 @@ namespace ClimbTogether.UI.Voice
                 if (x > 0.05f && Mathf.Abs(Mathf.Atan2(y, x + 0.1f)) < 0.8f && ((r > 0.35f && r < 0.5f) || (r > 0.65f && r < 0.8f))) return 1f;
                 return 0f;
             }, 48);
-            _slider = new GUIStyle(GUI.skin.horizontalSlider) { fixedHeight = 8f, border = new RectOffset(1, 1, 1, 1), margin = new RectOffset(4, 4, 9, 4) };
-            _slider.normal.background = UiStyle.TexBgLight;
-            _thumb = new GUIStyle(GUI.skin.horizontalSliderThumb) { fixedWidth = 12f, fixedHeight = 18f, border = new RectOffset(1, 1, 1, 1) };
-            _thumb.normal.background = UiStyle.TexActive; _thumb.hover.background = UiStyle.TexWhite; _thumb.active.background = UiStyle.TexWhite;
-            _name = new GUIStyle(UiStyle.Label) { fontSize = 15, alignment = TextAnchor.MiddleLeft };
-            _pct = new GUIStyle(UiStyle.Small) { alignment = TextAnchor.MiddleRight };
-            _tag = new GUIStyle(UiStyle.Label) { fontSize = 13, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            _btn = new GUIStyle(UiStyle.Button) { fontSize = 13, padding = new RectOffset(6, 6, 3, 3) };
         }
 
-        private static void Tinted(Rect r, Texture2D t, Color c)
+        internal static void LateUpdate()
         {
-            var old = GUI.color; GUI.color = c; GUI.DrawTexture(r, t); GUI.color = old;
+            bool active = Net.Active;
+            if (!active && _icons == null) return;
+            if (!Hud.Ensure()) return;
+            if (_dot == null) BuildShapes();
+            if (_icons == null)
+            {
+                _icons = Hud.Node(Hud.Root, "VoiceIcons", Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+                _icons.anchorMax = Vector2.one;
+                _icons.SetAsFirstSibling();
+            }
+            int used = 0;
+            try { if (active) used = HeadIcons(); } catch (Exception e) { CtLog.Debug("[Voice] head icons: " + e.Message); }
+            for (int i = used; i < _speakerIcons.Count; i++) Hud.Show(_speakerIcons[i], false);
+            SelfTag(active && VoiceConfig.IndicatorsValue && VoiceChat.Capturing && VoiceChat.Transmitting);
+            bool list = active && PauseListVisible(out _);
+            if (list && _panel == null) BuildPanel();
+            Hud.Show(_panel, list);
+            if (list) RefreshPanel();
         }
 
-
-        internal static void Draw()
+        private static int HeadIcons()
         {
-            if (!Net.Active) return;
-            if (_dot == null) Build();
-            try { DrawHeadIcons(); } catch (Exception e) { CtLog.Debug("[Voice] head icons: " + e.Message); }
-            DrawSelfTag();
-            if (PauseListVisible(out _)) DrawPlayerList();
-        }
-
-        private static void DrawHeadIcons()
-        {
-            if (!VoiceConfig.IndicatorsValue || Event.current.type != EventType.Repaint) return;
+            if (!VoiceConfig.IndicatorsValue) return 0;
             var cam = Pings.WorldCamera();
-            if (cam == null) return;
+            if (cam == null) return 0;
+            int used = 0;
             foreach (var kv in VoiceChat.Speakers)
             {
                 if (!VoiceChat.HeardNow(kv.Key)) continue;
                 if (!Game.Players.RemotePlayers.All.TryGetValue(kv.Key, out var rp) || rp?.Avatar == null || !rp.Avatar.Visible) continue;
                 var vp = cam.WorldToViewportPoint(rp.Avatar.HeadPosition + Vector3.up * 0.45f);
                 if (vp.z <= 0.1f || vp.z > 120f) continue;
-                float size = 22f;
+                if (used >= _speakerIcons.Count)
+                {
+                    var img = Hud.Image(_icons, Hud.Sprite(_speaker), Color.white, "Speaker");
+                    img.rectTransform.anchorMin = img.rectTransform.anchorMax = Vector2.zero;
+                    img.rectTransform.sizeDelta = new Vector2(22f, 22f);
+                    img.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1f, -1f);
+                    _speakerIcons.Add(img);
+                }
+                var icon = _speakerIcons[used++];
+                Hud.Show(icon, true);
                 float half = Mathf.Max(2, (rp.Name ?? "").Length) * 5.6f;
-                float x = vp.x * UiStyle.Width - half - size * 0.5f - 6f, y = (1f - vp.y) * UiStyle.Height - 10f;
-                var col = PeerPalette.Of(kv.Key);
-                Tinted(new Rect(x - size / 2f + 1f, y - size / 2f + 1f, size, size), _speaker, new Color(0, 0, 0, 0.6f));
-                Tinted(new Rect(x - size / 2f, y - size / 2f, size, size), _speaker, col);
+                icon.rectTransform.anchoredPosition = Hud.FromViewport(vp) + new Vector2(-half - 17f, 12f);
+                icon.color = PeerPalette.Of(kv.Key);
             }
+            return used;
         }
 
-        private static void DrawSelfTag()
+        private static void SelfTag(bool on)
         {
-            if (!VoiceConfig.IndicatorsValue || Event.current.type != EventType.Repaint) return;
-            if (!VoiceChat.Capturing) return;
-            bool tx = VoiceChat.Transmitting;
-            if (!tx) return;
-            var r = new Rect(18f, UiStyle.Height - 64f, 96f, 26f);
-            GUI.Box(r, GUIContent.none, UiStyle.Box);
-            Tinted(new Rect(r.x + 6f, r.y + 5f, 16f, 16f), _dot, UiStyle.Good);
-            UiStyle.ShadowLabel(new Rect(r.x + 24f, r.y, r.width - 26f, r.height), "MIC", _tag, UiStyle.Good);
+            if (on && _micTag == null)
+            {
+                _micTag = Hud.Node(Hud.Root, "MicTag", Vector2.zero, Vector2.zero, new Vector2(20f, 66f), new Vector2(86f, 28f));
+                Hud.Band(_micTag, 0.72f);
+                var d = Hud.Image(_micTag, Hud.Sprite(_dot), GameUi.Good, "Dot");
+                d.rectTransform.anchorMin = d.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                d.rectTransform.sizeDelta = new Vector2(14f, 14f);
+                d.rectTransform.anchoredPosition = new Vector2(16f, 0f);
+                var t = Hud.Text(_micTag, 18f, GameUi.Good, TextAlignmentOptions.MidlineLeft, false);
+                GameUi.Stretch(t.rectTransform);
+                t.rectTransform.offsetMin = new Vector2(30f, 0f);
+                t.text = "MIC";
+            }
+            Hud.Show(_micTag, on);
+        }
+
+        private static void BuildPanel()
+        {
+            var kit = GameUi.Kit;
+            _panel = GameUi.Instance(kit.PaneTemplate, Hud.Root, "VoicePanel");
+            var rt = (RectTransform)_panel.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-36f, -0.15f * Hud.H);
+            rt.localScale = Vector3.one * 0.8f;
+            foreach (var n in new[] { "Tab Selection Hor", "Save And Close", "Tab Title" })
+            {
+                var t = rt.Find(n);
+                if (t != null) UnityEngine.Object.Destroy(t.gameObject);
+            }
+            GameUi.Set(rt.Find("Overview Titles/Title Text")?.GetComponent<TMP_Text>(), "VOICE");
+            var content = new GameObject("CT_Content", typeof(RectTransform));
+            content.transform.SetParent(rt, false);
+            var c = (RectTransform)content.transform;
+            c.anchorMin = Vector2.zero;
+            c.anchorMax = Vector2.one;
+            c.offsetMin = new Vector2(46f, 28f);
+            c.offsetMax = new Vector2(-46f, -114f);
+            var box = GameUi.Box(c, true, 4f, "Rows");
+            GameUi.Stretch(box);
+            _status = GameUi.Text(box, "", 18f, GameUi.Dim);
+            GameUi.Size(_status, -1f, 28f);
+            _rowsBox = box;
+            _rows.Clear();
+            var sep = rt.Find("Seperator Line");
+            if (sep != null) sep.SetAsLastSibling();
+        }
+
+        private static Row NewRow()
+        {
+            var r = new Row { Root = GameUi.Box(_rowsBox, false, 10f, "Player") };
+            try { FillNewRow(r); }
+            catch { UnityEngine.Object.Destroy(r.Root.gameObject); throw; }
+            _rows.Add(r);
+            return r;
+        }
+
+        private static void FillNewRow(Row r)
+        {
+            GameUi.Size(r.Root, -1f, 40f);
+            r.Swatch = Hud.Image(r.Root, null, Color.white, "Swatch");
+            GameUi.Size(r.Swatch, 6f, 26f);
+            r.Dot = Hud.Image(r.Root, Hud.Sprite(_dot), Color.white, "Talk");
+            GameUi.Size(r.Dot, 14f, 14f);
+            r.Name = GameUi.Text(r.Root, "", 20f, GameUi.White);
+            GameUi.Size(r.Name, 190f, 36f);
+            r.MuteMic = GameUi.Button(r.Root, false, "Mute Mic", 150f, 34f, () =>
+            {
+                if (VoiceConfig.MicMuted == null) return;
+                VoiceConfig.MicMuted.Value = !VoiceConfig.MicMutedValue;
+                CtLog.Info("[Voice] mic " + (VoiceConfig.MicMuted.Value ? "muted" : "unmuted") + " from the player list");
+            });
+            r.Mode = GameUi.Button(r.Root, false, "", 190f, 34f, () =>
+            {
+                if (VoiceConfig.InputMode != null) VoiceConfig.InputMode.Value = (VoiceInputMode)(((int)VoiceConfig.ModeValue + 1) % 3);
+            });
+            r.VolumeBox = GameUi.Box(r.Root, false, 8f, "Volume");
+            GameUi.Size(r.VolumeBox, 220f, 36f);
+            r.Volume = GameUi.Slider(r.VolumeBox, 160f);
+            r.Pct = GameUi.Text(r.VolumeBox, "", 17f, GameUi.Dim, TextAlignmentOptions.MidlineRight);
+            GameUi.Size(r.Pct, 52f, 36f);
+            if (r.Volume != null)
+            {
+                r.Volume.minValue = 0f;
+                r.Volume.maxValue = VoicePlayerPrefs.MaxVolume;
+                r.Volume.onValueChanged.AddListener(v =>
+                {
+                    if (_applying) return;
+                    var p = Net.GetPeer(r.Peer);
+                    if (p != null) SetPlayer(p, Mathf.Round(v * 20f) / 20f, VoiceConfig.Prefs.Get(VoiceChat.KeyOf(p)).Muted);
+                });
+            }
+            r.Mute = GameUi.Button(r.Root, false, "Mute", 110f, 34f, () =>
+            {
+                var p = Net.GetPeer(r.Peer);
+                if (p == null) return;
+                var e = VoiceConfig.Prefs.Get(VoiceChat.KeyOf(p));
+                SetPlayer(p, e.Volume, !e.Muted);
+            });
+        }
+
+        private static void RefreshPanel()
+        {
+            bool on = VoiceChat.SettingsKnown && VoiceChat.Settings.Enabled && VoiceConfig.EnabledValue;
+            string status = !VoiceChat.SettingsKnown ? "Waiting for the host"
+                : !VoiceChat.Settings.Enabled ? "Voice chat is disabled by the host"
+                : !VoiceConfig.EnabledValue ? "Voice chat is off on this PC"
+                : VoiceConfig.MicMutedValue ? $"Range {VoiceChat.Settings.Range:0} m  -  your mic is muted"
+                : VoiceChat.Capturing ? $"Range {VoiceChat.Settings.Range:0} m"
+                : $"Range {VoiceChat.Settings.Range:0} m  -  mic closed: {VoiceChat.CaptureWhyOff}";
+            GameUi.Set(_status, status);
+
+            var peers = Net.Peers;
+            int n = 0;
+            _applying = true;
+            try
+            {
+                foreach (var p in peers)
+                {
+                    if (p == null) continue;
+                    var r = n < _rows.Count ? _rows[n] : NewRow();
+                    n++;
+                    r.Peer = p.Id;
+                    Hud.Show(r.Root, true);
+                    r.Swatch.color = PeerPalette.Of(p.Id);
+                    bool speaking = on && VoiceChat.IsSpeaking(p.Id);
+                    r.Dot.sprite = Hud.Sprite(speaking ? _dot : _ring);
+                    r.Dot.color = speaking ? GameUi.Good : new Color(1f, 1f, 1f, 0.25f);
+                    string name = UiStyle.Sanitize(p.Name, 18);
+                    if (name.Length == 0) name = "Player " + p.Id;
+                    if (p.IsHost) name += "  (host)";
+                    GameUi.Set(r.Name, name, p.IsLocal ? GameUi.Accent : GameUi.White);
+                    Hud.Show(r.MuteMic, p.IsLocal);
+                    Hud.Show(r.Mode, p.IsLocal);
+                    Hud.Show(r.VolumeBox, !p.IsLocal);
+                    Hud.Show(r.Mute, !p.IsLocal);
+                    if (p.IsLocal)
+                    {
+                        r.MuteMic.interactable = r.Mode.interactable = on;
+                        GameUi.SetLabel(r.MuteMic, VoiceConfig.MicMutedValue ? "Unmute Mic" : "Mute Mic");
+                        GameUi.SetLabel(r.Mode, ModeText(VoiceConfig.ModeValue));
+                    }
+                    else
+                    {
+                        var e = VoiceConfig.Prefs.Get(VoiceChat.KeyOf(p));
+                        if (r.Volume != null)
+                        {
+                            r.Volume.interactable = on;
+                            if (Mathf.Abs(r.Volume.value - e.Volume) > 0.004f) r.Volume.SetValueWithoutNotify(e.Volume);
+                        }
+                        GameUi.Set(r.Pct, Mathf.RoundToInt(e.Volume * 100f) + "%");
+                        r.Mute.interactable = on;
+                        GameUi.SetLabel(r.Mute, e.Muted ? "Unmute" : "Mute");
+                    }
+                }
+            }
+            finally { _applying = false; }
+            for (int i = n; i < _rows.Count; i++) Hud.Show(_rows[i].Root, false);
+            var rt = (RectTransform)_panel.transform;
+            float h = 114f + 28f + 32f + n * 44f + 30f;
+            if (Mathf.Abs(rt.sizeDelta.y - h) > 0.5f) rt.sizeDelta = new Vector2(760f, h);
         }
 
         private static string ModeText(VoiceInputMode m) =>
-            m == VoiceInputMode.PushToTalk ? "PUSH-TO-TALK (" + VoiceConfig.PttKeyValue + ")" : m == VoiceInputMode.Off ? "LISTEN ONLY" : "VOICE ACTIVITY";
+            m == VoiceInputMode.PushToTalk ? "Push-to-talk (" + KeyBinds.Name(VoiceConfig.PttKeyValue) + ")" : m == VoiceInputMode.Off ? "Listen only" : "Voice activity";
 
         internal static string StatusLine()
         {
             if (!VoiceChat.SettingsKnown) return "waiting for the host";
-            if (!VoiceChat.Settings.Enabled) return "DISABLED BY THE HOST";
-            if (!VoiceConfig.EnabledValue) return "OFF ON THIS PC ([Voice] Enabled)";
-            return $"ON  range {VoiceChat.Settings.Range:0} m";
-        }
-
-        private static void DrawPlayerList()
-        {
-            var peers = Net.Peers;
-            float rowH = 34f;
-            float h = 76f + rowH * peers.Count + 30f;
-            var area = new Rect(UiStyle.Width - PanelWidth - 36f, Mathf.Max(24f, UiStyle.Height * 0.16f), PanelWidth, h);
-            bool on = VoiceChat.SettingsKnown && VoiceChat.Settings.Enabled && VoiceConfig.EnabledValue;
-            GUILayout.BeginArea(area, UiStyle.Window);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("PLAYERS // VOICE", UiStyle.Title);
-            GUILayout.FlexibleSpace();
-            UiStyle.ColorLabel(StatusLine(), on ? UiStyle.Good : UiStyle.Dim, UiStyle.Small);
-            GUILayout.EndHorizontal();
-            GUILayout.Space(6);
-
-            foreach (var p in peers)
-            {
-                if (p == null) continue;
-                GUILayout.BeginHorizontal(GUILayout.Height(rowH - 4f));
-                var sw = GUILayoutUtility.GetRect(16f, 16f, GUILayout.Width(16f), GUILayout.Height(rowH - 4f));
-                Tinted(new Rect(sw.x, sw.y + (sw.height - 14f) / 2f, 14f, 14f), UiStyle.TexWhite, PeerPalette.Of(p.Id));
-                GUILayout.Space(4);
-                bool speaking = on && VoiceChat.IsSpeaking(p.Id);
-                var dr = GUILayoutUtility.GetRect(14f, 14f, GUILayout.Width(14f), GUILayout.Height(rowH - 4f));
-                var dotR = new Rect(dr.x, dr.y + (dr.height - 12f) / 2f, 12f, 12f);
-                if (speaking) Tinted(dotR, _dot, UiStyle.Good); else Tinted(dotR, _ring, new Color(1f, 1f, 1f, 0.25f));
-                GUILayout.Space(4);
-                string name = UiStyle.Sanitize(p.Name, 18);
-                if (name.Length == 0) name = "Player " + p.Id;
-                if (p.IsHost) name += " [H]";
-                var old = _name.normal.textColor;
-                _name.normal.textColor = p.IsLocal ? UiStyle.Accent : UiStyle.Text;
-                GUILayout.Label(p.IsLocal ? name + " (you)" : name, _name, GUILayout.Width(170f), GUILayout.Height(rowH - 4f));
-                _name.normal.textColor = old;
-
-                GUI.enabled = on;
-                if (p.IsLocal) DrawSelfControls();
-                else DrawPeerControls(p);
-                GUI.enabled = true;
-                GUILayout.EndHorizontal();
-            }
-
-            GUILayout.FlexibleSpace();
-            string hint = !on ? "Voice chat is off: the microphone stays closed." :
-                VoiceConfig.MicMutedValue ? "Your microphone is muted." :
-                VoiceChat.Capturing ? "Mic: " + ModeText(VoiceConfig.ModeValue) + (VoiceConfig.ModeValue == VoiceInputMode.VoiceActivity ? $" ({VoiceConfig.ThresholdValue:0} dB)" : "") :
-                "Mic closed: " + VoiceChat.CaptureWhyOff;
-            GUILayout.Label(hint, UiStyle.Small);
-            GUILayout.EndArea();
-        }
-
-        private static void DrawSelfControls()
-        {
-            bool muted = VoiceConfig.MicMutedValue;
-            if (GUILayout.Button(muted ? "UNMUTE MIC" : "MUTE MIC", _btn, GUILayout.Width(120f), GUILayout.Height(26f)) && VoiceConfig.MicMuted != null)
-            {
-                VoiceConfig.MicMuted.Value = !muted;
-                CtLog.Info("[Voice] mic " + (VoiceConfig.MicMuted.Value ? "muted" : "unmuted") + " from the player list");
-            }
-            var mode = VoiceConfig.ModeValue;
-            string label = mode == VoiceInputMode.PushToTalk ? "PTT " + VoiceConfig.PttKeyValue : mode == VoiceInputMode.Off ? "LISTEN" : "VOICE ACT.";
-            if (GUILayout.Button(label, _btn, GUILayout.Width(140f), GUILayout.Height(26f)) && VoiceConfig.InputMode != null)
-                VoiceConfig.InputMode.Value = (VoiceInputMode)(((int)mode + 1) % 3);
-        }
-
-        private static void DrawPeerControls(NetPeerInfo p)
-        {
-            string key = VoiceChat.KeyOf(p);
-            var e = VoiceConfig.Prefs.Get(key);
-            GUILayout.BeginVertical(GUILayout.Width(150f));
-            GUILayout.Space(2f);
-            float v = GUILayout.HorizontalSlider(e.Volume, 0f, VoicePlayerPrefs.MaxVolume, _slider, _thumb, GUILayout.Width(146f));
-            GUILayout.EndVertical();
-            GUILayout.Label(Mathf.RoundToInt(v * 100f) + "%", _pct, GUILayout.Width(48f), GUILayout.Height(26f));
-            bool muted = e.Muted;
-            if (GUILayout.Button(muted ? "UNMUTE" : "MUTE", _btn, GUILayout.Width(80f), GUILayout.Height(26f))) muted = !muted;
-            GUILayout.Label(AgcText(p.Id), _pct, GUILayout.Width(62f), GUILayout.Height(26f));
-            if (Mathf.Abs(v - e.Volume) > 0.004f || muted != e.Muted) SetPlayer(p, Mathf.Round(v * 20f) / 20f, muted);
-        }
-
-        internal static string AgcText(byte peer)
-        {
-            if (!VoiceConfig.AutoGainValue) return "AGC off";
-            if (!VoiceChat.Speakers.TryGetValue(peer, out var sp) || sp.Frames == 0) return "AGC -";
-            return "AGC " + sp.Agc.GainDb.ToString("+0;-0;0");
+            if (!VoiceChat.Settings.Enabled) return "disabled by the host";
+            if (!VoiceConfig.EnabledValue) return "off on this PC";
+            return $"on, range {VoiceChat.Settings.Range:0} m";
         }
 
         internal static void SetPlayer(NetPeerInfo p, float volume, bool muted)
@@ -268,28 +344,6 @@ namespace ClimbTogether.UI.Voice
             VoiceConfig.Prefs.Set(VoiceChat.KeyOf(p), volume, muted);
             VoiceConfig.SavePrefs();
             CtLog.Info($"[Voice] {p.Name}#{p.Id}: volume {volume * 100f:0}% {(muted ? "muted" : "unmuted")}");
-        }
-
-
-        internal static void DrawHostSettings()
-        {
-            if (!Net.Active) return;
-            GUILayout.Space(6);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Voice chat", UiStyle.Label, GUILayout.Width(110));
-            if (Net.IsHost && VoiceConfig.HostEnabled != null)
-            {
-                bool en = VoiceConfig.HostEnabled.Value;
-                if (GUILayout.Button(en ? "[ON]" : "OFF", UiStyle.Button, GUILayout.Width(70))) VoiceConfig.HostEnabled.Value = !en;
-                GUILayout.Label("range", UiStyle.Small, GUILayout.Width(48));
-                if (GUILayout.Button("-", UiStyle.Button, GUILayout.Width(30))) VoiceConfig.HostRange.Value = VoiceSessionSettings.ClampRange(VoiceConfig.HostRange.Value - 5f);
-                GUILayout.Label(VoiceConfig.HostRangeValue.ToString("0") + " m", UiStyle.Label, GUILayout.Width(60));
-                if (GUILayout.Button("+", UiStyle.Button, GUILayout.Width(30))) VoiceConfig.HostRange.Value = VoiceSessionSettings.ClampRange(VoiceConfig.HostRange.Value + 5f);
-            }
-            else GUILayout.Label(StatusLine() + "  (set by the host)", UiStyle.Small);
-            GUILayout.FlexibleSpace();
-            GUILayout.Label("players & volumes: pause menu", UiStyle.Small);
-            GUILayout.EndHorizontal();
         }
     }
 }

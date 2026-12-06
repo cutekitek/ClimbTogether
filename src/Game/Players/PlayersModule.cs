@@ -12,8 +12,6 @@ namespace ClimbTogether.Game.Players
         public const string JoinSyncKey = "players";
         public const int JoinSyncOrder = 15;
 
-        private GUIStyle _plate, _hud;
-
         public override void Init()
         {
             Diagnostics.Register("HandSprites", RemoteHands.Describe);
@@ -109,60 +107,8 @@ namespace ClimbTogether.Game.Players
             RemoteHands.LateTick();
             Spectator.LateUpdate();
         }
-
-
-        private float _plateScale;
-
-        public override void OnGUI()
-        {
-            if (!Net.Active || ENT_Player.playerObject == null) return;
-            float ui = Mathf.Max(1f, Screen.height / 1080f);
-            if (_plate == null || _plateScale != ui)
-            {
-                _plateScale = ui;
-                _plate = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(18 * ui), fontStyle = FontStyle.Bold };
-                _hud = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(18 * ui), wordWrap = true };
-            }
-            var cam = Camera.main;
-            if (cam != null)
-            {
-                foreach (var rp in RemotePlayers.All.Values)
-                {
-                    if (rp.Avatar == null || !rp.Avatar.Visible) continue;
-                    Vector3 head = rp.Avatar.HeadPosition + Vector3.up * 0.45f;
-                    Vector3 sp = cam.WorldToScreenPoint(head);
-                    if (sp.z <= 0.1f || sp.z > 120f) continue;
-                    string label = rp.Name;
-                    string items = HeldItems.Label(rp);
-                    if (items.Length > 0) label += "\n<size=11>" + items + "</size>";
-                    var col = PeerPalette.Of(rp.Peer);
-                    float y = Screen.height - sp.y;
-                    var rect = new Rect(sp.x - 160f * ui, y - 40f * ui, 320f * ui, 60f * ui);
-                    _plate.richText = true;
-                    GUI.color = Color.black; GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), label, _plate);
-                    GUI.color = col; GUI.Label(rect, label, _plate);
-                }
-                GUI.color = Color.white;
-            }
-
-            if (Spectator.InKillcam)
-            {
-                string cause = Killcam.DeathMessage ?? "";
-                string by = Killcam.KillerName != null ? "Killed by " + Killcam.KillerName : "";
-                string detail = cause.Length > 0 && by.Length > 0 ? cause + "\n" + by : cause + by;
-                string text = $"YOU DIED\n{detail}\n<size={Mathf.RoundToInt(13 * ui)}>[Space / LMB to skip]</size>";
-                _hud.richText = true;
-                GUI.Box(new Rect(Screen.width * 0.5f - 280f * ui, 24f * ui, 560f * ui, 100f * ui), text, _hud);
-            }
-            else if (Spectator.Active && !DeathFlow.GameOverRan)
-            {
-                string who = Spectator.TargetName != null ? "Spectating " + Spectator.TargetName : "No living teammate to watch";
-                string respawn = RespawnRulesModule.WaitingLine();
-                string text = $"YOU DIED  ({DeathFlow.DeadSeconds:0}s)\n{who}   [LMB / RMB or Q / E to switch]\n{respawn}";
-                GUI.Box(new Rect(Screen.width * 0.5f - 280f * ui, 24f * ui, 560f * ui, 80f * ui), text, _hud);
-            }
-        }
     }
+
 
     public static class PlayersDebug
     {

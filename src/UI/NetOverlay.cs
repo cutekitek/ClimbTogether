@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using ClimbTogether.Networking;
+using TMPro;
 using UnityEngine;
 
 namespace ClimbTogether.UI
@@ -145,23 +146,42 @@ namespace ClimbTogether.UI
 
         internal static void Update()
         {
+            Show();
             if (!Visible) return;
             float now = Time.unscaledTime;
             if (_lastSample < 0 || now - _lastSample >= 1f) Sample();
             if (now >= _nextText) { _nextText = now + 0.25f; _text = BuildText(); }
         }
 
-        internal static void Draw()
+        private static RectTransform _panel;
+        private static TMP_Text _label;
+        private static string _shown;
+
+        private static void Show()
         {
-            if (!Visible || string.IsNullOrEmpty(_text)) return;
-            var style = UiStyle.Box;
-            float w = 520f;
-            float h = Mathf.Min(style.CalcHeight(new GUIContent(_text), w), UiStyle.Height - 40f);
-            var r = new Rect(UiStyle.Width - w - 16f, 16f, w, h);
-            var oldC = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, 0.92f);
-            GUI.Box(r, _text, style);
-            GUI.color = oldC;
+            if (!Visible || string.IsNullOrEmpty(_text))
+            {
+                Hud.Show(_panel, false);
+                return;
+            }
+            if (_panel == null)
+            {
+                if (!Hud.Ensure()) return;
+                _panel = Hud.Node(Hud.Root, "NetStats", Vector2.one, Vector2.one, new Vector2(-16f, -16f), new Vector2(520f, 200f));
+                Hud.Band(_panel, 0.78f);
+                _label = Hud.Text(_panel, 12f, new Color(0.86f, 0.86f, 0.86f, 1f), TextAlignmentOptions.TopLeft, false);
+                GameUi.Stretch(_label.rectTransform);
+                _label.rectTransform.offsetMin = new Vector2(12f, 10f);
+                _label.rectTransform.offsetMax = new Vector2(-12f, -10f);
+                _label.overflowMode = TextOverflowModes.Truncate;
+            }
+            Hud.Show(_panel, true);
+            if (_shown == _text) return;
+            _shown = _text;
+            string s = "<mspace=0.62em>" + Hud.NoParse(_text) + "</mspace>";
+            _label.text = s;
+            float h = Mathf.Min(_label.GetPreferredValues(s, 496f, 0f).y + 22f, Hud.H - 40f);
+            _panel.sizeDelta = new Vector2(520f, h);
         }
     }
 }

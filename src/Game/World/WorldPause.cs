@@ -249,32 +249,8 @@ namespace ClimbTogether.Game.World
         }
 
         public static string Describe() => $"pause mask={Mask:X} raw={_hostRaw:X} menu={WorldPause.MenuOpen} active={Active} ts={Time.timeScale:0.##} audioPaused={AudioListener.pause} broadcasts={Broadcasts} dropped={Dropped} healed={Healed}";
-
-        private static GUIStyle _big, _small;
-
-        internal static void OnGUI()
-        {
-            if (!Active || WorldPause.MenuOpen) return;
-            var names = new System.Text.StringBuilder();
-            foreach (var p in PlayerRegistry.All)
-                if (p != null && p.Peer < 32 && (Mask & (1u << p.Peer)) != 0) { if (names.Length > 0) names.Append(", "); names.Append(p.Name); }
-            float k = Screen.height / 1080f;
-            if (_big == null)
-            {
-                _big = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-                _small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
-                _big.normal.textColor = Color.white; _small.normal.textColor = Color.white;
-            }
-            _big.fontSize = Mathf.RoundToInt(42 * k);
-            _small.fontSize = Mathf.RoundToInt(24 * k);
-            float y = Screen.height * 0.38f;
-            GUI.color = new Color(0, 0, 0, 0.6f);
-            GUI.DrawTexture(new Rect(0, y - 10 * k, Screen.width, 110 * k), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(0, y, Screen.width, 50 * k), "PAUSED", _big);
-            GUI.Label(new Rect(0, y + 52 * k, Screen.width, 40 * k), names.Length > 0 ? "by " + names : "", _small);
-        }
     }
+
 
     [NetMessage(MsgIds.WorldBase + 16, RateLimit = 10)]
     public struct PauseRequestMsg : INetMessage

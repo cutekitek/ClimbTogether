@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 namespace ClimbTogether.UI
 {
@@ -17,8 +16,6 @@ namespace ClimbTogether.UI
         private static CursorLockMode _savedLock;
         private static bool _savedVisible;
         private static bool _savedPaused;
-        private static readonly List<BaseInputModule> _disabledModules = new List<BaseInputModule>();
-        private static EventSystem _blockedEventSystem;
 
         internal static readonly Dictionary<string, bool> FrozenPressed = new Dictionary<string, bool>();
         internal static bool FreezeSnapshotPending;
@@ -55,14 +52,6 @@ namespace ClimbTogether.UI
             if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
             if (!Cursor.visible) Cursor.visible = true;
             try { if (!CL_GameManager.showCursor) CL_GameManager.showCursor = true; } catch { }
-            var es = EventSystem.current;
-            if (es != null && es != _blockedEventSystem)
-            {
-                RestoreEventSystem();
-                _blockedEventSystem = es;
-                foreach (var m in es.GetComponents<BaseInputModule>())
-                    if (m != null && m.enabled) { m.enabled = false; _disabledModules.Add(m); }
-            }
         }
 
         private static void TakeCursor()
@@ -78,7 +67,6 @@ namespace ClimbTogether.UI
 
         private static void RestoreCursor()
         {
-            RestoreEventSystem();
             if (!_cursorTaken) return;
             _cursorTaken = false;
             bool paused = IsGamePaused();
@@ -88,13 +76,6 @@ namespace ClimbTogether.UI
             try { CL_GameManager.showCursor = show; } catch { }
             Cursor.lockState = lockMode;
             Cursor.visible = paused == _savedPaused ? _savedVisible && show : show;
-        }
-
-        private static void RestoreEventSystem()
-        {
-            foreach (var m in _disabledModules) if (m != null) m.enabled = true;
-            _disabledModules.Clear();
-            _blockedEventSystem = null;
         }
 
         public static bool IsGamePaused()

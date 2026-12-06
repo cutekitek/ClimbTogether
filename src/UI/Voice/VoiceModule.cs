@@ -24,14 +24,13 @@ namespace ClimbTogether.UI.Voice
             VoiceLobbyRow.Update();
         }
 
-        public override void LateUpdate() => VoiceChat.LateUpdate();
+        private static bool _hudFailed;
 
-        public override void OnGUI()
+        public override void LateUpdate()
         {
-            if (!Net.Active) return;
-            UiStyle.Begin();
-            try { VoiceUi.Draw(); }
-            finally { UiStyle.End(); }
+            VoiceChat.LateUpdate();
+            try { VoiceUi.LateUpdate(); }
+            catch (Exception e) { if (!_hudFailed) CtLog.Warn("[Voice] hud: " + e); _hudFailed = true; }
         }
 
         public override void OnSessionStarted() => VoiceChat.SessionStarted();

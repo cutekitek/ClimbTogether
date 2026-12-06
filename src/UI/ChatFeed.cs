@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using ClimbTogether.Networking;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace ClimbTogether.UI
 {
@@ -33,7 +35,11 @@ namespace ClimbTogether.UI
         private static bool _typing;
         private static string _input = "";
         private static int _openedFrame = -1;
-        private const string FieldName = "ct_chat_input";
+        private static RectTransform _root, _box;
+        private static readonly List<TMP_Text> _texts = new List<TMP_Text>();
+        private static Image _inputBg;
+        private static TMP_Text _inputText;
+        private const float Width = 560f;
 
         public static bool IsTyping => _typing;
 
@@ -92,32 +98,56 @@ namespace ClimbTogether.UI
             _typing = false;
             _input = "";
             UiInput.SetChatTyping(false);
-            GUIUtility.keyboardControl = 0;
         }
 
         private static void Submit()
         {
-            string text = UiStyle.Sanitize(_input, MaxChars);
+            string text = _input;
             CloseInput();
-            if (text.Length == 0) return;
-            if (Net.Active) Net.Send(new ChatMsg { Text = text }, Target.All);
-            else System("(not in a session) " + text);
+            Say(text);
         }
 
-        internal static void Draw()
+        internal static void Say(string text)
         {
-            float w = Mathf.Min(620f, UiStyle.Width * 0.45f);
-            float x = 18f;
-            float bottom = UiStyle.Height - 150f;
+            text = UiStyle.Sanitize(text, MaxChars);
+            if (text.Length == 0) return;
+            if (Net.Active) Net.Send(new ChatMsg { Text = text }, Target.All);
+            else System(text);
+        }
+
+        private static void ReadKeys()
+        {
+            if (UnityEngine.Time.frameCount <= _openedFrame) return;
+            if (Input.GetKeyDown(KeyCode.Escape)) { CloseInput(); return; }
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            if (ctrl && Input.GetKeyDown(KeyCode.V))
+            {
+                _input = UiStyle.Sanitize((_input ?? "") + GUIUtility.systemCopyBuffer, MaxChars);
+                return;
+            }
+            foreach (char c in Input.inputString)
+            {
+                if (c == '\n' || c == '\r') { Submit(); return; }
+                if (c == '\b') { if (_input.Length > 0) _input = _input.Substring(0, _input.Length - 1); continue; }
+                if (char.IsControl(c) || _input.Length >= MaxChars) continue;
+                _input += c;
+            }
+        }
+
+        internal static void Update()
+        {
+            if (_typing) ReadKeys();
+            if (_root == null)
+            {
+                if (_lines.Count == 0 && !_typing) return;
+                if (!Hud.Ensure()) return;
+                Build();
+            }
             float now = UnityEngine.Time.unscaledTime;
             float fade = UiConfig.ChatFadeValue;
-            var style = UiStyle.ChatLine;
-
-            if (_typing) DrawInput(new Rect(x, bottom - 32f, w, 30f));
-            float y = bottom - (_typing ? 40f : 0f);
-
-            int shown = 0, max = UiConfig.ChatLinesValue;
-            for (int i = _lines.Count - 1; i >= 0 && shown < max; i--, shown++)
+            int max = Mathf.Min(UiConfig.ChatLinesValue, _texts.Count);
+            int shown = 0;
+            for (int i = _lines.Count - 1; i >= 0 && shown < max; i--)
             {
                 var l = _lines[i];
                 float a = 1f;
@@ -127,41 +157,56 @@ namespace ClimbTogether.UI
                     if (age > fade + 1.5f) break;
                     if (age > fade) a = 1f - (age - fade) / 1.5f;
                 }
-                string text = l.IsSystem ? "* " + l.Text : l.Who + ": " + l.Text;
-                float h = style.CalcHeight(new GUIContent(text), w);
-                y -= h;
-                var c = l.IsSystem ? UiStyle.Accent : UiStyle.Text;
-                c.a = a;
-                if (_typing)
-                {
-                    var oldC = GUI.color; GUI.color = new Color(0, 0, 0, 0.45f);
-                    GUI.DrawTexture(new Rect(x - 4, y, w + 8, h), UiStyle.TexWhite);
-                    GUI.color = oldC;
-                }
-                UiStyle.ShadowLabel(new Rect(x, y, w, h), text, style, c);
-                y -= 2f;
+                var t = _texts[shown++];
+                string s = l.IsSystem ? Hud.NoParse(l.Text) : "<color=#FFD447>" + Hud.NoParse(l.Who) + "</color>  " + Hud.NoParse(l.Text);
+                if (t.text != s) t.text = s;
+                var c = l.IsSystem ? new Color(0.75f, 0.75f, 0.75f, a) : new Color(1f, 1f, 1f, a);
+                if (t.color != c) t.color = c;
+                Hud.Show(t, true);
+                t.transform.SetSiblingIndex(_texts.Count - shown);
+            }
+            for (int i = shown; i < _texts.Count; i++) Hud.Show(_texts[i], false);
+            Hud.Show(_inputBg, _typing);
+            if (_typing)
+            {
+                bool caret = ((int)(now * 2f) & 1) == 0;
+                string s = _input.Length == 0 && !caret ? "" : Hud.NoParse(_input) + (caret ? "_" : "");
+                if (_inputText.text != s) _inputText.text = s;
             }
         }
 
-        private static void DrawInput(Rect r)
+        private static void Build()
         {
-            var e = Event.current;
-            if (UnityEngine.Time.frameCount <= _openedFrame + 1 && e.type == EventType.KeyDown && e.character != '\0' && string.IsNullOrEmpty(_input))
+            _root = Hud.Node(Hud.Root, "Chat", Vector2.zero, Vector2.zero, new Vector2(20f, 110f), new Vector2(Width, 360f));
+            _inputBg = Hud.Band(_root, 0.7f);
+            _inputBg.name = "CT_ChatInput";
+            _inputBg.rectTransform.anchorMin = Vector2.zero;
+            _inputBg.rectTransform.anchorMax = new Vector2(1f, 0f);
+            _inputBg.rectTransform.pivot = Vector2.zero;
+            _inputBg.rectTransform.sizeDelta = new Vector2(0f, 32f);
+            _inputBg.rectTransform.anchoredPosition = Vector2.zero;
+            _inputText = Hud.Text(_inputBg.transform, 19f, GameUi.White, TextAlignmentOptions.MidlineLeft, false);
+            GameUi.Stretch(_inputText.rectTransform);
+            _inputText.rectTransform.offsetMin = new Vector2(12f, 0f);
+            _inputText.rectTransform.offsetMax = new Vector2(-12f, 0f);
+            _inputText.overflowMode = TextOverflowModes.Masking;
+            _inputBg.gameObject.SetActive(false);
+
+            _box = Hud.Node(_root, "Lines", Vector2.zero, Vector2.zero, new Vector2(0f, 40f), new Vector2(Width, 320f));
+            var lg = _box.gameObject.AddComponent<VerticalLayoutGroup>();
+            lg.spacing = 2f;
+            lg.childAlignment = TextAnchor.LowerLeft;
+            lg.childControlWidth = lg.childControlHeight = true;
+            lg.childForceExpandWidth = true;
+            lg.childForceExpandHeight = false;
+            _texts.Clear();
+            for (int i = 0; i < 30; i++)
             {
-                e.Use();
-                _openedFrame = -1;
+                var t = Hud.Text(_box, 19f, GameUi.White, TextAlignmentOptions.BottomLeft);
+                t.textWrappingMode = TextWrappingModes.Normal;
+                t.gameObject.SetActive(false);
+                _texts.Add(t);
             }
-            if (e.type == EventType.KeyDown)
-            {
-                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.character == '\n')
-                { e.Use(); Submit(); return; }
-                if (e.keyCode == KeyCode.Escape)
-                { e.Use(); CloseInput(); return; }
-            }
-            GUI.Label(new Rect(r.x, r.y - 20f, r.width, 20f), "Say (Enter = send, Esc = cancel):", UiStyle.Small);
-            GUI.SetNextControlName(FieldName);
-            _input = GUI.TextField(r, _input ?? "", MaxChars, UiStyle.Field);
-            if (GUI.GetNameOfFocusedControl() != FieldName) GUI.FocusControl(FieldName);
         }
     }
 }
