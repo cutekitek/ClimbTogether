@@ -59,17 +59,10 @@ namespace ClimbTogether.Game.Interact
         private static int IndexOfAsset(List<GameObject> assets, string instanceName)
         {
             if (assets == null) return -1;
-            string n = StripClone(instanceName);
+            string n = PrefabName.Of(instanceName);
             for (int i = 0; i < assets.Count; i++)
                 if (assets[i] != null && assets[i].name == n) return i;
             return -1;
-        }
-
-        private static string StripClone(string n)
-        {
-            if (n == null) return "";
-            int i = n.IndexOf("(Clone)", StringComparison.Ordinal);
-            return (i >= 0 ? n.Substring(0, i) : n).Trim();
         }
 
         private static GameObject RemoteHoldFactory(in SpawnInfo info, BitReader extra)
@@ -170,7 +163,7 @@ namespace ClimbTogether.Game.Interact
             }
             var pgo = GoOf(prefab);
             string pid = ge.entityPrefabID ?? "";
-            string pname = pgo != null ? pgo.name : StripClone(go.name);
+            string pname = pgo != null ? pgo.name : PrefabName.Of(go.name);
             ushort level = LevelSpace.LevelOf(go.transform);
             Vector3 local;
             if (level != LevelSpace.NoLevel) local = LevelSpace.ToLocal(level, go.transform.position);

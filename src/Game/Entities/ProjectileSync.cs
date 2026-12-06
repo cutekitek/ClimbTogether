@@ -33,9 +33,7 @@ namespace ClimbTogether.Game.Entities
 
         public static string PrefabName(GameObject go)
         {
-            string n = go.name;
-            int i = n.IndexOf("(Clone)", StringComparison.Ordinal);
-            return (i >= 0 ? n.Substring(0, i) : n).Trim();
+            return ClimbTogether.PrefabName.Of(go.name);
         }
 
         internal static void OnInitialized(Projectile p)

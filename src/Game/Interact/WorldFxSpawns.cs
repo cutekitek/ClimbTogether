@@ -109,7 +109,7 @@ namespace ClimbTogether.Game.Interact
             var msg = new WorldFxSpawnMsg
             {
                 Handle = ++_next,
-                Prefab = CleanName(go.name),
+                Prefab = PrefabName.Of(go.name),
                 Children = (ushort)Mathf.Min(CountChildren(go.transform), ushort.MaxValue),
                 Scale = go.transform.localScale,
             };
@@ -144,13 +144,6 @@ namespace ClimbTogether.Game.Interact
             else if (go.GetComponentInChildren<SaveableObject>(true) != null) why = "saveable";
             else if (go.GetComponentInChildren<NetObject>(true) != null) why = "replicated";
             return why == null;
-        }
-
-        private static string CleanName(string n)
-        {
-            if (string.IsNullOrEmpty(n)) return "";
-            int i = n.IndexOf("(Clone)", StringComparison.Ordinal);
-            return (i >= 0 ? n.Substring(0, i) : n).Trim();
         }
 
         private static int CountChildren(Transform t)
