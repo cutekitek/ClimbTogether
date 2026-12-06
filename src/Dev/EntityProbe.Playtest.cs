@@ -8,9 +8,11 @@ using DarkMachine.AI;
 using HarmonyLib;
 using UnityEngine;
 
-namespace ClimbTogether.Game.Entities
+using ClimbTogether.Game.Entities;
+
+namespace ClimbTogether.Dev
 {
-    public static partial class EntitiesDebug
+    internal static partial class EntityProbe
     {
         private static readonly AccessTools.FieldRef<Projectile, Vector3> PVelocity = AccessTools.FieldRefAccess<Projectile, Vector3>("velocity");
         private static string VentDescribe(EntityNet net) => net is VentNet v ? " " + v.Describe() : "";

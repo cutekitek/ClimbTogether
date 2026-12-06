@@ -4,11 +4,12 @@ using System.Text;
 using HarmonyLib;
 using UnityEngine;
 
-namespace ClimbTogether.Game.Players
+using ClimbTogether.Game.Players;
+
+namespace ClimbTogether.Dev
 {
-    public static class HandSpritesDebug
+    internal static class HandSpritesDev
     {
-        public static string Describe() => RemoteHands.Describe();
 
         private static RemoteHand NearestRemoteHand(int hand)
         {

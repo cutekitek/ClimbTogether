@@ -91,7 +91,7 @@ namespace ClimbTogether.UI.Lobby
             if (now < _nextTick) return;
             _nextTick = now + 0.1f;
             UpdateOverride();
-            if (!GmScreen.InMenu || !GmScreen.AssetsReady() || UI_GamemodeScreen.instance == null) return;
+            if (!GmScreen.InMenu || !GameAssets.Ready || UI_GamemodeScreen.instance == null) return;
 
             var mode = HostMode;
             switch (Remote.Screen)

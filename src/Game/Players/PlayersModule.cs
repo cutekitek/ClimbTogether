@@ -16,6 +16,7 @@ namespace ClimbTogether.Game.Players
 
         public override void Init()
         {
+            Diagnostics.Register("HandSprites", RemoteHands.Describe);
             Net.On<PoseMsg>(RemotePlayers.OnPose);
             Net.On<TeleportedMsg>(RemotePlayers.OnTeleported);
             Net.On<HandEventMsg>(RemotePlayers.OnHandEvent);

@@ -9,7 +9,11 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace ClimbTogether.UI.Lobby
+using ClimbTogether.UI.Lobby;
+
+using ClimbTogether.UI;
+
+namespace ClimbTogether.Dev
 {
     internal static class LobbyDev
     {

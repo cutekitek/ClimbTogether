@@ -200,21 +200,16 @@ namespace ClimbTogether.Game.World
         internal static void RetryDeferredRunStart()
         {
             if (_deferredRunStart == null || !Net.IsClient) { _deferredRunStart = null; return; }
-            if (!AssetsReady()) { if (Time.realtimeSinceStartup - _deferredSince > 120f) { CtLog.Error("[World] gave up waiting for game assets to follow the host run"); _deferredRunStart = null; } return; }
+            if (!GameAssets.Ready) { if (Time.realtimeSinceStartup - _deferredSince > 120f) { CtLog.Error("[World] gave up waiting for game assets to follow the host run"); _deferredRunStart = null; } return; }
             var m = _deferredRunStart.Value; _deferredRunStart = null;
             OnRunStart(m, new MessageContext(NetConst.HostPeer, Net.Time, Delivery.Reliable));
         }
 
-        private static bool AssetsReady()
-        {
-            try { return HarmonyLib.AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) is System.Collections.ICollection c && c.Count > 0; }
-            catch { return false; }
-        }
 
         private static void OnRunStart(RunStartMsg m, MessageContext ctx)
         {
             if (!Net.IsClient || !ctx.FromHost || m.Config == null) return;
-            if (!AssetsReady()) { _deferredRunStart = m; _deferredSince = Time.realtimeSinceStartup; CtLog.Info("[World] host run start received during boot; will follow once game assets are loaded"); return; }
+            if (!GameAssets.Ready) { _deferredRunStart = m; _deferredSince = Time.realtimeSinceStartup; CtLog.Info("[World] host run start received during boot; will follow once game assets are loaded"); return; }
             var cfg = m.Config;
             var gm = CL_AssetManager.GetGamemodeAsset(cfg.GamemodeAsset);
             if (gm == null) gm = CL_AssetManager.GetGamemodeAsset(cfg.GamemodeName);

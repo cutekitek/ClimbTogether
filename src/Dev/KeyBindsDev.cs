@@ -3,7 +3,9 @@ using System.Text;
 using ClimbTogether.Networking;
 using UnityEngine;
 
-namespace ClimbTogether.UI
+using ClimbTogether.UI;
+
+namespace ClimbTogether.Dev
 {
     internal static class KeyBindsDev
     {

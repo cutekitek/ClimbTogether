@@ -40,7 +40,6 @@ namespace ClimbTogether.UI
     public static class NetOverlay
     {
         private static readonly List<INetStatsSource> _sources = new List<INetStatsSource>();
-        private static readonly List<KeyValuePair<string, Func<string>>> _sections = new List<KeyValuePair<string, Func<string>>>();
 
         public static IReadOnlyList<INetStatsSource> Sources => _sources;
 
@@ -55,14 +54,6 @@ namespace ClimbTogether.UI
 
         public static void UnregisterSource(INetStatsSource src) { _sources.Remove(src); _rates.Remove(src); }
 
-        public static void RegisterDebugSection(string name, Func<string> describe)
-        {
-            if (string.IsNullOrEmpty(name) || describe == null) return;
-            _sections.RemoveAll(kv => kv.Key == name);
-            _sections.Add(new KeyValuePair<string, Func<string>>(name, describe));
-        }
-
-        public static void UnregisterDebugSection(string name) => _sections.RemoveAll(kv => kv.Key == name);
 
 
         private sealed class Rate
@@ -75,7 +66,6 @@ namespace ClimbTogether.UI
         private static float _lastSample = -1f;
         private static float _nextText;
         private static string _text = "";
-        private static (string, Func<string>)[] _autoSections;
         private static readonly List<KeyValuePair<string, long>> _counterBuf = new List<KeyValuePair<string, long>>();
 
         private static void Sample()
@@ -98,25 +88,6 @@ namespace ClimbTogether.UI
                 }
                 catch (Exception e) { CtLog.Debug("NetOverlay source " + s.Name + ": " + e.Message); }
             }
-        }
-
-        private static (string, Func<string>)[] AutoSections()
-        {
-            if (_autoSections != null) return _autoSections;
-            try
-            {
-                Type[] types;
-                try { types = typeof(NetOverlay).Assembly.GetTypes(); }
-                catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
-                _autoSections = types
-                    .Where(t => t.Name.EndsWith("Debug") && t.Namespace != null && t.Namespace.StartsWith("ClimbTogether"))
-                    .Select(t => (t, m: t.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null)))
-                    .Where(x => x.m != null && x.m.ReturnType == typeof(string))
-                    .Select(x => (x.t.Name, (Func<string>)Delegate.CreateDelegate(typeof(Func<string>), x.m)))
-                    .ToArray();
-            }
-            catch (Exception e) { CtLog.Warn("NetOverlay: debug discovery failed: " + e.Message); _autoSections = Array.Empty<(string, Func<string>)>(); }
-            return _autoSections;
         }
 
         private static string Bytes(float bps) => bps >= 1024f * 1024f ? (bps / (1024f * 1024f)).ToString("0.00") + " MB/s"
@@ -165,9 +136,7 @@ namespace ClimbTogether.UI
                 }
             }
 
-            foreach (var kv in _sections) AppendSection(sb, kv.Key, kv.Value);
-            foreach (var (name, fn) in AutoSections())
-                if (!_sections.Any(kv => kv.Key == name)) AppendSection(sb, name, fn);
+            foreach (var (name, fn) in Diagnostics.All()) AppendSection(sb, name, fn);
             return sb.ToString();
         }
 

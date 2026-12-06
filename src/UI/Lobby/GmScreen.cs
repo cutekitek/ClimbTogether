@@ -100,7 +100,7 @@ namespace ClimbTogether.UI.Lobby
             if (_trinkets == null || _trinkets.Count == 0)
             {
                 _trinkets = new Dictionary<string, Trinket>();
-                foreach (var t in LobbyDev.AllTrinkets()) if (!_trinkets.ContainsKey(t.name)) _trinkets[t.name] = t;
+                foreach (var t in GameAssets.Trinkets()) if (!_trinkets.ContainsKey(t.name)) _trinkets[t.name] = t;
             }
             return _trinkets.TryGetValue(name, out var r) ? r : null;
         }
@@ -111,16 +111,11 @@ namespace ClimbTogether.UI.Lobby
             if (_modes == null || _modes.Count == 0)
             {
                 _modes = new Dictionary<string, M_Gamemode>();
-                foreach (var g in LobbyDev.AllGamemodes()) if (!_modes.ContainsKey(g.name)) _modes[g.name] = g;
+                foreach (var g in GameAssets.Gamemodes()) if (!_modes.ContainsKey(g.name)) _modes[g.name] = g;
             }
             return _modes.TryGetValue(assetName, out var r) ? r : null;
         }
 
-        internal static bool AssetsReady()
-        {
-            try { return AccessTools.Field(typeof(CL_AssetManager), "databases")?.GetValue(null) is ICollection c && c.Count > 0; }
-            catch { return false; }
-        }
 
         internal static bool Offered(M_Gamemode mode, Trinket t)
         {

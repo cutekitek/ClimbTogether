@@ -3,7 +3,11 @@ using System.Globalization;
 using System.Text;
 using ClimbTogether.Networking;
 
-namespace ClimbTogether.UI.Voice
+using ClimbTogether.UI.Voice;
+
+using ClimbTogether.UI;
+
+namespace ClimbTogether.Dev
 {
     internal static class VoiceDev
     {

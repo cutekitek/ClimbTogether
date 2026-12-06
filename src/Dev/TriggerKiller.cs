@@ -1,6 +1,8 @@
 using UnityEngine;
 
-namespace ClimbTogether.Game.Players
+using ClimbTogether.Game.Players;
+
+namespace ClimbTogether.Dev
 {
     internal sealed class TriggerKiller : MonoBehaviour
     {

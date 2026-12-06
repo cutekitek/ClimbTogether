@@ -27,8 +27,8 @@ namespace ClimbTogether.Integration
                     list.Add(new KeyValuePair<string, long>("unknown", c.DroppedUnknown));
                     list.Add(new KeyValuePair<string, long>("kicks", c.Kicks));
                 }));
-            NetOverlay.RegisterDebugSection("Traffic", () => NetStats.Summary());
-            NetOverlay.RegisterDebugSection("Replication", () => ReplStats.Summary());
+            Diagnostics.Register("Traffic", () => NetStats.Summary());
+            Diagnostics.Register("Replication", () => ReplStats.Summary());
             Game.Events.EventsConsole.NetGraphToggled += v => NetOverlay.Visible = v;
         }
     }

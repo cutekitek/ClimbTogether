@@ -7,6 +7,8 @@ namespace ClimbTogether.Game.Players
 {
     internal static class HandRigs
     {
+        public static bool LegacySizing;
+
 
         public static uint NameHash(Sprite s) => s == null ? 0u : NameHash(s.name);
 
@@ -226,7 +228,7 @@ namespace ClimbTogether.Game.Players
                 inst.transform.localRotation = Quaternion.identity;
                 var ls = asset.transform.localScale;
                 var sway = asset.GetComponent<ViewSway>();
-                float swayScale = sway != null && sway.changeInitialScale && !HandScan.LegacySizing ? sway.scale : 1f;
+                float swayScale = sway != null && sway.changeInitialScale && !LegacySizing ? sway.scale : 1f;
                 inst.transform.localScale = new Vector3(hand == 0 ? -ls.x : ls.x, ls.y, ls.z) * swayScale;
                 Strip(holder);
                 var rig = new ItemRig { Prefab = prefab, Root = holder, SwayScale = swayScale, AssetScale = ls.x };

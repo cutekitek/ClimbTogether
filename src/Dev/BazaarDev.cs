@@ -2,7 +2,9 @@ using System.Text;
 using ClimbTogether.Networking;
 using UnityEngine;
 
-namespace ClimbTogether.Game.Interact
+using ClimbTogether.Game.Interact;
+
+namespace ClimbTogether.Dev
 {
     internal static class BazaarDev
     {

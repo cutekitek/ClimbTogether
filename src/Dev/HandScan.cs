@@ -5,12 +5,12 @@ using System.Text;
 using HarmonyLib;
 using UnityEngine;
 
-namespace ClimbTogether.Game.Players
+using ClimbTogether.Game.Players;
+
+namespace ClimbTogether.Dev
 {
     internal static class HandScan
     {
-        public static bool LegacySizing;
-
         public static IEnumerable<Item_Object> AllItemPrefabs()
         {
             var seen = new HashSet<string>();
@@ -142,7 +142,7 @@ namespace ClimbTogether.Game.Players
             var cam = Camera.main;
             var sb = new StringBuilder();
             int n = 0, badOld = 0, badNew = 0;
-            bool legacy = LegacySizing;
+            bool legacy = HandRigs.LegacySizing;
             try
             {
                 if (cam != null) root.transform.SetPositionAndRotation(cam.transform.position + cam.transform.forward * 3f, cam.transform.rotation);
@@ -160,7 +160,7 @@ namespace ClimbTogether.Game.Players
                     bool built = false;
                     for (int pass = 0; pass < 2; pass++)
                     {
-                        LegacySizing = pass == 0;
+                        HandRigs.LegacySizing = pass == 0;
                         var rig = HandRigs.BuildItem(io.name, 1, root.transform);
                         if (rig == null) break;
                         built = true;
@@ -179,7 +179,7 @@ namespace ClimbTogether.Game.Players
                         }
                         finally { HandRigs.Destroy(rig); }
                     }
-                    LegacySizing = legacy;
+                    HandRigs.LegacySizing = legacy;
                     if (!built) { rows.Add((-1f, $"{io.name} | (no view model rig)")); continue; }
                     n++;
                     bool Off(float r, float hand) => (owner > 0f && (r / owner > tolerance || r / owner < 1f / tolerance)) || (hand > 0f && (hand > 1.8f || hand < 0.6f));
@@ -193,7 +193,7 @@ namespace ClimbTogether.Game.Players
                 foreach (var r in rows) sb.AppendLine(r.line);
                 HandRigs.Destroy(bare);
             }
-            finally { LegacySizing = legacy; UnityEngine.Object.Destroy(root); }
+            finally { HandRigs.LegacySizing = legacy; UnityEngine.Object.Destroy(root); }
             string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs");
             System.IO.Directory.CreateDirectory(dir);
             string file = System.IO.Path.Combine(dir, "handscan.txt");

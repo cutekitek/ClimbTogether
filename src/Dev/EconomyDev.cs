@@ -70,7 +70,7 @@ namespace ClimbTogether.Dev
                 }
                 case "loadoutadd":
                 {
-                    var gm = UI.Lobby.LobbyDev.FindGamemode(parts.Length > 2 ? parts[2] : "GM_Campaign");
+                    var gm = LobbyDev.FindGamemode(parts.Length > 2 ? parts[2] : "GM_Campaign");
                     if (gm == null || StatManager.saveData == null || parts.Length < 2) return "loadoutadd TrinketName [mode]";
                     var list = StatManager.saveData.GetGamemodeTrinkets(gm.GetGamemodeName());
                     if (!list.Contains(parts[1])) list.Add(parts[1]);

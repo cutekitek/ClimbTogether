@@ -481,7 +481,7 @@ namespace ClimbTogether.Dev
                     case "time":
                         CtLog.Info($"[Dev] time: timeScale={Time.timeScale} paused={CL_GameManager.gMan.isPaused} realtime={Time.realtimeSinceStartup:F1} gameTime={Time.time:F1}");
                         break;
-                    case "gmopen": UI.Lobby.LobbyDev.OpenSetup(parts.Length > 1 ? parts[1] : ""); break;
+                    case "gmopen": LobbyDev.OpenSetup(parts.Length > 1 ? parts[1] : ""); break;
                     case "gmback": UI.Lobby.LobbyActions.Back(); break;
                     case "gmsetting": UI.Lobby.LobbyActions.SetSetting(parts.Length > 1 ? parts[1] : "hardmode", parts.Length < 3 || parts[2] != "off"); break;
                     case "gmtrinket": UI.Lobby.LobbyActions.ToggleTrinket(parts.Length > 1 ? parts[1] : ""); break;
@@ -489,8 +489,8 @@ namespace ClimbTogether.Dev
                     case "gmplay": UI.Lobby.LobbyActions.PressPlay(); break;
                     case "uiclick": CtLog.Info("[Dev] uiclick " + UI.Lobby.UiClicks.Click(action.Length > 8 ? action.Substring(8) : "play")); break;
                     case "gmstatus": CtLog.Info("[Dev] lobby: " + UI.Lobby.LobbyDebug.Describe()); break;
-                    case "gmdump": UI.Lobby.LobbyDev.Dump(); break;
-                    case "trinketscan": UI.Lobby.LobbyDev.TrinketScan(); break;
+                    case "gmdump": LobbyDev.Dump(); break;
+                    case "trinketscan": LobbyDev.TrinketScan(); break;
                     case "gmperks": CtLog.Info("[Dev] perks: " + (player != null && player.perks != null ? string.Join(",", player.perks.Where(p => p != null).Select(p => p.id + "x" + p.stackAmount)) : "no player")); break;
                     case "menu":
                         UI.MultiplayerMenu.Toggle();
@@ -498,122 +498,121 @@ namespace ClimbTogether.Dev
                         break;
                     case "targets":
                     {
-                        var m = typeof(Game.Entities.EntitiesDebug).GetMethod("Targets", new[] { typeof(Vector3), typeof(float) });
-                        CtLog.Info("[Dev] targets: " + (m != null ? (string)m.Invoke(null, new object[] { player.transform.position, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 80f }) : "EntitiesDebug.Targets not available"));
+                        CtLog.Info("[Dev] targets: " + EntityProbe.Targets(player.transform.position, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 80f));
                         break;
                     }
                     case "barnacles":
-                        CtLog.Info("[Dev] barnacles:" + Game.Entities.EntitiesDebug.Barnacles(player.transform.position,
+                        CtLog.Info("[Dev] barnacles:" + EntityProbe.Barnacles(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 80f));
                         break;
                     case "tpbarnacle":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TeleportToBarnacle(player));
+                        CtLog.Info("[Dev] " + EntityProbe.TeleportToBarnacle(player));
                         break;
                     case "hittongue":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitGrabbingTongue(player,
+                        CtLog.Info("[Dev] " + EntityProbe.HitGrabbingTongue(player,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1f));
                         break;
                     case "cleargrapple":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.ClearGrapple(player));
+                        CtLog.Info("[Dev] " + EntityProbe.ClearGrapple(player));
                         break;
                     case "scissorsinfo":
-                        CtLog.Info("[Dev] scissors: " + Game.Entities.EntitiesDebug.ScissorsInfo());
+                        CtLog.Info("[Dev] scissors: " + EntityProbe.ScissorsInfo());
                         break;
                     case "throwscissors":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.ThrowScissors(player));
+                        CtLog.Info("[Dev] " + EntityProbe.ThrowScissors(player));
                         break;
                     case "projectiles":
-                        CtLog.Info("[Dev] projectiles:" + Game.Entities.EntitiesDebug.Projectiles(player.transform.position,
+                        CtLog.Info("[Dev] projectiles:" + EntityProbe.Projectiles(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 120f));
                         break;
                     case "turrets":
-                        CtLog.Info("[Dev] turrets:" + Game.Entities.EntitiesDebug.Turrets(player.transform.position,
+                        CtLog.Info("[Dev] turrets:" + EntityProbe.Turrets(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f));
                         break;
                     case "tpturret":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TeleportToTurret(player));
+                        CtLog.Info("[Dev] " + EntityProbe.TeleportToTurret(player));
                         break;
                     case "grabturret":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabTurret(player));
+                        CtLog.Info("[Dev] " + EntityProbe.GrabTurret(player));
                         break;
                     case "dropturret":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.DropTurret(player));
+                        CtLog.Info("[Dev] " + EntityProbe.DropTurret(player));
                         break;
                     case "turretoff":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TurretOff(player));
+                        CtLog.Info("[Dev] " + EntityProbe.TurretOff(player));
                         break;
                     case "turn":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.Turn(player,
+                        CtLog.Info("[Dev] " + EntityProbe.Turn(player,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 90f));
                         break;
                     case "vents":
-                        CtLog.Info("[Dev] vents:" + Game.Entities.EntitiesDebug.Vents(player.transform.position,
+                        CtLog.Info("[Dev] vents:" + EntityProbe.Vents(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 120f));
                         break;
                     case "tpvent":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.TeleportToVent(player,
+                        CtLog.Info("[Dev] " + EntityProbe.TeleportToVent(player,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 6f,
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
                     case "hitvent":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitVent(player,
+                        CtLog.Info("[Dev] " + EntityProbe.HitVent(player,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1f,
                             parts.Length > 2 && parts[2] == "grab"));
                         break;
                     case "lookvent":
                     case "lookaway":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.LookAtVent(player, parts[0] == "lookaway"));
+                        CtLog.Info("[Dev] " + EntityProbe.LookAtVent(player, parts[0] == "lookaway"));
                         break;
                     case "interactscan":
-                        CtLog.Info("[Dev] interactscan: " + Game.Entities.EntitiesDebug.InteractScan());
+                        CtLog.Info("[Dev] interactscan: " + EntityProbe.InteractScan());
                         break;
                     case "eventscan":
-                        CtLog.Info("[Dev] eventscan: " + Game.Entities.EntitiesDebug.EventScan(parts.Length > 1 ? parts[1] : "GantryTurret"));
+                        CtLog.Info("[Dev] eventscan: " + EntityProbe.EventScan(parts.Length > 1 ? parts[1] : "GantryTurret"));
                         break;
                     case "ents":
-                        CtLog.Info("[Dev] ents:" + Game.Entities.EntitiesDebug.Ents(parts.Length > 1 ? parts[1] : "", player.transform.position));
+                        CtLog.Info("[Dev] ents:" + EntityProbe.Ents(parts.Length > 1 ? parts[1] : "", player.transform.position));
                         break;
                     case "pickupent":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.PickupEntity(player, parts.Length > 1 ? parts[1] : "SlugGrub", parts.Length > 2 && parts[2] == "tp"));
+                        CtLog.Info("[Dev] " + EntityProbe.PickupEntity(player, parts.Length > 1 ? parts[1] : "SlugGrub", parts.Length > 2 && parts[2] == "tp"));
                         break;
                     case "pullbattery":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.PullBattery(player));
+                        CtLog.Info("[Dev] " + EntityProbe.PullBattery(player));
                         break;
                     case "grabprop":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabEntityProp(player));
+                        CtLog.Info("[Dev] " + EntityProbe.GrabEntityProp(player));
                         break;
                     case "proxyinfo":
-                        CtLog.Info("[Dev] proxyinfo: " + Game.Entities.EntitiesDebug.ProxyInfo());
+                        CtLog.Info("[Dev] proxyinfo: " + EntityProbe.ProxyInfo());
                         break;
                     case "walls":
-                        CtLog.Info("[Dev] walls:" + Game.Entities.EntitiesDebug.Walls());
+                        CtLog.Info("[Dev] walls:" + EntityProbe.Walls());
                         break;
                     case "hitpart":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.HitPart(player, parts.Length > 1 ? parts[1] : "Turret", parts.Length > 2 ? parts[2] : "Gun",
+                        CtLog.Info("[Dev] " + EntityProbe.HitPart(player, parts.Length > 1 ? parts[1] : "Turret", parts.Length > 2 ? parts[2] : "Gun",
                             parts.Length > 3 ? float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) : 3f));
                         break;
                     case "lookent":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.LookAtEntity(player, parts.Length > 1 ? parts[1] : "Turret"));
+                        CtLog.Info("[Dev] " + EntityProbe.LookAtEntity(player, parts.Length > 1 ? parts[1] : "Turret"));
                         break;
                     case "turretstate":
-                        CtLog.Info("[Dev] turretstate:" + Game.Entities.EntitiesDebug.TurretState());
+                        CtLog.Info("[Dev] turretstate:" + EntityProbe.TurretState());
                         break;
                     case "encounters":
                         if (parts.Length > 1) Game.Entities.EncounterZones.Enabled = parts[1] != "off";
-                        CtLog.Info("[Dev] encounters: " + Game.Entities.EntitiesDebug.Encounters());
+                        CtLog.Info("[Dev] encounters: " + EntityProbe.Encounters());
                         break;
                     case "carriables":
-                        CtLog.Info("[Dev] carriables:" + Game.Entities.EntitiesDebug.Carriables(player.transform.position,
+                        CtLog.Info("[Dev] carriables:" + EntityProbe.Carriables(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 40f));
                         break;
                     case "grabmoth":
-                        CtLog.Info("[Dev] " + Game.Entities.EntitiesDebug.GrabMoth(player));
+                        CtLog.Info("[Dev] " + EntityProbe.GrabMoth(player));
                         break;
                     case "moths":
-                        CtLog.Info("[Dev] moths:" + Game.Entities.EntitiesDebug.Moths(player.transform.position));
+                        CtLog.Info("[Dev] moths:" + EntityProbe.Moths(player.transform.position));
                         break;
                     case "aims":
-                        CtLog.Info("[Dev] aims:" + Game.Entities.EntitiesDebug.Aims(player.transform.position,
+                        CtLog.Info("[Dev] aims:" + EntityProbe.Aims(player.transform.position,
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 120f));
                         break;
                     case "tpobj":
@@ -674,7 +673,7 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] " + Game.Interact.ArtifactAltar.Take(player, parts.Length > 1 && int.TryParse(parts[1], out int ai) ? ai : 0));
                         break;
                     case "itemscan":
-                        CtLog.Info("[Dev] itemscan: " + Game.Interact.PerPlayerItemsScan.Run(parts.Length > 1 ? parts[1] : null));
+                        CtLog.Info("[Dev] itemscan: " + PerPlayerItemsScan.Run(parts.Length > 1 ? parts[1] : null));
                         break;
                     case "ppitems":
                         CtLog.Info("[Dev] ppitems: " + Game.Interact.PerPlayerItems.Report(player.transform.position,
@@ -724,7 +723,7 @@ namespace ClimbTogether.Dev
                         break;
                     }
                     case "itemorigin":
-                        CtLog.Info("[Dev] itemorigin: " + Game.Interact.PerPlayerItemsScan.Origins(player.transform.position,
+                        CtLog.Info("[Dev] itemorigin: " + PerPlayerItemsScan.Origins(player.transform.position,
                             parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 60f));
                         break;
                     case "chamber":
@@ -739,11 +738,11 @@ namespace ClimbTogether.Dev
                     case "bazaarput":
                     case "bazaarpress":
                     case "counter":
-                        CtLog.Info("[Dev] " + Game.Interact.BazaarDev.Run(parts[0], player));
+                        CtLog.Info("[Dev] " + BazaarDev.Run(parts[0], player));
                         break;
                     case "compscan":
                     {
-                        string res = Game.Interact.PerPlayerItemsScan.Components(parts.Length > 1 ? parts[1] : "ENV_RoachTrader");
+                        string res = PerPlayerItemsScan.Components(parts.Length > 1 ? parts[1] : "ENV_RoachTrader");
                         string file = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ct-logs", "compscan.txt");
                         System.IO.File.AppendAllText(file, $"== {(parts.Length > 1 ? parts[1] : "ENV_RoachTrader")}{res}\n");
                         CtLog.Info($"[Dev] compscan -> {file} ({res.Split('\n').Length - 1} lines)");
@@ -840,27 +839,27 @@ namespace ClimbTogether.Dev
                         break;
                     }
                     case "handsinfo":
-                        CtLog.Info("[Dev] handsinfo: " + Game.Players.HandSpritesDebug.DumpLocalRig(parts.Length > 1 ? parts[1] : ""));
+                        CtLog.Info("[Dev] handsinfo: " + HandSpritesDev.DumpLocalRig(parts.Length > 1 ? parts[1] : ""));
                         break;
                     case "hands":
                         CtLog.Info("[Dev] hands: " + (parts.Length > 1 && parts[1] == "dump"
-                            ? Game.Players.HandSpritesDebug.DumpRemote(parts.Length > 2 ? parts[2] : "")
-                            : Game.Players.HandSpritesDebug.Describe()));
+                            ? HandSpritesDev.DumpRemote(parts.Length > 2 ? parts[2] : "")
+                            : Game.Players.RemoteHands.Describe()));
                         break;
                     case "useitem":
-                        CtLog.Info("[Dev] useitem: " + Game.Players.HandSpritesDebug.UseItem(parts.Length > 1 ? int.Parse(parts[1]) : 0,
+                        CtLog.Info("[Dev] useitem: " + HandSpritesDev.UseItem(parts.Length > 1 ? int.Parse(parts[1]) : 0,
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0.1f));
                         break;
                     case "grabhold":
-                        CtLog.Info("[Dev] grabhold: " + Game.Players.HandSpritesDebug.GrabHold(parts.Length > 1 && parts[1] != "both" ? int.Parse(parts[1]) : -1));
+                        CtLog.Info("[Dev] grabhold: " + HandSpritesDev.GrabHold(parts.Length > 1 && parts[1] != "both" ? int.Parse(parts[1]) : -1));
                         break;
                     case "tphold":
-                        CtLog.Info("[Dev] tphold: " + Game.Players.HandSpritesDebug.TpHold(
+                        CtLog.Info("[Dev] tphold: " + HandSpritesDev.TpHold(
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 25f,
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 1.5f));
                         break;
                     case "tpbehind":
-                        CtLog.Info("[Dev] tpbehind: " + Game.Players.HandSpritesDebug.TpBehind(
+                        CtLog.Info("[Dev] tpbehind: " + HandSpritesDev.TpBehind(
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 2.5f,
                             parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0f));
                         break;
@@ -869,17 +868,17 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] handskinsend: " + (Game.Players.HandLook.DebugSkinOverride ?? "off"));
                         break;
                     case "handscan":
-                        CtLog.Info("[Dev] handscan: " + Game.Players.HandScan.ScanAll(parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1.3f));
+                        CtLog.Info("[Dev] handscan: " + HandScan.ScanAll(parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 1.3f));
                         break;
                     case "handforce":
-                        CtLog.Info("[Dev] handforce: " + Game.Players.HandSpritesDebug.ForceItem(parts.Length > 1 ? parts[1] : "off", parts.Length > 2 ? int.Parse(parts[2]) : 1));
+                        CtLog.Info("[Dev] handforce: " + HandSpritesDev.ForceItem(parts.Length > 1 ? parts[1] : "off", parts.Length > 2 ? int.Parse(parts[2]) : 1));
                         break;
                     case "handlegacy":
-                        Game.Players.HandScan.LegacySizing = parts.Length > 1 && parts[1] == "on";
-                        CtLog.Info("[Dev] handlegacy: " + Game.Players.HandScan.LegacySizing);
+                        Game.Players.HandRigs.LegacySizing = parts.Length > 1 && parts[1] == "on";
+                        CtLog.Info("[Dev] handlegacy: " + Game.Players.HandRigs.LegacySizing);
                         break;
                     case "triggerkill":
-                        CtLog.Info("[Dev] triggerkill: " + Game.Players.TriggerKiller.Spawn());
+                        CtLog.Info("[Dev] triggerkill: " + TriggerKiller.Spawn());
                         break;
                     case "leave":
                         CtLog.Info("[Dev] leave: leaving the session");
@@ -890,17 +889,17 @@ namespace ClimbTogether.Dev
                         CtLog.Info("[Dev] handdefer: " + Game.Players.RemoteHand.DeferStatic);
                         break;
                     case "handcycle":
-                        CtLog.Info("[Dev] handcycle: " + Game.Players.HandSpritesDebug.CycleItems(
+                        CtLog.Info("[Dev] handcycle: " + HandSpritesDev.CycleItems(
                             parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0.25f, parts.Length > 2 ? int.Parse(parts[2]) : 1));
                         break;
                     case "lookhands":
-                        CtLog.Info("[Dev] lookhands: " + Game.Players.HandSpritesDebug.LookAtRemote(parts.Length > 1 && parts[1] == "head"));
+                        CtLog.Info("[Dev] lookhands: " + HandSpritesDev.LookAtRemote(parts.Length > 1 && parts[1] == "head"));
                         break;
                     case "handskins":
-                        CtLog.Info("[Dev] handskins: " + Game.Players.HandSpritesDebug.ListSkins());
+                        CtLog.Info("[Dev] handskins: " + HandSpritesDev.ListSkins());
                         break;
                     case "handskin":
-                        CtLog.Info("[Dev] handskin: " + Game.Players.HandSpritesDebug.SetLocalSkin(parts.Length > 1 ? parts[1] : "none",
+                        CtLog.Info("[Dev] handskin: " + HandSpritesDev.SetLocalSkin(parts.Length > 1 ? parts[1] : "none",
                             parts.Length > 2 ? int.Parse(parts[2]) : -1, parts.Length > 3 ? int.Parse(parts[3]) : -1));
                         break;
                     case "massscan":
@@ -1174,13 +1173,13 @@ namespace ClimbTogether.Dev
                         string creature = player != null ? CreatureDev.Run(parts, player) : null;
                         if (creature != null) { CtLog.Info("[Dev] " + parts[0] + ": " + creature); break; }
                         string eco = EconomyDev.Run(parts, player); if (eco != null) { CtLog.Info("[Dev] " + parts[0] + ": " + eco); break; }
-                        string hitKeys = ImpactDev.Run(parts, player) ?? UI.KeyBindsDev.Run(parts); if (hitKeys != null) { CtLog.Info("[Dev] " + parts[0] + ": " + hitKeys); break; }
+                        string hitKeys = ImpactDev.Run(parts, player) ?? KeyBindsDev.Run(parts); if (hitKeys != null) { CtLog.Info("[Dev] " + parts[0] + ": " + hitKeys); break; }
                         string split = SplitDev.Run(parts, player); if (split != null) { CtLog.Info("[Dev] " + parts[0] + ": " + split); break; }
                         string massDev = MassDev.Run(parts, player); if (massDev != null) { CtLog.Info("[Dev] " + parts[0] + ": " + massDev); break; }
                         string doorSw = DoorSwitchDev.Run(parts, player); if (doorSw != null) { CtLog.Info("[Dev] " + parts[0] + ": " + doorSw); break; }
                         string rejoin = RejoinDev.Run(parts, player); if (rejoin != null) { CtLog.Info("[Dev] " + parts[0] + ": " + rejoin); break; }
                         string ride = RideDev.Run(parts, player); if (ride != null) { CtLog.Info("[Dev] " + parts[0] + ": " + ride); break; }
-                        if (!UI.Voice.VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action);
+                        if (!VoiceDev.Run(parts)) CtLog.Warn("[Dev] unknown action " + action);
                         break;
                 }
             }
@@ -1242,21 +1241,14 @@ namespace ClimbTogether.Dev
             sb.Append("peers=[").Append(string.Join(",", Net.Peers.Select(p => $"{p.Id}:{p.Name}:{p.RttMs:F0}ms{(p.InGame ? ":in" : "")}"))).Append("] ");
             sb.Append("players=[").Append(string.Join(",", PlayerRegistry.All.Select(p => $"{p.Peer}:{(p.Alive ? "A" : "D")}@{p.Position.y:F1}/L{p.Level}"))).Append("] ");
             sb.Append($"levels={LevelSpace.Levels.Count} objs={Replicator.Objects.Count}");
-            foreach (var d in DebugDescribers.Value)
+            foreach (var d in Diagnostics.All())
             {
-                try { sb.Append(" | ").Append(d.Name).Append(": ").Append(d.Invoke()); }
+                try { sb.Append(" | ").Append(d.Name).Append(": ").Append(d.Describe()); }
                 catch (Exception e) { sb.Append(" | ").Append(d.Name).Append(": ERR ").Append(e.GetType().Name); }
             }
             return sb.ToString();
         }
 
-        private static readonly Lazy<(string Name, Func<string> Invoke)[]> DebugDescribers = new Lazy<(string, Func<string>)[]>(() =>
-            typeof(DevModule).Assembly.GetTypes()
-                .Where(t => t.Name.EndsWith("Debug") && t.Namespace != null && t.Namespace.StartsWith("ClimbTogether"))
-                .Select(t => (t, m: t.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null)))
-                .Where(x => x.m != null && x.m.ReturnType == typeof(string))
-                .Select(x => (x.t.Name, (Func<string>)Delegate.CreateDelegate(typeof(Func<string>), x.m)))
-                .ToArray());
     }
 }
 

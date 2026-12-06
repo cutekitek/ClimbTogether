@@ -3,9 +3,11 @@ using System.Text;
 using ClimbTogether.Networking;
 using UnityEngine;
 
-namespace ClimbTogether.Game.Entities
+using ClimbTogether.Game.Entities;
+
+namespace ClimbTogether.Dev
 {
-    public static partial class EntitiesDebug
+    internal static partial class EntityProbe
     {
         public static string Targets(Vector3 near, float radius)
         {
