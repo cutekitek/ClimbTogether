@@ -98,46 +98,23 @@ namespace ClimbTogether.Game.Interact
         }
 
 
-        private static FieldInfo _fCalls, _fList, _fTarget, _fMethod, _fMode, _fArgs, _fState, _fObj, _fInt, _fFloat, _fString, _fBool;
-
         internal static void RunStaticCalls(UnityEventBase ev)
         {
-            if (ev == null) return;
-            if (_fCalls == null) _fCalls = AccessTools.Field(typeof(UnityEventBase), "m_PersistentCalls");
-            var group = _fCalls?.GetValue(ev);
-            if (group == null) return;
-            if (_fList == null) _fList = AccessTools.Field(group.GetType(), "m_Calls");
-            if (!(_fList?.GetValue(group) is IList calls)) return;
-            foreach (var call in calls)
+            foreach (var call in UnityEventCalls.Calls(ev))
             {
-                if (call == null) continue;
-                if (_fTarget == null)
-                {
-                    var ct = call.GetType();
-                    _fTarget = AccessTools.Field(ct, "m_Target"); _fMethod = AccessTools.Field(ct, "m_MethodName");
-                    _fMode = AccessTools.Field(ct, "m_Mode"); _fArgs = AccessTools.Field(ct, "m_Arguments"); _fState = AccessTools.Field(ct, "m_CallState");
-                }
-                var target = _fTarget.GetValue(call) as UnityEngine.Object;
-                string name = _fMethod.GetValue(call) as string;
-                int mode = Convert.ToInt32(_fMode.GetValue(call));
-                int state = Convert.ToInt32(_fState.GetValue(call));
-                if (target == null || string.IsNullOrEmpty(name) || state == 0 || mode == 0) { CallsSkipped++; continue; }
-                var args = _fArgs.GetValue(call);
-                if (_fObj == null && args != null)
-                {
-                    var at = args.GetType();
-                    _fObj = AccessTools.Field(at, "m_ObjectArgument"); _fInt = AccessTools.Field(at, "m_IntArgument");
-                    _fFloat = AccessTools.Field(at, "m_FloatArgument"); _fString = AccessTools.Field(at, "m_StringArgument"); _fBool = AccessTools.Field(at, "m_BoolArgument");
-                }
+                var target = call.Target;
+                string name = call.Method;
+                int mode = call.Mode;
+                if (target == null || string.IsNullOrEmpty(name) || call.State == 0 || mode == 0) { CallsSkipped++; continue; }
                 object arg = null; Type pt = null;
                 switch (mode)
                 {
                     case 1: break;
-                    case 2: arg = _fObj.GetValue(args); pt = arg?.GetType() ?? typeof(UnityEngine.Object); break;
-                    case 3: arg = _fInt.GetValue(args); pt = typeof(int); break;
-                    case 4: arg = _fFloat.GetValue(args); pt = typeof(float); break;
-                    case 5: arg = _fString.GetValue(args); pt = typeof(string); break;
-                    case 6: arg = _fBool.GetValue(args); pt = typeof(bool); break;
+                    case 2: arg = call.ObjectArg; pt = arg?.GetType() ?? typeof(UnityEngine.Object); break;
+                    case 3: arg = call.IntArg; pt = typeof(int); break;
+                    case 4: arg = call.FloatArg; pt = typeof(float); break;
+                    case 5: arg = call.StringArg; pt = typeof(string); break;
+                    case 6: arg = call.BoolArg; pt = typeof(bool); break;
                     default: CallsSkipped++; continue;
                 }
                 MethodInfo mi = Find(target.GetType(), name, pt);

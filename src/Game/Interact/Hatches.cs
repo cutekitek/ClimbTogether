@@ -405,38 +405,6 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
-    internal static class UnityEventArgs
-    {
-        private static FieldInfo _fGroup, _fCalls, _fArgs, _aFloat, _aString, _aBool;
-
-        private static object Args(UnityEventBase ev, int index)
-        {
-            try
-            {
-                if (_fGroup == null) _fGroup = AccessTools.Field(typeof(UnityEventBase), "m_PersistentCalls");
-                var group = _fGroup?.GetValue(ev);
-                if (group == null) return null;
-                if (_fCalls == null) _fCalls = AccessTools.Field(group.GetType(), "m_Calls");
-                if (!(_fCalls?.GetValue(group) is IList calls) || index >= calls.Count || calls[index] == null) return null;
-                var call = calls[index];
-                if (_fArgs == null) _fArgs = AccessTools.Field(call.GetType(), "m_Arguments");
-                var args = _fArgs?.GetValue(call);
-                if (args != null && _aFloat == null)
-                {
-                    _aFloat = AccessTools.Field(args.GetType(), "m_FloatArgument");
-                    _aString = AccessTools.Field(args.GetType(), "m_StringArgument");
-                    _aBool = AccessTools.Field(args.GetType(), "m_BoolArgument");
-                }
-                return args;
-            }
-            catch { return null; }
-        }
-
-        public static float Float(UnityEventBase ev, int i) { var a = Args(ev, i); try { return a != null && _aFloat != null ? Convert.ToSingle(_aFloat.GetValue(a)) : float.NaN; } catch { return float.NaN; } }
-        public static bool Bool(UnityEventBase ev, int i) { var a = Args(ev, i); try { return a != null && _aBool != null && (bool)_aBool.GetValue(a); } catch { return false; } }
-        public static string String(UnityEventBase ev, int i) { var a = Args(ev, i); try { return a != null && _aString != null ? _aString.GetValue(a) as string : null; } catch { return null; } }
-    }
-
     [NetMessage(MsgIds.InteractBase + 12, HostOnly = true)]
     public struct HatchWaitMsg : INetMessage
     {
