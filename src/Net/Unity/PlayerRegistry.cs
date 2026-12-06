@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -70,13 +71,15 @@ namespace ClimbTogether.Networking
             return best;
         }
 
-        public static NetPlayer LowestAlive()
+        public static NetPlayer LowestAlive() => Lowest(p => p.Alive);
+
+        public static NetPlayer Lowest(Func<NetPlayer, bool> eligible)
         {
             NetPlayer best = null;
             for (int i = 0; i < _players.Count; i++)
             {
                 var p = _players[i];
-                if (!p.Alive) continue;
+                if (p == null || !eligible(p)) continue;
                 if (best == null || p.Position.y < best.Position.y) best = p;
             }
             return best;

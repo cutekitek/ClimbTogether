@@ -32,14 +32,8 @@ namespace ClimbTogether.Game.Entities
             _chaseFrame = frame;
             var announced = MassAbyss.HostTarget();
             if (announced != null) { _chase = announced; return _chase; }
-            NetPlayer best = null;
             var all = PlayerRegistry.All;
-            for (int i = 0; i < all.Count; i++)
-            {
-                var p = all[i];
-                if (!Trusted(p)) continue;
-                if (best == null || p.Position.y < best.Position.y) best = p;
-            }
+            var best = PlayerRegistry.Lowest(Trusted);
             var cur = _chase;
             bool curOk = cur != null && Trusted(cur) && PlayerRegistry.Get(cur.Peer) == cur;
             var nearest = Net.IsClient ? null : MassAbyss.Pick(all, Trusted, best, curOk ? cur : null);

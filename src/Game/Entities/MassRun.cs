@@ -42,18 +42,7 @@ namespace ClimbTogether.Game.Entities
 
         internal static bool Away(NetPlayer p) => p != null && MassMath.IsAwayLevel(p.Level);
 
-        internal static NetPlayer LowestPresent()
-        {
-            NetPlayer best = null;
-            var all = PlayerRegistry.All;
-            for (int i = 0; i < all.Count; i++)
-            {
-                var p = all[i];
-                if (p == null || !p.Alive || Away(p)) continue;
-                if (best == null || p.Position.y < best.Position.y) best = p;
-            }
-            return best;
-        }
+        internal static NetPlayer LowestPresent() => PlayerRegistry.Lowest(p => p.Alive && !Away(p));
 
         public static bool Holding { get; private set; }
 
