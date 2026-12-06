@@ -37,6 +37,9 @@ namespace ClimbTogether.Game.Interact
 
         public static int Held, Departures, Toasts, GosApplied;
         public const float Margin = 0.75f;
+        public const float PastBelow = 3f;
+        public const float ArmAbove = 15f;
+        public const float ArmReach = 30f;
 
         public static bool Has(NetId id) => _byId.ContainsKey(id);
         public static bool AnyRides => _byId.Count > 0;
@@ -186,13 +189,22 @@ namespace ClimbTogether.Game.Interact
                 var h = sp.bounds.extents;
                 return Mathf.Abs(w.x) <= h.x + Margin && Mathf.Abs(w.y) <= h.y + Margin && Mathf.Abs(w.z) <= h.z + Margin;
             }
-            if (r.ZoneCol != null) { var zb = ZoneBox(r.ZoneCol); zb.Expand(Margin * 2f); if (zb.Contains(p)) return true; }
-            return RideMath.IsPast(Vector3.Dot(p - r.From, r.Dir), r.Near, Margin);
+            if (r.ZoneCol == null) return RideMath.IsPast(Vector3.Dot(p - r.From, r.Dir), r.Near, Margin);
+            var box = ZoneBox(r.ZoneCol);
+            var grown = box; grown.Expand(Margin * 2f);
+            if (grown.Contains(p)) return true;
+            return p.y >= box.min.y - PastBelow && RideMath.IsPast(Vector3.Dot(p - r.From, r.Dir), r.Near, Margin);
         }
 
         private static bool Arms(ZoneRide r, Vector3 p)
         {
-            if (r.Rule == Rule.Past) return Meets(r, p);
+            if (r.Rule == Rule.Past)
+            {
+                if (r.ZoneCol == null || !Meets(r, p)) return false;
+                var box = ZoneBox(r.ZoneCol);
+                var flat = p - box.center; flat.y = 0f;
+                return p.y <= box.max.y + ArmAbove && flat.magnitude <= ArmReach;
+            }
             if (r.ZoneCol == null) return false;
             var b = ZoneBox(r.ZoneCol); b.Expand(Margin);
             return b.Contains(p);

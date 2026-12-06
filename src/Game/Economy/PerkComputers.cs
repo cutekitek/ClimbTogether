@@ -39,8 +39,8 @@ namespace ClimbTogether.Game.Economy
         {
             if (!Net.IsClient || page == null || !_reseeded.Add(page.GetInstanceID())) return;
             var pc = ComputerOf(page);
-            int seed = pc != null ? unchecked((int)pc.rng.inc) : Environment.TickCount;
-            PageRng(page) = new PcgRandom { inc = (uint)unchecked(seed * 31 + 7919 * (Net.LocalPeer + 1)) };
+            ulong seed = pc != null ? unchecked(pc.rng.state * 0x9E3779B97F4A7C15UL ^ pc.rng.inc) : (ulong)Environment.TickCount;
+            PageRng(page) = new PcgRandom { inc = unchecked(seed * 31UL + 7919UL * (ulong)(Net.LocalPeer + 1)) };
             Reseeded++;
         }
 
