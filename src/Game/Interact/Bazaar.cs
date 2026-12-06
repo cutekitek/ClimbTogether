@@ -7,15 +7,13 @@ namespace ClimbTogether.Game.Interact
 {
     public static class Bazaar
     {
-        private static readonly Dictionary<NetId, StockEntry> _hostStock = new Dictionary<NetId, StockEntry>();
-        private static readonly Dictionary<NetId, StockEntry> _pending = new Dictionary<NetId, StockEntry>();
+        private static readonly LevelKeyed<StockEntry> _hostStock = new LevelKeyed<StockEntry>();
+        private static readonly PendingStates<StockEntry> _pending = new PendingStates<StockEntry>("Bazaar", (id, e, slot) => Apply(slot, e));
         public static int Spawned, Received, Fixed, Built;
 
         public static void Init()
         {
             Net.On<BazaarStock>(OnStock);
-            Net.On<DeviceStateRequest>(OnLevelRequest);
-            JoinSync.Register("bazaar", 31, w => new BazaarStock { Entries = LiveEntries(null).ToArray() }.Write(w), ReadJoin);
         }
 
         public static void Reset() { _hostStock.Clear(); _pending.Clear(); }
@@ -24,16 +22,8 @@ namespace ClimbTogether.Game.Interact
 
         public static void OnLevelForgotten(ushort level)
         {
-            ushort key = NetId.LevelInstanceKey(level);
-            Prune(_hostStock, key);
-            Prune(_pending, key);
-        }
-
-        private static void Prune(Dictionary<NetId, StockEntry> d, ushort key)
-        {
-            List<NetId> rm = null;
-            foreach (var id in d.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
-            if (rm != null) foreach (var id in rm) d.Remove(id);
+            _hostStock.ForgetLevel(level);
+            _pending.ForgetLevel(level);
         }
 
 
@@ -70,7 +60,7 @@ namespace ClimbTogether.Game.Interact
         {
             var list = new List<StockEntry>();
             List<NetId> gone = null;
-            foreach (var kv in _hostStock)
+            foreach (var kv in _hostStock.Map)
             {
                 if (levelKey.HasValue && kv.Key.LevelInstance != levelKey.Value) continue;
                 var ni = Replicator.TryGet(kv.Value.Item, out var o) ? o as NetItem : null;
@@ -83,42 +73,35 @@ namespace ClimbTogether.Game.Interact
             return list;
         }
 
-        private static void OnLevelRequest(DeviceStateRequest m, MessageContext ctx)
+        internal static void SendLevel(byte peer, ushort level)
         {
-            if (!Net.IsHost || ctx.IsLocal || _hostStock.Count == 0) return;
-            var list = LiveEntries(NetId.LevelInstanceKey(m.Level));
-            if (list.Count > 0) Net.Send(new BazaarStock { Entries = list.ToArray() }, Target.ToPeer(ctx.Sender));
+            if (_hostStock.Count == 0) return;
+            var list = LiveEntries(NetId.LevelInstanceKey(level));
+            if (list.Count > 0) Net.Send(new BazaarStock { Entries = list.ToArray() }, Target.ToPeer(peer));
         }
+
+        internal static void WriteAll(BitWriter w) => new BazaarStock { Entries = LiveEntries(null).ToArray() }.Write(w);
 
 
         private static void OnStock(BazaarStock m, MessageContext ctx)
         {
             if (Net.IsHost || !ctx.FromHost || m.Entries == null) return;
-            foreach (var e in m.Entries) { _pending[e.Slot] = e; Received++; }
+            foreach (var e in m.Entries) { _pending.Add(e.Slot, e); Received++; }
             ApplyPending();
         }
 
-        private static void ReadJoin(BitReader r)
+        internal static void ReadAll(BitReader r)
         {
             var m = default(BazaarStock);
             m.Read(r);
             if (r.Overflow || m.Entries == null) return;
-            foreach (var e in m.Entries) _pending[e.Slot] = e;
+            foreach (var e in m.Entries) _pending.Add(e.Slot, e);
             ApplyPending();
         }
 
         private static void ApplyPending()
         {
-            if (Net.IsHost || _pending.Count == 0) return;
-            List<NetId> done = null;
-            foreach (var kv in _pending)
-            {
-                if (!StaticIds.TryResolve(kv.Key, out var slot) || slot == null) continue;
-                try { Apply(slot, kv.Value); }
-                catch (Exception e) { CtLog.Warn($"[Bazaar] stock {kv.Value.Prefab} at {kv.Key}: {e.Message}"); }
-                (done ?? (done = new List<NetId>())).Add(kv.Key);
-            }
-            if (done != null) foreach (var id in done) _pending.Remove(id);
+            if (!Net.IsHost) _pending.ApplyResolvable();
         }
 
         private static void Apply(Transform slot, StockEntry e)

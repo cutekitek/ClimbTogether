@@ -9,16 +9,11 @@ namespace ClimbTogether.Game.Interact
 
     public static class Ledger
     {
-        private static readonly Dictionary<NetId, LedgerKind> _entries = new Dictionary<NetId, LedgerKind>();
-        private static readonly Dictionary<NetId, LedgerKind> _later = new Dictionary<NetId, LedgerKind>();
+        private static readonly LevelKeyed<LedgerKind> _entries = new LevelKeyed<LedgerKind>();
+        private static readonly PendingStates<LedgerKind> _later = new PendingStates<LedgerKind>("Ledger", Apply);
 
         public static int Count => _entries.Count;
         public static int Waiting => _later.Count;
-
-        public static void Init()
-        {
-            JoinSync.Register("interact", 30, Write, Read);
-        }
 
         public static void Reset() { _entries.Clear(); _later.Clear(); }
 
@@ -30,32 +25,22 @@ namespace ClimbTogether.Game.Interact
 
         public static void ApplyLater(NetId id, LedgerKind kind)
         {
-            if (id.IsStatic) _later[id] = kind;
+            if (id.IsStatic) _later.Add(id, kind);
         }
 
         public static void ForgetLevel(ushort level)
         {
-            ushort key = NetId.LevelInstanceKey(level);
-            Prune(_entries, key);
-            Prune(_later, key);
+            _entries.ForgetLevel(level);
+            _later.ForgetLevel(level);
         }
 
-        private static void Prune(Dictionary<NetId, LedgerKind> d, ushort key)
-        {
-            List<NetId> rm = null;
-            foreach (var id in d.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
-            if (rm != null) foreach (var id in rm) d.Remove(id);
-        }
-
-        private static void Write(BitWriter w)
+        internal static void WriteAll(BitWriter w)
         {
             w.WriteVarUInt((uint)_entries.Count);
-            foreach (var kv in _entries) { kv.Key.Write(w); w.WriteByte((byte)kv.Value); }
-            Devices.WriteAllStates(w);
-            WorldStates.WriteAll(w);
+            foreach (var kv in _entries.Map) { kv.Key.Write(w); w.WriteByte((byte)kv.Value); }
         }
 
-        private static void Read(BitReader r)
+        internal static void ReadAll(BitReader r)
         {
             uint n = r.ReadVarUInt();
             if (n > 100000) { CtLog.Warn("[Ledger] bad count " + n); return; }
@@ -63,25 +48,11 @@ namespace ClimbTogether.Game.Interact
             {
                 var id = NetId.Read(r);
                 var kind = (LedgerKind)r.ReadByte();
-                if (!r.Overflow) _later[id] = kind;
+                if (!r.Overflow) _later.Add(id, kind);
             }
-            Devices.ReadAllStates(r);
-            if (!r.Overflow) WorldStates.ReadAll(r);
-            ApplyResolvable();
         }
 
-        public static void ApplyResolvable()
-        {
-            if (_later.Count == 0) return;
-            List<NetId> done = null;
-            foreach (var kv in _later)
-            {
-                if (!StaticIds.TryResolve(kv.Key, out var t) || t == null) continue;
-                try { Apply(kv.Key, kv.Value, t); } catch (Exception e) { CtLog.Warn("[Ledger] apply " + kv.Key + ": " + e.Message); }
-                (done ?? (done = new List<NetId>())).Add(kv.Key);
-            }
-            if (done != null) foreach (var id in done) _later.Remove(id);
-        }
+        public static void ApplyResolvable() => _later.ApplyResolvable();
 
         private static void Apply(NetId id, LedgerKind kind, Transform t)
         {

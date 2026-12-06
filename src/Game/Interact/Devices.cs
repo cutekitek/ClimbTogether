@@ -11,7 +11,7 @@ namespace ClimbTogether.Game.Interact
         internal static readonly AccessTools.FieldRef<ENV_VendingMachine, bool> HasGenerated = AccessTools.FieldRefAccess<ENV_VendingMachine, bool>("hasGenerated");
         internal static readonly AccessTools.FieldRef<ENV_VendingMachine, bool> Dead = AccessTools.FieldRefAccess<ENV_VendingMachine, bool>("dead");
 
-        private static readonly Dictionary<NetId, (DeviceKind kind, string json)> _pendingStates = new Dictionary<NetId, (DeviceKind, string)>();
+        private static readonly PendingStates<(DeviceKind kind, string json)> _pendingStates = new PendingStates<(DeviceKind kind, string json)>("Devices", (id, s, t) => Apply(t, s.kind, s.json));
         private static readonly List<(byte peer, ushort level, float time)> _requests = new List<(byte, ushort, float)>();
         private static readonly Dictionary<ushort, float> _hostIndexed = new Dictionary<ushort, float>();
         public static int StatesSent, StatesApplied, Actions;
@@ -19,7 +19,6 @@ namespace ClimbTogether.Game.Interact
         public static void Init()
         {
             Net.On<DeviceState>(OnState);
-            Net.On<DeviceStateRequest>((m, ctx) => { if (Net.IsHost && !ctx.IsLocal && _requests.Count < 64) _requests.Add((ctx.Sender, m.Level, Time.time)); });
             Net.On<DeviceAction>(OnAction);
         }
 
@@ -29,8 +28,12 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active) return;
             if (Net.IsHost) _hostIndexed[level] = Time.time;
-            else Net.Send(new DeviceStateRequest { Level = level }, Target.Host);
-            ApplyPending();
+            _pendingStates.ApplyResolvable();
+        }
+
+        internal static void QueueLevel(byte peer, ushort level)
+        {
+            if (_requests.Count < 64) _requests.Add((peer, level, Time.time));
         }
 
         public static void OnLevelForgotten(ushort level) => _hostIndexed.Remove(level);
@@ -125,30 +128,16 @@ namespace ClimbTogether.Game.Interact
             for (uint i = 0; i < n && !r.Overflow; i++)
             {
                 var id = NetId.Read(r); var kind = (DeviceKind)r.ReadByte(); var json = r.ReadJson();
-                if (!r.Overflow) _pendingStates[id] = (kind, json);
+                if (!r.Overflow) _pendingStates.Add(id, (kind, json));
             }
-            ApplyPending();
+            _pendingStates.ApplyResolvable();
         }
 
 
         private static void OnState(DeviceState m, MessageContext ctx)
         {
             if (!ctx.FromHost || Net.IsHost) return;
-            _pendingStates[m.Id] = (m.Kind, m.Json);
-            ApplyPending();
-        }
-
-        private static void ApplyPending()
-        {
-            if (_pendingStates.Count == 0) return;
-            List<NetId> done = null;
-            foreach (var kv in _pendingStates)
-            {
-                if (!StaticIds.TryResolve(kv.Key, out var t) || t == null) continue;
-                Apply(t, kv.Value.kind, kv.Value.json);
-                (done ?? (done = new List<NetId>())).Add(kv.Key);
-            }
-            if (done != null) foreach (var id in done) _pendingStates.Remove(id);
+            _pendingStates.Receive(m.Id, (m.Kind, m.Json));
         }
 
         private static void Apply(Transform t, DeviceKind kind, string json)

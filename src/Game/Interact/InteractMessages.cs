@@ -140,7 +140,7 @@ namespace ClimbTogether.Game.Interact
     }
 
     [NetMessage(MsgIds.InteractBase + 41, RateLimit = 10)]
-    public struct DeviceStateRequest : INetMessage
+    public struct LevelStateRequest : INetMessage
     {
         public ushort Level;
         public void Write(BitWriter w) => w.WriteVarUInt(Level);

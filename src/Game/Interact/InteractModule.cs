@@ -23,7 +23,7 @@ namespace ClimbTogether.Game.Interact
             Ropes.Init();
             Traps.Init();
             WorldDevices.Init();
-            Ledger.Init();
+            LevelStates.Init();
             Doors.Init();
             Hatches.Init();
             Lifts.Init();
@@ -43,6 +43,7 @@ namespace ClimbTogether.Game.Interact
                 StaticObjects.OnLevelIndexed(level, root);
                 Ledger.ApplyResolvable();
                 Devices.OnLevelIndexed(level, root);
+                if (Net.Active) LevelStates.OnLevelIndexed(level);
                 Doors.OnLevelIndexed(level, root);
                 Hatches.OnLevelIndexed(level, root);
                 Lifts.OnLevelIndexed(level, root);
