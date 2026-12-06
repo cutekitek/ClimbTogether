@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Interact
 {
-    public static class Devices2
+    public static class WorldDevices
     {
         internal static readonly AccessTools.FieldRef<ENV_WarpFissure, ENV_WarpFissure.FissureState> FissureStateOf =
             AccessTools.FieldRefAccess<ENV_WarpFissure, ENV_WarpFissure.FissureState>("fissureState");

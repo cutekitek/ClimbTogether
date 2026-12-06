@@ -176,45 +176,45 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(ENV_WarpFissure), nameof(ENV_WarpFissure.PeekFissure))]
     internal static class Patch_ENV_WarpFissure_Peek
     {
-        private static void Prefix(ENV_WarpFissure __instance, out int __state) => __state = Devices2.FissureLevel(__instance);
-        private static void Postfix(ENV_WarpFissure __instance, int __state) => Devices2.AfterFissureChange(__instance, __state, FissureEventKind.Peek);
+        private static void Prefix(ENV_WarpFissure __instance, out int __state) => __state = WorldDevices.FissureLevel(__instance);
+        private static void Postfix(ENV_WarpFissure __instance, int __state) => WorldDevices.AfterFissureChange(__instance, __state, FissureEventKind.Peek);
     }
 
     [HarmonyPatch(typeof(ENV_WarpFissure), nameof(ENV_WarpFissure.OpenFissure))]
     internal static class Patch_ENV_WarpFissure_Open
     {
-        private static void Prefix(ENV_WarpFissure __instance, out int __state) => __state = Devices2.FissureLevel(__instance);
-        private static void Postfix(ENV_WarpFissure __instance, int __state) => Devices2.AfterFissureChange(__instance, __state, FissureEventKind.Open);
+        private static void Prefix(ENV_WarpFissure __instance, out int __state) => __state = WorldDevices.FissureLevel(__instance);
+        private static void Postfix(ENV_WarpFissure __instance, int __state) => WorldDevices.AfterFissureChange(__instance, __state, FissureEventKind.Open);
     }
 
     [HarmonyPatch(typeof(ENV_WarpFissure), nameof(ENV_WarpFissure.OnBlinkTeleport))]
     internal static class Patch_ENV_WarpFissure_OnBlinkTeleport
     {
-        private static void Postfix(ENV_WarpFissure __instance) => Devices2.AfterBlinkTeleport(__instance);
+        private static void Postfix(ENV_WarpFissure __instance) => WorldDevices.AfterBlinkTeleport(__instance);
     }
 
 
     [HarmonyPatch(typeof(ENV_JumpPad), nameof(ENV_JumpPad.Jump))]
     internal static class Patch_ENV_JumpPad_Jump
     {
-        private static bool Prefix(ENV_JumpPad __instance, Transform t) => Devices2.BeforeJump(__instance, t);
+        private static bool Prefix(ENV_JumpPad __instance, Transform t) => WorldDevices.BeforeJump(__instance, t);
     }
 
 
     [HarmonyPatch(typeof(App_Unlocker), nameof(App_Unlocker.Unlock))]
     internal static class Patch_App_Unlocker_Unlock
     {
-        private static void Prefix(App_Unlocker __instance, out bool __state) => __state = Devices2.UnlockerUnlocked(__instance);
+        private static void Prefix(App_Unlocker __instance, out bool __state) => __state = WorldDevices.UnlockerUnlocked(__instance);
         private static void Postfix(App_Unlocker __instance, bool __state)
         {
-            try { Devices2.AfterUnlock(__instance, __state); } catch (Exception e) { CtLog.Error("[Computer] unlock", e); }
+            try { WorldDevices.AfterUnlock(__instance, __state); } catch (Exception e) { CtLog.Error("[Computer] unlock", e); }
         }
     }
 
     [HarmonyPatch(typeof(App_FrequencyUnlocker), "Start")]
     internal static class Patch_App_FrequencyUnlocker_Start
     {
-        private static void Postfix(App_FrequencyUnlocker __instance) { if (Net.Active) Devices2.FrequencyStarted(__instance); }
+        private static void Postfix(App_FrequencyUnlocker __instance) { if (Net.Active) WorldDevices.FrequencyStarted(__instance); }
     }
 
     [HarmonyPatch(typeof(App_FrequencyUnlocker), "Update")]
@@ -223,7 +223,7 @@ namespace ClimbTogether.Game.Interact
         private static void Postfix(App_FrequencyUnlocker __instance)
         {
             if (!Net.Active) return;
-            try { Devices2.FrequencyTick(__instance); } catch (Exception e) { CtLog.Error("[Computer] frequency", e); }
+            try { WorldDevices.FrequencyTick(__instance); } catch (Exception e) { CtLog.Error("[Computer] frequency", e); }
         }
     }
 }

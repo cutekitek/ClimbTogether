@@ -4,7 +4,6 @@ using HarmonyLib;
 
 namespace ClimbTogether.Game.Interact
 {
-
     [HarmonyPatch(typeof(ENV_VendingMachine), nameof(ENV_VendingMachine.Buy), new[] { typeof(int), typeof(bool), typeof(bool) })]
     internal static class Patch_ENV_VendingMachine_Buy
     {
@@ -57,8 +56,8 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(ENV_ItemPrinter), nameof(ENV_ItemPrinter.CreateItem))]
     internal static class Patch_ENV_ItemPrinter_CreateItem
     {
-        private static bool Prefix(ENV_ItemPrinter __instance, UnityEngine.GameObject itemObject) => Devices2.BeforePrinterCreate(__instance, itemObject);
-        private static void Postfix(ENV_ItemPrinter __instance) => Devices2.AfterPrinterCreate(__instance);
+        private static bool Prefix(ENV_ItemPrinter __instance, UnityEngine.GameObject itemObject) => WorldDevices.BeforePrinterCreate(__instance, itemObject);
+        private static void Postfix(ENV_ItemPrinter __instance) => WorldDevices.AfterPrinterCreate(__instance);
     }
 
     [HarmonyPatch(typeof(ENV_Barterer), nameof(ENV_Barterer.TryPurchase))]
@@ -77,34 +76,5 @@ namespace ClimbTogether.Game.Interact
             if (!Net.IsHost) return;
             try { Bazaar.AfterSpawn(__instance); } catch (Exception e) { CtLog.Error("[Bazaar] stock", e); }
         }
-    }
-
-
-
-    [HarmonyPatch(typeof(VEH_ControlSeat), nameof(VEH_ControlSeat.StartControl))]
-    internal static class Patch_VEH_ControlSeat_StartControl
-    {
-        private static bool Prefix(VEH_ControlSeat __instance, out bool __state)
-        {
-            __state = Vehicles.BeforeStart(__instance);
-            return __state;
-        }
-
-        private static void Postfix(VEH_ControlSeat __instance, bool __state)
-        {
-            try { Vehicles.AfterStart(__instance, __state); } catch (Exception e) { CtLog.Error("[Vehicles] start", e); }
-        }
-    }
-
-    [HarmonyPatch(typeof(VEH_ControlSeat), nameof(VEH_ControlSeat.EndControl))]
-    internal static class Patch_VEH_ControlSeat_EndControl
-    {
-        private static bool Prefix(VEH_ControlSeat __instance) => Vehicles.BeforeEnd(__instance);
-    }
-
-    [HarmonyPatch(typeof(VEH_Driveable), "FixedUpdate")]
-    internal static class Patch_VEH_Driveable_FixedUpdate
-    {
-        private static bool Prefix(VEH_Driveable __instance) => Vehicles.DriveableMayRun(__instance);
     }
 }

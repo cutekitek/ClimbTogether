@@ -163,4 +163,31 @@ namespace ClimbTogether.Game.Interact
             TetherTarget(c) = tether;
         }
     }
+
+    [HarmonyPatch(typeof(VEH_ControlSeat), nameof(VEH_ControlSeat.StartControl))]
+    internal static class Patch_VEH_ControlSeat_StartControl
+    {
+        private static bool Prefix(VEH_ControlSeat __instance, out bool __state)
+        {
+            __state = Vehicles.BeforeStart(__instance);
+            return __state;
+        }
+
+        private static void Postfix(VEH_ControlSeat __instance, bool __state)
+        {
+            try { Vehicles.AfterStart(__instance, __state); } catch (Exception e) { CtLog.Error("[Vehicles] start", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(VEH_ControlSeat), nameof(VEH_ControlSeat.EndControl))]
+    internal static class Patch_VEH_ControlSeat_EndControl
+    {
+        private static bool Prefix(VEH_ControlSeat __instance) => Vehicles.BeforeEnd(__instance);
+    }
+
+    [HarmonyPatch(typeof(VEH_Driveable), "FixedUpdate")]
+    internal static class Patch_VEH_Driveable_FixedUpdate
+    {
+        private static bool Prefix(VEH_Driveable __instance) => Vehicles.DriveableMayRun(__instance);
+    }
 }

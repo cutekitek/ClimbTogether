@@ -218,7 +218,7 @@ namespace ClimbTogether.Game.Interact
                         return true;
                     }
                     case WorldStateKind.Fissure:
-                        return Devices2.ApplyFissure(t.GetComponent<ENV_WarpFissure>(), value);
+                        return WorldDevices.ApplyFissure(t.GetComponent<ENV_WarpFissure>(), value);
                     case WorldStateKind.PrinterCrafts:
                     {
                         var p = t.GetComponent<ENV_ItemPrinter>();

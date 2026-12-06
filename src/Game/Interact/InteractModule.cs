@@ -22,7 +22,7 @@ namespace ClimbTogether.Game.Interact
             WorldStates.Init();
             Ropes.Init();
             Traps.Init();
-            Devices2.Init();
+            WorldDevices.Init();
             Ledger.Init();
             Doors.Init();
             Hatches.Init();
@@ -90,7 +90,7 @@ namespace ClimbTogether.Game.Interact
         public override void OnSceneLoaded(string sceneName)
         {
             Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
-            WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
+            WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); WorldDevices.Reset();
             Doors.Reset(); Bazaar.Reset(); Computers.Reset(); Hatches.Reset(); Lifts.Reset();
             Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset(); Artifacts.Reset();
             if (!Net.Active) return;
@@ -122,7 +122,7 @@ namespace ClimbTogether.Game.Interact
         private static void ResetAll()
         {
             Items.Reset(); Clickables.Reset(); InteractReplay.Reset(); Devices.Reset(); Vehicles.Reset(); Ledger.Reset();
-            WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); Devices2.Reset();
+            WorldStates.Reset(); Ropes.Reset(); Traps.Reset(); WorldDevices.Reset();
             Doors.Reset(); Bazaar.Reset(); Hatches.Reset(); Lifts.Reset();
             Breakables.Reset(); GlassHits.Reset(); ZoneRelay.Reset(); Artifacts.Reset();
             InteractScope.LastLevelForgetFrame = -100;
@@ -150,7 +150,7 @@ namespace ClimbTogether.Game.Interact
             sb.Append(WorldStates.Describe()).Append("; ");
             sb.Append(Ropes.Describe()).Append("; ");
             sb.Append(Traps.Describe()).Append("; ");
-            sb.Append(Devices2.Describe()).Append("; ");
+            sb.Append(WorldDevices.Describe()).Append("; ");
             sb.Append(Doors.Describe()).Append("; ");
             sb.Append(Breakables.Describe()).Append("; ");
             sb.Append(GlassHits.Describe()).Append("; ");

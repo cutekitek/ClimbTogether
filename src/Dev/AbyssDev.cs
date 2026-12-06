@@ -126,7 +126,7 @@ namespace ClimbTogether.Dev
         {
             var sb = new StringBuilder($"hasCheated={CommandConsole.hasCheated} ");
             foreach (var f in UnityEngine.Object.FindObjectsByType<ENV_WarpFissure>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-                if (f != null) sb.Append($"| {f.name}@{f.transform.position} state={Game.Interact.Devices2.FissureStateOf(f)} open={f.fissureOpen:F2} ");
+                if (f != null) sb.Append($"| {f.name}@{f.transform.position} state={Game.Interact.WorldDevices.FissureStateOf(f)} open={f.fissureOpen:F2} ");
             return sb.ToString();
         }
 
