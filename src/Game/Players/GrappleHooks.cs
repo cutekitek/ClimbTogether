@@ -9,7 +9,7 @@ namespace ClimbTogether.Game.Players
 {
     public enum HookPhase : byte { Released = 0, Latched = 1, Flick = 2 }
 
-    [NetMessage(MsgIds.PlayersBase + 53, RateLimit = 30)]
+    [NetMessage(MsgIds.PlayersBase + 54, RateLimit = 30)]
     public struct HookStateMsg : INetMessage
     {
         public byte Hand;
