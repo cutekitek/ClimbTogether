@@ -16,6 +16,9 @@ namespace ClimbTogether.Dev
         {
             switch (parts[0])
             {
+                case "audioprobe":
+                    CtLog.Info("[Dev] " + ShotAudioProbe.Toggle(parts.Length > 1 ? parts[1] : "on"));
+                    break;
                 case "findtext":
                     CtLog.Info("[Dev] findtext: " + LevelProbe.FindText(action.Length > 9 ? action.Substring(9) : ""));
                     break;

@@ -19,6 +19,7 @@ namespace ClimbTogether.Game.Players
             Net.On<TeleportedMsg>(RemotePlayers.OnTeleported);
             Net.On<HandEventMsg>(RemotePlayers.OnHandEvent);
             Net.On<HeldVisualMsg>(HeldItems.OnHeldVisual);
+            Net.On<ItemSoundMsg>(ItemSounds.OnItemSound);
             Net.On<HandSkinMsg>(HandLook.OnSkin);
             Net.On<HandAnimMsg>(HandLook.OnAnim);
             try { HandConfig.Bind(); }
