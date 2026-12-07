@@ -31,21 +31,43 @@ namespace ClimbTogether.Game.Interact
             $"artifacts remote holds placed {RemoteHoldsPlaced} received {RemoteHoldsReceived} | crafter pulls {CraftPulls} crafted denizens announced {CraftedEntitiesAnnounced} requested {CraftedEntitiesRequested}";
 
 
-        internal struct SpawnerState { public Transform Root; public int Count; }
+        [ThreadStatic] private static GameObject _spawnerMade;
 
-        internal static SpawnerState BeforeSpawnerStop(HandItem_Spawner s)
+        internal static void BeforeSpawnerStop() => _spawnerMade = null;
+
+        internal static T SpawnerInstantiate<T>(T original, Vector3 position, Quaternion rotation) where T : Object
         {
-            var st = new SpawnerState();
-            if (!Net.Active || Net.Suppressed) return st;
-            try { st.Root = WorldLoader.GetCurrentLevelParentRoot(); } catch { }
-            st.Count = st.Root != null ? st.Root.childCount : 0;
-            return st;
+            var made = Object.Instantiate(original, position, rotation);
+            _spawnerMade = made as GameObject;
+            return made;
         }
 
-        internal static void AfterSpawnerStop(HandItem_Spawner s, SpawnerState st)
+        private static readonly MethodInfo SpawnerInst = AccessTools.Method(typeof(Artifacts), nameof(SpawnerInstantiate));
+
+        internal static IEnumerable<CodeInstruction> TranspileSpawnerStop(IEnumerable<CodeInstruction> instructions)
         {
-            if (!Net.Active || Net.Suppressed || st.Root == null || st.Root.childCount <= st.Count) return;
-            var go = st.Root.GetChild(st.Root.childCount - 1).gameObject;
+            int n = 0;
+            foreach (var ci in instructions)
+            {
+                if (ci.opcode == OpCodes.Call && ci.operand is MethodInfo m && m.DeclaringType == typeof(Object) && m.Name == "Instantiate" && m.IsGenericMethod)
+                {
+                    var ps = m.GetParameters();
+                    if (ps.Length == 3 && ps[1].ParameterType == typeof(Vector3) && ps[2].ParameterType == typeof(Quaternion))
+                    {
+                        ci.operand = SpawnerInst.MakeGenericMethod(m.GetGenericArguments());
+                        n++;
+                    }
+                }
+                yield return ci;
+            }
+            if (n == 0) CtLog.Warn("[Artifacts] HandItem_Spawner.StopUse: no Instantiate found; remote handholds are not synchronised");
+        }
+
+        internal static void AfterSpawnerStop(HandItem_Spawner s)
+        {
+            var go = _spawnerMade;
+            _spawnerMade = null;
+            if (!Net.Active || Net.Suppressed || go == null) return;
             if (go.GetComponent<NetObject>() != null) return;
             int index = IndexOfAsset(s.spawnAssets, go.name);
             if (index < 0) { CtLog.Warn($"[Artifacts] remote spawned {go.name}: not one of its spawn assets, not synchronised"); return; }
@@ -230,11 +252,13 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(HandItem_Spawner), nameof(HandItem_Spawner.StopUse))]
     internal static class Patch_HandItem_Spawner_StopUse
     {
-        private static void Prefix(HandItem_Spawner __instance, out Artifacts.SpawnerState __state) => __state = Artifacts.BeforeSpawnerStop(__instance);
+        private static void Prefix() => Artifacts.BeforeSpawnerStop();
 
-        private static void Postfix(HandItem_Spawner __instance, Artifacts.SpawnerState __state)
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => Artifacts.TranspileSpawnerStop(instructions);
+
+        private static void Postfix(HandItem_Spawner __instance)
         {
-            try { Artifacts.AfterSpawnerStop(__instance, __state); } catch (Exception e) { CtLog.Error("[Artifacts] remote", e); }
+            try { Artifacts.AfterSpawnerStop(__instance); } catch (Exception e) { CtLog.Error("[Artifacts] remote", e); }
         }
     }
 
