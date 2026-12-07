@@ -145,12 +145,14 @@ namespace ClimbTogether.Game.Entities
                         var rep = p.gameObject.AddComponent<ProjectileReplica>();
                         rep.Owner = ctx.Sender; rep.Seq = m.Seq;
                         if (ProjectileSteering.IsSteered(p)) p.gameObject.AddComponent<ProjectileReplicaDriver>();
+                        if (p is Projectile_Grapple g && m.SourcePeer != NetConst.InvalidPeer) GrappleTether.Attach(g, m.SourcePeer);
                         _replicas[key] = p;
                     }
                     else p.transform.SetPositionAndRotation(pos, rot);
                     float speed = Mathf.Abs(p.speed) > 1e-4f ? p.speed : 1f;
                     p.Initialize(vel / speed, source, null);
                     if (source != null) p.AddIgnore(source.gameObject);
+                    GrappleTether.KeepAlive(p);
                     if (!Mathf.Approximately(m.VelMult, 1f)) p.SetVelocityMultiplier(m.VelMult);
                 }
             }

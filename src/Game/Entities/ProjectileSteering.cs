@@ -13,10 +13,11 @@ namespace ClimbTogether.Game.Entities
         public static int PosesSent, EndsSent, ReplicasEnded, ReplicasTimedOut, PlayerTargetsSkipped;
 
 
-        public static bool IsSteered(Projectile p) => p is Projectile_Boomerang || p is Projectile_ReturnRebar || p is Projectile_Homing;
+        public static bool IsSteered(Projectile p) => p is Projectile_Boomerang || p is Projectile_ReturnRebar || p is Projectile_Homing || p is Projectile_Grapple;
 
         internal static bool IsSteeredType(Type t) =>
-            typeof(Projectile_Boomerang).IsAssignableFrom(t) || typeof(Projectile_ReturnRebar).IsAssignableFrom(t) || typeof(Projectile_Homing).IsAssignableFrom(t);
+            typeof(Projectile_Boomerang).IsAssignableFrom(t) || typeof(Projectile_ReturnRebar).IsAssignableFrom(t) || typeof(Projectile_Homing).IsAssignableFrom(t)
+            || typeof(Projectile_Grapple).IsAssignableFrom(t);
 
         internal static bool SkipCandidate(Transform self, Transform candidate)
         {
@@ -41,7 +42,7 @@ namespace ClimbTogether.Game.Entities
         }
 
         public static string Describe() =>
-            $"steered poses sent {PosesSent} ends sent {EndsSent} | replicas ended {ReplicasEnded} timed out {ReplicasTimedOut} | player targets skipped {PlayerTargetsSkipped}";
+            $"steered poses sent {PosesSent} ends sent {EndsSent} | replicas ended {ReplicasEnded} timed out {ReplicasTimedOut} | player targets skipped {PlayerTargetsSkipped} | grapple tethers {GrappleTether.Tethered}";
     }
 
     public sealed class ProjectilePoseStreamer : MonoBehaviour

@@ -379,6 +379,19 @@ namespace ClimbTogether.Game.Interact
             else Net.Send(new ItemRemoved { Id = id }, Target.Host);
         }
 
+        internal static void AfterWorldItemEaten(NetId id)
+        {
+            if (id.IsNone || !Net.Active) return;
+            if (Net.IsHost)
+            {
+                if (_taken.ContainsKey(id)) return;
+                _taken[id] = Net.LocalPeer;
+                Ledger.Record(id, LedgerKind.ItemTaken);
+                if (!id.IsDynamic) Net.Send(new ItemRemoved { Id = id }, Target.Others);
+            }
+            else Net.Send(new ItemRemoved { Id = id }, Target.Host);
+        }
+
         internal static void BeforeWorldDenizenDestroyed(Item item)
         {
             if (Net.Suppressed || item == null || item.inventory != null) return;
@@ -430,8 +443,8 @@ namespace ClimbTogether.Game.Interact
                 var io = go.GetComponent<Item_Object>();
                 if (io != null && io.itemData != null && io.itemData.inventory != null) { _adopt.RemoveAt(i); continue; }
                 ushort level = LevelSpace.LevelOf(go.transform);
-                if (level == LevelSpace.NoLevel) { _adopt.RemoveAt(i); continue; }
-                if (!StaticIds.IsIndexed(level))
+                if (level == LevelSpace.NoLevel && !Game.World.SceneWorld.Applies) { _adopt.RemoveAt(i); continue; }
+                if (level == LevelSpace.NoLevel ? !Game.World.SceneWorld.Indexed : !StaticIds.IsIndexed(level))
                 {
                     if (Time.time - time > 15f) _adopt.RemoveAt(i);
                     continue;

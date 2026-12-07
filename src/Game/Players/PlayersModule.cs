@@ -22,6 +22,8 @@ namespace ClimbTogether.Game.Players
             Net.On<ItemSoundMsg>(ItemSounds.OnItemSound);
             Net.On<HandSkinMsg>(HandLook.OnSkin);
             Net.On<HandAnimMsg>(HandLook.OnAnim);
+            GrappleHooks.Init();
+            Diagnostics.Register("Hook", GrappleHooks.Describe);
             try { HandConfig.Bind(); }
             catch (System.Exception e) { CtLog.Warn("[Players] hand config: " + e.Message); }
             Interact.Items.RemoteItemUse += (peer, hand, kind, prefab) =>
@@ -61,6 +63,7 @@ namespace ClimbTogether.Game.Players
         {
             DeathFlow.OnSessionEnded();
             RemotePlayers.Clear();
+            GrappleHooks.Reset();
             LocalPlayerSync.UpdateRegistry();
         }
 
@@ -82,6 +85,7 @@ namespace ClimbTogether.Game.Players
         public override void OnSceneLoaded(string sceneName)
         {
             RemotePlayers.OnSceneChanged();
+            GrappleHooks.Reset();
             Spectator.Reset();
             DeathFlow.ResetRun();
             LocalPlayerSync.ResetRun();
@@ -92,6 +96,7 @@ namespace ClimbTogether.Game.Players
             LocalPlayerSync.UpdateRegistry();
             if (!Net.Active) return;
             RemotePlayers.Tick(Time.deltaTime);
+            GrappleHooks.Tick();
             Spectator.Update();
             DeathFlow.TickLocal();
             DeathFlow.TickHost();
@@ -106,6 +111,7 @@ namespace ClimbTogether.Game.Players
             }
             LocalPlayerSync.TickSend();
             RemoteHands.LateTick();
+            GrappleHooks.LateTick();
             Spectator.LateUpdate();
         }
     }

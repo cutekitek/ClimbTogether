@@ -99,6 +99,9 @@ namespace ClimbTogether.Dev
                 case "tpentry":
                     CtLog.Info("[Dev] " + AbyssDev.TeleportToEntrance(player, parts.Length > 1 ? parts[1] : "Breakroom", parts.Length > 2 ? float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 2f));
                     break;
+                case "aimat":
+                    CtLog.Info("[Dev] " + AbyssDev.AimAt(player, parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : "Item"));
+                    break;
                 case "lookname":
                     CtLog.Info("[Dev] " + AbyssDev.LookAtNamed(player, parts.Length > 1 ? string.Join(" ", parts, 1, parts.Length - 1) : "Skybox"));
                     break;

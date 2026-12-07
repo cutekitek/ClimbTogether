@@ -101,6 +101,27 @@ namespace ClimbTogether.Dev
             return $"looking back at {_lookedAt.Value}";
         }
 
+        public static string AimAt(ENT_Player player, string frag)
+        {
+            var cam = Camera.main;
+            if (player == null || cam == null) return "no player/camera";
+            Transform best = null; float bd = float.MaxValue;
+            foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (t == null || t.name.IndexOf(frag, StringComparison.OrdinalIgnoreCase) < 0 || t.GetComponentInParent<ENT_Player>() != null) continue;
+                float d = (t.position - player.transform.position).sqrMagnitude;
+                if (d < bd) { bd = d; best = t; }
+            }
+            if (best == null) return "nothing named " + frag;
+            var c = best.GetComponentInChildren<Collider>();
+            Vector3 at = c != null ? c.bounds.center : best.position;
+            var dir = at - cam.transform.position;
+            float yaw = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z)).eulerAngles.y;
+            float pitch = -Mathf.Atan2(dir.y, new Vector2(dir.x, dir.z).magnitude) * Mathf.Rad2Deg;
+            player.SetPlayerRotation(new Vector3(pitch, yaw, 0f));
+            return $"aiming at '{best.name}' at {at} ({dir.magnitude:F1} m, pitch {pitch:F0})";
+        }
+
         private static void Face(ENT_Player player, Vector3 at)
         {
             var dir = at - player.transform.position;
