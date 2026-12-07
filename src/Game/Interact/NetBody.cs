@@ -268,5 +268,13 @@ namespace ClimbTogether.Game.Interact
         public override void WriteState(BitWriter w) { w.WriteBool(gameObject.activeSelf); }
         public override void ReadState(BitReader r, double time) { r.ReadBool(); }
         public override bool CanTransferAuthority(byte requester) => false;
+
+        public bool HostDespawns;
+
+        protected override void OnDestroy()
+        {
+            if (HostDespawns && IsRegistered && Net.IsHost && Id.IsDynamic && gameObject.scene.isLoaded) NetSpawner.Despawn(Id);
+            base.OnDestroy();
+        }
     }
 }

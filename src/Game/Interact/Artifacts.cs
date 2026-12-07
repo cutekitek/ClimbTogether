@@ -50,9 +50,9 @@ namespace ClimbTogether.Game.Interact
             int index = IndexOfAsset(s.spawnAssets, go.name);
             if (index < 0) { CtLog.Warn($"[Artifacts] remote spawned {go.name}: not one of its spawn assets, not synchronised"); return; }
             string prefab = s.item != null ? s.item.prefabName : "";
-            var anchor = go.AddComponent<NetAnchor>();
+            var anchor = AnchorHold(go);
             RemoteHoldsPlaced++;
-            var id = NetSpawner.Announce(SpawnKinds.ArtifactHold, go, anchor, w => { w.WriteString(prefab, 128); w.WriteVarUInt((uint)index); }, Net.LocalPeer);
+            var id = NetSpawner.Announce(SpawnKinds.ArtifactHold, go, anchor, w => { w.WriteString(prefab, 128); w.WriteVarUInt((uint)index); }, NetConst.HostPeer);
             CtLog.Info($"[Artifacts] remote marker {go.name} placed at {go.transform.position} → {id}");
         }
 
@@ -80,9 +80,20 @@ namespace ClimbTogether.Game.Interact
             if (!LevelSpace.TryToWorld(info.Level, info.LocalPosition, out var pos)) return null;
             var go = Object.Instantiate(sp.spawnAssets[index], pos, LevelSpace.RotToWorld(info.Level, info.Rotation));
             go.transform.parent = InteractScope.LevelParent(info.Level);
-            go.AddComponent<NetAnchor>();
+            AnchorHold(go);
             RemoteHoldsReceived++;
             return go;
+        }
+
+        private const float ClientHoldGrace = 5f;
+
+        private static NetAnchor AnchorHold(GameObject go)
+        {
+            var anchor = go.AddComponent<NetAnchor>();
+            anchor.HostDespawns = true;
+            if (!Net.IsHost)
+                foreach (var d in go.GetComponents<UT_DestroyAfterTime>()) d.destroyTime += ClientHoldGrace;
+            return anchor;
         }
 
 
