@@ -239,13 +239,14 @@ namespace ClimbTogether.Game.Entities
         public ushort Level;
         public Vector3 LocalPos;
         public Quaternion LocalRot;
+        public bool Tethered;
         public void Write(BitWriter w)
         {
-            w.WriteVarUInt(Seq); w.WriteDouble(Time); w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteRotation(LocalRot);
+            w.WriteVarUInt(Seq); w.WriteDouble(Time); w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteRotation(LocalRot); w.WriteBool(Tethered);
         }
         public void Read(BitReader r)
         {
-            Seq = r.ReadVarUInt(); Time = r.ReadDouble(); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); LocalRot = r.ReadRotation();
+            Seq = r.ReadVarUInt(); Time = r.ReadDouble(); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); LocalRot = r.ReadRotation(); Tethered = r.ReadBool();
         }
     }
 

@@ -167,6 +167,12 @@ namespace ClimbTogether.Game.Entities
             if (!_replicas.TryGetValue(Key(ctx.Sender, m.Seq), out var p) || p == null) return;
             var d = p.GetComponent<ProjectileReplicaDriver>();
             if (d != null) d.Push(m);
+            var gt = p.GetComponent<GrappleTether>();
+            if (gt != null && gt.Tethered != m.Tethered)
+            {
+                gt.Tethered = m.Tethered;
+                CtLog.Debug($"[Entities] grapple piton #{m.Seq} from peer {ctx.Sender}: tether {(m.Tethered ? "attached" : "released")}");
+            }
         }
 
         internal static void OnEnd(ProjectileEndMsg m, MessageContext ctx)

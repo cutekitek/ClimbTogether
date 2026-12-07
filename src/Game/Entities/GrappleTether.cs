@@ -7,9 +7,13 @@ namespace ClimbTogether.Game.Entities
     public sealed class GrappleTether : MonoBehaviour
     {
         public byte Peer;
+        public bool Tethered = true;
+
+        private static readonly HarmonyLib.AccessTools.FieldRef<HandItem_Shoot_Grapple, Projectile_Grapple> GunProjectile =
+            HarmonyLib.AccessTools.FieldRefAccess<HandItem_Shoot_Grapple, Projectile_Grapple>("grappleProjectile");
 
         private static readonly Dictionary<string, bool> _isGrappleGun = new Dictionary<string, bool>();
-        public static int Tethered;
+        public static int TetherCount;
 
         private Projectile_Grapple _p;
         private bool _counted;
@@ -28,6 +32,19 @@ namespace ClimbTogether.Game.Entities
             t._p = p;
         }
 
+        internal static bool HeldByLocalGun(Component streamer)
+        {
+            var p = streamer != null ? streamer.GetComponent<Projectile_Grapple>() : null;
+            var lp = ENT_Player.GetPlayer();
+            if (p == null || lp == null || lp.hands == null) return false;
+            foreach (var h in lp.hands)
+            {
+                var gun = h?.GetHandItem() as HandItem_Shoot_Grapple;
+                if (gun != null && gun.isActiveAndEnabled && GunProjectile(gun) == p) return true;
+            }
+            return false;
+        }
+
         private static bool IsGrappleGun(string prefab)
         {
             if (string.IsNullOrEmpty(prefab)) return false;
@@ -44,14 +61,14 @@ namespace ClimbTogether.Game.Entities
 
         private void Update()
         {
-            if (_p == null || !RemotePlayers.All.TryGetValue(Peer, out var rp)) return;
+            if (_p == null || !Tethered || !RemotePlayers.All.TryGetValue(Peer, out var rp)) return;
             var hands = rp.Avatar?.Hands;
             if (hands == null) return;
             for (int i = 0; i < hands.Length && i < 2; i++)
             {
                 if (!IsGrappleGun(rp.Held[i].Prefab) || hands[i] == null || !hands[i].Shown || hands[i].Root == null) continue;
                 _p.ScaleTetherTo(hands[i].Root.transform.position);
-                if (!_counted) { _counted = true; Tethered++; }
+                if (!_counted) { _counted = true; TetherCount++; }
                 return;
             }
         }

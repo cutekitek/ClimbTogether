@@ -42,7 +42,7 @@ namespace ClimbTogether.Game.Entities
         }
 
         public static string Describe() =>
-            $"steered poses sent {PosesSent} ends sent {EndsSent} | replicas ended {ReplicasEnded} timed out {ReplicasTimedOut} | player targets skipped {PlayerTargetsSkipped} | grapple tethers {GrappleTether.Tethered}";
+            $"steered poses sent {PosesSent} ends sent {EndsSent} | replicas ended {ReplicasEnded} timed out {ReplicasTimedOut} | player targets skipped {PlayerTargetsSkipped} | grapple tethers {GrappleTether.TetherCount}";
     }
 
     public sealed class ProjectilePoseStreamer : MonoBehaviour
@@ -61,7 +61,7 @@ namespace ClimbTogether.Game.Entities
             _next = Time.unscaledTime + Interval;
             var t = transform;
             ushort lvl = LevelSpace.ToLocal(t.position, out var local);
-            Net.Send(new ProjectilePoseMsg { Seq = Seq, Time = Net.Time, Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, t.rotation) },
+            Net.Send(new ProjectilePoseMsg { Seq = Seq, Time = Net.Time, Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, t.rotation), Tethered = GrappleTether.HeldByLocalGun(this) },
                 Target.Others, Delivery.Unreliable);
             ProjectileSteering.PosesSent++;
         }
