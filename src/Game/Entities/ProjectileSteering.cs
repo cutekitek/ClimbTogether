@@ -61,9 +61,15 @@ namespace ClimbTogether.Game.Entities
             _next = Time.unscaledTime + Interval;
             var t = transform;
             ushort lvl = LevelSpace.ToLocal(t.position, out var local);
-            Net.Send(new ProjectilePoseMsg { Seq = Seq, Time = Net.Time, Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, t.rotation), Tethered = GrappleTether.HeldByLocalGun(this) },
+            Net.Send(new ProjectilePoseMsg { Seq = Seq, Time = Net.Time, Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, t.rotation), Tethered = GrappleTether.HeldByLocalGun(this), Stuck = RebarStuck(this) },
                 Target.Others, Delivery.Unreliable);
             ProjectileSteering.PosesSent++;
+        }
+
+        private static bool RebarStuck(Component c)
+        {
+            var rr = c.GetComponent<Projectile_ReturnRebar>();
+            return rr != null && rr.hitRootObject != null && rr.hitRootObject.activeSelf;
         }
 
         private void OnDestroy()

@@ -23,6 +23,7 @@ namespace ClimbTogether.Game.Entities
 
         private static uint _seq;
         private static readonly Dictionary<ulong, Projectile> _replicas = new Dictionary<ulong, Projectile>();
+        private static readonly Dictionary<uint, Projectile> _local = new Dictionary<uint, Projectile>();
         private static readonly Dictionary<string, Projectile> _prefabs = new Dictionary<string, Projectile>();
         private static float _nextPrefabScan;
         public static int Sent, Received, Unknown, ReplicaHitsSkipped;
@@ -66,7 +67,11 @@ namespace ClimbTogether.Game.Entities
             Net.Send(m, Target.Others, Delivery.Reliable);
             Sent++;
             if (ProjectileSteering.IsSteered(p) && p.GetComponent<ProjectilePoseStreamer>() == null)
+            {
                 p.gameObject.AddComponent<ProjectilePoseStreamer>().Seq = origin.Seq;
+                _local[origin.Seq] = p;
+                if (_local.Count > 256) Gc();
+            }
         }
 
         internal static void OnVelMult(Projectile p)
@@ -167,6 +172,13 @@ namespace ClimbTogether.Game.Entities
             if (!_replicas.TryGetValue(Key(ctx.Sender, m.Seq), out var p) || p == null) return;
             var d = p.GetComponent<ProjectileReplicaDriver>();
             if (d != null) d.Push(m);
+            if (p is Projectile_ReturnRebar rr && rr.hitRootObject != null && rr.hitRootObject.activeSelf != m.Stuck)
+            {
+                if (m.Stuck && LevelSpace.TryToWorld(m.Level, m.LocalPos, out var at)) rr.transform.SetPositionAndRotation(at, LevelSpace.RotToWorld(m.Level, m.LocalRot));
+                rr.hitRootObject.SetActive(m.Stuck);
+                if (m.Stuck && rr.hitSound != null && rr.hitSound.Count > 0) AudioManager.PlaySound(rr.hitSound[UnityEngine.Random.Range(0, rr.hitSound.Count)], rr.transform.position);
+                CtLog.Debug($"[Entities] rebar #{m.Seq} from peer {ctx.Sender}: {(m.Stuck ? "stuck" : "freed")}");
+            }
             var gt = p.GetComponent<GrappleTether>();
             if (gt != null && gt.Tethered != m.Tethered)
             {
@@ -189,11 +201,23 @@ namespace ClimbTogether.Game.Entities
             var dead = new List<ulong>();
             foreach (var kv in _replicas) if (kv.Value == null) dead.Add(kv.Key);
             foreach (var k in dead) _replicas.Remove(k);
+            var deadLocal = new List<uint>();
+            foreach (var kv in _local) if (kv.Value == null) deadLocal.Add(kv.Key);
+            foreach (var k in deadLocal) _local.Remove(k);
+        }
+
+        public static Projectile Find(byte owner, uint seq)
+        {
+            if (seq == 0) return null;
+            Projectile p;
+            if (owner == Net.LocalPeer) _local.TryGetValue(seq, out p);
+            else _replicas.TryGetValue(Key(owner, seq), out p);
+            return p != null ? p : null;
         }
 
         public static int ReplicaCount { get { int n = 0; foreach (var v in _replicas.Values) if (v != null) n++; return n; } }
 
-        private static Projectile FindPrefab(string name)
+        internal static Projectile FindPrefab(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
             if (_prefabs.TryGetValue(name, out var p) && p != null) return p;
@@ -207,7 +231,7 @@ namespace ClimbTogether.Game.Entities
             return _prefabs.TryGetValue(name, out p) ? p : null;
         }
 
-        internal static void Clear() { _replicas.Clear(); _seq = 0; }
+        internal static void Clear() { _replicas.Clear(); _local.Clear(); _seq = 0; }
     }
 
     [HarmonyPatch]

@@ -88,6 +88,7 @@ namespace ClimbTogether.Networking
         public const ushort Prop = 4;
         public const ushort Piton = 5;
         public const ushort ArtifactHold = 6;
+        public const ushort ProjectileHold = 7;
     }
 
     public static partial class NetSpawner

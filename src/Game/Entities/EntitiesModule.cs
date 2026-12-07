@@ -34,6 +34,7 @@ namespace ClimbTogether.Game.Entities
             Net.On<TongueReleaseMsg>(BarnacleSync.OnReleaseMsg);
             Net.On<ProjectilePoseMsg>(ProjectileSync.OnPose);
             Net.On<ProjectileEndMsg>(ProjectileSync.OnEnd);
+            ProjectileHolds.Init();
             Net.On<TurretCarryMsg>(EntityNet.OnCarryMsg);
             Net.On<VentVictimMsg>(VentBrain.OnVictimMsg);
             Net.On<VentReleaseMsg>(VentBrain.OnReleaseMsg);
@@ -184,7 +185,7 @@ namespace ClimbTogether.Game.Entities
               .Append(" pendingLedger ").Append(EntityKills.PendingLedger.Count);
             sb.Append(" | proj sent ").Append(ProjectileSync.Sent).Append(" recv ").Append(ProjectileSync.Received)
               .Append(" replicas ").Append(ProjectileSync.ReplicaCount).Append(" unknown ").Append(ProjectileSync.Unknown);
-            sb.Append(" replicaHitsSkipped ").Append(ProjectileSync.ReplicaHitsSkipped);
+            sb.Append(" replicaHitsSkipped ").Append(ProjectileSync.ReplicaHitsSkipped).Append(" | ").Append(ProjectileHolds.Describe());
             sb.Append(" | grip fwd ").Append(GripForward.Sent).Append(" applied ").Append(GripForward.Applied);
             sb.Append(" | explosions owned ").Append(Explosions.OwnedCount).Append(" echo ").Append(Explosions.EchoCount)
               .Append(" ambient ").Append(Explosions.AmbientCount);
