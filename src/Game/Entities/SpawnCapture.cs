@@ -70,22 +70,8 @@ namespace ClimbTogether.Game.Entities
 
         public static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
-            var list = instructions.ToList();
-            int n = 0;
-            foreach (var ci in list)
-            {
-                if (ci.opcode != OpCodes.Call || !(ci.operand is MethodInfo m) || m.DeclaringType != typeof(Object) || m.Name != "Instantiate" || !m.IsGenericMethod)
-                    continue;
-                var ps = m.GetParameters();
-                MethodInfo w = null;
-                if (ps.Length == 1) w = M1;
-                else if (ps.Length == 2 && ps[1].ParameterType == typeof(Transform)) w = M2;
-                else if (ps.Length == 3 && ps[1].ParameterType == typeof(Vector3) && ps[2].ParameterType == typeof(Quaternion)) w = M3;
-                else if (ps.Length == 4 && ps[1].ParameterType == typeof(Vector3) && ps[3].ParameterType == typeof(Transform)) w = M4;
-                if (w == null) continue;
-                ci.operand = w.MakeGenericMethod(m.GetGenericArguments());
-                n++;
-            }
+            var list = InstantiateCalls.Redirect(instructions, s =>
+                s == InstantiateCalls.Shape.Plain ? M1 : s == InstantiateCalls.Shape.Parent ? M2 : s == InstantiateCalls.Shape.PosRot ? M3 : M4, out int n);
             if (n == 0) CtLog.Warn($"[Entities] SpawnCapture: no Instantiate found in {original?.DeclaringType?.Name}.{original?.Name}; spawns there are not replicated");
             else CtLog.Debug($"[Entities] SpawnCapture: {n} Instantiate call(s) in {original?.DeclaringType?.Name}.{original?.Name}");
             return list;

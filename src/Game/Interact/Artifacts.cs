@@ -45,23 +45,8 @@ namespace ClimbTogether.Game.Interact
         private static readonly MethodInfo SpawnerInst = AccessTools.Method(typeof(Artifacts), nameof(SpawnerInstantiate));
 
         internal static IEnumerable<CodeInstruction> TranspileSpawnerStop(IEnumerable<CodeInstruction> instructions)
-        {
-            int n = 0;
-            foreach (var ci in instructions)
-            {
-                if (ci.opcode == OpCodes.Call && ci.operand is MethodInfo m && m.DeclaringType == typeof(Object) && m.Name == "Instantiate" && m.IsGenericMethod)
-                {
-                    var ps = m.GetParameters();
-                    if (ps.Length == 3 && ps[1].ParameterType == typeof(Vector3) && ps[2].ParameterType == typeof(Quaternion))
-                    {
-                        ci.operand = SpawnerInst.MakeGenericMethod(m.GetGenericArguments());
-                        n++;
-                    }
-                }
-                yield return ci;
-            }
-            if (n == 0) CtLog.Warn("[Artifacts] HandItem_Spawner.StopUse: no Instantiate found; remote handholds are not synchronised");
-        }
+            => InstantiateCalls.Redirect(instructions, InstantiateCalls.Shape.PosRot, SpawnerInst,
+                "[Artifacts] HandItem_Spawner.StopUse: no Instantiate found; remote handholds are not synchronised");
 
         internal static void AfterSpawnerStop(HandItem_Spawner s)
         {
@@ -228,24 +213,8 @@ namespace ClimbTogether.Game.Interact
         private static readonly MethodInfo CraftInst = AccessTools.Method(typeof(Artifacts), nameof(CraftInstantiate));
 
         internal static IEnumerable<CodeInstruction> TranspileTryCraft(IEnumerable<CodeInstruction> instructions)
-        {
-            int n = 0;
-            foreach (var ci in instructions)
-            {
-                if (ci.opcode == OpCodes.Call && ci.operand is MethodInfo m && m.DeclaringType == typeof(Object) && m.Name == "Instantiate"
-                    && m.IsGenericMethod)
-                {
-                    var ps = m.GetParameters();
-                    if (ps.Length == 4 && ps[1].ParameterType == typeof(Vector3) && ps[2].ParameterType == typeof(Quaternion) && ps[3].ParameterType == typeof(Transform))
-                    {
-                        ci.operand = CraftInst.MakeGenericMethod(m.GetGenericArguments());
-                        n++;
-                    }
-                }
-                yield return ci;
-            }
-            if (n == 0) CtLog.Warn("[Artifacts] HandItem_Crafter.TryCraft: no Instantiate found; crafted denizens are not synchronised");
-        }
+            => InstantiateCalls.Redirect(instructions, InstantiateCalls.Shape.PosRotParent, CraftInst,
+                "[Artifacts] HandItem_Crafter.TryCraft: no Instantiate found; crafted denizens are not synchronised");
     }
 
 

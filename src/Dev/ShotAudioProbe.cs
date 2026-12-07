@@ -30,7 +30,7 @@ namespace ClimbTogether.Dev
 
         private static float ListenerDist(Vector3 p)
         {
-            var l = Object.FindObjectOfType<AudioListener>();
+            var l = Object.FindAnyObjectByType<AudioListener>();
             return l != null ? Vector3.Distance(l.transform.position, p) : -1f;
         }
 
