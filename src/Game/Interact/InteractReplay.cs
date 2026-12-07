@@ -213,10 +213,10 @@ namespace ClimbTogether.Game.Interact
 
         private static bool CatchUpLever(NetId id, CL_HoldLever lv, int angle)
         {
-            if (lv == null || Clickables.IsHeld(id) || lv.locked) return false;
+            if (lv == null || Clickables.IsHeld(id) || lv.locked || Levers.RecentlyDriven(lv, 2f)) return false;
             float cur = GameFields.HoldLeverAngle(lv);
             if (Mathf.Abs(cur - angle) < 2f) return false;
-            using (InteractScope.Apply()) lv.ForceAngle(angle);
+            Levers.SetRemote(lv, angle);
             LeversSet++;
             CtLog.Info($"[Buttons] lever '{lv.name}' {id}: moved {cur:0} -> {angle} deg (host's resting angle)");
             return true;

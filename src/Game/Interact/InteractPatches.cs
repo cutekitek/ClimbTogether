@@ -222,6 +222,20 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
+    [HarmonyPatch(typeof(CL_HoldLever), nameof(CL_HoldLever.Update))]
+    internal static class Patch_CL_HoldLever_Update_Remote
+    {
+        private static void Prefix(CL_HoldLever __instance, out float __state)
+        {
+            __state = Levers.BeforeUpdate(__instance, out var v) ? v : float.NaN;
+        }
+
+        private static void Postfix(CL_HoldLever __instance, float __state)
+        {
+            if (!float.IsNaN(__state)) Levers.AfterUpdate(__instance, __state);
+        }
+    }
+
     [HarmonyPatch]
     internal static class Patch_HoldUpdates_Mirror
     {

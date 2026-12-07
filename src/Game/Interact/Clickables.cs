@@ -25,7 +25,7 @@ namespace ClimbTogether.Game.Interact
             Net.On<LeverAngle>(OnLever);
         }
 
-        public static void Reset() { _holders.Clear(); _localLevers.Clear(); }
+        public static void Reset() { _holders.Clear(); _localLevers.Clear(); Levers.Reset(); }
 
         internal static bool IsHeld(NetId id) => _holders.ContainsKey(id) || _localLevers.ContainsKey(id);
 
@@ -41,6 +41,7 @@ namespace ClimbTogether.Game.Interact
                 _holders.Remove(id);
                 var hb = InteractScope.Resolve<CL_HoldButton>(id);
                 if (hb != null) ApplyHold(hb, false, hb.curValue);
+                Levers.RemoteRelease(hb as CL_HoldLever);
                 Net.Send(new HoldChange { Id = id, Start = false, Value = hb != null ? hb.curValue : 0f }, Target.Others);
             }
         }
@@ -148,7 +149,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(hb, out var id) || Computers.IsLocalOnly(hb)) return false;
             if (Net.IsHost) _holders[id] = Net.LocalPeer;
-            if (hb is CL_HoldLever lv) _localLevers[id] = lv;
+            if (hb is CL_HoldLever lv) { _localLevers[id] = lv; Levers.LocalGrab(lv); Levers.Track(id, lv); }
             Net.Send(new HoldChange { Id = id, Start = true, Value = hb.curValue }, Net.IsHost ? Target.Others : Target.Host);
             return Net.IsClient;
         }
@@ -157,7 +158,11 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active || Net.Suppressed || !InteractScope.TryGetId(hb, out var id) || Computers.IsLocalOnly(hb)) return false;
             if (Net.IsHost) _holders.Remove(id);
-            _localLevers.Remove(id);
+            if (_localLevers.Remove(id) && hb is CL_HoldLever lv)
+            {
+                if (Net.IsClient) Net.Send(new LeverAngle { Id = id, Angle = GameFields.HoldLeverAngle(lv) }, Target.Host);
+                Levers.LocalRelease(lv);
+            }
             Net.Send(new HoldChange { Id = id, Start = false, Value = hb.curValue }, Net.IsHost ? Target.Others : Target.Host);
             return Net.IsClient;
         }
@@ -179,6 +184,7 @@ namespace ClimbTogether.Game.Interact
                         return;
                     }
                     _holders[m.Id] = ctx.Sender;
+                    if (hb is CL_HoldLever tracked) Levers.Track(m.Id, tracked);
                 }
                 else
                 {
@@ -186,6 +192,7 @@ namespace ClimbTogether.Game.Interact
                     _holders.Remove(m.Id);
                 }
                 ApplyHold(hb, m.Start, m.Value);
+                if (!m.Start) Levers.RemoteRelease(hb as CL_HoldLever);
                 Net.Send(m, Target.AllExcept(ctx.Sender));
                 return;
             }
@@ -217,8 +224,9 @@ namespace ClimbTogether.Game.Interact
 
         internal static void TickLevers()
         {
-            if (!Net.Active || _localLevers.Count == 0 || Time.time < _nextLever) return;
+            if (!Net.Active || (_localLevers.Count == 0 && Net.IsClient) || Time.time < _nextLever) return;
             _nextLever = Time.time + 0.1f;
+            if (Net.IsHost) { Levers.TickHost(0.1f); return; }
             foreach (var kv in _localLevers)
             {
                 if (kv.Value == null) continue;
@@ -229,16 +237,12 @@ namespace ClimbTogether.Game.Interact
         private static void OnLever(LeverAngle m, MessageContext ctx)
         {
             if (ctx.IsLocal || float.IsNaN(m.Angle) || float.IsInfinity(m.Angle)) return;
-            if (Net.IsHost)
-            {
-                if (!_holders.TryGetValue(m.Id, out var h) || h != ctx.Sender) return;
-                Net.Send(m, Target.AllExcept(ctx.Sender), Delivery.Unreliable);
-            }
+            if (Net.IsHost) { if (!_holders.TryGetValue(m.Id, out var h) || h != ctx.Sender) return; }
             else if (!ctx.FromHost) return;
             var lv = InteractScope.Resolve<CL_HoldLever>(m.Id);
-            if (lv != null && !_localLevers.ContainsKey(m.Id)) using (InteractScope.Apply()) lv.ForceAngle(m.Angle);
+            if (lv != null && !_localLevers.ContainsKey(m.Id)) Levers.SetRemote(lv, m.Angle);
         }
 
-        public static string Describe() => $"buttons presses={Presses_} relayed={Relayed} denied={Denied} holders={_holders.Count} myLevers={_localLevers.Count}";
+        public static string Describe() => $"buttons presses={Presses_} relayed={Relayed} denied={Denied} holders={_holders.Count} myLevers={_localLevers.Count} {Levers.Describe()}";
     }
 }
