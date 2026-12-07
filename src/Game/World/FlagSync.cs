@@ -9,6 +9,7 @@ namespace ClimbTogether.Game.World
     {
         private const int MaxName = 128, MaxData = 512;
         private static readonly List<FlagSetMsg> _buffer = new List<FlagSetMsg>();
+        private static readonly Dictionary<UT_FlagToggle, bool> _toggles = new Dictionary<UT_FlagToggle, bool>();
         public static int Applied, Requested, Broadcast;
 
         internal static void Init()
@@ -18,7 +19,25 @@ namespace ClimbTogether.Game.World
             JoinSync.Register("flags", 10, WriteSnapshot, ReadSnapshot);
         }
 
-        internal static void ResetClient() => _buffer.Clear();
+        internal static void ResetClient() { _buffer.Clear(); _toggles.Clear(); }
+
+        internal static void ToggleEnabled(UT_FlagToggle t)
+        {
+            if (Net.IsClient && t != null) _toggles[t] = t.gameObject.activeSelf;
+        }
+
+        private static void RefreshToggles()
+        {
+            if (_toggles.Count == 0) return;
+            foreach (var t in new List<UT_FlagToggle>(_toggles.Keys))
+            {
+                if (t == null) { _toggles.Remove(t); continue; }
+                bool want = CL_GameManager.HasActiveFlag(t.flag, t.useUnlockAll) != t.hideIfTrue;
+                if (want == _toggles[t]) continue;
+                _toggles[t] = want;
+                t.gameObject.SetActive(want);
+            }
+        }
 
         private static bool Valid(string name, string data) => !string.IsNullOrEmpty(name) && name.Length <= MaxName && (data == null || data.Length <= MaxData);
 
@@ -48,6 +67,7 @@ namespace ClimbTogether.Game.World
                 return;
             }
             Apply(m.Name, m.State, m.Data, m.Presession);
+            RefreshToggles();
         }
 
         private static void Apply(string name, bool state, string data, bool presession)
@@ -75,6 +95,7 @@ namespace ClimbTogether.Game.World
             catch (Exception e) { CtLog.Error("[World] client flag reset", e); }
             foreach (var m in _buffer) Apply(m.Name, m.State, m.Data, m.Presession);
             _buffer.Clear();
+            RefreshToggles();
         }
 
 
@@ -100,6 +121,7 @@ namespace ClimbTogether.Game.World
                 if (CL_GameManager.gMan == null || !RunLifecycle.ClientStarted) { _buffer.RemoveAll(b => b.Name == m.Name); _buffer.Add(m); }
                 else Apply(m.Name, m.State, m.Data, false);
             }
+            if (CL_GameManager.gMan != null && RunLifecycle.ClientStarted) RefreshToggles();
         }
     }
 
@@ -130,6 +152,12 @@ namespace ClimbTogether.Game.World
     internal static class Patch_CL_GameManager_SetupFlags
     {
         private static bool Prefix() => !Net.IsClient;
+    }
+
+    [HarmonyPatch(typeof(UT_FlagToggle), "OnEnable")]
+    internal static class Patch_UT_FlagToggle_OnEnable
+    {
+        private static void Postfix(UT_FlagToggle __instance) => FlagSync.ToggleEnabled(__instance);
     }
 
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.HasActiveFlag))]
