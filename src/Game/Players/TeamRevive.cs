@@ -108,7 +108,7 @@ namespace ClimbTogether.Game.Players
             if (!Net.IsHost) return;
             if (m.Capacity <= 0 || m.Capacity > 20 || string.IsNullOrEmpty(m.Computer)) return;
             Lives.Add(m.Computer, m.Capacity, m.Level, Rejoin.LevelName(m.Level), m.LocalPos.x, m.LocalPos.y, m.LocalPos.z, m.GooRelative);
-            DiskReload.Capture(m.Computer, m.Level, m.LocalPos, m.LocalYaw, m.GooRelative);
+            DiskReload.Capture(m.Computer, m.Level, m.LocalPos, m.LocalYaw, m.GooRelative, ctx.Sender);
             string who = Net.GetPeer(ctx.Sender)?.Name ?? "#" + ctx.Sender;
             CtLog.Info($"[Saves] {who} saved at '{m.Computer}' (+{m.Capacity}): team disk lives {Lives.Total}");
             Notices.Broadcast($"{who} saved at a computer: the team has {Lives.Total} {(Lives.Total == 1 ? "life" : "lives")}");

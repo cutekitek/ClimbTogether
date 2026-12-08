@@ -66,6 +66,13 @@ namespace ClimbTogether.Game.Entities
 
         internal static void ForgetPeer(byte peer) => _loc.Remove(peer);
 
+        internal static bool Inherit(byte to, byte from)
+        {
+            if (to == from || !_loc.TryGetValue(from, out var src)) return false;
+            _loc[to] = new State { Active = src.Active, SpeedMult = src.SpeedMult, Rubber = src.Rubber, Object = src.Object };
+            return true;
+        }
+
         internal static void CaptureBaseline(DEN_DeathFloor f) { }
 
 
@@ -85,7 +92,7 @@ namespace ClimbTogether.Game.Entities
                 Net.Send(new MassCommandMsg { Cmd = (byte)cmd, Value = v }, Target.Host, Delivery.Reliable);
                 return false;
             }
-            if (InLocation)
+            if (InLocation && !ClimbTogether.Game.Interact.Doors.InGatedChain)
             {
                 if (LocationPeer != Net.LocalPeer)
                 {
@@ -171,6 +178,15 @@ namespace ClimbTogether.Game.Entities
         {
             if (l.Set && (!g.Set || l.Seq > g.Seq)) return l.Value;
             return g.Set ? g.Value : def;
+        }
+
+        internal static void ResolveFor(byte peer, out bool active, out bool obj, out float speedMult)
+        {
+            State l = _loc.TryGetValue(peer, out var s) ? s : null;
+            var empty = default(Slot);
+            active = Pick(_global.Active, l?.Active ?? empty, 1f) > 0.5f;
+            obj = Pick(_global.Object, l?.Object ?? empty, 1f) > 0.5f;
+            speedMult = Pick(_global.SpeedMult, l?.SpeedMult ?? empty, 1f);
         }
 
         internal static void Enforce(DEN_DeathFloor f, NetPlayer chased, string why)

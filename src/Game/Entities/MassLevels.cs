@@ -22,6 +22,14 @@ namespace ClimbTogether.Game.Entities
             if (rm != null) foreach (var k in rm) _over.Remove(k);
         }
 
+        internal static void Inherit(byte to, byte from)
+        {
+            if (to == from) return;
+            List<KeyValuePair<(byte, ushort), float>> add = null;
+            foreach (var kv in _over) if (kv.Key.peer == from) (add ?? (add = new List<KeyValuePair<(byte, ushort), float>>())).Add(kv);
+            if (add != null) foreach (var kv in add) _over[(to, kv.Key.Item2)] = kv.Value;
+        }
+
         internal static bool BeforeSet(M_Level lvl, float f)
         {
             if (!Net.Active || lvl == null || float.IsNaN(f) || float.IsInfinity(f)) return true;

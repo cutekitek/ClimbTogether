@@ -88,6 +88,16 @@ namespace ClimbTogether.Dev
                 case "diverexit":
                     CtLog.Info("[Dev] " + GroupTransitDev.Exit(player));
                     break;
+                case "massoff":
+                {
+                    var f = DEN_DeathFloor.instance;
+                    if (f == null) { CtLog.Warn("[Dev] no death mass"); break; }
+                    bool scoped = Game.Entities.MassGate.EnterLocation(Networking.Net.LocalPeer);
+                    try { f.SetActive(false); }
+                    finally { if (scoped) Game.Entities.MassGate.ExitLocation(); }
+                    CtLog.Info("[Dev] massoff: SetActive(false) from the local player's location");
+                    break;
+                }
                 case "massstop":
                 {
                     var f = DEN_DeathFloor.instance;

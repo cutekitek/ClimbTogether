@@ -11,6 +11,7 @@ namespace ClimbTogether.Game.Entities
         private static float _teamBest;
         private static readonly MassMath.DeathWatch _deaths = new MassMath.DeathWatch();
         private static readonly List<KeyValuePair<byte, bool>> _buf = new List<KeyValuePair<byte, bool>>();
+        private static readonly HashSet<byte> _forgotten = new HashSet<byte>();
         public static int Resets { get; private set; }
         public static int Forgotten { get; private set; }
 
@@ -18,6 +19,7 @@ namespace ClimbTogether.Game.Entities
         {
             _teamBest = 0f;
             _deaths.Reset();
+            _forgotten.Clear();
             Holding = false;
             if (!Net.Active) return;
             Resets++;
@@ -36,8 +38,34 @@ namespace ClimbTogether.Game.Entities
                 Forgotten++;
                 MassGate.ForgetPeer(died[i]);
                 MassLevels.ForgetPeer(died[i]);
+                _forgotten.Add(died[i]);
                 CtLog.Info($"[Entities] mass: forgot the location state of #{died[i]} (dead or gone)");
             }
+            if (_forgotten.Count == 0) return;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var p = all[i];
+                if (p == null || !p.Alive || !_forgotten.Remove(p.Peer)) continue;
+                InheritFromNearest(p);
+            }
+        }
+
+        private static void InheritFromNearest(NetPlayer p)
+        {
+            NetPlayer src = null; float best = float.MaxValue;
+            var all = PlayerRegistry.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var o = all[i];
+                if (o == null || o == p || !o.Alive || _forgotten.Contains(o.Peer)) continue;
+                float d = (o.Position - p.Position).sqrMagnitude;
+                if (d < best) { best = d; src = o; }
+            }
+            if (src == null) return;
+            bool copied = MassGate.Inherit(p.Peer, src.Peer);
+            MassLevels.Inherit(p.Peer, src.Peer);
+            CtLog.Info($"[Entities] mass: {p} is alive again and takes the mass state of {src} ({UnityEngine.Mathf.Sqrt(best):0} m away){(copied ? "" : ": nothing set there")}");
+            if (copied) MassGate.Enforce(DEN_DeathFloor.instance, MassControl.ChaseTarget(), "revive of " + p);
         }
 
 

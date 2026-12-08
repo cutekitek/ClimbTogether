@@ -43,7 +43,7 @@ namespace ClimbTogether.Game.Players
             CtLog.Info("[Saves] world reload abandoned: " + why);
         }
 
-        internal static void Capture(string computer, ushort level, Vector3 local, float localYaw, float gooRelative)
+        internal static void Capture(string computer, ushort level, Vector3 local, float localYaw, float gooRelative, byte saver)
         {
             if (!Net.IsHost || string.IsNullOrEmpty(computer)) return;
             try
@@ -81,10 +81,8 @@ namespace ClimbTogether.Game.Players
                 var f = DEN_DeathFloor.instance;
                 if (f != null)
                 {
-                    s.GooActive = MassNet.Active(f);
-                    s.GooObject = MassGate.ObjectActive;
+                    MassGate.ResolveFor(saver, out s.GooActive, out s.GooObject, out s.GooSpeedMult);
                     s.GooSpeed = f.speed;
-                    s.GooSpeedMult = MassNet.SpeedMult(f);
                 }
                 _snaps[computer] = s;
                 Captures++;
