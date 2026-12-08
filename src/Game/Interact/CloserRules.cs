@@ -77,8 +77,13 @@ namespace ClimbTogether.Game.Interact
         {
             switch (target)
             {
-                case UT_Door _:
+                case DEN_Deathwall _:
+                    return r == Rules.Current && m == "ForceStart" ? Describe(target, m, "deathwall") : null;
+                case GameObject go:
+                    return r == Rules.Current && m == "SetActive" && UnityEventArgs.Bool(ev, i) && IsBlocker(go) ? Describe(target, m, "blocker") : null;
+                case UT_Door d:
                     if (DoorClose.Contains(m)) return Describe(target, m, "");
+                    if (r == Rules.Current && m == "Open" && d.GetComponent<DEN_Deathwall>() != null) return Describe(target, m, "deathwall");
                     if (r == Rules.Current && m == "SetLocked" && UnityEventArgs.Bool(ev, i)) return Describe(target, m, "true");
                     return null;
                 case UT_ActivatableController ac:
@@ -96,6 +101,18 @@ namespace ClimbTogether.Game.Interact
                 }
             }
             return null;
+        }
+
+        private static bool IsBlocker(GameObject go)
+        {
+            if (go.GetComponentInChildren<DEN_Deathwall>(true) != null) return true;
+            foreach (var col in go.GetComponentsInChildren<Collider>(true))
+            {
+                if (col.isTrigger || col.name.IndexOf("block", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var rend = col.GetComponent<Renderer>();
+                if (rend == null || !rend.enabled) return true;
+            }
+            return false;
         }
 
         internal static IEnumerable<UnityEventBase> Relayed(UnityEventBase ev, int i, UnityEngine.Object target, string m, Rules r)

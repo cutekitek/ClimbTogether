@@ -93,6 +93,9 @@ namespace ClimbTogether.Dev
                 case "zones":
                     CtLog.Info("[Dev] zones:" + AbyssDev.Zones(player.transform.position, parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 60f));
                     break;
+                case "blockers":
+                    CtLog.Info("[Dev] blockers: " + BlockerScan.Run());
+                    break;
                 case "doorclosers":
                     CtLog.Info("[Dev] doorclosers: " + DoorCloserScan.Run());
                     break;

@@ -78,6 +78,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var tz in root.GetComponentsInChildren<UT_TriggerZone>(true))
             {
                 if (tz == null || !TargetsPlayers(tz.entityTags) || !StaticIds.TryGet(tz.transform, out var id) || !id.IsStatic) continue;
+                if (ZoneRides.Classify(tz, out _, out _, out _)) continue;
                 bool enter = ClosesDoor(tz.onEnter), exit = ClosesDoor(tz.onExit);
                 if (!enter && !exit) continue;
                 Add(new Zone { Id = id, Level = level, Trigger = tz, Col = tz.GetComponent<Collider>(), GateEnter = enter, GateExit = exit });
@@ -128,7 +129,7 @@ namespace ClimbTogether.Game.Interact
         {
             switch (c)
             {
-                case UT_TriggerZone tz when TargetsPlayers(tz.entityTags):
+                case UT_TriggerZone tz when TargetsPlayers(tz.entityTags) && !ZoneRides.Classify(tz, out _, out _, out _):
                     if (field == "onEnter" && ClosesDoor(tz.onEnter)) return "zone: fires once every living player entered";
                     if (field == "onExit" && ClosesDoor(tz.onExit)) return "zone exit: fires once no living player is inside";
                     return null;

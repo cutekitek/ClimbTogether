@@ -21,6 +21,14 @@ namespace ClimbTogether.Dev
                     return "restarting the scene";
                 }
                 case "avatars": return Avatars();
+                case "ifhost":
+                case "ifclient":
+                {
+                    if (parts.Length < 2) return "usage: " + parts[0] + " action";
+                    if ((parts[0] == "ifhost") != Net.IsHost) return parts[0] + ": skipped";
+                    DevModule.RunAction(string.Join(" ", parts, 1, parts.Length - 1));
+                    return parts[0] + ": ran";
+                }
                 case "ifrun":
                 {
                     if (parts.Length < 3) return "usage: ifrun N[,M] action";

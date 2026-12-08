@@ -153,7 +153,7 @@ namespace ClimbTogether.Dev
             return false;
         }
 
-        private static IEnumerable<(string, UnityEventBase)> EventsOf(MonoBehaviour c)
+        internal static IEnumerable<(string, UnityEventBase)> EventsOf(MonoBehaviour c)
         {
             for (var t = c.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
                 foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
@@ -173,7 +173,7 @@ namespace ClimbTogether.Dev
                 }
         }
 
-        private static string KindOf(MonoBehaviour c, string field, bool relayAuto)
+        internal static string KindOf(MonoBehaviour c, string field, bool relayAuto)
         {
             switch (c)
             {
