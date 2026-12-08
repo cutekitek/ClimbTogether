@@ -57,6 +57,15 @@ namespace ClimbTogether.Game.Economy
         public override void OnPeerJoined(NetPeerInfo peer) { if (Net.IsHost) { _acks[peer.Id % NetConst.MaxPlayers] = 0; _dirty = true; } }
         public override void OnPeerLeft(NetPeerInfo peer) { Perks.OnPeerLeft(peer.Id); }
 
+        public override void OnSceneLoaded(string sceneName)
+        {
+            if (!Net.Active) return;
+            if (Net.IsHost) { _lastSent = int.MinValue; _dirty = true; }
+            else { _haveHost = false; _unacked.Clear(); }
+            Perks.Reset();
+            SharedPerkEffects.Reset();
+        }
+
         private static void Reset()
         {
             Array.Clear(_acks, 0, _acks.Length);

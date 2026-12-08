@@ -14,6 +14,8 @@ namespace ClimbTogether.Game.Players
         private static Vector3 _lastPos;
         private static float _lastTime = -100f;
 
+        internal static void ForgetLastHit() { _lastEntity = null; _lastObject = null; _lastPos = Vector3.zero; _lastTime = -100f; }
+
         public static bool Active
         {
             get

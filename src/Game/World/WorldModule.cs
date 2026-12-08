@@ -57,6 +57,7 @@ namespace ClimbTogether.Game.World
             SessionPause.OnSceneLoaded();
             BranchSync.Reset();
             SceneWorld.SceneLoaded(sceneName);
+            if (sceneName == NetScene.Menu && !RunLifecycle.ClientFollowing) LevelChain.ClearAll();
             if (Net.IsHost) RunLifecycle.HostSceneLoaded(sceneName);
             else if (Net.IsClient) RunLifecycle.ClientSceneLoaded(sceneName);
         }

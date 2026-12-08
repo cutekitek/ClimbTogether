@@ -30,7 +30,7 @@ namespace ClimbTogether.Game.Interact
         internal static void Reset()
         {
             foreach (var r in new List<Rec>(_byLevel.Values)) Forget(r);
-            _byLevel.Clear(); _byLoader.Clear(); _entryControl.Clear(); _privateLoaders.Clear();
+            _byLevel.Clear(); _byLoader.Clear(); _entryControl.Clear(); _privateLoaders.Clear(); _lastArea.Clear();
         }
 
         internal static bool IsEntryControl(Component c)

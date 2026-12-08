@@ -19,6 +19,12 @@ namespace ClimbTogether.Networking
             Net.On<ReplJoinDone>(OnDone);
         }
 
+        public static void ResetRun()
+        {
+            if (IsSynced || _haveTransfer) CtLog.Info("[Repl] join sync state of the previous run dropped");
+            ResetSession();
+        }
+
         internal static void ResetSession()
         {
             IsSynced = false;

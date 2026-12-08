@@ -18,6 +18,7 @@ namespace ClimbTogether.Game.Entities
         {
             _teamBest = 0f;
             _deaths.Reset();
+            Holding = false;
             if (!Net.Active) return;
             Resets++;
             MassControl.Clear();

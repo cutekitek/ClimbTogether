@@ -26,6 +26,7 @@ namespace ClimbTogether.Integration
         }
 
         public override void OnSessionEnded(string reason) { _strikes.Clear(); _seq = 0; }
+        public override void OnSceneLoaded(string sceneName) => _strikes.Clear();
 
         public override void Update()
         {

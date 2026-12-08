@@ -60,6 +60,8 @@ namespace ClimbTogether.Networking
 
         public static int PendingCount => _pending.Count;
 
+        public static void ForgetSynced(byte peer) => _syncedPeers.Remove(peer);
+
         public static void ResetScene()
         {
             var dead = new List<NetId>();

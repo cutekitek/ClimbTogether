@@ -552,6 +552,10 @@ namespace ClimbTogether.Game.Players
 
         public static void OnSceneLoaded()
         {
+            _table.Clear(); _host.Clear(); _hostLinkEnded.Clear();
+            _hostDirty = Net.IsHost;
+            _hasSent = false; _local = default; _lastSent = default; _load = 1f;
+            PlayerReach.Reset();
             Bodies.Clear();
             _layerFor = null;
             ClearImpulses();

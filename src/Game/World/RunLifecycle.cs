@@ -82,6 +82,7 @@ namespace ClimbTogether.Game.World
             Net.Send(msg, Target.ToPeer(peer));
             Followers.Add(peer);
             Ready.Remove(peer);
+            Replicator.ForgetSynced(peer);
             SetInGame(peer, false);
             CtLog.Info($"[World] RunStart -> peer {peer} (run {RunId}, {(msg.Initial?.Entries.Count ?? 0)} levels, running={msg.AlreadyRunning})");
         }
@@ -143,7 +144,7 @@ namespace ClimbTogether.Game.World
             if (!Net.IsHost || scene != NetScene.Menu || !HostRunActive) return;
             HostRunActive = false;
             Net.Send(new ReturnToMenuMsg { RunId = RunId }, Target.Others);
-            foreach (var p in Followers) SetInGame(p, false);
+            foreach (var p in Followers) { SetInGame(p, false); Replicator.ForgetSynced(p); }
             Followers.Clear(); Ready.Clear();
             SetInGame(Net.LocalPeer, false);
             StartGate.Reset();
@@ -215,6 +216,7 @@ namespace ClimbTogether.Game.World
                 CtLog.Error($"[World] host gamemode '{cfg.GamemodeName}' ({cfg.GamemodeAsset}) is not available here (content mismatch)");
                 return;
             }
+            JoinSync.ResetRun();
             ClientConfig = cfg;
             ClientFollowing = true;
             ClientWorldBuilt = false;
@@ -271,8 +273,12 @@ namespace ClimbTogether.Game.World
             if (!ctx.FromHost) return;
             _menuByHost = true;
             _noStrayUntil = Time.realtimeSinceStartup + 10f;
+            JoinSync.ResetRun();
+            FlagSync.ResetClient();
             ClientFollowing = false;
             ClientConfig = null;
+            ClientWorldBuilt = false;
+            ClientStarted = false;
             StartGate.Reset();
             if (!NetScene.InMenu)
             {
@@ -295,8 +301,12 @@ namespace ClimbTogether.Game.World
             CtLog.Warn("[World] leaving the run: " + reason);
             uint run = FollowedRunId;
             _noStrayUntil = Time.realtimeSinceStartup + 10f;
+            JoinSync.ResetRun();
+            FlagSync.ResetClient();
             ClientFollowing = false;
             ClientConfig = null;
+            ClientWorldBuilt = false;
+            ClientStarted = false;
             StartGate.Reset();
             if (Net.IsClient) Net.Send(new ClientLeftRunMsg { RunId = run }, Target.Host);
             if (!NetScene.InMenu)
@@ -354,8 +364,12 @@ namespace ClimbTogether.Game.World
             ClientFollowing = false;
             ClientConfig = null;
             ClientWorldBuilt = false;
+            ClientStarted = false;
             StartGate.Reset();
             LevelChain.Pending.Clear();
+            WorldModule.EarlyChunks.Clear();
+            FlagSync.ResetClient();
+            _deferredRunStart = null;
             if (wasFollowing && !NetScene.InMenu)
             {
                 CtLog.Info("[World] session ended: returning to the menu");

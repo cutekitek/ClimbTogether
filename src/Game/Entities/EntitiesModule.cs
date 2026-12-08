@@ -88,6 +88,8 @@ namespace ClimbTogether.Game.Entities
             MotherSync.Clear();
             RoachCounter.Clear();
             EncounterZones.Clear();
+            EntityKills.Clear();
+            AIPlayer.Clear();
             MassRun.OnSceneLoaded(sceneName);
         }
 

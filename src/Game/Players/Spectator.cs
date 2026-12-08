@@ -68,7 +68,7 @@ namespace ClimbTogether.Game.Players
             _player = null;
         }
 
-        public static void Reset() { Killcam.End(); Active = false; Target = null; _camT = null; _player = null; _disabledColliders.Clear(); }
+        public static void Reset() { Killcam.End(); Killcam.ForgetLastHit(); Active = false; Target = null; _camT = null; _player = null; _disabledColliders.Clear(); }
 
         public static string TargetName => Target?.Name;
 
