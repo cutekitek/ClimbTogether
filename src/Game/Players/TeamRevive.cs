@@ -10,9 +10,9 @@ namespace ClimbTogether.Game.Players
     [NetMessage(MsgIds.PlayersBase + 47, RateLimit = 20)]
     public struct DiskSaveAddedMsg : INetMessage
     {
-        public string Computer; public int Capacity; public ushort Level; public Vector3 LocalPos; public float GooRelative;
-        public void Write(BitWriter w) { w.WriteString(Computer ?? "", 96); w.WriteVarInt(Capacity); w.WriteUShort(Level); w.WriteFloat(LocalPos.x); w.WriteFloat(LocalPos.y); w.WriteFloat(LocalPos.z); w.WriteFloat(GooRelative); }
-        public void Read(BitReader r) { Computer = r.ReadString(96); Capacity = r.ReadVarInt(); Level = r.ReadUShort(); LocalPos = new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat()); GooRelative = r.ReadFloat(); }
+        public string Computer; public int Capacity; public ushort Level; public Vector3 LocalPos; public float GooRelative; public float LocalYaw;
+        public void Write(BitWriter w) { w.WriteString(Computer ?? "", 96); w.WriteVarInt(Capacity); w.WriteUShort(Level); w.WriteFloat(LocalPos.x); w.WriteFloat(LocalPos.y); w.WriteFloat(LocalPos.z); w.WriteFloat(GooRelative); w.WriteAngle(LocalYaw); }
+        public void Read(BitReader r) { Computer = r.ReadString(96); Capacity = r.ReadVarInt(); Level = r.ReadUShort(); LocalPos = new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat()); GooRelative = r.ReadFloat(); LocalYaw = r.ReadAngle(); }
     }
 
     [NetMessage(MsgIds.PlayersBase + 48, HostOnly = true, RateLimit = 20)]
@@ -46,6 +46,11 @@ namespace ClimbTogether.Game.Players
 
         public override void Update() { TeamRevive.Tick(); CoopSaves.Tick(); }
         public override void OnSessionStarted() => TeamRevive.Reset();
+        public override void OnSceneLoaded(string sceneName)
+        {
+            DiskReload.Abort("scene " + sceneName + " loaded");
+            if (Net.IsClient) TeamRevive.Lives.Entries.Clear();
+        }
         public override void OnSessionEnded(string reason) { TeamRevive.Reset(); CoopSaves.Cancel("session ended"); }
         public override void OnPeerJoined(NetPeerInfo peer) { if (Net.IsHost) TeamRevive.SendLives(Target.ToPeer(peer.Id)); }
     }
@@ -58,13 +63,14 @@ namespace ClimbTogether.Game.Players
         public static int Revives;
         public static string Last = "-";
 
-        internal static void Reset() { Lives.Entries.Clear(); _run = uint.MaxValue; }
+        internal static void Reset() { Lives.Entries.Clear(); _run = uint.MaxValue; DiskReload.Reset(); }
 
         internal static void Tick()
         {
             if (!Net.IsHost || !RunLifecycle.HostRunActive || _run == RunLifecycle.RunId) return;
             _run = RunLifecycle.RunId;
             Lives.Entries.Clear();
+            DiskReload.Reset();
             if (PendingLives != null) { Lives.Entries.AddRange(PendingLives.Entries); PendingLives = null; CtLog.Info($"[Saves] continued run: team disk lives {Lives.Total}"); }
             SendLives(Target.Others);
         }
@@ -78,16 +84,20 @@ namespace ClimbTogether.Game.Players
 
         internal static void LocalDiskSave(string computer, int capacity, Vector3 computerWorld)
         {
-            ushort lvl = LevelSpace.ToLocal(computerWorld, out var local);
+            var p = ENT_Player.playerObject;
+            Vector3 spot = p != null ? p.transform.position : computerWorld;
+            ushort lvl = LevelSpace.ToLocal(computerWorld, out _);
+            Vector3 local = LevelSpace.ToLocal(lvl, spot);
+            float yaw = 0f;
+            if (p != null && LevelSpace.TryGetLevel(lvl, out var root)) yaw = p.transform.eulerAngles.y - root.eulerAngles.y;
             float goo = -30f;
             try
             {
                 var floor = DEN_DeathFloor.instance;
-                var p = ENT_Player.playerObject;
                 if (floor != null && p != null) goo = Mathf.Min(floor.transform.position.y - p.transform.position.y, -8f);
             }
             catch { }
-            var m = new DiskSaveAddedMsg { Computer = computer, Capacity = capacity, Level = lvl, LocalPos = local, GooRelative = goo };
+            var m = new DiskSaveAddedMsg { Computer = computer, Capacity = capacity, Level = lvl, LocalPos = local, GooRelative = goo, LocalYaw = yaw };
             CtLog.Info($"[Saves] disk save at computer '{computer}' (+{capacity}) in level {lvl} {Rejoin.LevelName(lvl)}");
             if (Net.IsHost) OnDiskSave(m, new MessageContext(Net.LocalPeer, Net.Time, Delivery.Reliable));
             else Net.Send(m, Target.Host, Delivery.Reliable);
@@ -98,6 +108,7 @@ namespace ClimbTogether.Game.Players
             if (!Net.IsHost) return;
             if (m.Capacity <= 0 || m.Capacity > 20 || string.IsNullOrEmpty(m.Computer)) return;
             Lives.Add(m.Computer, m.Capacity, m.Level, Rejoin.LevelName(m.Level), m.LocalPos.x, m.LocalPos.y, m.LocalPos.z, m.GooRelative);
+            DiskReload.Capture(m.Computer, m.Level, m.LocalPos, m.LocalYaw, m.GooRelative);
             string who = Net.GetPeer(ctx.Sender)?.Name ?? "#" + ctx.Sender;
             CtLog.Info($"[Saves] {who} saved at '{m.Computer}' (+{m.Capacity}): team disk lives {Lives.Total}");
             Notices.Broadcast($"{who} saved at a computer: the team has {Lives.Total} {(Lives.Total == 1 ? "life" : "lives")}");
@@ -116,6 +127,14 @@ namespace ClimbTogether.Game.Players
             var e = Lives.Consume();
             if (e == null) return false;
             Revives++;
+            if (DiskReload.TryBegin(e.Computer))
+            {
+                Last = $"'{e.Computer}' level {e.Level} {e.LevelName}, {Lives.Total} left (world reloaded)";
+                CtLog.Info($"[Saves] everybody is dead and the team has a disk life: reloading the world from {Last}");
+                Net.Send(new TeamReviveMsg { Computer = e.Computer, LivesLeft = Lives.Total, Level = e.Level }, Target.All, Delivery.Reliable);
+                SendLives(Target.Others);
+                return true;
+            }
             ushort level = 0;
             Vector3 local = Vector3.zero;
             float yaw = 0f;
@@ -183,7 +202,7 @@ namespace ClimbTogether.Game.Players
             CtLog.Info($"[Saves] disk revive: inventory wiped like vanilla | before: {before} | after: {Rejoin.Summarize(p)}");
         }
 
-        public static string Describe() => $"team disk lives {Lives.Total} ({Lives.Entries.Count} computers) revives {Revives} last {Last}";
+        public static string Describe() => $"team disk lives {Lives.Total} ({Lives.Entries.Count} computers) revives {Revives} last {Last} | reload {DiskReload.Describe()}";
     }
 
     [HarmonyPatch(typeof(App_SavePage), nameof(App_SavePage.AddSave))]

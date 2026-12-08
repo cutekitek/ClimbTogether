@@ -71,21 +71,32 @@ namespace ClimbTogether.Game.Players
 
         private static float _teamReviveUntil;
 
-        internal static void AssignAllDead(ushort level, Vector3 local, float yaw)
+        internal static void HoldTeamRevive(float seconds) => _teamReviveUntil = Time.unscaledTime + seconds;
+
+        internal static void AssignAllDead(ushort level, Vector3 local, float yaw, bool exact = false)
         {
             _teamReviveUntil = Time.unscaledTime + 45f;
+            int n = 0;
             foreach (var kv in new List<KeyValuePair<byte, DeadInfo>>(_dead))
             {
                 var d = kv.Value;
                 ushort lvl = level; Vector3 loc = local; float y = yaw;
                 if (lvl == 0 && !Breakrooms.TryFindAbove(d.Level, d.Local, out lvl, out loc, out y)) { lvl = d.Level; loc = d.Local; y = 0f; }
+                if (exact && lvl == level) loc += SpreadOffset(n++);
                 d.Assigned = true; d.AssignedLevel = lvl;
-                var msg = new RespawnAssignMsg { Level = lvl, LocalPos = loc, Yaw = y };
+                var msg = new RespawnAssignMsg { Level = lvl, LocalPos = loc, Yaw = y, Exact = exact && lvl == level };
                 if (kv.Key == Net.LocalPeer) ApplyAssignment(msg);
                 else Net.Send(in msg, Target.ToPeer(kv.Key), Delivery.Reliable);
                 CtLog.Info($"[Players] peer {kv.Key}: team revive, respawn in level {lvl}");
             }
             BroadcastRoster();
+        }
+
+        private static Vector3 SpreadOffset(int i)
+        {
+            if (i == 0) return Vector3.zero;
+            float a = i * 2.39996f;
+            return new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.7f;
         }
 
         internal static Func<bool> HoldAssignments;
@@ -187,8 +198,11 @@ namespace ClimbTogether.Game.Players
             {
                 var ml = levelRoot.GetComponent<M_Level>();
                 float yaw = _pending.Yaw;
-                if (ml != null) { world = Breakrooms.SpawnPoint(ml, out var anchor); if (anchor != null) yaw = anchor.eulerAngles.y + 180f; }
+                if (ml != null && !_pending.Exact) { world = Breakrooms.SpawnPoint(ml, out var anchor); if (anchor != null) yaw = anchor.eulerAngles.y + 180f; }
+                else if (_pending.Exact) yaw += levelRoot.eulerAngles.y;
+                bool exact = _pending.Exact;
                 Respawn(player, world, yaw);
+                if (exact) ResetTravelCheckpoint(player);
             }
             else if (Time.unscaledTime - _pendingSince > RespawnFallbackSeconds && Spectator.Target != null && Spectator.Target.Resolved)
             {
@@ -220,6 +234,14 @@ namespace ClimbTogether.Game.Players
             ushort lvl = LevelSpace.ToLocal(p.transform.position, out var local);
             CtLog.Info($"[Players] respawned at breakroom (level {lvl})");
             Net.Send(new RespawnedMsg { Level = lvl, LocalPos = local }, Target.All, Delivery.Reliable);
+        }
+
+        private static void ResetTravelCheckpoint(ENT_Player p)
+        {
+            var gm = CL_GameManager.gMan;
+            if (gm == null || p == null) return;
+            try { gm.ResetPlayerDistanceCheckPosition(p.transform.position, CL_GameManager.GetPlayerLastTravelDistance(), 0f, 1f, gm.GetPlayerBestTravelDistance()); }
+            catch (Exception e) { CtLog.Warn("[Players] travel checkpoint after the disk reload: " + e.Message); }
         }
 
         public static void OnSuppressedDie(string type)

@@ -81,8 +81,9 @@ namespace ClimbTogether.Game.Players
         public ushort Level;
         public Vector3 LocalPos;
         public float Yaw;
-        public void Write(BitWriter w) { w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteAngle(Yaw); }
-        public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); Yaw = r.ReadAngle(); }
+        public bool Exact;
+        public void Write(BitWriter w) { w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteAngle(Yaw); w.WriteBool(Exact); }
+        public void Read(BitReader r) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); Yaw = r.ReadAngle(); Exact = r.ReadBool(); }
     }
 
     [NetMessage(MsgIds.PlayersBase + 8, HostOnly = true, RateLimit = 20)]

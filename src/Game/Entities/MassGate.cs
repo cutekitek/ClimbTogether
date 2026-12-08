@@ -213,9 +213,9 @@ namespace ClimbTogether.Game.Entities
                     case MassCmd.SetIncrease: f.SetSpeedIncreaseMultiplier(Mathf.Clamp(v, 0f, 100f)); break;
                     case MassCmd.AdjustSpeed: f.AdjustSpeed(Mathf.Clamp(v, -100f, 100f)); break;
                     case MassCmd.Raise: f.RaiseOverTime(Mathf.Clamp(v, -1000f, 1000f)); break;
-                    case MassCmd.SetHeight: f.SetHeight(v + LevelSpace.WorldOffset().y); break;
+                    case MassCmd.SetHeight: f.SetHeight(BelowPlayers(cmd, v + LevelSpace.WorldOffset().y)); break;
                     case MassCmd.MoveToHeight:
-                        if (MoveSeq?.Invoke(f, new object[] { v + LevelSpace.WorldOffset().y }) is IEnumerator it) f.StartCoroutine(it);
+                        if (MoveSeq?.Invoke(f, new object[] { BelowPlayers(cmd, v + LevelSpace.WorldOffset().y) }) is IEnumerator it) f.StartCoroutine(it);
                         break;
                     case MassCmd.ResetAffectors: f.StopAllCoroutines(); break;
                 }
@@ -223,9 +223,23 @@ namespace ClimbTogether.Game.Entities
             finally { _applying = false; }
         }
 
+        public const float PlayerClearance = 3f;
+        public static int HeightClamps;
+
+        private static float BelowPlayers(MassCmd cmd, float worldY)
+        {
+            var lowest = MassRun.LowestPresent();
+            if (lowest == null) return worldY;
+            float cap = lowest.Position.y - PlayerClearance;
+            if (worldY <= cap) return worldY;
+            HeightClamps++;
+            CtLog.Info($"[Entities] mass {cmd} to y {worldY:0.0} would swallow {lowest} (y {lowest.Position.y:0.0}): lowered to {cap:0.0}");
+            return cap;
+        }
+
         internal static void OnChasedChanged(NetPlayer chased) => Enforce(DEN_DeathFloor.instance, chased, null);
 
-        public static string Describe() => $"gate session {AppliedSession} local {AppliedLocal} recorded {Recorded} ignored {Ignored} proxyIgnored {ProxyIgnored} clientDropped {ClientDropped} peers {_loc.Count} {MassScopes.Describe()}";
+        public static string Describe() => $"gate session {AppliedSession} local {AppliedLocal} recorded {Recorded} ignored {Ignored} proxyIgnored {ProxyIgnored} clientDropped {ClientDropped} heightClamps {HeightClamps} peers {_loc.Count} {MassScopes.Describe()}";
 
         public static string DescribeState()
         {

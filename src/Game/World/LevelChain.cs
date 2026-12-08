@@ -514,7 +514,13 @@ namespace ClimbTogether.Game.World
                             PrevId = i > 0 ? WorldAccess.GameId(t[i - 1]) : -1,
                             ParentLevel = b.parentLevel != null ? NetLevelOf(b.parentLevel) : LevelSpace.NoLevel,
                         };
-                        if (HostResetPending && b == wl.currentBranch && i == 0) { cur.Reset = true; HostResetPending = false; }
+                        if (HostResetPending && b == wl.currentBranch && i == 0)
+                        {
+                            cur.Reset = true; HostResetPending = false;
+                            cur.HasAnchor = true;
+                            cur.AnchorPos = lvl.transform.position - Vector3.up * WorldAccess.WorldOffset(CL_GameManager.gMan);
+                            cur.AnchorRot = lvl.transform.rotation;
+                        }
                         (result ?? (result = new List<ChainChunk>())).Add(cur);
                     }
                     cur.Entries.Add(BuildEntry(li, rec));
