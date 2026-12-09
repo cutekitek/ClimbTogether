@@ -257,7 +257,7 @@ namespace ClimbTogether.Game.Players
                 Spectator.End();
                 _vanillaDieOnSessionEnd = true;
             }
-            _hasPending = false; _deferredGameOver = null;
+            _hasPending = false; _deferredGameOver = null; _gameOverRan = false; _forcedSpot = null; _teamReviveUntil = 0f;
             _dead.Clear(); _gameOverSent = false; _allDeadSince = -1f; RespawnRule.Clear();
         }
 
@@ -286,7 +286,7 @@ namespace ClimbTogether.Game.Players
             _dead.Remove(ctx.Sender);
             RespawnRule.Forget(ctx.Sender);
             _allDeadSince = -1f;
-            _teamReviveUntil = 0f;
+            if (_dead.Count == 0) _teamReviveUntil = 0f;
             BroadcastRoster();
         }
 
@@ -355,9 +355,8 @@ namespace ClimbTogether.Game.Players
             if (now < _nextHostCheck) return;
             _nextHostCheck = now + 0.25f;
 
-            var peers = Net.Peers;
-            bool allDead = peers.Count > 0 && _dead.ContainsKey(Net.LocalPeer);
-            foreach (var p in peers) if (!_dead.ContainsKey(p.Id)) { allDead = false; break; }
+            bool allDead = _dead.ContainsKey(Net.LocalPeer);
+            foreach (var p in Net.Peers) if (p.Id != Net.LocalPeer && p.InGame && !_dead.ContainsKey(p.Id)) { allDead = false; break; }
             if (allDead)
             {
                 if (now < _teamReviveUntil) return;
