@@ -79,6 +79,7 @@ namespace ClimbTogether.Game.Players
             if (peer == null) return;
             CtLog.Info($"[Players] {peer.Name} left");
             RemotePlayers.Remove(peer.Id);
+            GrappleHooks.OnPeerLeft(peer.Id);
             DeathFlow.OnPeerLeft(peer.Id);
         }
 

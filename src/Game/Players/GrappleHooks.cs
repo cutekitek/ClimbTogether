@@ -55,6 +55,7 @@ namespace ClimbTogether.Game.Players
             public ushort Level;
             public Vector3 Local;
             public string Prefab;
+            public string BuiltFor;
             public float Until;
             public GameObject Rope;
             public float Length = 1f, Width = 1f;
@@ -77,6 +78,17 @@ namespace ClimbTogether.Game.Players
         }
 
         private static int Key(byte peer, int hand) => peer * 2 + hand;
+
+        public static void OnPeerLeft(byte peer)
+        {
+            for (int hand = 0; hand < 2; hand++)
+            {
+                int key = Key(peer, hand);
+                if (!_remote.TryGetValue(key, out var r)) continue;
+                if (r.Rope != null) UnityEngine.Object.Destroy(r.Rope);
+                _remote.Remove(key);
+            }
+        }
 
         private static int HandIndex(HandItem_GrapplingHook h)
         {
@@ -112,7 +124,7 @@ namespace ClimbTogether.Game.Players
         internal static void AfterGrapple(HandItem_GrapplingHook h, GrappleState st)
         {
             if (!st.Active) return;
-            if (st.Grabbed && st.Body != null && HasPoint(h)) st.Body.OnLocalRelease();
+            if (st.Grabbed && st.Body != null) st.Body.OnLocalRelease();
             int hand = HandIndex(h);
             bool has = HasPoint(h);
             if (!st.Had && has)
@@ -125,7 +137,6 @@ namespace ClimbTogether.Game.Players
                 SendState(hand, HookPhase.Flick, st.Point);
                 if (st.Body != null)
                 {
-                    if (st.Grabbed) st.Body.OnLocalRelease();
                     _watch.Add((st.Body, st.Body.Id, Time.frameCount));
                     Yanks++;
                 }
@@ -177,7 +188,6 @@ namespace ClimbTogether.Game.Players
             r.Local = m.Local;
             r.Prefab = rp?.Held[m.Hand].Prefab ?? "";
             r.Until = m.Phase == HookPhase.Flick ? Time.time + FlickSeconds : float.PositiveInfinity;
-            if (r.Rope == null && m.Phase != HookPhase.Released) r.Rope = BuildRope(r.Prefab, r);
         }
 
         public static void LateTick()
@@ -185,17 +195,32 @@ namespace ClimbTogether.Game.Players
             foreach (var kv in _remote)
             {
                 var r = kv.Value;
-                if (r.Rope == null) continue;
                 byte peer = (byte)(kv.Key / 2);
                 int hand = kv.Key % 2;
                 bool show = r.Phase != HookPhase.Released && Time.time < r.Until;
                 Vector3 from = default, to = default;
+                RemotePlayers.All.TryGetValue(peer, out var rp);
+                if (show && rp != null)
+                {
+                    string held = rp.Held[hand].Prefab ?? "";
+                    if (held.Length > 0 && held != r.Prefab) r.Prefab = held;
+                    if (r.BuiltFor != r.Prefab && r.Prefab.Length > 0)
+                    {
+                        if (r.Rope != null) UnityEngine.Object.Destroy(r.Rope);
+                        r.BuiltFor = r.Prefab;
+                        r.Rope = BuildRope(r.Prefab, r);
+                    }
+                }
+                if (r.Rope == null) continue;
                 if (show)
                 {
-                    show = RemotePlayers.All.TryGetValue(peer, out var rp) && rp.Held[hand].Prefab == r.Prefab
-                           && rp.Avatar?.Hands != null && rp.Avatar.Hands.Length > hand && rp.Avatar.Hands[hand].Shown && rp.Avatar.Hands[hand].Root != null
+                    show = rp != null && rp.Held[hand].Prefab == r.Prefab && rp.Avatar != null && rp.Avatar.Visible
                            && LevelSpace.TryToWorld(r.Level, r.Local, out to);
-                    if (show) from = rp.Avatar.Hands[hand].Root.transform.position;
+                    if (show)
+                    {
+                        var hr = rp.Avatar.Hands != null && rp.Avatar.Hands.Length > hand ? rp.Avatar.Hands[hand] : null;
+                        from = hr != null && hr.Shown && hr.Root != null ? hr.Root.transform.position : rp.Avatar.HandPoint(hand);
+                    }
                 }
                 if (!show)
                 {

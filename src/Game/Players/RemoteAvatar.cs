@@ -127,6 +127,8 @@ namespace ClimbTogether.Game.Players
             }
         }
 
+        public Vector3 HandPoint(int i) => _handSmoothed[Mathf.Clamp(i, 0, 1)];
+
         public void Flash(float seconds = 0.25f) { _flashUntil = Time.time + seconds; }
 
         public void UseKick(int hand) { if (hand >= 0 && hand < 2) _useKickUntil[hand] = Time.time + 0.18f; }
