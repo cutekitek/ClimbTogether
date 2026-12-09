@@ -100,20 +100,12 @@ namespace ClimbTogether.Game.Interact
             _byId[z.Id] = z;
         }
 
-        public static void OnLevelForgotten(ushort level)
-        {
-            ushort key = NetId.LevelInstanceKey(level);
-            List<NetId> rm = null;
-            foreach (var id in _byId.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
-            if (rm == null) return;
-            foreach (var id in rm)
+        public static void OnLevelForgotten(ushort level) =>
+            LevelKeys.Forget(_byId, level, (_, z) =>
             {
-                var z = _byId[id];
-                _byId.Remove(id);
                 var c = (Component)z.Trigger ?? z.Radius;
                 if (c != null) _byInstance.Remove(c.GetInstanceID());
-            }
-        }
+            });
 
 
         internal static bool ClosesDoor(UnityEventBase ev) => CloserRules.Closes(ev, LegacyScan ? CloserRules.Rules.Legacy : CloserRules.Rules.Current);

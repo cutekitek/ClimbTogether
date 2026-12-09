@@ -161,13 +161,7 @@ namespace ClimbTogether.Game.Interact
 
         private static float CountOf(Component c) => ToFloat(AccessTools.Field(c.GetType(), "count")?.GetValue(c), 0f);
 
-        public static void OnLevelForgotten(ushort level)
-        {
-            ushort key = NetId.LevelInstanceKey(level);
-            var rm = new List<NetId>();
-            foreach (var id in _byId.Keys) if (id.LevelInstance == key) rm.Add(id);
-            foreach (var id in rm) _byId.Remove(id);
-        }
+        public static void OnLevelForgotten(ushort level) => LevelKeys.Forget(_byId, level);
 
 
         internal static bool Meets(ZoneRide r, Vector3 p)

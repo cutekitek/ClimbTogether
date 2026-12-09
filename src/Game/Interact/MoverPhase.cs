@@ -30,13 +30,7 @@ namespace ClimbTogether.Game.Interact
             if (n > 0) CtLog.Debug($"[MoverPhase] level {level}: {n} looping movers");
         }
 
-        public static void OnLevelForgotten(ushort level)
-        {
-            ushort key = NetId.LevelInstanceKey(level);
-            var rm = new List<NetId>();
-            foreach (var id in _byId.Keys) if (id.LevelInstance == key) rm.Add(id);
-            foreach (var id in rm) _byId.Remove(id);
-        }
+        public static void OnLevelForgotten(ushort level) => LevelKeys.Forget(_byId, level);
 
         internal static void TickHost()
         {

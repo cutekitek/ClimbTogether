@@ -21,13 +21,30 @@ namespace ClimbTogether.Game.Interact
             foreach (var kv in Map) if (kv.Key.LevelInstance == key) yield return kv;
         }
 
-        public void ForgetLevel(ushort level, Action<NetId> also = null)
+        public void ForgetLevel(ushort level, Action<NetId> also = null) =>
+            LevelKeys.Forget(Map, level, also == null ? (Action<NetId, T>)null : (id, _) => also(id));
+    }
+
+    internal static class LevelKeys
+    {
+        public static void Forget<T>(Dictionary<NetId, T> map, ushort level, Action<NetId, T> removed = null) =>
+            ForgetBy(map, k => k, level, removed);
+
+        public static void Forget<T>(Dictionary<(NetId id, WorldStateKind kind), T> map, ushort level, Action<(NetId id, WorldStateKind kind), T> removed = null) =>
+            ForgetBy(map, k => k.id, level, removed);
+
+        private static void ForgetBy<K, T>(Dictionary<K, T> map, Func<K, NetId> idOf, ushort level, Action<K, T> removed)
         {
             ushort key = NetId.LevelInstanceKey(level);
-            List<NetId> rm = null;
-            foreach (var id in Map.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
+            List<K> rm = null;
+            foreach (var k in map.Keys) if (idOf(k).LevelInstance == key) (rm ?? (rm = new List<K>())).Add(k);
             if (rm == null) return;
-            foreach (var id in rm) { Map.Remove(id); also?.Invoke(id); }
+            foreach (var k in rm)
+            {
+                var v = map[k];
+                map.Remove(k);
+                removed?.Invoke(k, v);
+            }
         }
     }
 

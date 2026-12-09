@@ -104,20 +104,11 @@ namespace ClimbTogether.Game.Interact
         public static void OnLevelForgotten(ushort level)
         {
             ushort key = NetId.LevelInstanceKey(level);
-            Prune(Presses, key);
-            List<(NetId, WorldStateKind)> rmq = null;
-            foreach (var k in _queue.Keys) if (k.id.LevelInstance == key) (rmq ?? (rmq = new List<(NetId, WorldStateKind)>())).Add(k);
-            if (rmq != null) foreach (var k in rmq) _queue.Remove(k);
-            Prune(_holds, key);
+            LevelKeys.Forget(Presses, level);
+            LevelKeys.Forget(_queue, level);
+            LevelKeys.Forget(_holds, level);
             _indexedAt.Remove(key);
             _deferred.RemoveAll(d => d.id.LevelInstance == key);
-        }
-
-        private static void Prune<T>(Dictionary<NetId, T> d, ushort key)
-        {
-            List<NetId> rm = null;
-            foreach (var id in d.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
-            if (rm != null) foreach (var id in rm) d.Remove(id);
         }
 
 

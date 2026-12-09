@@ -82,20 +82,12 @@ namespace ClimbTogether.Game.Interact
                                $"{l.Buttons.Count} start button(s), cabin zone '{(l.Zone != null ? l.Zone.name : "-")}' {Bounds(l).size}");
         }
 
-        public static void OnLevelForgotten(ushort level)
-        {
-            ushort key = NetId.LevelInstanceKey(level);
-            List<NetId> rm = null;
-            foreach (var id in _byId.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
-            if (rm == null) return;
-            foreach (var id in rm)
+        public static void OnLevelForgotten(ushort level) =>
+            LevelKeys.Forget(_byId, level, (_, l) =>
             {
-                var l = _byId[id];
-                _byId.Remove(id);
                 if (l.Mover != null) _byMover.Remove(l.Mover.GetInstanceID());
                 foreach (var b in l.Buttons) if (b != null) _byButton.Remove(b.GetInstanceID());
-            }
-        }
+            });
 
         private static void Scan(Component c, ref UT_PathMover mover, ref Animator anim)
         {

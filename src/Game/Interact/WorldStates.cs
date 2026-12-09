@@ -41,13 +41,8 @@ namespace ClimbTogether.Game.Interact
 
         public static void OnLevelForgotten(ushort level)
         {
-            ushort key = NetId.LevelInstanceKey(level);
-            List<(NetId, WorldStateKind)> rm = null;
-            foreach (var k in _known.Keys) if (k.id.LevelInstance == key) (rm ?? (rm = new List<(NetId, WorldStateKind)>())).Add(k);
-            if (rm != null) foreach (var k in rm) { _known.Remove(k); _changed.Remove(k); _dirty.Remove(k); _reconcile.Remove(k.Item1); }
-            rm = null;
-            foreach (var k in _pending.Keys) if (k.id.LevelInstance == key) (rm ?? (rm = new List<(NetId, WorldStateKind)>())).Add(k);
-            if (rm != null) foreach (var k in rm) _pending.Remove(k);
+            LevelKeys.Forget(_known, level, (k, _) => { _changed.Remove(k); _dirty.Remove(k); _reconcile.Remove(k.id); });
+            LevelKeys.Forget(_pending, level);
         }
 
         public static void Baseline(NetId id, WorldStateKind kind, int value)

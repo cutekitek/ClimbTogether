@@ -125,16 +125,7 @@ namespace ClimbTogether.Game.Interact
 
         internal static void OnLevelForgotten(ushort level)
         {
-            ushort key = NetId.LevelInstanceKey(level);
-            List<NetId> rm = null;
-            foreach (var id in _byId.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
-            if (rm != null)
-                foreach (var id in rm)
-                {
-                    var s = _byId[id];
-                    _byId.Remove(id);
-                    if (s.Source != null) _byInstance.Remove(s.Source.GetInstanceID());
-                }
+            LevelKeys.Forget(_byId, level, (_, s) => { if (s.Source != null) _byInstance.Remove(s.Source.GetInstanceID()); });
             List<int> stale = null;
             foreach (var kv in _guards) if (kv.Value.t == null || kv.Value.t.Door == null || Time.time > kv.Value.until) (stale ?? (stale = new List<int>())).Add(kv.Key);
             if (stale != null) foreach (var k in stale) if (!_held.ContainsKey(k)) _guards.Remove(k);

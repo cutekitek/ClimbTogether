@@ -159,19 +159,12 @@ namespace ClimbTogether.Game.Interact
         public static void OnLevelForgotten(ushort level)
         {
             ZoneRides.OnLevelForgotten(level);
-            ushort key = NetId.LevelInstanceKey(level);
-            var rm = new List<NetId>();
-            foreach (var id in _pending.Keys) if (id.LevelInstance == key) rm.Add(id);
-            foreach (var id in rm) _pending.Remove(id);
-            rm.Clear();
-            foreach (var id in _byId.Keys) if (id.LevelInstance == key) rm.Add(id);
-            foreach (var id in rm)
+            LevelKeys.Forget(_pending, level);
+            LevelKeys.Forget(_byId, level, (_, r) =>
             {
-                var r = _byId[id];
-                _byId.Remove(id);
                 foreach (var t in r.Timers) if (t != null) _byTimer.Remove(t.GetInstanceID());
                 foreach (var b in r.Buttons) if (b != null) _byButton.Remove(b.GetInstanceID());
-            }
+            });
         }
 
         private static void Volume(Ride r, Transform root)
