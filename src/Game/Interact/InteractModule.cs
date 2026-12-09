@@ -67,6 +67,11 @@ namespace ClimbTogether.Game.Interact
             Lifts.OnLevelForgotten(level);
             Bazaar.OnLevelForgotten(level);
             Ledger.ForgetLevel(level);
+            Machines.PruneHooked();
+            WorldFxSpawns.PruneMarked();
+            Levers.Prune();
+            Ropes.Prune();
+            Traps.Prune();
         }
 
         public override void Update()
@@ -91,6 +96,7 @@ namespace ClimbTogether.Game.Interact
         public override void OnSceneLoaded(string sceneName)
         {
             ResetServices();
+            Machines.PruneHooked();
             if (!Net.Active) return;
             foreach (var kv in LevelSpace.Levels)
             {
@@ -102,6 +108,10 @@ namespace ClimbTogether.Game.Interact
                     InteractReplay.OnLevelIndexed(kv.Key, kv.Value);
                     Hatches.OnLevelIndexed(kv.Key, kv.Value);
                     Lifts.OnLevelIndexed(kv.Key, kv.Value);
+                    Devices.OnLevelIndexed(kv.Key, kv.Value);
+                    Computers.OnLevelIndexed(kv.Key, kv.Value);
+                    Machines.OnLevelIndexed(kv.Key, kv.Value);
+                    Bazaar.OnLevelIndexed(kv.Key, kv.Value);
                 }
                 catch (Exception e) { CtLog.Error("[Interact] re-index after scene load", e); }
             }

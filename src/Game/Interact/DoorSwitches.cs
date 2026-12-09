@@ -135,6 +135,9 @@ namespace ClimbTogether.Game.Interact
                     _byId.Remove(id);
                     if (s.Source != null) _byInstance.Remove(s.Source.GetInstanceID());
                 }
+            List<int> stale = null;
+            foreach (var kv in _guards) if (kv.Value.t == null || kv.Value.t.Door == null || Time.time > kv.Value.until) (stale ?? (stale = new List<int>())).Add(kv.Key);
+            if (stale != null) foreach (var k in stale) if (!_held.ContainsKey(k)) _guards.Remove(k);
         }
 
         internal static void Reindex()

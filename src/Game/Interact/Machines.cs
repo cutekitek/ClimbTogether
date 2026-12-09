@@ -12,10 +12,12 @@ namespace ClimbTogether.Game.Interact
             AccessTools.FieldRefAccess<ENV_VendingMachine, UT_AudioClipHandler>("clipHandler");
         private static readonly System.Reflection.FieldInfo VendBlocked = AccessTools.Field(typeof(ENV_VendingMachine), "isBlocked");
 
-        private static readonly HashSet<int> _hooked = new HashSet<int>();
+        private static readonly HashSet<Component> _hooked = new HashSet<Component>();
         public static int Sent, Applied;
 
         public static void Init() => Net.On<MachineFx>(OnFx);
+
+        public static void PruneHooked() => _hooked.RemoveWhere(c => c == null);
 
         public static void OnLevelIndexed(ushort level, Transform root)
         {
@@ -27,7 +29,7 @@ namespace ClimbTogether.Game.Interact
 
         private static void HookRecycler(ENV_Recycler rc)
         {
-            if (rc == null || !_hooked.Add(rc.GetInstanceID())) return;
+            if (rc == null || !_hooked.Add(rc)) return;
             rc.recycleEvent?.AddListener(() => Send(rc, MachineFxKind.RecyclerRecycle, -1));
             rc.cashEvent?.AddListener(() => Send(rc, MachineFxKind.RecyclerCash, 0));
             if (rc.recycleEvents == null) return;
@@ -40,7 +42,7 @@ namespace ClimbTogether.Game.Interact
 
         private static void HookBarterer(ENV_Barterer b)
         {
-            if (b == null || !_hooked.Add(b.GetInstanceID())) return;
+            if (b == null || !_hooked.Add(b)) return;
             b.eventOnPurchaseSuccess?.AddListener(_ => Send(b, MachineFxKind.BarterSuccess, 0));
             b.eventOnPurchaseFailure?.AddListener(() => Send(b, MachineFxKind.BarterFailure, 0));
         }

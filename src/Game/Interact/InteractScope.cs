@@ -29,6 +29,14 @@ namespace ClimbTogether.Game.Interact
 
         public static int LastLevelForgetFrame = -100;
 
+        internal static void PruneDestroyed<TKey, TValue>(System.Collections.Generic.Dictionary<TKey, TValue> d) where TKey : UnityEngine.Object
+        {
+            if (d.Count == 0) return;
+            System.Collections.Generic.List<TKey> rm = null;
+            foreach (var k in d.Keys) if (k == null) (rm ?? (rm = new System.Collections.Generic.List<TKey>())).Add(k);
+            if (rm != null) foreach (var k in rm) d.Remove(k);
+        }
+
         public static bool TryGetId(Component c, out NetId id)
         {
             id = NetId.None;

@@ -161,6 +161,9 @@ namespace ClimbTogether.Game.Interact
             ZoneRides.OnLevelForgotten(level);
             ushort key = NetId.LevelInstanceKey(level);
             var rm = new List<NetId>();
+            foreach (var id in _pending.Keys) if (id.LevelInstance == key) rm.Add(id);
+            foreach (var id in rm) _pending.Remove(id);
+            rm.Clear();
             foreach (var id in _byId.Keys) if (id.LevelInstance == key) rm.Add(id);
             foreach (var id in rm)
             {

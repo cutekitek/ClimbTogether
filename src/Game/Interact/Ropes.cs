@@ -36,6 +36,7 @@ namespace ClimbTogether.Game.Interact
         }
 
         public static void Reset() { _mine.Clear(); _remote.Clear(); _holders.Clear(); }
+        internal static void Prune() => InteractScope.PruneDestroyed(_remote);
 
         public static void OnPeerLeft(byte peer)
         {

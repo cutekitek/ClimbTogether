@@ -20,6 +20,7 @@ namespace ClimbTogether.Game.Interact
         public static int Streamed, Settled;
 
         public static void Reset() { _remote.Clear(); _streams.Clear(); }
+        internal static void Prune() => InteractScope.PruneDestroyed(_remote);
 
         internal static void SetRemote(CL_HoldLever lv, float angle)
         {

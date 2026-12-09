@@ -19,6 +19,7 @@ namespace ClimbTogether.Game.Interact
         public static void Init() => Net.On<TrapEvent>(OnEvent);
 
         public static void Reset() { _display.Clear(); _holders.Clear(); }
+        internal static void Prune() => InteractScope.PruneDestroyed(_display);
 
         public static void OnPeerLeft(byte peer)
         {

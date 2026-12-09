@@ -83,7 +83,7 @@ namespace ClimbTogether.Game.Interact
         private const float AheadMargin = 25f;
 
         private static readonly List<Cluster> _clusters = new List<Cluster>();
-        private static readonly HashSet<int> _copyIds = new HashSet<int>();
+        private static readonly HashSet<GameObject> _copyIds = new HashSet<GameObject>();
         internal static List<Cluster> Clusters => _clusters;
         private static float _nextTick, _lastTick;
         public static int CopiesSpawned;
@@ -211,7 +211,11 @@ namespace ClimbTogether.Game.Interact
             cl.OriginalIds.Add(id);
         }
 
-        internal static void OnLevelForgotten(ushort level) => _clusters.RemoveAll(c => c.Level == level);
+        internal static void OnLevelForgotten(ushort level)
+        {
+            _clusters.RemoveAll(c => c.Level == level);
+            _copyIds.RemoveWhere(g => g == null);
+        }
 
 
         internal static bool TickHost()
@@ -278,7 +282,7 @@ namespace ClimbTogether.Game.Interact
                 c.Created++;
                 if (go == null) continue;
                 c.Copies.Add(go);
-                _copyIds.Add(go.GetInstanceID());
+                _copyIds.Add(go);
                 placed.Add(go.transform.position);
                 CopiesSpawned++;
                 sb.Append(stacked ? "stacked " : "beside ");
@@ -316,7 +320,7 @@ namespace ClimbTogether.Game.Interact
             float r = s.randomOffset + 2f;
             foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
-                if (io == null || _sptBefore.Contains(io.GetInstanceID()) || _copyIds.Contains(io.gameObject.GetInstanceID())) continue;
+                if (io == null || _sptBefore.Contains(io.GetInstanceID()) || _copyIds.Contains(io.gameObject)) continue;
                 if ((io.transform.position - at).sqrMagnitude > r * r || c.Originals.Contains(io)) continue;
                 c.Originals.Add(io);
                 c.OriginalIds.Add(NetId.None);
@@ -342,7 +346,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var io in UnityEngine.Object.FindObjectsByType<Item_Object>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (io?.itemData == null || !names.Contains(io.itemData.prefabName) || io.itemData.inventory != null) continue;
-                if (_copyIds.Contains(io.gameObject.GetInstanceID()) || (io.transform.position - at).sqrMagnitude > r * r) continue;
+                if (_copyIds.Contains(io.gameObject) || (io.transform.position - at).sqrMagnitude > r * r) continue;
                 if (StaticIds.TryGet(io.transform, out var sid) && sid.IsStatic) continue;
                 c.Originals.Add(io);
                 c.OriginalIds.Add(NetId.None);
@@ -381,7 +385,7 @@ namespace ClimbTogether.Game.Interact
         {
             foreach (var io in c.Spawner.GetComponentsInChildren<Item_Object>(true))
             {
-                if (io == null || _copyIds.Contains(io.gameObject.GetInstanceID())) continue;
+                if (io == null || _copyIds.Contains(io.gameObject)) continue;
                 int i = c.Originals.IndexOf(io);
                 var ni = io.GetComponent<NetItem>();
                 var id = ni != null && ni.IsRegistered ? ni.Id : NetId.None;

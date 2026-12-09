@@ -89,6 +89,8 @@ namespace ClimbTogether.Game.Interact
             _prefabs = null;
         }
 
+        internal static void PruneMarked() => _marked.RemoveWhere(g => g == null);
+
         internal static void EnterHostOnly() => _hostOnlyScope++;
         internal static void ExitHostOnly() { if (_hostOnlyScope > 0) _hostOnlyScope--; }
 
