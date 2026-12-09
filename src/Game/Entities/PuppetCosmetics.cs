@@ -14,11 +14,11 @@ namespace ClimbTogether.Game.Entities
 
         private static readonly FieldInfo ObjectsF = AccessTools.Field(typeof(DEN_BasicDenizen_Flier_Swarm), "swarmObjects");
         private static readonly Type ObjT = AccessTools.Inner(typeof(DEN_BasicDenizen_Flier_Swarm), "SwarmObject");
-        private static readonly FieldInfo LocalPosF = ObjT != null ? AccessTools.Field(ObjT, "localPosition") : null;
-        private static readonly FieldInfo HitboxF = ObjT != null ? AccessTools.Field(ObjT, "hitbox") : null;
-        private static readonly FieldInfo FollowF = ObjT != null ? AccessTools.Field(ObjT, "followAmount") : null;
-        private static readonly FieldInfo VelF = ObjT != null ? AccessTools.Field(ObjT, "velocity") : null;
-        private static readonly FieldInfo ExpandF = ObjT != null ? AccessTools.Field(ObjT, "expand") : null;
+        private static readonly AccessTools.FieldRef<object, Vector3> LocalPosF = PuppetCalls.Ref<Vector3>(ObjT, "localPosition");
+        private static readonly AccessTools.FieldRef<object, ENT_Hitbox> HitboxF = PuppetCalls.Ref<ENT_Hitbox>(ObjT, "hitbox");
+        private static readonly AccessTools.FieldRef<object, float> FollowF = PuppetCalls.Ref<float>(ObjT, "followAmount");
+        private static readonly AccessTools.FieldRef<object, Vector3> VelF = PuppetCalls.Ref<Vector3>(ObjT, "velocity");
+        private static readonly AccessTools.FieldRef<object, float> ExpandF = PuppetCalls.Ref<float>(ObjT, "expand");
         private static bool Ok => ObjectsF != null && LocalPosF != null && HitboxF != null && FollowF != null && VelF != null && ExpandF != null;
 
         private DEN_BasicDenizen_Flier_Swarm _swarm;
@@ -39,12 +39,14 @@ namespace ClimbTogether.Game.Entities
             for (int i = 0; i < list.Count; i++)
             {
                 object o = list[i];
-                if (o == null || !(HitboxF.GetValue(o) is ENT_Hitbox hb) || hb == null) continue;
+                if (o == null) continue;
+                var hb = HitboxF(o);
+                if (hb == null) continue;
                 var ht = hb.transform;
-                Vector3 local = (Vector3)LocalPosF.GetValue(o);
-                float follow = (float)FollowF.GetValue(o);
-                Vector3 vel = (Vector3)VelF.GetValue(o);
-                float expand = (float)ExpandF.GetValue(o);
+                Vector3 local = LocalPosF(o);
+                float follow = FollowF(o);
+                Vector3 vel = VelF(o);
+                float expand = ExpandF(o);
 
                 float tt = Time.time * _swarm.swarmNoiseFrequency + i * _swarm.swarmNoiseFrequencyOffset;
                 Vector3 noise = new Vector3(Mathf.PerlinNoise(tt + 10.026f, 0f) - 0.5f, Mathf.PerlinNoise(tt + 600f + 10.026f, 0f) - 0.5f,
@@ -58,9 +60,35 @@ namespace ClimbTogether.Game.Entities
                 if (close) forward = (tgtIsLocal && lp.cam != null ? lp.cam.transform.position : tgt.position) - ht.position;
                 if (rootVel.magnitude > 0.8f && forward != Vector3.zero)
                     ht.rotation = Quaternion.Lerp(ht.rotation, Quaternion.LookRotation(forward), dt * (i + 1) * 0.5f);
-                VelF.SetValue(o, vel);
-                ExpandF.SetValue(o, expand);
+                VelF(o) = vel;
+                ExpandF(o) = expand;
             }
+        }
+    }
+
+    internal static class PuppetCalls
+    {
+        internal static AccessTools.FieldRef<object, F> Ref<F>(Type t, string field)
+        {
+            if (t == null) return null;
+            try { return AccessTools.FieldRefAccess<F>(t, field); }
+            catch (Exception e) { CtLog.Warn($"[Entities] {t.Name}.{field}: {e.Message}"); return null; }
+        }
+
+        internal static Action<T> Instance<T>(string method)
+        {
+            var m = AccessTools.Method(typeof(T), method);
+            if (m == null) return null;
+            try { return (Action<T>)Delegate.CreateDelegate(typeof(Action<T>), m); }
+            catch { return t => m.Invoke(t, null); }
+        }
+
+        internal static Action<A> Static<A>(Type t, string method)
+        {
+            var m = AccessTools.Method(t, method);
+            if (m == null) return null;
+            try { return (Action<A>)Delegate.CreateDelegate(typeof(Action<A>), m); }
+            catch { return a => m.Invoke(null, new object[] { a }); }
         }
     }
 
@@ -131,10 +159,10 @@ namespace ClimbTogether.Game.Entities
     {
         private static readonly AccessTools.FieldRef<DEN_Face, float> HeadDistance = AccessTools.FieldRefAccess<DEN_Face, float>("headDistance");
         private static readonly AccessTools.FieldRef<DEN_Face, List<Transform>> Segments = AccessTools.FieldRefAccess<DEN_Face, List<Transform>>("segments");
-        private static readonly FieldInfo VelocityMultF = AccessTools.Field(typeof(DenizenMovement_SteeringVehicle), "velocityMult");
-        private static readonly MethodInfo UpdateSegmentsM = AccessTools.Method(typeof(DEN_Face), "UpdateSegments");
-        private static readonly MethodInfo AnimateSegmentsM = AccessTools.Method(typeof(DEN_Face), "AnimateSegments");
-        private static readonly MethodInfo SetScreenEffectM = AccessTools.Method(typeof(DEN_Face), "SetScreenEffect");
+        private static readonly AccessTools.FieldRef<object, float> VelocityMultF = PuppetCalls.Ref<float>(typeof(DenizenMovement_SteeringVehicle), "velocityMult");
+        private static readonly Action<DEN_Face> UpdateSegmentsM = PuppetCalls.Instance<DEN_Face>("UpdateSegments");
+        private static readonly Action<DEN_Face> AnimateSegmentsM = PuppetCalls.Instance<DEN_Face>("AnimateSegments");
+        private static readonly Action<float> SetScreenEffectM = PuppetCalls.Static<float>(typeof(DEN_Face), "SetScreenEffect");
 
         private DEN_Face _face;
         private bool _hasExtra, _repActive;
@@ -148,7 +176,7 @@ namespace ClimbTogether.Game.Entities
             w.WriteBool(f != null);
             if (f == null) return;
             float vm = 1f;
-            if (f.movementModule != null && VelocityMultF != null) { try { vm = (float)VelocityMultF.GetValue(f.movementModule); } catch { } }
+            if (f.movementModule is DenizenMovement_SteeringVehicle sv && VelocityMultF != null) vm = VelocityMultF(sv);
             w.WriteBool(f.active); w.WriteHalf(vm); w.WriteHalf(Mathf.Min(HeadDistance(f), 60000f));
         }
 
@@ -168,11 +196,11 @@ namespace ClimbTogether.Game.Entities
             f.active = _repActive;
             if (!_repActive) return;
             HeadDistance(f) = _repHeadDistance;
-            if (f.movementModule != null && VelocityMultF != null) { try { VelocityMultF.SetValue(f.movementModule, _repVelMult); } catch { } }
+            if (f.movementModule is DenizenMovement_SteeringVehicle sv && VelocityMultF != null) VelocityMultF(sv) = _repVelMult;
             var segs = Segments(f);
             if (segs == null) return;
-            UpdateSegmentsM?.Invoke(f, null);
-            AnimateSegmentsM?.Invoke(f, null);
+            UpdateSegmentsM?.Invoke(f);
+            AnimateSegmentsM?.Invoke(f);
 
             if (f.animator != null)
             {
@@ -188,7 +216,7 @@ namespace ClimbTogether.Game.Entities
             Vector3 p = lp.transform.position;
             float d = Vector3.Distance(f.transform.position, p) / 2f;
             for (int i = 0; i < segs.Count; i += 3) if (segs[i] != null) d = Mathf.Min(d, Vector3.Distance(segs[i].position, p));
-            if (d < f.screenEffectDistance) SetScreenEffectM.Invoke(null, new object[] { 1f - d / f.screenEffectDistance });
+            if (d < f.screenEffectDistance) SetScreenEffectM(1f - d / f.screenEffectDistance);
         }
     }
 }

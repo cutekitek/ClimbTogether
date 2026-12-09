@@ -159,9 +159,9 @@ namespace ClimbTogether.Game.Entities
     public class SegmentedNet : EntityNet
     {
         private static readonly AccessTools.FieldRef<DEN_Hunter, bool> Frozen = AccessTools.FieldRefAccess<DEN_Hunter, bool>("frozen");
-        private static readonly MethodInfo AnimateTendrils = AccessTools.Method(typeof(DEN_Hunter), "AnimateTendrils");
-        private static readonly MethodInfo AnimateMaterials = AccessTools.Method(typeof(DEN_Hunter), "AnimateMaterials");
-        private static readonly MethodInfo SetScreenEffect = AccessTools.Method(typeof(DEN_Hunter), "SetScreenEffect");
+        private static readonly Action<DEN_Hunter> AnimateTendrils = PuppetCalls.Instance<DEN_Hunter>("AnimateTendrils");
+        private static readonly Action<DEN_Hunter> AnimateMaterials = PuppetCalls.Instance<DEN_Hunter>("AnimateMaterials");
+        private static readonly Action<float> SetScreenEffect = PuppetCalls.Static<float>(typeof(DEN_Hunter), "SetScreenEffect");
 
         private DEN_Hunter _hunter;
         public override bool AlwaysRelevant => true;
@@ -178,13 +178,13 @@ namespace ClimbTogether.Game.Entities
         protected override void PuppetUpdate()
         {
             if (_hunter == null) return;
-            AnimateTendrils?.Invoke(_hunter, null);
-            AnimateMaterials?.Invoke(_hunter, null);
+            AnimateTendrils?.Invoke(_hunter);
+            AnimateMaterials?.Invoke(_hunter);
             var lp = ENT_Player.GetPlayer();
             if (lp != null && SetScreenEffect != null)
             {
                 float d = Vector3.Distance(lp.transform.position, _hunter.transform.position);
-                if (d < _hunter.screenEffectDistance) SetScreenEffect.Invoke(null, new object[] { 1f - d / _hunter.screenEffectDistance });
+                if (d < _hunter.screenEffectDistance) SetScreenEffect(1f - d / _hunter.screenEffectDistance);
             }
         }
     }
@@ -196,21 +196,11 @@ namespace ClimbTogether.Game.Entities
 
         private DEN_Hopper_Tick _tick;
         internal float PendingAttachUntil;
-        public byte AttachedPeer { get; private set; } = NetConst.InvalidPeer;
 
         public override float SendRateHz => 20f;
         protected override void OnBind() { _tick = Entity as DEN_Hopper_Tick; }
 
         public override bool CanTransferAuthority(byte requester) => false;
-
-        protected override void WriteExtra(BitWriter w)
-        {
-            byte peer = NetConst.InvalidPeer;
-            if (_tick != null && IsAttached(_tick)) peer = Net.LocalPeer;
-            w.WriteByte(peer);
-        }
-
-        protected override void ReadExtra(BitReader r, double time) { AttachedPeer = r.ReadByte(); }
 
         protected override void Update()
         {
