@@ -215,20 +215,25 @@ namespace ClimbTogether.Game.Entities
         {
             var info = new Damageable.DamageInfo
             {
-                amount = Mathf.Clamp(m.Amount, 0f, 500f),
+                amount = Finite(m.Amount) ? Mathf.Clamp(m.Amount, 0f, 500f) : 0f,
                 type = m.Type ?? "",
                 tags = new List<string>(m.Tags ?? new string[0]),
-                direction = m.Direction,
-                force = m.Force,
-                intensity = m.Intensity,
+                direction = Finite(m.Direction) ? m.Direction : Vector3.zero,
+                force = Finite(m.Force) ? m.Force : Vector3.zero,
+                intensity = Finite(m.Intensity) ? m.Intensity : 1f,
                 isLight = m.IsLight,
                 sourceEntity = source,
             };
-            if (LevelSpace.TryToWorld(m.Level, m.LocalPos, out var wp)) info.position = wp;
-            if (m.Fire > 0f || m.Wet > 0f || m.Shock > 0f)
-                info.hitEffects = new GameEntity.EntityEffects { fire = m.Fire, wet = m.Wet, shock = m.Shock };
+            if (Finite(m.LocalPos) && LevelSpace.TryToWorld(m.Level, m.LocalPos, out var wp)) info.position = wp;
+            float fire = Effect(m.Fire), wet = Effect(m.Wet), shock = Effect(m.Shock);
+            if (fire > 0f || wet > 0f || shock > 0f)
+                info.hitEffects = new GameEntity.EntityEffects { fire = fire, wet = wet, shock = shock };
             return info;
         }
+
+        private static bool Finite(float v) => Players.Finite.Ok(v);
+        private static bool Finite(Vector3 v) => Players.Finite.Ok(v);
+        private static float Effect(float v) => Finite(v) ? Mathf.Clamp(v, 0f, 60f) : 0f;
     }
 
     [NetMessage(MsgIds.EntitiesBase + 34, RateLimit = 240)]

@@ -104,6 +104,9 @@ namespace ClimbTogether.Game.Entities
         internal static void OnMessage(ProjectileMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
+            if (!Players.Finite.Ok(m.VelMult) || !Players.Finite.Ok(m.LocalPos)) return;
+            if (m.Kind == ProjectileMsg.KindInit && (!Players.Finite.Ok(m.LocalVelocity) || m.LocalVelocity.sqrMagnitude > 1e8f
+                || !Players.Finite.Ok(m.LocalRot.x) || !Players.Finite.Ok(m.LocalRot.y) || !Players.Finite.Ok(m.LocalRot.z) || !Players.Finite.Ok(m.LocalRot.w))) return;
             ulong key = Key(ctx.Sender, m.Seq);
             if (m.Kind != ProjectileMsg.KindInit)
             {
