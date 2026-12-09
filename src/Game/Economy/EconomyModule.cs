@@ -71,6 +71,7 @@ namespace ClimbTogether.Game.Economy
         public override void OnSceneLoaded(string sceneName)
         {
             _bankRun = -1; _bankedLocally = false;
+            PerkComputers.Reset();
             if (!Net.Active) return;
             if (Net.IsHost) { _lastSent = int.MinValue; _dirty = true; }
             else { _haveHost = false; _unacked.Clear(); }
