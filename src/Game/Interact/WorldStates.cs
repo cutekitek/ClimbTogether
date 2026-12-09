@@ -14,11 +14,12 @@ namespace ClimbTogether.Game.Interact
         internal static readonly AccessTools.FieldRef<ENV_Radio, ENV_RadioStation.RadioTrack> RadioTrack = AccessTools.FieldRefAccess<ENV_Radio, ENV_RadioStation.RadioTrack>("currentTrack");
         internal static readonly AccessTools.FieldRef<ENV_ItemPrinter, int> PrinterCrafts = AccessTools.FieldRefAccess<ENV_ItemPrinter, int>("curCrafts");
 
-        private static readonly LevelKeyed<(WorldStateKind kind, int value)> _known = new LevelKeyed<(WorldStateKind kind, int value)>();
-        private static readonly HashSet<NetId> _changed = new HashSet<NetId>();
-        private static readonly HashSet<NetId> _dirty = new HashSet<NetId>();
-        private static readonly PendingStates<(WorldStateKind kind, int value)> _pending = new PendingStates<(WorldStateKind kind, int value)>("WorldStates", ApplyReceived);
+        private static readonly Dictionary<(NetId id, WorldStateKind kind), int> _known = new Dictionary<(NetId, WorldStateKind), int>();
+        private static readonly HashSet<(NetId id, WorldStateKind kind)> _changed = new HashSet<(NetId, WorldStateKind)>();
+        private static readonly HashSet<(NetId id, WorldStateKind kind)> _dirty = new HashSet<(NetId, WorldStateKind)>();
+        private static readonly Dictionary<(NetId id, WorldStateKind kind), int> _pending = new Dictionary<(NetId, WorldStateKind), int>();
         private static readonly Dictionary<NetId, float> _reconcile = new Dictionary<NetId, float>();
+        private static readonly WorldStateKind[] AllKinds = (WorldStateKind[])Enum.GetValues(typeof(WorldStateKind));
 
         public static int Sent, Applied, Reconciled;
 
@@ -34,37 +35,43 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active || root == null) return;
             foreach (var e in root.GetComponentsInChildren<ENV_Electrifier>(true))
-                if (StaticIds.TryGet(e.transform, out var id) && !_known.Map.ContainsKey(id)) _known[id] = (WorldStateKind.Electrifier, e.active ? 1 : 0);
+                if (StaticIds.TryGet(e.transform, out var id) && !_known.ContainsKey((id, WorldStateKind.Electrifier))) _known[(id, WorldStateKind.Electrifier)] = e.active ? 1 : 0;
             ApplyPending();
         }
 
         public static void OnLevelForgotten(ushort level)
         {
-            _known.ForgetLevel(level, id => { _changed.Remove(id); _dirty.Remove(id); _reconcile.Remove(id); });
-            _pending.ForgetLevel(level);
+            ushort key = NetId.LevelInstanceKey(level);
+            List<(NetId, WorldStateKind)> rm = null;
+            foreach (var k in _known.Keys) if (k.id.LevelInstance == key) (rm ?? (rm = new List<(NetId, WorldStateKind)>())).Add(k);
+            if (rm != null) foreach (var k in rm) { _known.Remove(k); _changed.Remove(k); _dirty.Remove(k); _reconcile.Remove(k.Item1); }
+            rm = null;
+            foreach (var k in _pending.Keys) if (k.id.LevelInstance == key) (rm ?? (rm = new List<(NetId, WorldStateKind)>())).Add(k);
+            if (rm != null) foreach (var k in rm) _pending.Remove(k);
         }
 
         public static void Baseline(NetId id, WorldStateKind kind, int value)
         {
-            if (id.IsStatic && !_known.Map.ContainsKey(id)) _known[id] = (kind, value);
+            if (id.IsStatic && !_known.ContainsKey((id, kind))) _known[(id, kind)] = value;
         }
 
 
         public static void Record(Component c, WorldStateKind kind, int value)
         {
             if (!Net.IsHost || c == null || !StaticIds.TryGet(c.transform, out var id) || !id.IsStatic) return;
-            if (_known.TryGet(id, out var cur) && cur.kind == kind && cur.value == value) return;
-            _known[id] = (kind, value);
-            _changed.Add(id);
-            _dirty.Add(id);
+            var key = (id, kind);
+            if (_known.TryGetValue(key, out var cur) && cur == value) return;
+            _known[key] = value;
+            _changed.Add(key);
+            _dirty.Add(key);
         }
 
         internal static void TickHost()
         {
             if (!Net.IsHost || _dirty.Count == 0) return;
             var list = new List<WorldStateEntry>(_dirty.Count);
-            foreach (var id in _dirty)
-                if (_known.TryGet(id, out var s)) list.Add(new WorldStateEntry { Id = id, Kind = s.kind, Value = s.value });
+            foreach (var k in _dirty)
+                if (_known.TryGetValue(k, out var v)) list.Add(new WorldStateEntry { Id = k.id, Kind = k.kind, Value = v });
             _dirty.Clear();
             SendChunks(list, Target.Others);
         }
@@ -83,16 +90,16 @@ namespace ClimbTogether.Game.Interact
         {
             ushort key = NetId.LevelInstanceKey(level);
             var list = new List<WorldStateEntry>();
-            foreach (var id in _changed)
-                if (id.LevelInstance == key && _known.TryGet(id, out var s)) list.Add(new WorldStateEntry { Id = id, Kind = s.kind, Value = s.value });
+            foreach (var k in _changed)
+                if (k.id.LevelInstance == key && _known.TryGetValue(k, out var v)) list.Add(new WorldStateEntry { Id = k.id, Kind = k.kind, Value = v });
             if (list.Count > 0) SendChunks(list, Target.ToPeer(peer));
         }
 
         internal static void WriteAll(BitWriter w)
         {
             var list = new List<WorldStateEntry>();
-            foreach (var id in _changed)
-                if (_known.TryGet(id, out var s)) list.Add(new WorldStateEntry { Id = id, Kind = s.kind, Value = s.value });
+            foreach (var k in _changed)
+                if (_known.TryGetValue(k, out var v)) list.Add(new WorldStateEntry { Id = k.id, Kind = k.kind, Value = v });
             int chunks = (list.Count + WorldStateBatch.MaxEntries - 1) / WorldStateBatch.MaxEntries;
             w.WriteVarUInt((uint)chunks);
             for (int i = 0; i < chunks; i++)
@@ -111,7 +118,7 @@ namespace ClimbTogether.Game.Interact
                 var b = default(WorldStateBatch);
                 b.Read(r);
                 if (r.Overflow || b.Entries == null) return;
-                foreach (var e in b.Entries) _pending.Add(e.Id, (e.Kind, e.Value));
+                foreach (var e in b.Entries) _pending[(e.Id, e.Kind)] = e.Value;
             }
             ApplyPending();
         }
@@ -120,34 +127,43 @@ namespace ClimbTogether.Game.Interact
         private static void OnBatch(WorldStateBatch m, MessageContext ctx)
         {
             if (!ctx.FromHost || Net.IsHost || m.Entries == null) return;
-            foreach (var e in m.Entries) _pending.Add(e.Id, (e.Kind, e.Value));
+            foreach (var e in m.Entries) _pending[(e.Id, e.Kind)] = e.Value;
             ApplyPending();
         }
 
         private static void ApplyPending()
         {
-            if (!Net.IsHost) _pending.ApplyResolvable();
+            if (Net.IsHost || _pending.Count == 0) return;
+            List<(NetId, WorldStateKind)> done = null;
+            foreach (var kv in _pending)
+            {
+                if (!StaticIds.TryResolve(kv.Key.id, out var t) || t == null) continue;
+                try { ApplyReceived(kv.Key, kv.Value, t); }
+                catch (Exception e) { CtLog.Warn($"[WorldStates] apply {kv.Key.id}: {e.Message}"); }
+                (done ?? (done = new List<(NetId, WorldStateKind)>())).Add(kv.Key);
+            }
+            if (done != null) foreach (var k in done) _pending.Remove(k);
         }
 
-        private static void ApplyReceived(NetId id, (WorldStateKind kind, int value) s, Transform t)
+        private static void ApplyReceived((NetId id, WorldStateKind kind) key, int value, Transform t)
         {
-            _known[id] = s;
-            _reconcile.Remove(id);
-            if (Apply(t, s.kind, s.value)) Applied++;
+            _known[key] = value;
+            _reconcile.Remove(key.id);
+            if (Apply(t, key.kind, value)) Applied++;
         }
 
         internal static int Reassert(ICollection<ushort> levelKeys, float again)
         {
             if (Net.IsHost || levelKeys == null || levelKeys.Count == 0) return 0;
             int n = 0;
-            foreach (var kv in _known.Map)
+            foreach (var kv in _known)
             {
-                var k = kv.Value.kind;
-                if ((k != WorldStateKind.Door && k != WorldStateKind.Hatch && k != WorldStateKind.Electrifier) || !levelKeys.Contains(kv.Key.LevelInstance)) continue;
-                if (!StaticIds.TryResolve(kv.Key, out var t) || t == null) continue;
-                try { if (Apply(t, k, kv.Value.value)) { n++; Reconciled++; } }
+                var k = kv.Key.kind;
+                if ((k != WorldStateKind.Door && k != WorldStateKind.Hatch && k != WorldStateKind.Electrifier) || !levelKeys.Contains(kv.Key.id.LevelInstance)) continue;
+                if (!StaticIds.TryResolve(kv.Key.id, out var t) || t == null) continue;
+                try { if (Apply(t, k, kv.Value)) { n++; Reconciled++; } }
                 catch (Exception e) { CtLog.Warn("[WorldStates] reassert: " + e.Message); }
-                if (again > 0f) _reconcile[kv.Key] = Time.time + again;
+                if (again > 0f) _reconcile[kv.Key.id] = Time.time + again;
             }
             return n;
         }
@@ -167,9 +183,13 @@ namespace ClimbTogether.Game.Interact
             foreach (var id in due)
             {
                 _reconcile.Remove(id);
-                if (!_known.TryGet(id, out var s) || !StaticIds.TryResolve(id, out var t) || t == null) continue;
-                try { if (Apply(t, s.kind, s.value)) Reconciled++; }
-                catch (Exception e) { CtLog.Warn("[WorldStates] reconcile: " + e.Message); }
+                if (!StaticIds.TryResolve(id, out var t) || t == null) continue;
+                foreach (var kind in AllKinds)
+                {
+                    if (!_known.TryGetValue((id, kind), out var v)) continue;
+                    try { if (Apply(t, kind, v)) Reconciled++; }
+                    catch (Exception e) { CtLog.Warn("[WorldStates] reconcile: " + e.Message); }
+                }
             }
         }
 

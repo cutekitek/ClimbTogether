@@ -12,7 +12,7 @@ namespace ClimbTogether.Game.Interact
         public const float PollInterval = 0.5f;
 
         internal static readonly Dictionary<NetId, int> Presses = new Dictionary<NetId, int>();
-        private static readonly Dictionary<NetId, (WorldStateKind kind, int value, float due)> _queue = new Dictionary<NetId, (WorldStateKind, int, float)>();
+        private static readonly Dictionary<(NetId id, WorldStateKind kind), (int value, float due)> _queue = new Dictionary<(NetId, WorldStateKind), (int, float)>();
         private static readonly Dictionary<NetId, CL_HoldButton> _holds = new Dictionary<NetId, CL_HoldButton>();
         private static float _nextPoll;
         private static readonly List<(NetId id, string what, Action run, float since, uint run_)> _deferred = new List<(NetId, string, Action, float, uint)>();
@@ -105,7 +105,9 @@ namespace ClimbTogether.Game.Interact
         {
             ushort key = NetId.LevelInstanceKey(level);
             Prune(Presses, key);
-            Prune(_queue, key);
+            List<(NetId, WorldStateKind)> rmq = null;
+            foreach (var k in _queue.Keys) if (k.id.LevelInstance == key) (rmq ?? (rmq = new List<(NetId, WorldStateKind)>())).Add(k);
+            if (rmq != null) foreach (var k in rmq) _queue.Remove(k);
             Prune(_holds, key);
             _indexedAt.Remove(key);
             _deferred.RemoveAll(d => d.id.LevelInstance == key);
@@ -137,8 +139,8 @@ namespace ClimbTogether.Game.Interact
         {
             if (Net.IsHost || t == null || !StaticIds.TryGet(t, out var id)) return false;
             float due = Time.time + ApplyDelay;
-            if (_queue.TryGetValue(id, out var cur)) due = Mathf.Min(due, cur.due);
-            _queue[id] = (kind, value, due);
+            if (_queue.TryGetValue((id, kind), out var cur)) due = Mathf.Min(due, cur.due);
+            _queue[(id, kind)] = (value, due);
             if (kind == WorldStateKind.ZoneFires) CtLog.Info($"[Doors] host ran zone {t.name} ({id}) chains {value & 0xFFF}+{(value >> 12) & 0xFFF}x: checking in {ApplyDelay:0} s");
             return true;
         }
@@ -152,13 +154,13 @@ namespace ClimbTogether.Game.Interact
             if (_queue.Count == 0) return;
             List<(NetId id, WorldStateKind kind, int value)> due = null;
             foreach (var kv in _queue)
-                if (now >= kv.Value.due && !HasDeferred(kv.Key.LevelInstance)) (due ?? (due = new List<(NetId, WorldStateKind, int)>())).Add((kv.Key, kv.Value.kind, kv.Value.value));
+                if (now >= kv.Value.due && !HasDeferred(kv.Key.id.LevelInstance)) (due ?? (due = new List<(NetId, WorldStateKind, int)>())).Add((kv.Key.id, kv.Key.kind, kv.Value.value));
             if (due == null) return;
             due.Sort((a, b) => Order(a.kind).CompareTo(Order(b.kind)));
             HashSet<ushort> touched = null;
             foreach (var e in due)
             {
-                _queue.Remove(e.id);
+                _queue.Remove((e.id, e.kind));
                 if (!StaticIds.TryResolve(e.id, out var t) || t == null) continue;
                 try
                 {
