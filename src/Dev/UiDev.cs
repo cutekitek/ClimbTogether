@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using DarkMachine.UI;
@@ -80,6 +81,17 @@ namespace ClimbTogether.Dev
             if (tg != null && tg.tabs != null) foreach (var tab in tg.tabs) if (tab != null) sb.Append($" tab:{tab.name}->{(tab.tabObject != null ? tab.tabObject.name : "-")}");
             if (depth >= max) return;
             for (int i = 0; i < t.childCount; i++) Tree(sb, t.GetChild(i), depth + 1, max);
+        }
+
+        internal static Button ButtonLabeled(IEnumerable<Button> buttons, string label)
+        {
+            foreach (var b in buttons)
+            {
+                if (b == null || !b.gameObject.activeInHierarchy) continue;
+                var t = b.GetComponentInChildren<TMP_Text>(true);
+                if (t != null && string.Equals((t.text ?? "").Trim(), label, System.StringComparison.OrdinalIgnoreCase)) return b;
+            }
+            return null;
         }
     }
 }

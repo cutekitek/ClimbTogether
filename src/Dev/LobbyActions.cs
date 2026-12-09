@@ -72,8 +72,8 @@ namespace ClimbTogether.UI.Lobby
             if (target.Equals("play", StringComparison.OrdinalIgnoreCase)) rt = picker.playButton != null ? picker.playButton.transform as RectTransform : null;
             else if (target.Equals("back", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var b in GmScreen.CurrentPanel().newGameSettingsPanel.GetComponentsInChildren<UnityEngine.UI.Button>(true))
-                    if (b.gameObject.activeInHierarchy && b.GetComponentInChildren<TMPro.TMP_Text>(true) is TMPro.TMP_Text tx && tx.text.Trim().Equals("BACK", StringComparison.OrdinalIgnoreCase)) { rt = b.transform as RectTransform; break; }
+                var back = Dev.UiDev.ButtonLabeled(GmScreen.CurrentPanel().newGameSettingsPanel.GetComponentsInChildren<UnityEngine.UI.Button>(true), "BACK");
+                if (back != null) rt = back.transform as RectTransform;
             }
             else if (target.StartsWith("trinket ", StringComparison.OrdinalIgnoreCase))
             {

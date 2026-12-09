@@ -200,15 +200,7 @@ namespace ClimbTogether.UI.Voice
             return sb.ToString();
         }
 
-        internal static Button FindButtonByLabel(string label)
-        {
-            foreach (var b in UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None))
-            {
-                if (b == null || !b.gameObject.activeInHierarchy) continue;
-                var t = b.GetComponentInChildren<TMP_Text>(true);
-                if (t != null && string.Equals((t.text ?? "").Trim(), label, StringComparison.OrdinalIgnoreCase)) return b;
-            }
-            return null;
-        }
+        internal static Button FindButtonByLabel(string label) =>
+            Dev.UiDev.ButtonLabeled(UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None), label);
     }
 }
