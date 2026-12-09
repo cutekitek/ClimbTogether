@@ -68,7 +68,7 @@ namespace ClimbTogether.Game.Interact
         public static bool InRange(byte peer, Vector3 pos, float max)
         {
             var pp = PlayerPos(peer);
-            if (!pp.HasValue) return peer == Net.LocalPeer;
+            if (!pp.HasValue) return true;
             return (pp.Value - pos).sqrMagnitude <= max * max;
         }
 
