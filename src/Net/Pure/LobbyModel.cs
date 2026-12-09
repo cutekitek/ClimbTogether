@@ -64,7 +64,7 @@ namespace ClimbTogether.Networking
             s.Settings = ReadList(r);
             s.HostOnly = ReadList(r);
             uint n = r.ReadVarUInt();
-            if (n > MaxMembers) n = 0;
+            if (n > MaxMembers) { r.MarkOverflow(); n = 0; }
             for (uint i = 0; i < n && !r.Overflow; i++)
                 s.Members.Add(new LobbyMember { Peer = r.ReadByte(), Ready = r.ReadBool(), InScreen = r.ReadBool(), Mult = r.ReadHalf() });
             return s;
@@ -81,7 +81,7 @@ namespace ClimbTogether.Networking
         {
             uint n = r.ReadVarUInt();
             var list = new List<string>();
-            if (n > MaxList) return list;
+            if (n > MaxList) { r.MarkOverflow(); return list; }
             for (uint i = 0; i < n && !r.Overflow; i++) list.Add(r.ReadString(MaxName));
             return list;
         }

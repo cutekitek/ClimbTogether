@@ -29,7 +29,7 @@ namespace ClimbTogether.Networking
         public void Read(BitReader r) { Latest = r.ReadUShort(); Mask = r.ReadUInt(); }
     }
 
-    [NetMessage(MsgIds.ReplBase + 2)]
+    [NetMessage(MsgIds.ReplBase + 2, RateLimit = 600)]
     internal struct ReplReliableState : INetMessage
     {
         public NetId Id; public ushort Epoch; public double Time; public byte[] Data;
@@ -61,7 +61,7 @@ namespace ClimbTogether.Networking
         public void Read(BitReader r) { Id = NetId.Read(r); Epoch = (ushort)r.ReadVarUInt(); Time = r.ReadDouble(); FinalState = r.ReadBlob(ReplLimits.MaxStateBytes); }
     }
 
-    [NetMessage(MsgIds.ReplBase + 6)]
+    [NetMessage(MsgIds.ReplBase + 6, RateLimit = 120)]
     internal struct ReplSpawn : INetMessage
     {
         public NetId Id; public ushort Kind; public ushort Level; public Vector3 LocalPos; public Quaternion Rot;
@@ -79,7 +79,7 @@ namespace ClimbTogether.Networking
         public SpawnInfo Info => new SpawnInfo { Id = Id, Kind = Kind, Level = Level, LocalPosition = LocalPos, Rotation = Rot, Authority = Authority };
     }
 
-    [NetMessage(MsgIds.ReplBase + 7)]
+    [NetMessage(MsgIds.ReplBase + 7, RateLimit = 120)]
     internal struct ReplDespawn : INetMessage
     {
         public NetId Id;
@@ -132,7 +132,7 @@ namespace ClimbTogether.Networking
         public void Read(BitReader r)
         {
             uint n = r.ReadVarUInt();
-            if (n > ReplLimits.MaxNeedStateIds) { Ids = System.Array.Empty<NetId>(); return; }
+            if (n > ReplLimits.MaxNeedStateIds) { r.MarkOverflow(); Ids = System.Array.Empty<NetId>(); return; }
             Ids = new NetId[n];
             for (int i = 0; i < n; i++) Ids[i] = NetId.Read(r);
         }

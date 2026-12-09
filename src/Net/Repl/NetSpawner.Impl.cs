@@ -27,8 +27,6 @@ namespace ClimbTogether.Networking
         public static int LiveCount => _live.Count;
         public static int QueuedCount => _queue.Count;
 
-        public static byte CurrentRequester { get; private set; } = NetConst.InvalidPeer;
-
         internal static void InitHandlers()
         {
             Net.On<ReplSpawn>(OnSpawnMsg);
@@ -106,8 +104,7 @@ namespace ClimbTogether.Networking
                 if (!m.Id.IsDynamic || m.Id.DynamicOwner != ctx.Sender) { CtLog.Warn($"Spawn {m.Id} from peer {ctx.Sender} rejected: id not owned by sender"); return; }
                 if (m.Authority != NetConst.HostPeer && m.Authority != ctx.Sender) m.Authority = NetConst.HostPeer;
                 m.Epoch = 0;
-                Materialize(m);
-                Replicator.SendToClients(in m, ctx.Sender, Delivery.Reliable);
+                if (Materialize(m)) Replicator.SendToClients(in m, ctx.Sender, Delivery.Reliable);
             }
             else
             {
@@ -149,10 +146,7 @@ namespace ClimbTogether.Networking
             var id = Replicator.AllocateDynamicId();
             Replicator.NoteDynamicId(id);
             var info = new SpawnInfo { Id = id, Kind = kind, Level = level, LocalPosition = localPos, Rotation = rot, Authority = NetConst.HostPeer };
-            GameObject go;
-            CurrentRequester = requester;
-            try { go = RunFactory(f, info, extra); }
-            finally { CurrentRequester = NetConst.InvalidPeer; }
+            var go = RunFactory(f, info, extra);
             if (go == null) { CtLog.Debug($"RequestSpawn kind {kind} from {requester} refused by factory"); return NetId.None; }
             var no = FindNetObject(go);
             if (no != null && !no.IsRegistered) Replicator.Register(no, id, NetConst.HostPeer);
@@ -162,14 +156,14 @@ namespace ClimbTogether.Networking
             return id;
         }
 
-        private static void Materialize(in ReplSpawn m)
+        private static bool Materialize(in ReplSpawn m)
         {
-            if (m.Level != LevelSpace.NoLevel && !LevelSpace.TryGetLevel(m.Level, out _)) { Enqueue(m); return; }
-            if (!TryGetFactory(m.Kind, out var f)) { CtLog.Warn($"Spawn {m.Id}: no factory for kind {m.Kind}"); return; }
+            if (m.Level != LevelSpace.NoLevel && !LevelSpace.TryGetLevel(m.Level, out _)) { Enqueue(m); return true; }
+            if (!TryGetFactory(m.Kind, out var f)) { CtLog.Warn($"Spawn {m.Id}: no factory for kind {m.Kind}"); return false; }
             Replicator.ApplyAuthorityRecord(m.Id, m.Authority, m.Epoch, force: false);
             var info = m.Info;
             var go = RunFactory(f, info, m.Extra);
-            if (go == null) { CtLog.Warn($"Spawn {m.Id} kind {m.Kind} refused by factory"); return; }
+            if (go == null) { CtLog.Warn($"Spawn {m.Id} kind {m.Kind} refused by factory"); return false; }
             var no = FindNetObject(go);
             if (no != null)
             {
@@ -178,6 +172,7 @@ namespace ClimbTogether.Networking
             }
             _live[m.Id] = new Live { Info = info, Extra = m.Extra ?? Array.Empty<byte>(), Instance = go, Obj = no };
             CtLog.Debug($"Spawn {m.Id} kind {m.Kind}: {go.name} (level {m.Level}, auth {m.Authority}, active {go.activeInHierarchy})");
+            return true;
         }
 
         private static GameObject RunFactory(SpawnFactory f, SpawnInfo info, byte[] extra)
