@@ -85,11 +85,15 @@ foreach ($f in $csFiles) {
         if (-not $ranges.ContainsKey($base)) { Add-Failure 'message-ids' "$($f.Rel) uses unknown range $base"; continue }
         if ($base -ne $owner) { Add-Failure 'message-ids' "$($f.Rel) uses $base + $n but its folder owns $(if ($owner) { $owner } else { 'no range' })" }
         if ($n -ge $ranges[$base]) { Add-Failure 'message-ids' "$($f.Rel) uses $base + $n past the end of the range (size $($ranges[$base]))" }
-        $key = "$base+$n"
-        if ($code -match ('\[NetMessage\(MsgIds\.' + $base + '\s*\+\s*' + $n + '\b') -or $f.Rel -match '^src/Net/Session/') {
-            if ($messageIds.ContainsKey($key) -and $messageIds[$key] -ne $f.Rel) { Add-Failure 'message-ids' "$key is used by $($messageIds[$key]) and $($f.Rel)" }
-            $messageIds[$key] = $f.Rel
+    }
+    $idPattern = if ($f.Rel -match '^src/Net/Session/') { 'MsgIds\.(\w+Base)\s*\+\s*(\d+)' } else { '\[NetMessage\(MsgIds\.(\w+Base)\s*\+\s*(\d+)\b' }
+    foreach ($m in [regex]::Matches($code, $idPattern)) {
+        $key = "$($m.Groups[1].Value)+$([int]$m.Groups[2].Value)"
+        if ($messageIds.ContainsKey($key)) {
+            if ($messageIds[$key] -eq $f.Rel) { Add-Failure 'message-ids' "$key is declared twice in $($f.Rel)" }
+            else { Add-Failure 'message-ids' "$key is used by $($messageIds[$key]) and $($f.Rel)" }
         }
+        $messageIds[$key] = $f.Rel
     }
     if ($code -match '\[NetMessage\((?!MsgIds\.\w+Base\s*\+\s*\d+\s*[,)])(?!CoreIds\.)') { Add-Failure 'message-ids' "$($f.Rel) declares a message id that is not MsgIds.<Range>Base + n" }
 }
