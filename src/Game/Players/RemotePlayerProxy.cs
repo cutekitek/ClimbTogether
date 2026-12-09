@@ -16,6 +16,8 @@ namespace ClimbTogether.Game.Players
         private Vector3 _pendingTongue;
         private int _maxVelSendsThisFrame;
         private int _ownHitFrame = -1;
+        private float _nextForceSend;
+        private const float ForceSendInterval = 1f / 60f;
 
         public static RemotePlayerProxy Create(byte owner, string name)
         {
@@ -106,6 +108,9 @@ namespace ClimbTogether.Game.Players
 
         private void LateUpdate()
         {
+            _maxVelSendsThisFrame = 0;
+            if (Time.unscaledTime < _nextForceSend) return;
+            if (_pendingForce != Vector3.zero || _pendingTongue != Vector3.zero) _nextForceSend = Time.unscaledTime + ForceSendInterval;
             if (_pendingForce != Vector3.zero)
             {
                 if (MayForward()) Forward(new ProxyForceMsg { Kind = ProxyForceKind.AddForce, Force = _pendingForce, Source = _pendingForceSource ?? "" });
@@ -116,7 +121,6 @@ namespace ClimbTogether.Game.Players
                 if (MayForward()) Forward(new ProxyForceMsg { Kind = ProxyForceKind.TonguePull, Force = _pendingTongue, Source = "" });
                 _pendingTongue = Vector3.zero;
             }
-            _maxVelSendsThisFrame = 0;
         }
 
         public override float GetVisibility() => sightVisibility * Mathf.Clamp01(ReplicatedVisibility);
