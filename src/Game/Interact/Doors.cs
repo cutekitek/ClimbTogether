@@ -77,7 +77,7 @@ namespace ClimbTogether.Game.Interact
             int n = 0;
             foreach (var tz in root.GetComponentsInChildren<UT_TriggerZone>(true))
             {
-                if (tz == null || !TargetsPlayers(tz.entityTags) || !StaticIds.TryGet(tz.transform, out var id) || !id.IsStatic) continue;
+                if (tz == null || !ZoneRelay.TargetsPlayers(tz.entityTags) || !StaticIds.TryGet(tz.transform, out var id) || !id.IsStatic) continue;
                 if (ZoneRides.Classify(tz, out _, out _, out _)) continue;
                 bool enter = ClosesDoor(tz.onEnter), exit = ClosesDoor(tz.onExit);
                 if (!enter && !exit) continue;
@@ -115,13 +115,6 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        private static bool TargetsPlayers(string[] tags)
-        {
-            if (tags == null) return false;
-            foreach (var t in tags) if (t == "Player") return true;
-            return false;
-        }
-
 
         internal static bool ClosesDoor(UnityEventBase ev) => CloserRules.Closes(ev, LegacyScan ? CloserRules.Rules.Legacy : CloserRules.Rules.Current);
 
@@ -129,7 +122,7 @@ namespace ClimbTogether.Game.Interact
         {
             switch (c)
             {
-                case UT_TriggerZone tz when TargetsPlayers(tz.entityTags) && !ZoneRides.Classify(tz, out _, out _, out _):
+                case UT_TriggerZone tz when ZoneRelay.TargetsPlayers(tz.entityTags) && !ZoneRides.Classify(tz, out _, out _, out _):
                     if (field == "onEnter" && ClosesDoor(tz.onEnter)) return "zone: fires once every living player entered";
                     if (field == "onExit" && ClosesDoor(tz.onExit)) return "zone exit: fires once no living player is inside";
                     return null;

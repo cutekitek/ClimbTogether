@@ -62,17 +62,10 @@ namespace ClimbTogether.Game.Interact
         }
 
 
-        private static bool TargetsPlayers(string[] tags)
-        {
-            if (tags == null) return false;
-            foreach (var t in tags) if (t == "Player") return true;
-            return false;
-        }
-
         internal static bool Classify(UT_TriggerZone tz, out Rule rule, out UT_Door door, out Animator anim)
         {
             rule = Rule.Aboard; door = null; anim = null;
-            if (tz == null || !tz.runOnce || !TargetsPlayers(tz.entityTags) || tz.onEnter == null) return false;
+            if (tz == null || !tz.runOnce || !ZoneRelay.TargetsPlayers(tz.entityTags) || tz.onEnter == null) return false;
             for (int i = 0; i < tz.onEnter.GetPersistentEventCount(); i++)
             {
                 var target = tz.onEnter.GetPersistentTarget(i);
