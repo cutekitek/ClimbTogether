@@ -177,10 +177,6 @@ namespace ClimbTogether.Game.Economy
             return MassControl.BuffFor(local, key);
         }
 
-        public static string Summary() => _team.Count.ToString();
-
-        public static void OnState(string effects) { }
-
         public static string MassProbe()
         {
             var f = DEN_DeathFloor.instance;

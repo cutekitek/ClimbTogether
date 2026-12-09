@@ -43,9 +43,9 @@ namespace ClimbTogether.Game.Economy
             var m = new EconomyStateMsg
             {
                 Multiplier = RoachIncome.Multiplier, Players = (byte)Mathf.Clamp(Net.PlayerCount, 0, 255),
-                RespawnEnabled = RespawnComputer.Enabled, RespawnCost = (ushort)RespawnComputer.Cost, Effects = SharedPerkEffects.Summary(),
+                RespawnEnabled = RespawnComputer.Enabled, RespawnCost = (ushort)RespawnComputer.Cost,
             };
-            string sig = $"{m.Multiplier}|{m.Players}|{m.RespawnEnabled}|{m.RespawnCost}|{m.Effects}";
+            string sig = $"{m.Multiplier}|{m.Players}|{m.RespawnEnabled}|{m.RespawnCost}";
             if (sig == _lastSig) return;
             _lastSig = sig;
             Net.Send(in m, Target.Others, Delivery.Reliable);
@@ -56,7 +56,6 @@ namespace ClimbTogether.Game.Economy
             if (!ctx.FromHost || Net.IsHost) return;
             RoachIncome.OnState(m);
             RespawnComputer.OnState(m.RespawnEnabled, m.RespawnCost);
-            SharedPerkEffects.OnState(m.Effects);
         }
     }
 

@@ -9,16 +9,14 @@ namespace ClimbTogether.Game.Economy
     [NetMessage(MsgIds.EconomyBase + 8, HostOnly = true, RateLimit = 10)]
     public struct EconomyStateMsg : INetMessage
     {
-        public float Multiplier; public byte Players; public bool RespawnEnabled; public ushort RespawnCost; public string Effects;
+        public float Multiplier; public byte Players; public bool RespawnEnabled; public ushort RespawnCost;
         public void Write(BitWriter w)
         {
             w.WriteFloat(Multiplier); w.WriteByte(Players); w.WriteBool(RespawnEnabled); w.WriteVarUInt(RespawnCost);
-            w.WriteString(Effects ?? "", 200);
         }
         public void Read(BitReader r)
         {
             Multiplier = r.ReadFloat(); Players = r.ReadByte(); RespawnEnabled = r.ReadBool(); RespawnCost = (ushort)r.ReadVarUInt();
-            Effects = r.ReadString(200);
         }
     }
 
