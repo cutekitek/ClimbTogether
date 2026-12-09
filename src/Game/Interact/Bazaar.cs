@@ -77,10 +77,21 @@ namespace ClimbTogether.Game.Interact
         {
             if (_hostStock.Count == 0) return;
             var list = LiveEntries(NetId.LevelInstanceKey(level));
-            if (list.Count > 0) Net.Send(new BazaarStock { Entries = list.ToArray() }, Target.ToPeer(peer));
+            for (int i = 0; i < list.Count; i += BazaarStock.MaxEntries)
+                Net.Send(new BazaarStock { Entries = list.GetRange(i, Math.Min(BazaarStock.MaxEntries, list.Count - i)).ToArray() }, Target.ToPeer(peer));
         }
 
-        internal static void WriteAll(BitWriter w) => new BazaarStock { Entries = LiveEntries(null).ToArray() }.Write(w);
+        internal static void WriteAll(BitWriter w)
+        {
+            var list = LiveEntries(null);
+            int chunks = (list.Count + BazaarStock.MaxEntries - 1) / BazaarStock.MaxEntries;
+            w.WriteVarUInt((uint)chunks);
+            for (int i = 0; i < chunks; i++)
+            {
+                int start = i * BazaarStock.MaxEntries;
+                new BazaarStock { Entries = list.GetRange(start, Math.Min(BazaarStock.MaxEntries, list.Count - start)).ToArray() }.Write(w);
+            }
+        }
 
 
         private static void OnStock(BazaarStock m, MessageContext ctx)
@@ -92,10 +103,15 @@ namespace ClimbTogether.Game.Interact
 
         internal static void ReadAll(BitReader r)
         {
-            var m = default(BazaarStock);
-            m.Read(r);
-            if (r.Overflow || m.Entries == null) return;
-            foreach (var e in m.Entries) _pending.Add(e.Slot, e);
+            uint chunks = r.ReadVarUInt();
+            if (chunks > 256) { r.MarkOverflow(); return; }
+            for (uint i = 0; i < chunks && !r.Overflow; i++)
+            {
+                var m = default(BazaarStock);
+                m.Read(r);
+                if (r.Overflow || m.Entries == null) return;
+                foreach (var e in m.Entries) _pending.Add(e.Slot, e);
+            }
             ApplyPending();
         }
 

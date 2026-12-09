@@ -79,7 +79,7 @@ namespace ClimbTogether.Game.World
             c.LockerItems = ReadStrings(r);
             c.Progression = ReadStrings(r);
             uint n = r.ReadVarUInt();
-            if (n > 256) n = 0;
+            if (n > 256) { r.MarkOverflow(); n = 0; }
             for (uint i = 0; i < n && !r.Overflow; i++) c.PresessionFlags.Add((r.ReadString(128), r.ReadBool(), r.ReadString(512)));
             return c;
         }
@@ -95,7 +95,7 @@ namespace ClimbTogether.Game.World
         {
             uint n = r.ReadVarUInt();
             var list = new List<string>();
-            if (n > 1024) return list;
+            if (n > 1024) { r.MarkOverflow(); return list; }
             for (uint i = 0; i < n && !r.Overflow; i++) list.Add(r.ReadString(128));
             return list;
         }

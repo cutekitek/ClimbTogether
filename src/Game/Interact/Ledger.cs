@@ -12,6 +12,7 @@ namespace ClimbTogether.Game.Interact
         private static readonly LevelKeyed<LedgerKind> _entries = new LevelKeyed<LedgerKind>();
         private static readonly PendingStates<LedgerKind> _later = new PendingStates<LedgerKind>("Ledger", Apply);
 
+        private const int MaxJoinEntries = 100000;
         public static int Count => _entries.Count;
         public static int Waiting => _later.Count;
 
@@ -36,14 +37,15 @@ namespace ClimbTogether.Game.Interact
 
         internal static void WriteAll(BitWriter w)
         {
-            w.WriteVarUInt((uint)_entries.Count);
-            foreach (var kv in _entries.Map) { kv.Key.Write(w); w.WriteByte((byte)kv.Value); }
+            int n = Math.Min(_entries.Count, MaxJoinEntries);
+            w.WriteVarUInt((uint)n);
+            foreach (var kv in _entries.Map) { if (n-- <= 0) break; kv.Key.Write(w); w.WriteByte((byte)kv.Value); }
         }
 
         internal static void ReadAll(BitReader r)
         {
             uint n = r.ReadVarUInt();
-            if (n > 100000) { CtLog.Warn("[Ledger] bad count " + n); return; }
+            if (n > MaxJoinEntries) { CtLog.Warn("[Ledger] bad count " + n); r.MarkOverflow(); return; }
             for (uint i = 0; i < n && !r.Overflow; i++)
             {
                 var id = NetId.Read(r);

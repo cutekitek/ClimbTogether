@@ -58,10 +58,11 @@ namespace ClimbTogether.Game.Interact
     [NetMessage(MsgIds.InteractBase + 28, HostOnly = true)]
     public struct BazaarStock : INetMessage
     {
+        public const int MaxEntries = 256;
         public StockEntry[] Entries;
         public void Write(BitWriter w)
         {
-            int n = Entries == null ? 0 : Math.Min(Entries.Length, 256);
+            int n = Entries == null ? 0 : Math.Min(Entries.Length, MaxEntries);
             w.WriteVarUInt((uint)n);
             for (int i = 0; i < n; i++)
             {
@@ -73,7 +74,7 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r)
         {
             uint n = r.ReadVarUInt();
-            if (n > 256) { Entries = new StockEntry[0]; return; }
+            if (n > MaxEntries) { r.MarkOverflow(); Entries = new StockEntry[0]; return; }
             Entries = new StockEntry[n];
             for (int i = 0; i < n && !r.Overflow; i++)
                 Entries[i] = new StockEntry { Slot = NetId.Read(r), Item = NetId.Read(r), Prefab = r.ReadString(128), Json = r.ReadJson(16 * 1024) };

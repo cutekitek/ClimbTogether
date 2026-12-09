@@ -20,7 +20,7 @@ namespace ClimbTogether.Game.Interact
         {
             Ids = new List<NetId>();
             uint n = r.ReadVarUInt();
-            if (n > 256) return;
+            if (n > 256) { r.MarkOverflow(); return; }
             for (uint i = 0; i < n && !r.Overflow; i++) Ids.Add(NetId.Read(r));
         }
     }

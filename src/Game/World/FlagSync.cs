@@ -113,7 +113,7 @@ namespace ClimbTogether.Game.World
         private static void ReadSnapshot(BitReader r)
         {
             uint n = r.ReadVarUInt();
-            if (n > 4096) return;
+            if (n > 4096) { r.MarkOverflow(); return; }
             for (uint i = 0; i < n && !r.Overflow; i++)
             {
                 var m = new FlagSetMsg { Name = r.ReadString(MaxName), State = r.ReadBool(), Data = r.ReadString(MaxData) };

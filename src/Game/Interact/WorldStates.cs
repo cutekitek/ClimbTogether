@@ -93,15 +93,26 @@ namespace ClimbTogether.Game.Interact
             var list = new List<WorldStateEntry>();
             foreach (var id in _changed)
                 if (_known.TryGet(id, out var s)) list.Add(new WorldStateEntry { Id = id, Kind = s.kind, Value = s.value });
-            new WorldStateBatch { Entries = list.ToArray() }.Write(w);
+            int chunks = (list.Count + WorldStateBatch.MaxEntries - 1) / WorldStateBatch.MaxEntries;
+            w.WriteVarUInt((uint)chunks);
+            for (int i = 0; i < chunks; i++)
+            {
+                int start = i * WorldStateBatch.MaxEntries;
+                new WorldStateBatch { Entries = list.GetRange(start, Math.Min(WorldStateBatch.MaxEntries, list.Count - start)).ToArray() }.Write(w);
+            }
         }
 
         internal static void ReadAll(BitReader r)
         {
-            var b = default(WorldStateBatch);
-            b.Read(r);
-            if (r.Overflow || b.Entries == null) return;
-            foreach (var e in b.Entries) _pending.Add(e.Id, (e.Kind, e.Value));
+            uint chunks = r.ReadVarUInt();
+            if (chunks > 256) { r.MarkOverflow(); return; }
+            for (uint i = 0; i < chunks && !r.Overflow; i++)
+            {
+                var b = default(WorldStateBatch);
+                b.Read(r);
+                if (r.Overflow || b.Entries == null) return;
+                foreach (var e in b.Entries) _pending.Add(e.Id, (e.Kind, e.Value));
+            }
             ApplyPending();
         }
 

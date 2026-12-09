@@ -171,7 +171,7 @@ namespace ClimbTogether.Game.World
         {
             uint run = r.ReadVarUInt();
             uint n = r.ReadVarUInt();
-            if (n > 1024) return;
+            if (n > 1024) { r.MarkOverflow(); return; }
             int missing = 0, have = 0;
             for (uint i = 0; i < n && !r.Overflow; i++)
             {

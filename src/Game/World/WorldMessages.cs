@@ -56,7 +56,7 @@ namespace ClimbTogether.Game.World
         {
             uint n = r.ReadVarUInt();
             var list = new List<ChainEntry>();
-            if (n > MaxEntries) return list;
+            if (n > MaxEntries) { r.MarkOverflow(); return list; }
             for (uint i = 0; i < n && !r.Overflow; i++) list.Add(Read(r));
             return list;
         }
@@ -178,7 +178,7 @@ namespace ClimbTogether.Game.World
         {
             RunId = r.ReadVarUInt();
             uint n = r.ReadVarUInt();
-            if (n > Max) n = 0;
+            if (n > Max) { r.MarkOverflow(); n = 0; }
             Levels = new ushort[n]; Hashes = new uint[n];
             for (int i = 0; i < n; i++) { Levels[i] = r.ReadUShort(); Hashes[i] = r.ReadUInt(); }
         }

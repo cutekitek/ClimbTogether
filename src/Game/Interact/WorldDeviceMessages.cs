@@ -31,6 +31,7 @@ namespace ClimbTogether.Game.Interact
     [NetMessage(MsgIds.InteractBase + 53, HostOnly = true)]
     public struct WorldStateBatch : INetMessage
     {
+        public const int MaxEntries = 2048;
         public WorldStateEntry[] Entries;
         public void Write(BitWriter w)
         {
@@ -41,7 +42,7 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r)
         {
             uint n = r.ReadVarUInt();
-            if (n > 2048) { Entries = new WorldStateEntry[0]; return; }
+            if (n > MaxEntries) { r.MarkOverflow(); Entries = new WorldStateEntry[0]; return; }
             Entries = new WorldStateEntry[n];
             for (int i = 0; i < n && !r.Overflow; i++)
                 Entries[i] = new WorldStateEntry { Id = NetId.Read(r), Kind = (WorldStateKind)r.ReadByte(), Value = r.ReadVarInt() };

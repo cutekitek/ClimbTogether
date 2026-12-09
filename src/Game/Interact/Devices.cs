@@ -15,6 +15,7 @@ namespace ClimbTogether.Game.Interact
         private static readonly List<(byte peer, ushort level, float time)> _requests = new List<(byte, ushort, float)>();
         private static readonly Dictionary<ushort, float> _hostIndexed = new Dictionary<ushort, float>();
         public static int StatesSent, StatesApplied, Actions;
+        private const int MaxJoinStates = 4096;
 
         public static void Init()
         {
@@ -117,14 +118,15 @@ namespace ClimbTogether.Game.Interact
                     if (json != null) all.Add((id, kind, json));
                 }
             }
-            w.WriteVarUInt((uint)all.Count);
-            foreach (var (id, kind, json) in all) { id.Write(w); w.WriteByte((byte)kind); w.WriteJson(json); }
+            int n = Math.Min(all.Count, MaxJoinStates);
+            w.WriteVarUInt((uint)n);
+            for (int i = 0; i < n; i++) { all[i].Item1.Write(w); w.WriteByte((byte)all[i].Item2); w.WriteJson(all[i].Item3); }
         }
 
         internal static void ReadAllStates(BitReader r)
         {
             uint n = r.ReadVarUInt();
-            if (n > 4096) return;
+            if (n > MaxJoinStates) { r.MarkOverflow(); return; }
             for (uint i = 0; i < n && !r.Overflow; i++)
             {
                 var id = NetId.Read(r); var kind = (DeviceKind)r.ReadByte(); var json = r.ReadJson();
