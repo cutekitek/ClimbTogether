@@ -80,18 +80,19 @@ namespace ClimbTogether.Game.Entities
                     if (!isGet && !isObj && !isLocalField) { code.Add(ci); continue; }
 
                     if (i + 2 < src.Count && src[i + 1].opcode == OpCodes.Ldfld && src[i + 1].operand is FieldInfo cf && cf == CConF &&
-                        (src[i + 2].opcode == OpCodes.Callvirt || src[i + 2].opcode == OpCodes.Call) && src[i + 2].operand is MethodInfo vg && vg == VelGetter)
+                        (src[i + 2].opcode == OpCodes.Callvirt || src[i + 2].opcode == OpCodes.Call) && src[i + 2].operand is MethodInfo vg && vg == VelGetter
+                        && !HasLabels(src[i + 1]) && !HasLabels(src[i + 2]))
                     {
-                        if (isLocalField) code.Add(new CodeInstruction(OpCodes.Pop));
                         var a = new CodeInstruction(OpCodes.Ldarg_0);
-                        a.MoveLabelsFrom(ci); a.MoveBlocksFrom(ci);
+                        if (isLocalField)
+                        {
+                            var pop = new CodeInstruction(OpCodes.Pop);
+                            pop.MoveLabelsFrom(ci); pop.MoveBlocksFrom(ci);
+                            code.Add(pop);
+                        }
+                        else { a.MoveLabelsFrom(ci); a.MoveBlocksFrom(ci); }
                         code.Add(a);
-                        var call = new CodeInstruction(OpCodes.Call, VelHelper);
-                        call.MoveLabelsFrom(src[i + 1]);
-                        code.Add(call);
-                        var nop = new CodeInstruction(OpCodes.Nop);
-                        nop.MoveLabelsFrom(src[i + 2]);
-                        code.Add(nop);
+                        code.Add(new CodeInstruction(OpCodes.Call, VelHelper));
                         i += 2;
                         stat.Redirected++;
                         continue;
