@@ -66,7 +66,9 @@ namespace ClimbTogether.Game.Entities
             var aim = r.ReadRotation();
             bool stuck = r.ReadBool();
             bool deathFx = r.ReadBool();
-            int n = (int)Math.Min(r.ReadVarUInt(), 8u);
+            uint count = r.ReadVarUInt();
+            if (count > 8u) { r.MarkOverflow(); return; }
+            int n = (int)count;
             var broken = _rdBroken; var hp = _rdHp;
             for (int i = 0; i < n; i++) { broken[i] = r.ReadBool(); hp[i] = r.ReadHalf(); }
             if (r.Overflow || _turret == null || HasAuthority) return;

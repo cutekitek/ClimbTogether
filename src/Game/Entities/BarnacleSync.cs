@@ -139,7 +139,7 @@ namespace ClimbTogether.Game.Entities
         protected override void ReadExtra(BitReader r, double time)
         {
             int n = (int)r.ReadBits(4);
-            if (n > MaxTongues) n = 0;
+            if (n > MaxTongues) { n = 0; r.MarkOverflow(); }
             for (int i = 0; i < n; i++)
             {
                 if (!r.ReadBool()) { _rep[i].TongueActive = false; continue; }

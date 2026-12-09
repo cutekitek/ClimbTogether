@@ -173,7 +173,7 @@ namespace ClimbTogether.Game.Players
         {
             if (r.Overflow) return;
             int n = (int)r.ReadBits(3);
-            if (n > NetConst.MaxPlayers) n = NetConst.MaxPlayers;
+            if (n > NetConst.MaxPlayers) { r.MarkOverflow(); return; }
             for (int k = 0; k < n && !r.Overflow; k++)
             {
                 byte peer = r.ReadByte();

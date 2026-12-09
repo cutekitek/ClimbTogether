@@ -44,7 +44,7 @@ namespace ClimbTogether.Game.Entities
         {
             Id = r.ReadNetId(); Hitbox = (short)r.ReadVarInt(); Amount = r.ReadFloat(); Type = r.ReadString(64);
             int n = r.ReadByte();
-            if (n > 12) { n = 0; }
+            if (n > 12) { n = 0; r.MarkOverflow(); }
             Tags = new string[n];
             for (int i = 0; i < n; i++) Tags[i] = r.ReadString(48);
             Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); Direction = r.ReadHalfVector3(); Force = r.ReadHalfVector3();

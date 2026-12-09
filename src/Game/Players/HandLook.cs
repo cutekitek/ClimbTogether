@@ -139,7 +139,7 @@ namespace ClimbTogether.Game.Players
             ItemCosmetics = new string[nc];
             for (int i = 0; i < nc; i++) ItemCosmetics[i] = r.ReadString(64);
             int nl = (int)r.ReadBits(3);
-            if (nl > MaxLayers) nl = MaxLayers;
+            if (nl > MaxLayers) { nl = 0; r.MarkOverflow(); }
             Layers = new Layer[nl];
             for (int i = 0; i < nl; i++)
             {
@@ -161,7 +161,7 @@ namespace ClimbTogether.Game.Players
                 }
             }
             RendererCount = (int)r.ReadBits(7);
-            if (RendererCount > MaxRenderers) RendererCount = MaxRenderers;
+            if (RendererCount > MaxRenderers) { RendererCount = 0; r.MarkOverflow(); }
             Visible = 0;
             for (int i = 0; i < RendererCount; i++) if (r.ReadBool()) Visible |= 1UL << i;
             Version++;
@@ -446,7 +446,7 @@ namespace ClimbTogether.Game.Players
         {
             if (r.Overflow) return;
             int n = (int)r.ReadBits(3);
-            if (n > NetConst.MaxPlayers) n = NetConst.MaxPlayers;
+            if (n > NetConst.MaxPlayers) { r.MarkOverflow(); return; }
             var log = new System.Text.StringBuilder();
             for (int k = 0; k < n && !r.Overflow; k++)
             {

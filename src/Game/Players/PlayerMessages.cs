@@ -107,7 +107,7 @@ namespace ClimbTogether.Game.Players
         public static List<RosterEntry> ReadList(BitReader r)
         {
             int n = (int)r.ReadBits(3);
-            if (n > NetConst.MaxPlayers) n = NetConst.MaxPlayers;
+            if (n > NetConst.MaxPlayers) { n = 0; r.MarkOverflow(); }
             var list = new List<RosterEntry>(n);
             for (int i = 0; i < n; i++) list.Add(new RosterEntry { Peer = r.ReadByte(), Alive = r.ReadBool(), RespawnAssigned = r.ReadBool() });
             return list;

@@ -33,7 +33,7 @@ namespace ClimbTogether.Game.Entities
         internal void Read(BitReader r)
         {
             int n = (int)r.ReadBits(4);
-            if (n > Max) n = 0;
+            if (n > Max) { n = 0; r.MarkOverflow(); }
             for (int i = 0; i < n; i++) _rep[i] = r.ReadRotation();
             if (r.Overflow) return;
             _repCount = n;

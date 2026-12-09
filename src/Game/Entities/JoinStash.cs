@@ -30,7 +30,7 @@ namespace ClimbTogether.Game.Entities
         internal static void Read(BitReader r)
         {
             uint n = r.ReadVarUInt();
-            if (n > 100000) return;
+            if (n > 100000) { r.MarkOverflow(); return; }
             for (uint i = 0; i < n && !r.Overflow; i++)
             {
                 var id = new NetId(r.ReadVarUInt());
