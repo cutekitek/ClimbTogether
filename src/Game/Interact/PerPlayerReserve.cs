@@ -29,7 +29,7 @@ namespace ClimbTogether.Game.Interact
     {
         private static readonly HashSet<NetId> _blockedLocal = new HashSet<NetId>();
         private static readonly Dictionary<byte, int> _sentHash = new Dictionary<byte, int>();
-        private static readonly Dictionary<byte, int> _takenBy = new Dictionary<byte, int>();
+        private static readonly Dictionary<ulong, int> _takenBy = new Dictionary<ulong, int>();
         private static readonly List<NetId> _inWorld = new List<NetId>();
         private static float _lastToast = -10f;
         public static int Denials, LocalRefusals;
@@ -102,7 +102,7 @@ namespace ClimbTogether.Game.Interact
         private static void Count(NetId id, GameObject go)
         {
             if (id.IsNone) return;
-            if (Items.TryGetTaker(id, out var peer)) { _takenBy.TryGetValue(peer, out int n); _takenBy[peer] = n + 1; return; }
+            if (Items.TryGetTakerKey(id, out var owner)) { _takenBy.TryGetValue(owner, out int n); _takenBy[owner] = n + 1; return; }
             if (go == null || !go.activeInHierarchy) return;
             var io = go.GetComponent<Item_Object>();
             if (io != null && io.itemData != null && io.itemData.inventory != null) return;
@@ -112,13 +112,13 @@ namespace ClimbTogether.Game.Interact
         private static bool IsReservedForOthers(PerPlayerItems.Cluster c, byte peer)
         {
             int share = c.Share;
-            _takenBy.TryGetValue(peer, out int mine);
+            _takenBy.TryGetValue(Items.OwnerKey(peer), out int mine);
             if (mine < share || _inWorld.Count == 0) return false;
             int owed = 0;
             foreach (var p in Net.Peers)
             {
                 if (p.Id == peer) continue;
-                _takenBy.TryGetValue(p.Id, out int theirs);
+                _takenBy.TryGetValue(Items.OwnerKey(p.Id), out int theirs);
                 owed += Mathf.Max(0, share - theirs);
             }
             return _inWorld.Count <= owed;
@@ -132,7 +132,7 @@ namespace ClimbTogether.Game.Interact
                 if (!c.OriginalIds.Contains(id) && !c.CopyIds.Contains(id)) continue;
                 if (!c.Settled || c.Present == 0) return true;
                 Evaluate(c);
-                _takenBy.TryGetValue(peer, out int mineDbg);
+                _takenBy.TryGetValue(Items.OwnerKey(peer), out int mineDbg);
                 CtLog.Debug($"[PerPlayer] pickup check {c.Prefab} {id} by peer {peer}: share {c.Share} mine {mineDbg} inWorld {_inWorld.Count}");
                 if (!IsReservedForOthers(c, peer)) return true;
                 Denials++;

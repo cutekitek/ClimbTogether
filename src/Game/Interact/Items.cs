@@ -9,6 +9,7 @@ namespace ClimbTogether.Game.Interact
     public static class Items
     {
         private static readonly Dictionary<NetId, byte> _taken = new Dictionary<NetId, byte>();
+        private static readonly Dictionary<NetId, ulong> _takenOwner = new Dictionary<NetId, ulong>();
         private sealed class PendingPickup { public Item Item; public NetItem Obj; public float Time; public WorldPlacement Where; public bool Rechecked, Dropped; }
         private static readonly Dictionary<NetId, PendingPickup> _pending = new Dictionary<NetId, PendingPickup>();
 
@@ -79,11 +80,24 @@ namespace ClimbTogether.Game.Interact
 
         public static void Reset()
         {
-            _taken.Clear(); _pending.Clear(); _adopt.Clear(); SuppressedBirths.Clear();
+            _taken.Clear(); _takenOwner.Clear(); _pending.Clear(); _adopt.Clear(); SuppressedBirths.Clear();
         }
 
         internal static bool IsTakenOnHost(NetId id) => _taken.ContainsKey(id);
         internal static bool TryGetTaker(NetId id, out byte peer) => _taken.TryGetValue(id, out peer);
+        internal static bool TryGetTakerKey(NetId id, out ulong owner) => _takenOwner.TryGetValue(id, out owner);
+
+        internal static ulong OwnerKey(byte peer)
+        {
+            var p = Net.GetPeer(peer);
+            return p != null && p.SteamId != 0 ? p.SteamId : 0xFF00000000000000UL | peer;
+        }
+
+        private static void MarkTaken(NetId id, byte peer)
+        {
+            _taken[id] = peer;
+            _takenOwner[id] = OwnerKey(peer);
+        }
 
         internal static Func<NetId, byte, bool> PickupFilter;
 
@@ -115,7 +129,7 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsHost)
             {
                 if (_taken.ContainsKey(id)) return false;
-                _taken[id] = Net.LocalPeer;
+                MarkTaken(id, Net.LocalPeer);
                 Ledger.Record(id, LedgerKind.ItemTaken);
                 Net.Send(new ItemTaken { Id = id, Peer = Net.LocalPeer }, Target.Others);
                 if (id.IsDynamic) NetSpawner.Despawn(id);
@@ -154,7 +168,7 @@ namespace ClimbTogether.Game.Interact
                 Net.Send(new ItemPickupDenied { Id = m.Id, Reason = deny.Value }, Target.ToPeer(ctx.Sender));
                 return;
             }
-            _taken[m.Id] = ctx.Sender;
+            MarkTaken(m.Id, ctx.Sender);
             Ledger.Record(m.Id, LedgerKind.ItemTaken);
             try { ni.ItemObject.OnPickup(); } catch (Exception e) { CtLog.Warn("host OnPickup: " + e.Message); }
             Net.Send(new ItemTaken { Id = m.Id, Peer = ctx.Sender }, Target.Others);
@@ -398,7 +412,7 @@ namespace ClimbTogether.Game.Interact
             if (Replicator.TryGet(id, out var dying)) Replicator.Unregister(dying);
             if (Net.IsHost)
             {
-                _taken[id] = Net.LocalPeer;
+                MarkTaken(id, Net.LocalPeer);
                 Ledger.Record(id, LedgerKind.ItemTaken);
                 Net.Send(new ItemRemoved { Id = id }, Target.Others);
                 if (id.IsDynamic) NetSpawner.Despawn(id);
@@ -412,7 +426,7 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsHost)
             {
                 if (_taken.ContainsKey(id)) return;
-                _taken[id] = Net.LocalPeer;
+                MarkTaken(id, Net.LocalPeer);
                 Ledger.Record(id, LedgerKind.ItemTaken);
                 if (!id.IsDynamic) Net.Send(new ItemRemoved { Id = id }, Target.Others);
             }
@@ -435,7 +449,7 @@ namespace ClimbTogether.Game.Interact
             {
                 if (_taken.ContainsKey(m.Id)) return;
                 if (ni == null || !InteractScope.InRange(ctx.Sender, ni.transform.position, 30f)) return;
-                _taken[m.Id] = ctx.Sender;
+                MarkTaken(m.Id, ctx.Sender);
                 Ledger.Record(m.Id, LedgerKind.ItemTaken);
                 Net.Send(new ItemRemoved { Id = m.Id }, Target.Others);
                 if (m.Id.IsDynamic) NetSpawner.Despawn(m.Id);
