@@ -175,7 +175,7 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        public override bool CanTransferAuthority(byte requester) => Authority == NetConst.HostPeer || Authority == requester;
+        public override bool CanTransferAuthority(byte requester) => Authority == requester || (Authority == NetConst.HostPeer && !HeldLocally);
 
         private void ForceKinematic()
         {

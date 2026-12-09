@@ -28,7 +28,7 @@ namespace ClimbTogether.Networking
 
         public virtual void OnAuthorityChanged(byte oldPeer, byte newPeer) { }
 
-        public virtual bool CanTransferAuthority(byte requester) => Authority == NetConst.HostPeer;
+        public virtual bool CanTransferAuthority(byte requester) => false;
 
         public virtual void OnNetRegistered() { }
         public virtual void OnNetUnregistered() { }

@@ -14,6 +14,8 @@ namespace ClimbTogether.Game.Entities
         private float _lastRide = -100f, _requestedAt = -100f;
         private bool _riding;
 
+        internal bool Riding => _riding;
+
         internal static void TryAttach(EntityNet n)
         {
             if (n == null || n.Entity == null || n.GetComponent<RideAuthority>() != null) return;

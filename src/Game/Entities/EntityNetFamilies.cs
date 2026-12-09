@@ -199,7 +199,7 @@ namespace ClimbTogether.Game.Entities
         public override float SendRateHz => 20f;
         protected override void OnBind() { _tick = Entity as DEN_Hopper_Tick; }
 
-        public override bool CanTransferAuthority(byte requester) => Authority == NetConst.HostPeer;
+        public override bool CanTransferAuthority(byte requester) => false;
 
         protected override void WriteExtra(BitWriter w)
         {

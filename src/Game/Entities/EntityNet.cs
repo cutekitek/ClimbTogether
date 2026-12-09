@@ -333,6 +333,8 @@ namespace ClimbTogether.Game.Entities
 
         protected virtual void OnPuppetModeChanged(bool puppet) { }
 
+        public override bool CanTransferAuthority(byte requester) => Authority == NetConst.HostPeer && TryGetComponent<RideAuthority>(out var ride) && !ride.Riding;
+
         public override void OnAuthorityChanged(byte oldPeer, byte newPeer)
         {
             GetComponent<RideAuthority>()?.OnAuthorityChanged(newPeer);
