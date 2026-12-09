@@ -32,9 +32,15 @@ namespace ClimbTogether.Game.Players
         {
             p = p ?? ENT_Player.playerObject;
             if (p == null) return Physics.DefaultRaycastLayers;
-            int layer = p.gameObject.layer, mask = 0;
+            int layer = p.gameObject.layer;
+            return CollidesWith(layer) & ~(1 << layer);
+        }
+
+        public static int CollidesWith(int layer)
+        {
+            int mask = 0;
             for (int i = 0; i < 32; i++) if (!Physics.GetIgnoreLayerCollision(layer, i)) mask |= 1 << i;
-            return mask & ~(1 << layer);
+            return mask;
         }
 
         public static bool Blocked(Vector3 pivot, int mask, ENT_Player p = null)

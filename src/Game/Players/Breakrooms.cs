@@ -43,10 +43,7 @@ namespace ClimbTogether.Game.Players
         private static int PlayerMask()
         {
             var p = ENT_Player.playerObject;
-            if (p == null) return ~0;
-            int layer = p.gameObject.layer, mask = 0;
-            for (int i = 0; i < 32; i++) if (!Physics.GetIgnoreLayerCollision(layer, i)) mask |= 1 << i;
-            return mask;
+            return p != null ? SpawnPlacement.CollidesWith(p.gameObject.layer) : ~0;
         }
 
         private static int PlayerLayerBit()
