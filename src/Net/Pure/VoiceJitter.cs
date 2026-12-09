@@ -2,6 +2,16 @@ using System;
 
 namespace ClimbTogether.Networking
 {
+    public struct VoiceJitterStats
+    {
+        public long Received, Played, Gaps, Late, Concealed, Underruns, Skipped, Duplicates, Resets;
+        public int Queued;
+        public bool Playing;
+
+        public override string ToString() =>
+            $"rx {Received} played {Played} gaps {Gaps} late {Late} concealed {Concealed} underruns {Underruns} skipped {Skipped} dup {Duplicates} resets {Resets} queued {Queued}{(Playing ? " playing" : "")}";
+    }
+
     public sealed class VoiceJitterBuffer
     {
         private const int Ring = 32;
@@ -23,6 +33,9 @@ namespace ClimbTogether.Networking
         private float[] _last;
         private int _lastLen, _concealed;
         private float _fade = 1f;
+        private readonly float[] _scratch;
+        private ushort _skipTo;
+        private bool _hasSkip;
 
         public long Received, Played, Late, Concealed, Underruns, Skipped, Gaps, Duplicates, Resets;
 
@@ -31,6 +44,7 @@ namespace ClimbTogether.Networking
             FrameSamples = frameSamples;
             for (int i = 0; i < Ring; i++) _frames[i] = new float[frameSamples];
             _last = new float[frameSamples];
+            _scratch = new float[frameSamples];
         }
 
         public int Queued
@@ -47,8 +61,11 @@ namespace ClimbTogether.Networking
             Received++;
             if (spurtStart && _anyReceived && (Diff(seq, _highest) > 0 || Math.Abs(Diff(seq, _highest)) > Ring))
             {
-                if (!_playing) { ClearQueue(); }
                 Resets++;
+                if (!_playing) ClearQueue();
+                else if (Diff(seq, _next) < 0 || Diff(seq, _next) >= Ring) { ClearQueue(); _playing = false; }
+                else if (Diff(seq, _highest) > 1) { _skipTo = seq; _hasSkip = true; }
+                _highest = seq;
             }
             else if (_anyReceived)
             {
@@ -88,19 +105,27 @@ namespace ClimbTogether.Networking
         private void TrimLatency()
         {
             int q = Queued;
-            while (q > MaxFrames)
+            for (int guard = 0; q > MaxFrames && guard < Ring; guard++)
             {
                 int slot = _next % Ring;
                 if (_has[slot] && _seqOf[slot] == _next) { _has[slot] = false; q--; }
                 Skipped++;
                 _next++;
             }
+            if (q > MaxFrames) { ClearQueue(); _playing = false; Resets++; }
         }
 
         private void ClearQueue()
         {
             for (int i = 0; i < Ring; i++) _has[i] = false;
             _cur = null; _curLen = _curPos = 0;
+            _hasSkip = false;
+        }
+
+        private bool QueuedBefore(ushort seq)
+        {
+            for (int i = 0; i < Ring; i++) if (_has[i] && Diff(_seqOf[i], seq) < 0) return true;
+            return false;
         }
 
         public void Reset()
@@ -139,6 +164,17 @@ namespace ClimbTogether.Networking
                 _lastLen = _curLen;
             }
             int slot = _next % Ring;
+            if (_hasSkip)
+            {
+                if (Diff(_skipTo, _next) <= 0) _hasSkip = false;
+                else if (!(_has[slot] && _seqOf[slot] == _next) && !QueuedBefore(_skipTo))
+                {
+                    Skipped += Diff(_skipTo, _next);
+                    _next = _skipTo;
+                    _hasSkip = false;
+                    slot = _next % Ring;
+                }
+            }
             if (_has[slot] && _seqOf[slot] == _next)
             {
                 _cur = _frames[slot]; _curLen = _len[slot]; _curPos = 0;
@@ -152,7 +188,7 @@ namespace ClimbTogether.Networking
             {
                 Concealed++;
                 _next++;
-                var tmp = _scratch ?? (_scratch = new float[FrameSamples]);
+                var tmp = _scratch;
                 float k = _concealed == 0 && _lastLen > 0 ? 0.5f : 0f;
                 int cl = _lastLen > 0 ? _lastLen : Math.Min(FrameSamples, VoiceFormat.FrameSamples);
                 for (int i = 0; i < cl; i++) tmp[i] = _last[i] * k * (1f - i / (float)cl);
@@ -166,9 +202,12 @@ namespace ClimbTogether.Networking
             return false;
         }
 
-        private float[] _scratch;
+        public VoiceJitterStats Snapshot() => new VoiceJitterStats
+        {
+            Received = Received, Played = Played, Gaps = Gaps, Late = Late, Concealed = Concealed, Underruns = Underruns,
+            Skipped = Skipped, Duplicates = Duplicates, Resets = Resets, Queued = Queued, Playing = _playing,
+        };
 
-        public string Stats() =>
-            $"rx {Received} played {Played} gaps {Gaps} late {Late} concealed {Concealed} underruns {Underruns} skipped {Skipped} dup {Duplicates} resets {Resets} queued {Queued}{(_playing ? " playing" : "")}";
+        public string Stats() => Snapshot().ToString();
     }
 }

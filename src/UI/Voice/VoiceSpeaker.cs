@@ -26,8 +26,11 @@ namespace ClimbTogether.UI.Voice
         public VoiceRoute Route = VoiceRoute.Spatial;
         public float Distance = -1f, DistanceGain, UserGain = 1f;
         public string Where = "";
+        private readonly object _statLock = new object();
         private long _consumed; private double _outSq; private long _outN;
         private double _actSq; private long _actN; private float _outPeak;
+        private string _outText;
+        private double _outTextAt = -10;
 
         private static AudioClip _dc;
 
@@ -98,7 +101,12 @@ namespace ClimbTogether.UI.Voice
 
         public void ResetBuffer() { lock (_lock) { _jb.Reset(); _rs.Reset(); } }
 
-        public string BufferStats() { lock (_lock) return _jb.Stats(); }
+        public string BufferStats()
+        {
+            VoiceJitterStats s;
+            lock (_lock) s = _jb.Snapshot();
+            return s.ToString();
+        }
         public long Gaps { get { lock (_lock) return _jb.Gaps; } }
 
         public void SetGain(float g) => _targetGain = g;
@@ -106,11 +114,18 @@ namespace ClimbTogether.UI.Voice
 
         public string OutputStats()
         {
-            long n = _outN, an = _actN; double sq = _outSq, asq = _actSq; float peak = _outPeak;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (_outText != null && now - _outTextAt < 1.0) return _outText;
+            long n, an, consumed; double sq, asq; float peak;
+            lock (_statLock)
+            {
+                n = _outN; an = _actN; sq = _outSq; asq = _actSq; peak = _outPeak; consumed = _consumed;
+                _outN = 0; _outSq = 0; _actN = 0; _actSq = 0; _outPeak = 0f;
+            }
             float rms = n > 0 ? (float)Math.Sqrt(sq / n) : 0f;
             float act = an > 0 ? (float)Math.Sqrt(asq / an) : 0f;
-            _outN = 0; _outSq = 0; _actN = 0; _actSq = 0; _outPeak = 0f;
-            return $"consumed {_consumed} out {VoiceDsp.ToDb(rms):0.0} dB (while sounding {VoiceDsp.ToDb(act):0.0} dB, peak {VoiceDsp.ToDb(peak):0.0} dBFS)";
+            _outTextAt = now;
+            return _outText = $"consumed {consumed} out {VoiceDsp.ToDb(rms):0.0} dB (while sounding {VoiceDsp.ToDb(act):0.0} dB, peak {VoiceDsp.ToDb(peak):0.0} dBFS)";
         }
 
         private int PullLocked(float[] buf, int n) => _jb.Read(buf, n);
@@ -122,21 +137,28 @@ namespace ClimbTogether.UI.Voice
             if (_mono.Length < frames) _mono = new float[frames];
             lock (_lock) _rs.Pull(_mono, 0, frames, VoiceFormat.SampleRate / (double)Math.Max(8000, OutputRate), _pull);
             float g0 = _gain, g1 = _targetGain;
-            double sq = 0;
+            double sq = 0, asq = 0;
+            long an = 0;
+            float peak = 0f;
             for (int f = 0; f < frames; f++)
             {
                 float g = g0 + (g1 - g0) * (f + 1) / frames;
                 float v = VoicePlayback.Shape(_mono[f] * g);
                 sq += v * v;
                 float a = Math.Abs(v);
-                if (a > _outPeak) _outPeak = a;
-                if (a > 0.0005f) { _actSq += v * v; _actN++; }
+                if (a > peak) peak = a;
+                if (a > 0.0005f) { asq += v * v; an++; }
                 int b = f * channels;
                 for (int c = 0; c < channels; c++) data[b + c] *= v;
             }
             _gain = g1;
-            _consumed += frames;
-            _outSq += sq; _outN += frames;
+            lock (_statLock)
+            {
+                _consumed += frames;
+                _outSq += sq; _outN += frames;
+                _actSq += asq; _actN += an;
+                if (peak > _outPeak) _outPeak = peak;
+            }
         }
 
         public void Destroy()
