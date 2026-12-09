@@ -27,7 +27,9 @@ namespace ClimbTogether.Game.Players
 
         internal static void OnActivate(OS_Computer_Interface pc)
         {
-            if (!Net.Active || pc == null || !ShowsButton(pc)) return;
+            if (pc == null) return;
+            if (!Net.Active) { RemoveTitleBarButton(pc.GetComputer()); return; }
+            if (!ShowsButton(pc)) return;
             var os = pc.GetComputer();
             EnsureTitleBarButton(os);
             var fs = os != null ? os.GetFilesystem() : null;
@@ -68,6 +70,7 @@ namespace ClimbTogether.Game.Players
                 button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
                 button.onClick.AddListener(() =>
                 {
+                    if (!Net.Active) { go.SetActive(false); return; }
                     if (OS_Manager.activeComputer == null || (OS_Manager.activeComputer.messageManager != null && OS_Manager.activeComputer.messageManager.showingMessage)) return;
                     RespawnComputer.OpenMenu();
                 });
@@ -75,6 +78,13 @@ namespace ClimbTogether.Game.Players
                 CtLog.Info($"[Respawn] 'Respawn' added to the title bar of computer '{os.worldInterface?.computerID}' at x {rt.anchoredPosition.x:0.0} ('Exit' at {ert.anchoredPosition.x:0.0}, text width {exit.preferredWidth:0.0})");
             }
             catch (Exception e) { CtLog.Warn("[Respawn] title bar button: " + e.Message); }
+        }
+
+        private static void RemoveTitleBarButton(OS_Manager os)
+        {
+            if (os == null) return;
+            foreach (var t in os.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                if (t != null && t.name == TitleButtonName) UnityEngine.Object.Destroy(t.gameObject);
         }
 
         internal static bool HasTitleButton(OS_Manager os)
