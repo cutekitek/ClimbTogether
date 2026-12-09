@@ -15,6 +15,7 @@ namespace ClimbTogether.Game.World
         private static readonly AccessTools.FieldRef<UT_BranchGenerator, M_GenerationBranch> BG_selected = GameReflection.Ref<UT_BranchGenerator, M_GenerationBranch>("selectedBranch");
 
         private static readonly Dictionary<NetId, string> _branchOf = new Dictionary<NetId, string>();
+        private static readonly Dictionary<NetId, BranchCreatedMsg> _createdMsg = new Dictionary<NetId, BranchCreatedMsg>();
         private static readonly HashSet<NetId> _pendingSwitch = new HashSet<NetId>();
         private static readonly List<(BranchCreatedMsg msg, float time)> _stash = new List<(BranchCreatedMsg, float)>();
         private static readonly Dictionary<BranchInfo, WorldGenerator> _generatorOf = new Dictionary<BranchInfo, WorldGenerator>();
@@ -31,7 +32,7 @@ namespace ClimbTogether.Game.World
 
         public static void Reset()
         {
-            _branchOf.Clear(); _pendingSwitch.Clear(); _stash.Clear(); _generatorOf.Clear(); _hostDeferred.Clear();
+            _branchOf.Clear(); _createdMsg.Clear(); _pendingSwitch.Clear(); _stash.Clear(); _generatorOf.Clear(); _hostDeferred.Clear();
             EndHold();
         }
 
@@ -56,7 +57,7 @@ namespace ClimbTogether.Game.World
         {
             if (!_holding) return;
             var p = ENT_Player.playerObject;
-            if (p == null || p.dead || !Net.Active || Time.realtimeSinceStartup > _holdUntil) { EndHold(); return; }
+            if (p == null || p.dead || !Net.Active || Time.realtimeSinceStartup > _holdUntil) { EndHold(); _pendingSwitch.Clear(); return; }
             if (!p.IsLocked()) p.Lock();
             if ((p.transform.position - _holdPos).sqrMagnitude > 1f) p.Teleport(_holdPos);
         }
@@ -145,7 +146,12 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.IsHost || m.RunId != RunLifecycle.RunId || !RunLifecycle.Followers.Contains(ctx.Sender)) return;
             Requests++;
-            if (_branchOf.ContainsKey(m.Generator)) { CtLog.Debug($"[World] branch request for {m.Generator}: already generated"); return; }
+            if (_branchOf.ContainsKey(m.Generator))
+            {
+                if (ResendBranch(ctx.Sender, m.Generator)) return;
+                _branchOf.Remove(m.Generator);
+                _createdMsg.Remove(m.Generator);
+            }
             if (!StaticIds.TryResolve(m.Generator, out var t) || t == null) { CtLog.Warn($"[World] peer {ctx.Sender} requested a branch from unknown generator {m.Generator}"); return; }
             var g = t.GetComponent<UT_BranchGenerator>();
             if (g == null || g.branch == null || g.branch.Count == 0) { CtLog.Warn($"[World] peer {ctx.Sender} requested a branch from {m.Generator}, which is not a branch generator"); return; }
@@ -153,6 +159,19 @@ namespace ClimbTogether.Game.World
             HostGenerate(g, m.Generator, local: false);
         }
 
+
+        private static bool ResendBranch(byte peer, NetId generator)
+        {
+            var wl = WorldLoader.instance;
+            if (!_createdMsg.TryGetValue(generator, out var msg) || wl == null) return false;
+            var b = FindBranch(wl, msg.BranchId);
+            var chunk = b != null ? LevelChain.HostBranchChunk(b) : null;
+            if (chunk == null) { CtLog.Info($"[World] branch request for {generator}: branch {msg.BranchId} is gone here; generating it again"); return false; }
+            Net.Send(new ChainChunkMsg { RunId = RunLifecycle.RunId, Chunk = chunk }, Target.ToPeer(peer));
+            Net.Send(msg, Target.ToPeer(peer));
+            CtLog.Info($"[World] branch request for {generator}: resent branch {msg.BranchId} ({chunk.Entries.Count} levels) to peer {peer}");
+            return true;
+        }
 
         private static void HostGenerate(UT_BranchGenerator g, NetId id, bool local)
         {
@@ -173,6 +192,7 @@ namespace ClimbTogether.Game.World
             {
                 _branchOf[id] = sel.id;
                 var msg = new BranchCreatedMsg { RunId = RunLifecycle.RunId, Generator = id, Index = (byte)index, BranchId = sel.id };
+                _createdMsg[id] = msg;
                 foreach (var peer in RunLifecycle.Followers) Net.Send(msg, Target.ToPeer(peer));
             }
             Created++;
@@ -341,9 +361,10 @@ namespace ClimbTogether.Game.World
             if (b == null) return false;
             var cur = wl.currentBranch;
             if (b == cur) return true;
+            Streaming.RebuildMaps(wl);
             foreach (var p in PlayerRegistry.All)
             {
-                if (p == null) continue;
+                if (p == null || !p.Alive) continue;
                 var li = Streaming.LevelInfoOf(p);
                 if (li != null && li.branch == b) return true;
             }

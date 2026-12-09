@@ -17,7 +17,7 @@ namespace ClimbTogether.Game.World
 
         private static readonly HashSet<LevelInfo> _keep = new HashSet<LevelInfo>();
         private static readonly Dictionary<M_Level, LevelInfo> _infoByLevel = new Dictionary<M_Level, LevelInfo>();
-        private static int _keepFrame = -1;
+        private static int _keepFrame = -1, _mapsFrame = -1;
         public static int KeepCount => _keep.Count;
 
         public static LevelInfo LevelInfoOf(NetPlayer p)
@@ -33,12 +33,33 @@ namespace ClimbTogether.Game.World
             return lvl != null && _infoByLevel.TryGetValue(lvl, out var li) ? li : null;
         }
 
-        private static void RebuildMaps(WorldLoader wl)
+        internal static void RebuildMaps(WorldLoader wl)
         {
+            if (_mapsFrame == Time.frameCount) return;
+            _mapsFrame = Time.frameCount;
             _infoByLevel.Clear();
-            foreach (var li in LevelChain.AllLevelInfos(wl))
+            if (wl == null) return;
+            var list = WorldAccess.WL_branches != null ? WorldAccess.WL_branches(wl) : null;
+            bool sawCurrent = false;
+            if (list != null)
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var b = list[i];
+                    if (b == null) continue;
+                    if (b == wl.currentBranch) sawCurrent = true;
+                    AddBranch(b);
+                }
+            if (!sawCurrent && wl.currentBranch != null) AddBranch(wl.currentBranch);
+        }
+
+        private static void AddBranch(BranchInfo b)
+        {
+            var t = b.levelTracker;
+            if (t == null) return;
+            for (int i = 0; i < t.Count; i++)
             {
-                var l = li.GetLevel();
+                var li = t[i];
+                var l = li?.GetLevel();
                 if (l != null) _infoByLevel[l] = li;
             }
         }
@@ -83,6 +104,7 @@ namespace ClimbTogether.Game.World
                 if (p == null || p.IsLocal) continue;
                 if (ScriptedUnload.Relaxed && !p.Alive) continue;
                 var li = LevelInfoOf(p);
+                for (int depth = 0; li != null && li.branch != branch && depth < 16; depth++) li = li.branch?.parentLevel;
                 if (li == null || li.branch != branch) continue;
                 int idx = branch.levelTracker.IndexOf(li);
                 if (idx >= 0 && (min < 0 || idx < min)) min = idx;
@@ -98,7 +120,7 @@ namespace ClimbTogether.Game.World
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
-                if (p == null || p.IsLocal) continue;
+                if (p == null || p.IsLocal || !p.Alive) continue;
                 var li = LevelInfoOf(p);
                 var br = li?.branch;
                 if (br?.levelTracker == null || br.levelTracker.Count == 0) continue;
@@ -108,7 +130,7 @@ namespace ClimbTogether.Game.World
                 var gp = new GenerationParameters { lastRegion = lvl.region };
                 wl.seed++;
                 CtLog.Info($"[World] continuing generation for remote player {p.Peer} (last region {gp.lastRegion})");
-                try { wl.UnloadPreviousLevels(5); } catch (Exception e) { CtLog.Error("[World] UnloadPreviousLevels", e); }
+                if (br == wl.currentBranch) { try { wl.UnloadPreviousLevels(5); } catch (Exception e) { CtLog.Error("[World] UnloadPreviousLevels", e); } }
                 var it = WorldAccess.GenerateLevels(wl, br, gp);
                 if (it != null) wl.StartCoroutine(it);
                 return;
@@ -150,7 +172,7 @@ namespace ClimbTogether.Game.World
             }
         }
 
-        public static void Reset() { _keep.Clear(); _infoByLevel.Clear(); _foreignActive.Clear(); _keepFrame = -1; }
+        public static void Reset() { _keep.Clear(); _infoByLevel.Clear(); _foreignActive.Clear(); _keepFrame = -1; _mapsFrame = -1; }
     }
 
     [CriticalPatch]

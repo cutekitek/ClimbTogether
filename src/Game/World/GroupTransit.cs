@@ -169,6 +169,7 @@ namespace ClimbTogether.Game.World
             if (stage == Exit)
             {
                 _holdUntil = Time.unscaledTime + 60f;
+                _lastGroupBranch = null;
                 var wl = WorldLoader.instance;
                 StartRoutine(HostAfterExit());
             }

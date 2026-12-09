@@ -19,6 +19,7 @@ namespace ClimbTogether.Game.Interact
                 var wl = WorldLoader.instance;
                 if (wl == null || p == null || zoneLevel == LevelSpace.NoLevel || !LevelChain.TryGetLevel(zoneLevel, out var zl) || zl == null) return Verdict.Unknown;
                 var zli = LevelChain.FindLevelInfo(wl, zl);
+                Streaming.RebuildMaps(wl);
                 var pli = Streaming.LevelInfoOf(p);
                 if (zli?.branch?.levelTracker == null || pli?.branch?.levelTracker == null) return Verdict.Unknown;
 

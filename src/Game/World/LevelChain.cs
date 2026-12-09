@@ -531,6 +531,20 @@ namespace ClimbTogether.Game.World
             return result;
         }
 
+        public static ChainChunk HostBranchChunk(BranchInfo b)
+        {
+            var t = b?.levelTracker;
+            if (t == null || t.Count == 0 || b.parentLevel == null) return null;
+            var chunk = new ChainChunk { PrevId = -1, ParentLevel = NetLevelOf(b.parentLevel) };
+            for (int i = 0; i < t.Count; i++)
+            {
+                var rec = Rec(t[i]?.GetLevel());
+                if (rec == null || !rec.Published) break;
+                chunk.Entries.Add(BuildEntry(t[i], rec));
+            }
+            return chunk.Entries.Count > 0 ? chunk : null;
+        }
+
         public static ChainChunk HostSnapshot(WorldLoader wl)
         {
             var chunk = new ChainChunk();
