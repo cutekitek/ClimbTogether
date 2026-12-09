@@ -101,9 +101,13 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.IsHost || ctx.IsLocal) return;
             if (Net.GetPeer(ctx.Sender) is NetPeerInfo info && !info.InGame) return;
+            if (!Finite(m.TravelDistance) || !Finite(m.MassResist) || !Finite(m.MassSpeedMult) || !Finite(m.MassSlow)
+                || !Finite(m.LimitMassDistance) || !Finite(m.FrameMult) || !Finite(m.ZoneMult)) return;
             if (!_reports.TryGetValue(ctx.Sender, out var r)) _reports[ctx.Sender] = r = new Report();
             r.Msg = m; r.Time = Time.time;
         }
+
+        private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
         internal static void ForgetPeer(byte peer) { _reports.Remove(peer); MassGate.ForgetPeer(peer); MassLevels.ForgetPeer(peer); }
 
@@ -151,7 +155,6 @@ namespace ClimbTogether.Game.Entities
         {
             var f = DEN_DeathFloor.instance;
             if (f == null) return;
-            MassGate.CaptureBaseline(f);
             MassRun.HostTick();
             float m = CombinedEffectMult;
             if (!Mathf.Approximately(m, 1f)) f.SetUpdateSpeedMultiplier(m);
@@ -316,12 +319,21 @@ namespace ClimbTogether.Game.Entities
         }
 
         private static bool _hiddenByGate;
+        private static DEN_DeathFloor _gateFloor;
 
-        internal static void ResetVisualGate() => _hiddenByGate = false;
+        internal static void ResetVisualGate()
+        {
+            var f = _gateFloor;
+            if (_hiddenByGate && f != null && f.visualRoot != null && DEN_DeathFloor.currentGooVisualOverride == null) f.visualRoot.SetActive(true);
+            _hiddenByGate = false;
+            _gateFloor = null;
+            if (Instance != null) Instance._repObject = true;
+        }
 
         internal static void ApplyObjectVisual(DEN_DeathFloor f, bool objectActive)
         {
             if (f == null || f.visualRoot == null) return;
+            if (f != _gateFloor) { _gateFloor = f; _hiddenByGate = false; }
             if (!objectActive)
             {
                 if (!_hiddenByGate && f.visualRoot.activeSelf) { f.visualRoot.SetActive(false); _hiddenByGate = true; }
@@ -347,7 +359,7 @@ namespace ClimbTogether.Game.Entities
             if (r.Overflow || HasAuthority) return;
             _buf.Push(time, new MSnap { Y = y, V = v });
             RepY = y; RepV = v;
-            _repActive = active; _repCanKill = canKill;
+            _repActive = active; _repCanKill = canKill; _repObject = objectActive;
             var f = Floor;
             if (f == null) return;
             ApplyObjectVisual(f, objectActive);
@@ -362,7 +374,7 @@ namespace ClimbTogether.Game.Entities
             else HasStarted(f) = started;
         }
 
-        private bool _repActive = true, _repCanKill = true;
+        private bool _repActive = true, _repCanKill = true, _repObject = true;
 
         internal void ApplyHeight()
         {
@@ -375,7 +387,7 @@ namespace ClimbTogether.Game.Entities
             if (lp != null) { p.x = lp.transform.position.x; p.z = lp.transform.position.z; }
             p.y = world;
             Floor.transform.position = p;
-            if (Floor.setCorruptionHeight && FXManager.fxMan != null) FXManager.fxMan.corruptionHeight = world;
+            if (_repObject && Floor.setCorruptionHeight && FXManager.fxMan != null) FXManager.fxMan.corruptionHeight = world;
             if (!MassGate.Recentering(Floor)) { Active(Floor) = _repActive; CanKill(Floor) = _repCanKill; }
         }
 

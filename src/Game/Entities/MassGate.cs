@@ -73,8 +73,6 @@ namespace ClimbTogether.Game.Entities
             return true;
         }
 
-        internal static void CaptureBaseline(DEN_DeathFloor f) { }
-
 
         internal static bool Local(MassCmd cmd, float v)
         {
