@@ -49,6 +49,11 @@ namespace ClimbTogether.UI.Voice
         private static readonly Dictionary<byte, VoiceClientStateMsg> _states = new Dictionary<byte, VoiceClientStateMsg>();
         private static readonly Dictionary<byte, double> _lastUp = new Dictionary<byte, double>();
         private static readonly Dictionary<int, long> _routeStats = new Dictionary<int, long>();
+        private static readonly Dictionary<byte, double> _joinedAt = new Dictionary<byte, double>();
+        private const double StateGrace = 5.0;
+
+        private sealed class PeerKey { public ulong SteamId; public string Name, Key; }
+        private static readonly Dictionary<byte, PeerKey> _keys = new Dictionary<byte, PeerKey>();
         private static uint _talkSent = uint.MaxValue, _listenSent, _micSent;
         private static double _talkSentAt;
         private static uint _hostRevision;
@@ -84,7 +89,7 @@ namespace ClimbTogether.UI.Voice
         {
             foreach (var s in Speakers.Values) s.Destroy();
             Speakers.Clear();
-            _states.Clear(); _lastUp.Clear(); _routeStats.Clear();
+            _states.Clear(); _lastUp.Clear(); _routeStats.Clear(); _joinedAt.Clear(); _keys.Clear();
             SettingsKnown = false; Settings = default;
             SpeakingMask = ListeningMask = MicOnMask = 0;
             _talkSent = uint.MaxValue; _stateSent = false; _toastShown = false;
@@ -94,6 +99,7 @@ namespace ClimbTogether.UI.Voice
         internal static void PeerJoined(NetPeerInfo p)
         {
             if (!Net.IsHost || p == null || p.IsLocal) return;
+            _joinedAt[p.Id] = Time.realtimeSinceStartupAsDouble;
             Net.Send(new VoiceSettingsMsg { Settings = Settings }, Target.ToPeer(p.Id));
             Net.Send(new VoiceTalkMsg { Speaking = SpeakingMask, Listening = ListeningMask, MicOn = MicOnMask }, Target.ToPeer(p.Id));
             CtLog.Info($"[Voice] settings sent to joining {p.Name}#{p.Id}: {Describe(Settings)}");
@@ -103,7 +109,7 @@ namespace ClimbTogether.UI.Voice
         {
             if (p == null) return;
             if (Speakers.TryGetValue(p.Id, out var s)) { s.Destroy(); Speakers.Remove(p.Id); }
-            _states.Remove(p.Id); _lastUp.Remove(p.Id);
+            _states.Remove(p.Id); _lastUp.Remove(p.Id); _joinedAt.Remove(p.Id); _keys.Remove(p.Id);
             if (Net.IsHost) HostRecomputeSettings(false);
         }
 
@@ -368,7 +374,13 @@ namespace ClimbTogether.UI.Voice
             return m;
         }
 
-        internal static string KeyOf(NetPeerInfo p) => VoicePlayerPrefs.KeyFor(p.SteamId, p.Name);
+        internal static string KeyOf(NetPeerInfo p)
+        {
+            if (_keys.TryGetValue(p.Id, out var k) && k.SteamId == p.SteamId && ReferenceEquals(k.Name, p.Name)) return k.Key;
+            if (k == null) _keys[p.Id] = k = new PeerKey();
+            k.SteamId = p.SteamId; k.Name = p.Name; k.Key = VoicePlayerPrefs.KeyFor(p.SteamId, p.Name);
+            return k.Key;
+        }
 
         private static void ReportLocalState()
         {
@@ -405,10 +417,16 @@ namespace ClimbTogether.UI.Voice
         {
             if (!Net.IsHost) return;
             bool steam = VoiceConfig.Codec?.Value != VoiceCodecChoice.Fallback;
+            double now = Time.realtimeSinceStartupAsDouble;
             foreach (var p in Net.Peers)
             {
                 if (p == null) continue;
-                if (!_states.TryGetValue(p.Id, out var st)) { if (!p.IsLocal) steam = false; else if (!SteamVoice.Available) steam = false; continue; }
+                if (!_states.TryGetValue(p.Id, out var st))
+                {
+                    if (p.IsLocal) { if (!SteamVoice.Available) steam = false; }
+                    else if (!_joinedAt.TryGetValue(p.Id, out double joined) || now - joined >= StateGrace) steam = false;
+                    continue;
+                }
                 if (st.Listening && !st.CanSteam) steam = false;
             }
             var s = new VoiceSessionSettings { Enabled = VoiceConfig.HostEnabledValue, Range = VoiceConfig.HostRangeValue, SteamCodec = steam, Revision = Settings.Revision };
@@ -615,15 +633,16 @@ namespace ClimbTogether.UI.Voice
         private static void LogStats()
         {
             if (_src != null && _testOnly) LogTest();
-            else if (_src != null && FramesSent > 0) CtLog.Info($"[Voice] capture {CaptureName}: sent {FramesSent} frames, level {LocalLevelDb:0.0} dB (raw {LocalRawDb:0.0} dB, gain {VoiceConfig.MicGainValue:0.00}), transmitting={Transmitting}");
+            if (!CtLog.Verbose) return;
+            if (_src != null && !_testOnly && FramesSent > 0) CtLog.Debug($"[Voice] capture {CaptureName}: sent {FramesSent} frames, level {LocalLevelDb:0.0} dB (raw {LocalRawDb:0.0} dB, gain {VoiceConfig.MicGainValue:0.00}), transmitting={Transmitting}");
             foreach (var kv in Speakers)
             {
                 _loggedFrames.TryGetValue(kv.Key, out long last);
                 if (kv.Value.Frames == last) continue;
                 _loggedFrames[kv.Key] = kv.Value.Frames;
-                CtLog.Info("[Voice] rx " + SpeakerLine(kv.Key, kv.Value));
+                CtLog.Debug("[Voice] rx " + SpeakerLine(kv.Key, kv.Value));
             }
-            if (Net.IsHost && _routeStats.Count > 0) CtLog.Info("[Voice] host routes: " + RouteStats());
+            if (Net.IsHost && _routeStats.Count > 0) CtLog.Debug("[Voice] host routes: " + RouteStats());
         }
 
         internal static string SpeakerLine(byte peer, VoiceSpeaker sp)
