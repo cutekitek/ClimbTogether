@@ -68,7 +68,7 @@ namespace ClimbTogether.UI
         internal static void SetVisible(bool on)
         {
             _visible = on;
-            GameUi.Show(_reset, on);
+            Hud.Show(_reset, on);
         }
 
         internal static void Refresh()

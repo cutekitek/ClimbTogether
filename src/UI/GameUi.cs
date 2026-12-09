@@ -505,11 +505,6 @@ namespace ClimbTogether.UI
             return s;
         }
 
-        public static void Show(Component c, bool on)
-        {
-            if (c != null && c.gameObject.activeSelf != on) c.gameObject.SetActive(on);
-        }
-
         public static void Set(TMP_Text t, string s)
         {
             if (t != null && t.text != s) t.text = s;

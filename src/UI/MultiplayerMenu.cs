@@ -153,8 +153,8 @@ namespace ClimbTogether.UI
         {
             if (_kit == null) return;
             bool keys = _tab == "keys";
-            GameUi.Show(_sessionPage?.transform, !keys);
-            GameUi.Show(_keysPage?.transform, keys);
+            Hud.Show(_sessionPage?.transform, !keys);
+            Hud.Show(_keysPage?.transform, keys);
             GameUi.Select(_tabSession, !keys, true);
             GameUi.Select(_tabKeys, keys, true);
             GameUi.Set(_kit.PageTitle, keys ? "KEY BINDINGS" : "SESSION");
@@ -262,8 +262,8 @@ namespace ClimbTogether.UI
             if (_tab == "keys") return;
             var state = SessionControl.State;
             bool offline = state == SessionState.Offline;
-            GameUi.Show(_offline, offline);
-            GameUi.Show(_online, !offline);
+            Hud.Show(_offline, offline);
+            Hud.Show(_online, !offline);
             if (offline) RefreshOffline(); else RefreshOnline(state);
 
             var warn = new List<string>();
@@ -272,7 +272,7 @@ namespace ClimbTogether.UI
             string err = SessionControl.LastError;
             if (!string.IsNullOrEmpty(err)) warn.Add(UiStyle.Sanitize(err, 200));
             GameUi.Set(_warn, string.Join("\n", warn));
-            GameUi.Show(_warn, warn.Count > 0);
+            Hud.Show(_warn, warn.Count > 0);
 
             RefreshPlayers();
         }
@@ -282,8 +282,8 @@ namespace ClimbTogether.UI
             bool safe = PatchVerifier.MultiplayerSafe;
             bool steam = IsSteam;
             bool hasTransport = CtConfig.Transport != null;
-            GameUi.Show(_transportLabel, hasTransport);
-            GameUi.Show(_transportRow, hasTransport);
+            Hud.Show(_transportLabel, hasTransport);
+            Hud.Show(_transportRow, hasTransport);
             if (hasTransport)
             {
                 GameUi.Select(_steam, CtConfig.EffectiveTransport == TransportKind.Steam, false);
@@ -306,27 +306,27 @@ namespace ClimbTogether.UI
             GameUi.Set(_state, StateText(state), live ? GameUi.Good : GameUi.Accent);
 
             string code = SessionControl.JoinCode;
-            GameUi.Show(_codeRow, !string.IsNullOrEmpty(code));
+            Hud.Show(_codeRow, !string.IsNullOrEmpty(code));
             GameUi.Set(_code, code ?? "");
             GameUi.SetLabel(_copy, Time.unscaledTime < _copiedUntil ? "Copied" : "Copy");
 
-            GameUi.Show(_invite, IsSteam && live);
+            Hud.Show(_invite, IsSteam && live);
             GameUi.SetLabel(_leave, state == SessionState.Hosting ? "Stop Hosting"
                 : state == SessionState.Connecting || state == SessionState.Starting ? "Cancel" : "Leave");
             _leave.interactable = state != SessionState.Disconnecting;
 
             bool voice = Net.Active;
             bool hostCtl = voice && Net.IsHost && VoiceConfig.HostEnabled != null;
-            GameUi.Show(_voiceHostRow, hostCtl);
-            GameUi.Show(_voiceStatus, voice && !hostCtl);
-            GameUi.Show(_voiceHeader, voice);
+            Hud.Show(_voiceHostRow, hostCtl);
+            Hud.Show(_voiceStatus, voice && !hostCtl);
+            Hud.Show(_voiceHeader, voice);
             if (hostCtl)
             {
                 if (_voiceOn.isOn != VoiceConfig.HostEnabledValue) _voiceOn.SetIsOnWithoutNotify(VoiceConfig.HostEnabledValue);
                 float r = VoiceConfig.HostRangeValue;
                 if (_voiceRange != null && Mathf.Abs(_voiceRange.value - r) > 0.5f) _voiceRange.SetValueWithoutNotify(r);
                 GameUi.Set(_voiceRangeValue, r.ToString("0") + " m");
-                if (_voiceRange != null) GameUi.Show(_voiceRange.transform.parent.parent, VoiceConfig.HostEnabledValue);
+                if (_voiceRange != null) Hud.Show(_voiceRange.transform.parent.parent, VoiceConfig.HostEnabledValue);
             }
             else if (voice) GameUi.Set(_voiceStatus, VoiceStatus());
         }
@@ -363,7 +363,7 @@ namespace ClimbTogether.UI
                         host && !p.IsLocal, ready && !np.Alive, ready && !p.IsLocal && np.Alive, ready && !p.IsLocal && np.Alive);
                 }
             }
-            for (int i = 0; i < _rows.Count; i++) GameUi.Show(_rows[i].Root, i < n);
+            for (int i = 0; i < _rows.Count; i++) Hud.Show(_rows[i].Root, i < n);
         }
 
         private static void FillRow(Row r, string name, Color nameColor, string ping, string status, bool alive, byte peer, bool kick, bool respawn, bool bring, bool goTo)
@@ -372,10 +372,10 @@ namespace ClimbTogether.UI
             GameUi.Set(r.Name, name, nameColor);
             GameUi.Set(r.Ping, ping);
             GameUi.Set(r.Status, status, status == "dead" ? GameUi.Bad : alive ? GameUi.Good : GameUi.Dim);
-            GameUi.Show(r.Kick, kick);
-            GameUi.Show(r.Respawn, respawn);
-            GameUi.Show(r.Bring, bring);
-            GameUi.Show(r.GoTo, goTo);
+            Hud.Show(r.Kick, kick);
+            Hud.Show(r.Respawn, respawn);
+            Hud.Show(r.Bring, bring);
+            Hud.Show(r.GoTo, goTo);
         }
 
         private static void SetTransport(TransportKind k)
