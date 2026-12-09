@@ -110,11 +110,20 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(UT_Damage), nameof(UT_Damage.Damage), new[] { typeof(Damageable.DamageInfo) })]
     internal static class Patch_UT_Damage_Damage_Breakables
     {
-        private static void Prefix(UT_Damage __instance, Damageable.DamageInfo __0)
+        private static void Prefix(UT_Damage __instance, Damageable.DamageInfo __0, out bool __state)
         {
+            __state = false;
             if (!Net.Active) return;
             try { Breakables.BeforeDamage(__instance, __0); }
             catch (Exception e) { CtLog.Debug("[Breakables] damage prefix: " + e.Message); }
+            __state = Net.IsClient && !Net.Suppressed;
+            if (__state) InteractScope.EnterMirror();
+        }
+
+        private static Exception Finalizer(Exception __exception, bool __state)
+        {
+            if (__state) InteractScope.ExitMirror();
+            return __exception;
         }
     }
 
