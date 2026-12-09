@@ -11,7 +11,6 @@ namespace ClimbTogether.Game.Entities
 {
     public static class VentBrain
     {
-        private static readonly AccessTools.FieldRef<DEN_VentThing, float> DistanceFromBody = AccessTools.FieldRefAccess<DEN_VentThing, float>("distanceFromBody");
         private static readonly AccessTools.FieldRef<DEN_VentThing, Vector3> StuckPosition = AccessTools.FieldRefAccess<DEN_VentThing, Vector3>("stuckPosition");
         private static readonly AccessTools.FieldRef<DEN_VentThing, float> StuckTime = AccessTools.FieldRefAccess<DEN_VentThing, float>("stuckTime");
         private static readonly AccessTools.FieldRef<DEN_VentThing, int> TargetWaypointIndex = AccessTools.FieldRefAccess<DEN_VentThing, int>("targetWaypointIndex");

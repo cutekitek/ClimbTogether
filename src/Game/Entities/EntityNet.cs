@@ -366,8 +366,6 @@ namespace ClimbTogether.Game.Entities
             base.OnDestroy();
         }
 
-        internal static void ClearAll() => _byEntity.Clear();
-
         internal static void Gc()
         {
             List<GameEntity> dead = null;
