@@ -35,6 +35,7 @@ namespace ClimbTogether.Game.World
             _scene = null;
             var scene = SceneManager.GetSceneByName(sceneName);
             if (!scene.IsValid() || !scene.isLoaded || !NetScene.IsGameplay) return;
+            if (WorldLoader.instance != null && !WorldLoader.instance.isDebugWorld) return;
             _scene = sceneName;
             var used = new HashSet<ushort>();
             var seen = new Dictionary<string, int>();
