@@ -20,9 +20,9 @@ namespace ClimbTogether.Game.Economy
             Net.On<EconomyStateMsg>(OnState);
         }
 
-        public override void OnSessionStarted() { Reset(); SharedPerkEffects.Reset(); }
-        public override void OnSessionEnded(string reason) { Reset(); SharedPerkEffects.Reset(); }
-        public override void OnPeerJoined(NetPeerInfo peer) { _lastSig = ""; _nextCheck = 0f; Perks.Republish(); SharedPerkEffects.OnPeerJoined(); }
+        public override void OnSessionStarted() { Reset(); SharedPerkEffects.Reset(); SessionBans.Reset(); }
+        public override void OnSessionEnded(string reason) { Reset(); SharedPerkEffects.Reset(); SessionBans.Reset(); }
+        public override void OnPeerJoined(NetPeerInfo peer) { _lastSig = ""; _nextCheck = 0f; Perks.Republish(); SharedPerkEffects.OnPeerJoined(); SessionBans.SendTo(peer.Id); }
         public override void OnPeerLeft(NetPeerInfo peer) { _lastSig = ""; _nextCheck = 0f; }
 
         private static void Reset()

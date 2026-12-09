@@ -98,7 +98,12 @@ namespace ClimbTogether.Game.Economy
             {
                 string id = m.Ids[i];
                 if (string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
-                if (set.TryGetValue(id, out var rp)) { rp.Stack = m.Stacks[i]; continue; }
+                if (set.TryGetValue(id, out var rp))
+                {
+                    rp.Stack = m.Stacks[i];
+                    if (rp.Proxy != null) rp.Proxy.stackAmount = Mathf.Max(1, rp.Stack);
+                    continue;
+                }
                 set[id] = rp = new RemotePerk { Id = id, Stack = m.Stacks[i] };
                 CreateProxy(rp);
             }
@@ -112,6 +117,7 @@ namespace ClimbTogether.Game.Economy
             {
                 var asset = CL_AssetManager.GetPerkAsset(rp.Id);
                 if (asset == null) return;
+                if (SessionBans.IsBannedPerk(asset)) { CtLog.Info($"[Perks] {rp.Id} of a remote player is disabled in multiplayer: no host proxy"); return; }
                 if (asset.flags != null) foreach (var f in asset.flags) CL_GameManager.SetGameFlag(f, true);
                 if (!HasWorldModule(asset)) return;
                 rp.Proxy = UnityEngine.Object.Instantiate(asset);
@@ -166,7 +172,7 @@ namespace ClimbTogether.Game.Economy
                     foreach (var mod in rp.Proxy.modules)
                     {
                         if (mod is PerkModule_MassController mc) MassSpeed.Apply(mc.massMult);
-                        else if (mod is PerkModule_Hunted h && pl != null && pl.Alive && Time.time >= rp.NextHuntCheck)
+                        else if (mod is PerkModule_Hunted h && pl != null && pl.Alive && pl.TargetObject != null && !ClimbTogether.Game.Interact.Areas.IsAway(pl) && Time.time >= rp.NextHuntCheck)
                         {
                             rp.NextHuntCheck = Time.time + 1f;
                             if ((rp.Hunted == null || rp.Hunted.IsDead()) && h.huntEntity != null)

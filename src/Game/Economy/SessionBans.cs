@@ -8,12 +8,21 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Economy
 {
+    [NetMessage(MsgIds.EconomyBase + 4, HostOnly = true, RateLimit = 10)]
+    public struct SessionBansMsg : INetMessage
+    {
+        public string Trinkets, Perks, Ads;
+        public void Write(BitWriter w) { w.WriteString(Trinkets ?? "", 1024); w.WriteString(Perks ?? "", 1024); w.WriteString(Ads ?? "", 1024); }
+        public void Read(BitReader r) { Trinkets = r.ReadString(1024); Perks = r.ReadString(1024); Ads = r.ReadString(1024); }
+    }
+
     internal static class SessionBans
     {
         private static ConfigEntry<string> _trinkets, _perks, _ads;
         private static HashSet<string> _bTrinkets = new HashSet<string>(), _bPerks = new HashSet<string>(), _bAds = new HashSet<string>();
         private static List<string> _adBuffIds;
         private static float _nextTick;
+        private static bool _fromHost;
         public static int RefusedGrants, HiddenTrinkets, DroppedFromLoadout, RemovedPerks, FilteredAds, RemovedAdBuffs;
 
         public static void Bind()
@@ -25,18 +34,53 @@ namespace ClimbTogether.Game.Economy
             _ads = ConfigKeys.Bind(ConfigKeys.Economy, "SessionBannedAds", "Perk_Neurotech_Chill",
                 "Neurotech Advertising pop-up ads (asset names, comma separated) that never appear in multiplayer sessions. Perk_Neurotech_Chill = CHILL OUT (slows time).");
             Parse();
-            _trinkets.SettingChanged += (s, e) => Parse();
-            _perks.SettingChanged += (s, e) => Parse();
-            _ads.SettingChanged += (s, e) => Parse();
+            _trinkets.SettingChanged += (s, e) => OnConfigChanged();
+            _perks.SettingChanged += (s, e) => OnConfigChanged();
+            _ads.SettingChanged += (s, e) => OnConfigChanged();
+            Net.On<SessionBansMsg>(OnHostBans);
         }
+
+        private static HashSet<string> Split(string v) => new HashSet<string>(
+            (v ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
 
         private static void Parse()
         {
-            HashSet<string> Split(ConfigEntry<string> c) => new HashSet<string>(
-                (c?.Value ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0),
-                StringComparer.OrdinalIgnoreCase);
-            _bTrinkets = Split(_trinkets); _bPerks = Split(_perks); _bAds = Split(_ads);
+            if (_fromHost) return;
+            _bTrinkets = Split(_trinkets?.Value); _bPerks = Split(_perks?.Value); _bAds = Split(_ads?.Value);
             _adBuffIds = null;
+        }
+
+        private static void OnConfigChanged()
+        {
+            Parse();
+            if (Net.IsHost) Net.Send(Message(), Target.Others, Delivery.Reliable);
+        }
+
+        private static SessionBansMsg Message() => new SessionBansMsg
+        {
+            Trinkets = string.Join(",", _bTrinkets), Perks = string.Join(",", _bPerks), Ads = string.Join(",", _bAds),
+        };
+
+        internal static void SendTo(byte peer)
+        {
+            if (Net.IsHost) Net.Send(Message(), Target.ToPeer(peer), Delivery.Reliable);
+        }
+
+        private static void OnHostBans(SessionBansMsg m, MessageContext ctx)
+        {
+            if (!ctx.FromHost || Net.IsHost) return;
+            _fromHost = true;
+            _bTrinkets = Split(m.Trinkets); _bPerks = Split(m.Perks); _bAds = Split(m.Ads);
+            _adBuffIds = null;
+            CtLog.Info($"[Economy] host session bans: trinkets [{m.Trinkets}] perks [{m.Perks}] ads [{m.Ads}]");
+        }
+
+        internal static void Reset()
+        {
+            if (!_fromHost) return;
+            _fromHost = false;
+            Parse();
         }
 
         public static bool IsBannedPerk(Perk p) => Net.Active && p != null && (_bPerks.Contains(p.id ?? "") || _bPerks.Contains(p.name ?? ""));
@@ -111,7 +155,7 @@ namespace ClimbTogether.Game.Economy
         }
 
         public static string Describe()
-            => $"bans trinkets [{string.Join(",", _bTrinkets)}] perks [{string.Join(",", _bPerks)}] ads [{string.Join(",", _bAds)}] refused={RefusedGrants} hidden={HiddenTrinkets} dropped={DroppedFromLoadout} removed={RemovedPerks} ads={FilteredAds}/{RemovedAdBuffs}";
+            => $"bans{(_fromHost ? " (host)" : "")} trinkets [{string.Join(",", _bTrinkets)}] perks [{string.Join(",", _bPerks)}] ads [{string.Join(",", _bAds)}] refused={RefusedGrants} hidden={HiddenTrinkets} dropped={DroppedFromLoadout} removed={RemovedPerks} ads={FilteredAds}/{RemovedAdBuffs}";
     }
 
 
