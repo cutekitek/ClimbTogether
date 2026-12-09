@@ -50,6 +50,7 @@ namespace ClimbTogether.Game.Entities
         private static void OnAnger(MotherAngerMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal || Disabled) return;
+            if (!ctx.FromHost && m.Crush && m.Offender != ctx.Sender) m.Offender = ctx.Sender;
             if (!StaticIds.TryResolve(m.Id, out var t) || t == null) { Ignored++; return; }
             var mother = t.GetComponent<DEN_Mother>();
             if (mother == null || mother.angry) { Ignored++; return; }

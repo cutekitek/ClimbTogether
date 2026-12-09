@@ -11,7 +11,7 @@ namespace ClimbTogether.Game.Entities
     {
         public static int LayersSent, LayersApplied, LayersPending, AiSkippedFrames;
 
-        private static readonly Dictionary<NetId, (byte layer, float until)> _pending = new Dictionary<NetId, (byte, float)>();
+        private static readonly Dictionary<NetId, (byte layer, float until, byte sender)> _pending = new Dictionary<NetId, (byte, float, byte)>();
         private static readonly List<NetItem> _kept = new List<NetItem>();
 
         public static void Init() => Net.On<ItemDropLayerMsg>(OnLayer);
@@ -40,8 +40,9 @@ namespace ClimbTogether.Game.Entities
         private static void OnLayer(ItemDropLayerMsg m, MessageContext ctx)
         {
             if (ctx.IsLocal) return;
-            if (Replicator.TryGet(m.Id, out var o) && o != null) Apply(o.gameObject, m.Layer, m.Id);
-            else { _pending[m.Id] = (m.Layer, Time.time + 10f); LayersPending++; }
+            if (m.Layer > 31) return;
+            if (Replicator.TryGet(m.Id, out var o) && o != null) { if (Allowed(o, ctx.Sender)) Apply(o.gameObject, m.Layer, m.Id); }
+            else { _pending[m.Id] = (m.Layer, Time.time + 10f, ctx.Sender); LayersPending++; }
         }
 
         internal static void Tick()
@@ -56,10 +57,18 @@ namespace ClimbTogether.Game.Entities
             List<NetId> done = null;
             foreach (var kv in _pending)
             {
-                if (Replicator.TryGet(kv.Key, out var o) && o != null) { Apply(o.gameObject, kv.Value.layer, kv.Key); (done ?? (done = new List<NetId>())).Add(kv.Key); }
+                if (Replicator.TryGet(kv.Key, out var o) && o != null) { if (Allowed(o, kv.Value.sender)) Apply(o.gameObject, kv.Value.layer, kv.Key); (done ?? (done = new List<NetId>())).Add(kv.Key); }
                 else if (Time.time > kv.Value.until) (done ?? (done = new List<NetId>())).Add(kv.Key);
             }
             if (done != null) foreach (var id in done) _pending.Remove(id);
+        }
+
+        private static bool Allowed(NetObject o, byte sender)
+        {
+            if (!(o is NetItem)) return false;
+            if (sender == NetConst.HostPeer) return true;
+            var p = PlayerRegistry.Get(sender);
+            return AIPlayer.Placed(p) && Vector3.Distance(p.Position, o.transform.position) <= 20f;
         }
 
         private static void Apply(GameObject go, byte layer, NetId id)

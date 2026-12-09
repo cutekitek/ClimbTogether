@@ -48,6 +48,7 @@ namespace ClimbTogether.Game.Entities
                 return null;
             }
             var go = Object.Instantiate(prefab, pos, rot);
+            Explosions.MarkSpawned(go as GameObject ?? (go as Component)?.gameObject, Explosions.Mode.Ambient);
             try
             {
                 ushort level = LevelSpace.ToLocal(pos, out var local);
@@ -63,7 +64,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (ctx.IsLocal) return;
             EntityNet net = EntityNet.Resolve(m.Id);
-            if (net != null && ctx.Sender != net.WireAuthority && !ctx.FromHost) return;
+            if (!ctx.FromHost && (net == null || ctx.Sender != net.WireAuthority)) return;
             if (!LevelSpace.TryToWorld(m.Level, m.LocalPos, out var pos)) { FxMissing++; return; }
             GameObject prefab = (net?.Entity as DEN_Roach)?.deathEffect;
             if (prefab == null || prefab.name != m.Prefab) prefab = FindFx(m.Prefab);
