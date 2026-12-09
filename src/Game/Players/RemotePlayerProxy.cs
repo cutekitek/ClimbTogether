@@ -15,6 +15,7 @@ namespace ClimbTogether.Game.Players
         private string _pendingForceSource = "";
         private Vector3 _pendingTongue;
         private int _maxVelSendsThisFrame;
+        private int _ownHitFrame = -1;
 
         public static RemotePlayerProxy Create(byte owner, string name)
         {
@@ -97,7 +98,7 @@ namespace ClimbTogether.Game.Players
                     if (b == null) continue;
                     string json = null;
                     try { json = JsonUtility.ToJson(b); } catch { }
-                    if (!string.IsNullOrEmpty(json)) Forward(new ProxyBuffMsg { Json = json });
+                    if (!string.IsNullOrEmpty(json)) ForwardHost(new ProxyBuffMsg { Json = json });
                 }
                 curBuffs.currentBuffs.Clear();
             }
@@ -107,12 +108,12 @@ namespace ClimbTogether.Game.Players
         {
             if (_pendingForce != Vector3.zero)
             {
-                Forward(new ProxyForceMsg { Kind = ProxyForceKind.AddForce, Force = _pendingForce, Source = _pendingForceSource ?? "" });
+                if (MayForward()) Forward(new ProxyForceMsg { Kind = ProxyForceKind.AddForce, Force = _pendingForce, Source = _pendingForceSource ?? "" });
                 _pendingForce = Vector3.zero;
             }
             if (_pendingTongue != Vector3.zero)
             {
-                Forward(new ProxyForceMsg { Kind = ProxyForceKind.TonguePull, Force = _pendingTongue, Source = "" });
+                if (MayForward()) Forward(new ProxyForceMsg { Kind = ProxyForceKind.TonguePull, Force = _pendingTongue, Source = "" });
                 _pendingTongue = Vector3.zero;
             }
             _maxVelSendsThisFrame = 0;
@@ -129,9 +130,24 @@ namespace ClimbTogether.Game.Players
             Net.Send(in msg, Target.ToPeer(OwnerPeer), Delivery.Reliable);
         }
 
+        private void ForwardHost<T>(in T msg) where T : struct, INetMessage
+        {
+            if (Net.IsHost) Forward(in msg);
+        }
+
+        private bool MayForward(Damageable.DamageInfo info = null)
+        {
+            if (!Net.Active) return false;
+            if (Net.IsHost || Game.Entities.Explosions.ForwardingOwned) return true;
+            var lp = ENT_Player.GetPlayer();
+            if (info != null && lp != null && info.sourceEntity != null && info.sourceEntity == (GameEntity)lp) { _ownHitFrame = Time.frameCount; return true; }
+            return _ownHitFrame == Time.frameCount;
+        }
+
         public override bool Damage(Damageable.DamageInfo info)
         {
             if (info == null || dead || !damageable) return false;
+            if (!MayForward(info)) { _OnDamage?.Invoke(info); return false; }
             var m = new ProxyHitMsg
             {
                 Amount = info.amount,
@@ -162,7 +178,7 @@ namespace ClimbTogether.Game.Players
         public override void Kill(string type = "", Damageable.DamageInfo damageInfo = null)
         {
             if (dead) return;
-            Forward(new ProxyKillMsg { Type = type ?? "" });
+            ForwardHost(new ProxyKillMsg { Type = type ?? "" });
         }
 
         public override void AddForce(Vector3 v, string source = "")
@@ -173,7 +189,7 @@ namespace ClimbTogether.Game.Players
 
         public override void AddForce(Vector3 v, float maxVel, string source = "", float maxVelScale = 0f)
         {
-            if (_maxVelSendsThisFrame++ > 8) return;
+            if (_maxVelSendsThisFrame++ > 8 || !MayForward()) return;
             Forward(new ProxyForceMsg { Kind = ProxyForceKind.AddForceMaxVel, Force = v, MaxVel = maxVel, MaxVelScale = maxVelScale, Source = source ?? "" });
         }
 
@@ -183,12 +199,12 @@ namespace ClimbTogether.Game.Players
 
         public override void SetForce(Vector3 v)
         {
-            Forward(new ProxyForceMsg { Kind = ProxyForceKind.SetForce, Force = v, Source = "" });
+            if (MayForward()) Forward(new ProxyForceMsg { Kind = ProxyForceKind.SetForce, Force = v, Source = "" });
         }
 
         public override void AddAcceleration(Vector3 v)
         {
-            Forward(new ProxyForceMsg { Kind = ProxyForceKind.Acceleration, Force = v, Source = "" });
+            if (MayForward()) Forward(new ProxyForceMsg { Kind = ProxyForceKind.Acceleration, Force = v, Source = "" });
         }
 
         public override void SetGrappled(bool b, AIGameEntity.Grappler grappler = null)
@@ -196,12 +212,12 @@ namespace ClimbTogether.Game.Players
             bool before = PlayerAccess.EntityGrappled(this);
             base.SetGrappled(b, grappler);
             bool after = PlayerAccess.EntityGrappled(this);
-            if (before != after || b) Forward(new ProxyGrappleMsg { Grappled = after });
+            if (before != after || b) ForwardHost(new ProxyGrappleMsg { Grappled = after });
         }
 
         public override void AddEffect(string effect, float amount)
         {
-            if (string.IsNullOrEmpty(effect) || amount <= 0f) return;
+            if (string.IsNullOrEmpty(effect) || amount <= 0f || !MayForward()) return;
             Forward(new ProxyEffectMsg { Effect = effect, Amount = amount });
         }
 

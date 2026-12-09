@@ -286,7 +286,8 @@ namespace ClimbTogether.Game.Entities
                 {
                     var m = new GripHitMsg { Cooldown = 0.1f, Threshold = -1f, Stamina = __instance.staminaDamage > 0f ? __instance.staminaDamage : 0f };
                     if (__instance.knockHold) m.Flags = GripHitMsg.FlagDrop | GripHitMsg.FlagCanResist;
-                    GripForward.Send(proxy, m);
+                    var lp = ENT_Player.GetPlayer();
+                    GripForward.Send(proxy, m, lp != null && GameFields.ProjectileSource(__instance) == (GameEntity)lp);
                 }
             }
             __instance.knockHold = false;

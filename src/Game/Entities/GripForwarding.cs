@@ -14,9 +14,10 @@ namespace ClimbTogether.Game.Entities
 
         internal static RemotePlayerProxy Proxy(GameEntity e) => e as RemotePlayerProxy;
 
-        internal static void Send(RemotePlayerProxy proxy, GripHitMsg m)
+        internal static void Send(RemotePlayerProxy proxy, GripHitMsg m, bool clientOwned = false)
         {
             if (!Net.Active || proxy == null || proxy.dead || proxy.OwnerPeer == Net.LocalPeer) return;
+            if (!Net.IsHost && !clientOwned) return;
             if ((m.Flags & GripHitMsg.FlagDrop) == 0 && !(m.Stamina > 0f)) return;
             Net.Send(m, Target.ToPeer(proxy.OwnerPeer), Delivery.Reliable);
             Sent++;
