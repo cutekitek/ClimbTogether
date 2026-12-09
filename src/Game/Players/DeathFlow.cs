@@ -288,7 +288,7 @@ namespace ClimbTogether.Game.Players
             _dead.Remove(ctx.Sender);
             RespawnRule.Forget(ctx.Sender);
             _allDeadSince = -1f;
-            if (_dead.Count == 0) _teamReviveUntil = 0f;
+            if (_dead.Count == 0 && !DiskReload.Running) _teamReviveUntil = 0f;
             BroadcastRoster();
         }
 
@@ -362,7 +362,7 @@ namespace ClimbTogether.Game.Players
             foreach (var p in Net.Peers) if (p.Id != Net.LocalPeer && p.InGame && !_dead.ContainsKey(p.Id)) { allDead = false; break; }
             if (allDead)
             {
-                if (now < _teamReviveUntil) return;
+                if (now < _teamReviveUntil || DiskReload.Running) return;
                 if (_allDeadSince < 0f) _allDeadSince = now;
                 else if (now - _allDeadSince >= GameOverConfirmSeconds)
                 {
