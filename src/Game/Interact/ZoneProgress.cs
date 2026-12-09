@@ -55,7 +55,7 @@ namespace ClimbTogether.Game.Interact
             var c = zone.center; var e = zone.extents;
             for (int i = 0; i < 8; i++)
             {
-                var corner = c + new Vector3((i & 1) != 0 ? e.x : -e.x, (i & 2) != 0 ? e.y : -e.y, (i & 4) != 0 ? e.z : -e.z);
+                var corner = c + BoxCorners.Offset(e, i);
                 far = Mathf.Max(far, Vector3.Dot(corner - en.position, dir));
             }
             return Vector3.Dot(point - en.position, dir) > far + SameLevelMargin;

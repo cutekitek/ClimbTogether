@@ -48,8 +48,7 @@ namespace ClimbTogether.Game.Interact
         private static void AddCorners(List<Vector3> pts, Matrix4x4 m, Bounds b)
         {
             var c = b.center; var e = b.extents;
-            for (int i = 0; i < 8; i++)
-                pts.Add(m.MultiplyPoint3x4(c + new Vector3((i & 1) != 0 ? e.x : -e.x, (i & 2) != 0 ? e.y : -e.y, (i & 4) != 0 ? e.z : -e.z)));
+            for (int i = 0; i < 8; i++) pts.Add(m.MultiplyPoint3x4(c + BoxCorners.Offset(e, i)));
         }
 
         private static Matrix4x4? ClosedPose(UT_Door d)

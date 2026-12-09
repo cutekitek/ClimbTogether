@@ -83,7 +83,7 @@ namespace ClimbTogether.Game.Interact
                 return;
             }
             if (_byLoader.TryGetValue(l, out var old)) Forget(old);
-            var rec = new Rec { Loader = l, Chamber = ch, Level = level, Local = LocalBounds(ch.transform) };
+            var rec = new Rec { Loader = l, Chamber = ch, Level = level, Local = BoxCorners.MeshLocal(ch.transform, 400f, 80f, 6f) };
             _byLoader[l] = rec; _byLevel[level] = rec;
             LevelSpace.Register(level, ch.transform);
             Chambers.EnsureLocate();
@@ -130,26 +130,6 @@ namespace ClimbTogether.Game.Interact
         {
             foreach (var r in _byLevel.Values) if (r.LocalInside) return true;
             return false;
-        }
-
-        private static Bounds LocalBounds(Transform root)
-        {
-            bool any = false; var b = new Bounds(Vector3.zero, Vector3.zero);
-            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
-            {
-                if (mf == null || mf.sharedMesh == null || mf.GetComponent<MeshRenderer>() == null) continue;
-                var mb = mf.sharedMesh.bounds;
-                for (int i = 0; i < 8; i++)
-                {
-                    var c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                    var p = root.InverseTransformPoint(mf.transform.TransformPoint(c));
-                    if (p.sqrMagnitude > 400f * 400f) continue;
-                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
-                }
-            }
-            if (!any) b = new Bounds(Vector3.zero, Vector3.one * 80f);
-            b.Expand(6f);
-            return b;
         }
 
         private static readonly Dictionary<byte, ushort> _lastArea = new Dictionary<byte, ushort>();

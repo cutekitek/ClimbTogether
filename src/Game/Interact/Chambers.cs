@@ -137,7 +137,7 @@ namespace ClimbTogether.Game.Interact
                 return null;
             }
             if (_byLoader.TryGetValue(l, out var old)) Forget(old);
-            var rec = new Rec { Loader = l, LoaderId = lid, Chamber = ch, Level = level, Local = LocalBounds(ch.transform) };
+            var rec = new Rec { Loader = l, LoaderId = lid, Chamber = ch, Level = level, Local = BoxCorners.MeshLocal(ch.transform, 250f, 60f, 4f) };
             _byLevel[level] = rec; _byLoader[l] = rec;
             LevelSpace.Register(level, ch.transform);
             uint hash = StaticIds.IndexLevel(level, ch.transform);
@@ -153,26 +153,6 @@ namespace ClimbTogether.Game.Interact
             LevelSpace.Unregister(r.Level);
             _byLevel.Remove(r.Level);
             if (r.Loader != null) _byLoader.Remove(r.Loader);
-        }
-
-        private static Bounds LocalBounds(Transform root)
-        {
-            bool any = false; var b = new Bounds(Vector3.zero, Vector3.zero);
-            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
-            {
-                if (mf == null || mf.sharedMesh == null || mf.GetComponent<MeshRenderer>() == null) continue;
-                var mb = mf.sharedMesh.bounds;
-                for (int i = 0; i < 8; i++)
-                {
-                    var c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                    var p = root.InverseTransformPoint(mf.transform.TransformPoint(c));
-                    if (p.sqrMagnitude > 250f * 250f) continue;
-                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
-                }
-            }
-            if (!any) b = new Bounds(Vector3.zero, Vector3.one * 60f);
-            b.Expand(4f);
-            return b;
         }
 
         private static void WrapLocate()

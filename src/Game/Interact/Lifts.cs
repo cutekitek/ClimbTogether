@@ -180,11 +180,7 @@ namespace ClimbTogether.Game.Interact
             if (l.Zone != null && !l.HasZoneBox) CaptureZone(l);
             if (l.Zone != null && l.HasZoneBox)
             {
-                var t = l.Zone.transform;
-                var zb = new Bounds(t.TransformPoint(l.ZoneCenter), Vector3.zero);
-                for (int i = 0; i < 8; i++)
-                    zb.Encapsulate(t.TransformPoint(l.ZoneCenter + new Vector3((i & 1) != 0 ? l.ZoneHalf.x : -l.ZoneHalf.x,
-                        (i & 2) != 0 ? l.ZoneHalf.y : -l.ZoneHalf.y, (i & 4) != 0 ? l.ZoneHalf.z : -l.ZoneHalf.z)));
+                var zb = BoxCorners.World(l.Zone.transform, l.ZoneCenter, l.ZoneHalf);
                 zb.Expand(ZoneMargin * 2f);
                 return zb;
             }

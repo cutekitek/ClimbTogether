@@ -229,13 +229,10 @@ namespace ClimbTogether.Game.Interact
         {
             if (r.Space == null) return new Bounds(r.Anim != null ? r.Anim.transform.position : Vector3.zero, Vector3.zero);
             var t = r.Space;
+            if (!r.Unscaled) return BoxCorners.World(t, r.Center, r.Half);
             var c = t.TransformPoint(r.Center);
             var zb = new Bounds(c, Vector3.zero);
-            for (int i = 0; i < 8; i++)
-            {
-                var corner = new Vector3((i & 1) != 0 ? r.Half.x : -r.Half.x, (i & 2) != 0 ? r.Half.y : -r.Half.y, (i & 4) != 0 ? r.Half.z : -r.Half.z);
-                zb.Encapsulate(r.Unscaled ? c + t.rotation * corner : t.TransformPoint(r.Center + corner));
-            }
+            for (int i = 0; i < 8; i++) zb.Encapsulate(c + t.rotation * BoxCorners.Offset(r.Half, i));
             return zb;
         }
 

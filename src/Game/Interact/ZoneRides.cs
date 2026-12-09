@@ -95,14 +95,7 @@ namespace ClimbTogether.Game.Interact
         internal static Bounds ZoneBox(Collider col)
         {
             if (!(col is BoxCollider bc)) return col.bounds;
-            var t = bc.transform;
-            var b = new Bounds(t.TransformPoint(bc.center), Vector3.zero);
-            for (int i = 0; i < 8; i++)
-            {
-                var h = bc.size * 0.5f;
-                b.Encapsulate(t.TransformPoint(bc.center + new Vector3((i & 1) != 0 ? h.x : -h.x, (i & 2) != 0 ? h.y : -h.y, (i & 4) != 0 ? h.z : -h.z)));
-            }
-            return b;
+            return BoxCorners.World(bc.transform, bc.center, bc.size * 0.5f);
         }
 
         private static Bounds RendererBounds(Transform root)
