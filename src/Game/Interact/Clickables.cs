@@ -172,6 +172,7 @@ namespace ClimbTogether.Game.Interact
             if (ctx.IsLocal) return;
             var hb = InteractScope.Resolve<CL_HoldButton>(m.Id);
             if (hb == null || Computers.IsLocalOnly(hb)) return;
+            if (float.IsNaN(m.Value) || float.IsInfinity(m.Value)) return;
             if (Net.IsHost)
             {
                 if (m.Start)

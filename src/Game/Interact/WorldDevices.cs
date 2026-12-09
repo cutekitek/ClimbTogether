@@ -28,7 +28,7 @@ namespace ClimbTogether.Game.Interact
             Net.On<PrinterPrint>(OnPrint);
         }
 
-        public static void Reset() => _freqKnown.Clear();
+        public static void Reset() { _freqKnown.Clear(); _printAllowance.Clear(); }
 
 
         private static int Level(ENV_WarpFissure.FissureState s)
@@ -178,6 +178,8 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsHost && p != null) WorldStates.Record(p, WorldStateKind.PrinterCrafts, WorldStates.PrinterCrafts(p));
         }
 
+        private static readonly Dictionary<(NetId printer, byte peer, int recipe), (int count, float until)> _printAllowance = new Dictionary<(NetId, byte, int), (int, float)>();
+
         private static void OnPrint(PrinterPrint m, MessageContext ctx)
         {
             if (!Net.IsHost || ctx.IsLocal) return;
@@ -186,10 +188,17 @@ namespace ClimbTogether.Game.Interact
             var rec = p.itemPrinterRecipes[m.Recipe];
             if (rec == null || rec.items == null || m.Item < 0 || m.Item >= rec.items.Count || rec.items[m.Item] == null) return;
             if (!InteractScope.InRange(ctx.Sender, p.transform.position, 20f)) return;
+            var allowanceKey = (m.Id, ctx.Sender, m.Recipe);
             if (m.Item == 0)
             {
                 if (WorldStates.PrinterCrafts(p) < 1 && p.maxCrafts > 0) { CtLog.Warn($"[Printer] peer {ctx.Sender}: no crafts left"); return; }
                 WorldStates.PrinterCrafts(p)--;
+                _printAllowance[allowanceKey] = (rec.items.Count - 1, Time.time + 10f);
+            }
+            else
+            {
+                if (!_printAllowance.TryGetValue(allowanceKey, out var left) || left.count < 1 || Time.time > left.until) { CtLog.Warn($"[Printer] peer {ctx.Sender}: item {m.Item} of recipe {m.Recipe} without a paid print"); return; }
+                if (left.count == 1) _printAllowance.Remove(allowanceKey); else _printAllowance[allowanceKey] = (left.count - 1, left.until);
             }
             Prints++;
             try { p.CreateItem(rec.items[m.Item].gameObject); }

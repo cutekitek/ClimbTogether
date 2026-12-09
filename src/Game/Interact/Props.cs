@@ -73,7 +73,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.IsHost || ctx.IsLocal) return;
             var nb = Replicator.Get<NetBody>(m.Id);
-            if (nb == null || nb.Prop == null || nb.Prop.dead) return;
+            if (nb == null || nb.Prop == null || nb.Prop.dead || float.IsNaN(m.Amount)) return;
             if (!InteractScope.InRange(ctx.Sender, nb.transform.position, 80f)) return;
             float amount = Mathf.Clamp(m.Amount, 0f, 10000f);
             try { nb.Prop.Damage(Damageable.DamageInfo.CreateDamageInfo(amount, m.Type ?? "")); }

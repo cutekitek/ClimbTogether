@@ -124,6 +124,7 @@ namespace ClimbTogether.Game.Interact
             if (!Net.IsHost && !ctx.FromHost) return;
             var hh = InteractScope.Resolve<CL_Handhold>(m.Id);
             if (hh == null) return;
+            if (float.IsNaN(m.SecureAmount) || float.IsInfinity(m.SecureAmount) || float.IsNaN(m.OffsetAmount) || float.IsInfinity(m.OffsetAmount)) return;
             if (Net.IsHost)
             {
                 if (!InteractScope.InRange(ctx.Sender, hh.transform.position, 15f)) return;
