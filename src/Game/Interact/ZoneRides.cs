@@ -24,7 +24,12 @@ namespace ClimbTogether.Game.Interact
             public Animator Anim;
             public UT_Door Door;
             public UT_SoftParentZone Carrier;
-            public Vector3 From, Dir; public float Near;
+            public Vector3 FromLocal, FromWorld, Dir; public float Near;
+            public Vector3 From
+            {
+                get => Zone != null ? Zone.transform.TransformPoint(FromLocal) : FromWorld;
+                set { FromWorld = value; if (Zone != null) FromLocal = Zone.transform.InverseTransformPoint(value); }
+            }
             public readonly List<(Component counter, float at)> Counters = new List<(Component, float)>();
             public bool Departed, Armed;
             public string LastMissing = "";
