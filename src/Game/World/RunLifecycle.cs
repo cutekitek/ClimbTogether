@@ -62,8 +62,9 @@ namespace ClimbTogether.Game.World
             SetInGame(Net.LocalPeer, false);
             SessionPause.HostRunStarted();
             int n = 0;
-            foreach (var p in Net.Peers) if (!p.IsLocal) { SendRunStart(p.Id); n++; }
+            foreach (var p in Net.Peers) if (!p.IsLocal) n++;
             if (n > 0) StartGate.Arm(); else StartGate.Reset();
+            foreach (var p in Net.Peers) if (!p.IsLocal) SendRunStart(p.Id);
             CtLog.Info($"[World] host run started: {cfg} ({n} clients following)");
         }
 
@@ -104,7 +105,7 @@ namespace ClimbTogether.Game.World
 
         private static void OnClientLeftRun(ClientLeftRunMsg m, MessageContext ctx)
         {
-            if (!Net.IsHost) return;
+            if (!Net.IsHost || (m.RunId != 0 && m.RunId != RunId)) return;
             Followers.Remove(ctx.Sender);
             Ready.Remove(ctx.Sender);
             SetInGame(ctx.Sender, false);
@@ -280,6 +281,8 @@ namespace ClimbTogether.Game.World
             ClientWorldBuilt = false;
             ClientStarted = false;
             StartGate.Reset();
+            LevelChain.Pending.Clear();
+            WorldModule.EarlyChunks.Clear();
             if (!NetScene.InMenu)
             {
                 CtLog.Info("[World] host returned to the menu; following");
@@ -308,6 +311,8 @@ namespace ClimbTogether.Game.World
             ClientWorldBuilt = false;
             ClientStarted = false;
             StartGate.Reset();
+            LevelChain.Pending.Clear();
+            WorldModule.EarlyChunks.Clear();
             if (Net.IsClient) Net.Send(new ClientLeftRunMsg { RunId = run }, Target.Host);
             if (!NetScene.InMenu)
             {
@@ -370,6 +375,8 @@ namespace ClimbTogether.Game.World
             WorldModule.EarlyChunks.Clear();
             FlagSync.ResetClient();
             _deferredRunStart = null;
+            WorldAccess.SetPresetSeed(0);
+            if (NetScene.InMenu) WorldLoader.customSeed = false;
             if (wasFollowing && !NetScene.InMenu)
             {
                 CtLog.Info("[World] session ended: returning to the menu");
