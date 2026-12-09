@@ -128,13 +128,24 @@ namespace ClimbTogether.Game.Players
             !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z))
             && Mathf.Abs(v.x) < 1e6f && Mathf.Abs(v.y) < 1e6f && Mathf.Abs(v.z) < 1e6f;
 
+        private const float MaxExtrapolation = 0.25f, ExtrapolationDamping = 0.12f;
+
         public static PoseState Lerp(in PoseState a, in PoseState b, float t)
         {
             if (a.Level != b.Level) return t < 0.5f ? a : b;
             float tc = Mathf.Clamp01(t);
             var o = b;
-            o.Pos = Vector3.LerpUnclamped(a.Pos, b.Pos, t);
-            o.Yaw = a.Yaw + Mathf.DeltaAngle(a.Yaw, b.Yaw) * t;
+            if (t > 1f)
+            {
+                float ahead = Mathf.Min((t - 1f) * LocalPlayerSync.SendInterval, MaxExtrapolation);
+                o.Pos = b.Pos + b.Vel * (ExtrapolationDamping * (1f - Mathf.Exp(-ahead / ExtrapolationDamping)));
+                o.Yaw = b.Yaw;
+            }
+            else
+            {
+                o.Pos = Vector3.LerpUnclamped(a.Pos, b.Pos, t);
+                o.Yaw = a.Yaw + Mathf.DeltaAngle(a.Yaw, b.Yaw) * t;
+            }
             o.Pitch = Mathf.Lerp(a.Pitch, b.Pitch, tc);
             o.Vel = Vector3.Lerp(a.Vel, b.Vel, tc);
             o.Flags = tc < 0.5f ? a.Flags : b.Flags;

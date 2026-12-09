@@ -7,13 +7,13 @@ namespace ClimbTogether.Game.Players
     internal static class LocalPlayerSync
     {
         public const float SendInterval = 1f / NetConst.TickRate;
-        public const float KeyframeInterval = 2f;
+        public const float KeyframeInterval = 1f;
 
         private static ENT_Player _subscribed;
         private static float _nextSend;
         private static float _lastSentAt = -100f;
         private static PoseState _lastSent;
-        private static bool _hasLastSent;
+        private static bool _hasLastSent, _settled;
         private static readonly BitWriter _cmpA = new BitWriter(128), _cmpB = new BitWriter(128);
         private static float _ascent;
 
@@ -117,10 +117,12 @@ namespace ClimbTogether.Game.Players
 
             var s = Sample(p);
             bool keyframe = !_hasLastSent || now - _lastSentAt >= KeyframeInterval;
-            if (!keyframe && PoseState.SameEncoding(_cmpA, _cmpB, in s, in _lastSent)) return;
+            bool same = _hasLastSent && PoseState.SameEncoding(_cmpA, _cmpB, in s, in _lastSent);
+            if (same && _settled && !keyframe) return;
 
             Net.Send(new PoseMsg { State = s }, Target.Others, Delivery.Unreliable);
             PosesSent++;
+            _settled = same;
             _lastSent = s; _hasLastSent = true; _lastSentAt = now;
         }
 
