@@ -26,7 +26,10 @@ namespace ClimbTogether.Networking
 
         public bool Put(TKey key, byte[] data, double time, ushort epoch, double now)
         {
-            if (_map.TryGetValue(key, out var old) && old.Time > time) return false;
+            if (_map.TryGetValue(key, out var old))
+            {
+                if (old.Epoch == epoch ? old.Time > time : SeqMath.Newer(old.Epoch, epoch)) return false;
+            }
             _map[key] = new Entry { Data = data, Time = time, Epoch = epoch, Arrival = now };
             if (_map.Count > Capacity) EvictOldest();
             return true;

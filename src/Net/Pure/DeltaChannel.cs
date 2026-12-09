@@ -83,7 +83,7 @@ namespace ClimbTogether.Networking
             foreach (var it in slot.Items)
             {
                 if (!_baselines.TryGetValue(it.Key, out var b)) continue;
-                if (b.HasSeq && !SeqMath.Newer(seq, b.Seq)) continue;
+                if (b.HasSeq && (ushort)(_nextSeq - 1 - b.Seq) < RingSize && !SeqMath.Newer(seq, b.Seq)) continue;
                 b.Data = it.Data; b.Seq = seq; b.HasSeq = true;
                 n++;
             }

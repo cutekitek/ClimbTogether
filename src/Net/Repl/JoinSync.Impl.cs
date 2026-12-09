@@ -81,7 +81,7 @@ namespace ClimbTogether.Networking
                         IsSynced = false;
                         CtLog.Info($"JoinSync: receiving transfer {m.Transfer} ({m.Count} chunks)");
                     }
-                    if (res == ChunkAssembler.Result.Complete) { ApplyProviders(blob); _providersApplied = true; }
+                    if (res == ChunkAssembler.Result.Complete) _providersApplied = ApplyProviders(blob);
                     break;
                 case ChunkAssembler.Result.Rejected:
                     CtLog.Warn($"JoinSync: rejected chunk {m.Index}/{m.Count} of transfer {m.Transfer}");
@@ -89,16 +89,16 @@ namespace ClimbTogether.Networking
             }
         }
 
-        private static void ApplyProviders(byte[] blob)
+        private static bool ApplyProviders(byte[] blob)
         {
             var r = new BitReader(blob);
             uint n = r.ReadVarUInt();
-            if (r.Overflow || n > MaxProviders) { CtLog.Error("JoinSync: corrupt provider stream"); return; }
+            if (r.Overflow || n > MaxProviders) { CtLog.Error("JoinSync: corrupt provider stream"); return false; }
             for (uint i = 0; i < n; i++)
             {
                 string key = r.ReadString(MaxKeyBytes);
-                byte[] data = r.ReadBlob();
-                if (r.Overflow) { CtLog.Error($"JoinSync: provider stream truncated at #{i}"); return; }
+                byte[] data = r.ReadBlob(_assembler.MaxTotalBytes);
+                if (r.Overflow) { CtLog.Error($"JoinSync: provider stream truncated at #{i}"); return false; }
                 Provider p = null;
                 for (int k = 0; k < _providers.Count; k++) if (_providers[k].Key == key) { p = _providers[k]; break; }
                 if (p == null) { CtLog.Warn($"JoinSync: no local provider '{key}' ({data.Length} B skipped)"); continue; }
@@ -109,13 +109,17 @@ namespace ClimbTogether.Networking
                 }
                 catch (Exception e) { CtLog.Error($"JoinSync provider '{key}' Read failed", e); }
             }
+            return true;
         }
 
         private static void OnDone(ReplJoinDone m, MessageContext ctx)
         {
             if (!Net.IsClient || !ctx.FromHost) return;
             if (!_providersApplied || m.Transfer != _currentTransfer)
-                CtLog.Warn($"JoinSync: done for transfer {m.Transfer} but provider data of that transfer was not applied");
+            {
+                CtLog.Warn($"JoinSync: done for transfer {m.Transfer} but provider data of that transfer was not applied; staying unsynced");
+                return;
+            }
             IsSynced = true;
             CtLog.Info($"JoinSync complete: transfer {m.Transfer}, {m.Spawns} spawns, {m.States} states");
             RaiseCompleted();

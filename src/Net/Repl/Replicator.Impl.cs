@@ -161,6 +161,7 @@ namespace ClimbTogether.Networking
             if (_entries.TryGetValue(id, out var e))
             {
                 e.RelayData = null; e.ReliableLast = null; e.ReliableLastSend = double.NegativeInfinity;
+                e.LastApplied = double.NegativeInfinity;
                 if (_pending.Contains(id)) _applyQueue.Add(e);
             }
             foreach (var ch in _channels.Values) ch.Forget(id);

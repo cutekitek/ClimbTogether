@@ -62,7 +62,12 @@ namespace ClimbTogether.Networking
 
             if (count != _parts.Length) return Result.Rejected;
             if (_parts[index] != null) return Result.Duplicate;
-            if (_bytes + data.Length > MaxTotalBytes) { Reset(); return Result.Rejected; }
+            if (_bytes + data.Length > MaxTotalBytes)
+            {
+                _active = false; _parts = null; _received = 0; _bytes = 0;
+                _hasLast = true; _lastTransfer = _transfer;
+                return Result.Rejected;
+            }
 
             _parts[index] = data; _received++; _bytes += data.Length;
             if (_received < _parts.Length) return Result.Accepted;
