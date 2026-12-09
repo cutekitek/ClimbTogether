@@ -10,7 +10,7 @@ if (-not (Test-Path $ProfileDir)) { throw "Profile not found: $ProfileDir" }
 $running = Get-Process -Name 'White Knuckle' -ErrorAction SilentlyContinue
 if ($running) { Write-Warning "White Knuckle is running ($($running.Count) instance(s)); the DLL copy may fail while it is loaded." }
 
-& dotnet build (Join-Path $root 'ClimbTogether.csproj') -c $Configuration
+& dotnet build (Join-Path $root 'ClimbTogether.csproj') -c $Configuration -p:IncludeDev=true
 if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 
 $out = Join-Path $root "bin\$Configuration"

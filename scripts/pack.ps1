@@ -15,12 +15,13 @@ if ($manifest.description.Length -gt 250) { throw "manifest description is $($ma
 
 if (-not $SkipBuild) {
     Write-Host "Building Release..."
-    & dotnet build (Join-Path $root 'ClimbTogether.csproj') -c Release
+    & dotnet build (Join-Path $root 'ClimbTogether.csproj') -c Release -p:IncludeDev=false
     if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 }
 
 $dll = Join-Path $root 'bin\Release\ClimbTogether.dll'
 if (-not (Test-Path $dll)) { throw "Missing $dll" }
+if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains("ClimbTogether.Dev`0")) { throw "$dll was built with src/Dev (IncludeDev=true); rebuild without -SkipBuild" }
 
 $icon = Join-Path $pkg 'icon.png'
 if (-not (Test-Path $icon)) {

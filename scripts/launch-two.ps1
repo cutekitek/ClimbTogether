@@ -23,6 +23,10 @@ if (-not (Test-Path (Join-Path $GameDir 'winhttp.dll'))) {
 }
 $plugin = Join-Path $ProfileDir 'BepInEx\plugins\ClimbTogether\ClimbTogether.dll'
 if (-not (Test-Path $plugin)) { Write-Warning "ClimbTogether.dll is not deployed to the profile ($plugin). Run scripts/deploy.ps1." }
+elseif (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($plugin)).Contains("ClimbTogether.Dev`0")) {
+    if (-not $RealSave) { throw "The deployed ClimbTogether.dll has no src/Dev code, so -ct-save-dir, -ct-fps and -ct-res would be ignored. Deploy with scripts/deploy.ps1 (it builds with -p:IncludeDev=true)." }
+    Write-Warning "The deployed ClimbTogether.dll has no src/Dev code; -ct-fps and -ct-res will be ignored."
+}
 
 if ($Fps -gt 0) { $ExtraArgs = "-ct-fps $Fps -ct-res ${Width}x$Height $ExtraArgs" }
 if (-not $Loud) { $ExtraArgs = "-ct-quiet $ExtraArgs" }

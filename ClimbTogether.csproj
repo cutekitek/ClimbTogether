@@ -17,10 +17,13 @@
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\White Knuckle</GameDir>
     <ManagedDir>$(GameDir)\White Knuckle_Data\Managed</ManagedDir>
 
+    <IncludeDev Condition="'$(Configuration)' == 'Debug'">true</IncludeDev>
+    <DefineConstants Condition="'$(IncludeDev)' == 'true'">$(DefineConstants);CT_DEV</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="src\**\*.cs" />
+    <Compile Include="src\**\*.cs" Exclude="src\Dev\**\*.cs" />
+    <Compile Include="src\Dev\**\*.cs" Condition="'$(IncludeDev)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>
