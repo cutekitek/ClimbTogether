@@ -33,6 +33,7 @@ namespace ClimbTogether.UI.Voice
             catch (Exception e) { if (!_hudFailed) CtLog.Warn("[Voice] hud: " + e); _hudFailed = true; }
         }
 
+        public override void OnSceneLoaded(string sceneName) => VoiceSettingsPage.RequestScan(3);
         public override void OnSessionStarted() => VoiceChat.SessionStarted();
         public override void OnSessionEnded(string reason) { VoiceChat.SessionEnded(); VoiceLobbyRow.Remove(); VoiceUi.ForceShow = false; }
         public override void OnPeerJoined(NetPeerInfo peer) => VoiceChat.PeerJoined(peer);

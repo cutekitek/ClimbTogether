@@ -27,7 +27,7 @@ namespace ClimbTogether.UI
     {
         public const int MaxChars = 160;
 
-        private sealed class Line { public string Who; public string Text; public bool IsSystem; public float Time; }
+        private sealed class Line { public string Who; public string Text; public string Shown; public bool IsSystem; public float Time; }
 
         private static readonly List<Line> _lines = new List<Line>();
         private const int Keep = 60;
@@ -39,6 +39,8 @@ namespace ClimbTogether.UI
         private static readonly List<TMP_Text> _texts = new List<TMP_Text>();
         private static Image _inputBg;
         private static TMP_Text _inputText;
+        private static string _shownInput;
+        private static bool _shownCaret;
         private const float Width = 560f;
 
         public static bool IsTyping => _typing;
@@ -78,7 +80,8 @@ namespace ClimbTogether.UI
         {
             text = UiStyle.Sanitize(text, system ? MaxChars * 2 : MaxChars);
             if (text.Length == 0) return;
-            _lines.Add(new Line { Who = who, Text = text, IsSystem = system, Time = UnityEngine.Time.unscaledTime });
+            string shown = system ? Hud.NoParse(text) : "<color=#FFD447>" + Hud.NoParse(who) + "</color>  " + Hud.NoParse(text);
+            _lines.Add(new Line { Who = who, Text = text, Shown = shown, IsSystem = system, Time = UnityEngine.Time.unscaledTime });
             if (_lines.Count > Keep) _lines.RemoveRange(0, _lines.Count - Keep);
             CtLog.Info(system ? "[Chat] * " + text : $"[Chat] <{who}> {text}");
         }
@@ -88,6 +91,7 @@ namespace ClimbTogether.UI
             if (_typing) return;
             _typing = true;
             _input = "";
+            _shownInput = null;
             _openedFrame = UnityEngine.Time.frameCount;
             UiInput.SetChatTyping(true);
         }
@@ -158,8 +162,7 @@ namespace ClimbTogether.UI
                     if (age > fade) a = 1f - (age - fade) / 1.5f;
                 }
                 var t = _texts[shown++];
-                string s = l.IsSystem ? Hud.NoParse(l.Text) : "<color=#FFD447>" + Hud.NoParse(l.Who) + "</color>  " + Hud.NoParse(l.Text);
-                if (t.text != s) t.text = s;
+                if (t.text != l.Shown) t.text = l.Shown;
                 var c = l.IsSystem ? new Color(0.75f, 0.75f, 0.75f, a) : new Color(1f, 1f, 1f, a);
                 if (t.color != c) t.color = c;
                 Hud.Show(t, true);
@@ -170,8 +173,12 @@ namespace ClimbTogether.UI
             if (_typing)
             {
                 bool caret = ((int)(now * 2f) & 1) == 0;
-                string s = _input.Length == 0 && !caret ? "" : Hud.NoParse(_input) + (caret ? "_" : "");
-                if (_inputText.text != s) _inputText.text = s;
+                if (!ReferenceEquals(_input, _shownInput) || caret != _shownCaret)
+                {
+                    _shownInput = _input; _shownCaret = caret;
+                    string s = _input.Length == 0 && !caret ? "" : Hud.NoParse(_input) + (caret ? "_" : "");
+                    if (_inputText.text != s) _inputText.text = s;
+                }
             }
         }
 

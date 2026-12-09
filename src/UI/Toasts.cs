@@ -9,7 +9,7 @@ namespace ClimbTogether.UI
 
     public static class Toasts
     {
-        private sealed class Toast { public string Text; public ToastKind Kind; public float Until; public float Born; }
+        private sealed class Toast { public string Text, Shown; public ToastKind Kind; public float Until; public float Born; }
 
         private sealed class View
         {
@@ -31,7 +31,7 @@ namespace ClimbTogether.UI
             float now = Time.unscaledTime;
             foreach (var t in _toasts)
                 if (t.Text == text && t.Kind == kind) { t.Until = now + (seconds > 0 ? seconds : UiConfig.ToastSecondsValue); return; }
-            _toasts.Add(new Toast { Text = text, Kind = kind, Born = now, Until = now + (seconds > 0 ? seconds : UiConfig.ToastSecondsValue) });
+            _toasts.Add(new Toast { Text = text, Shown = Hud.NoParse(text), Kind = kind, Born = now, Until = now + (seconds > 0 ? seconds : UiConfig.ToastSecondsValue) });
             while (_toasts.Count > MaxToasts) _toasts.RemoveAt(0);
             if (kind == ToastKind.Error) CtLog.Warn("[UI] " + text); else CtLog.Debug("[UI] toast: " + text);
         }
@@ -41,7 +41,7 @@ namespace ClimbTogether.UI
         internal static void Update()
         {
             float now = Time.unscaledTime;
-            _toasts.RemoveAll(t => now >= t.Until);
+            for (int i = _toasts.Count - 1; i >= 0; i--) if (now >= _toasts[i].Until) _toasts.RemoveAt(i);
             if (_stack == null)
             {
                 if (_toasts.Count == 0 || !Hud.Ensure()) return;
@@ -53,7 +53,7 @@ namespace ClimbTogether.UI
                 if (i >= _toasts.Count) { Hud.Show(v.Root, false); continue; }
                 var t = _toasts[i];
                 Hud.Show(v.Root, true);
-                string s = Hud.NoParse(t.Text);
+                string s = t.Shown;
                 if (v.Text.text != s)
                 {
                     v.Text.text = s;

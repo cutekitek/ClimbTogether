@@ -36,6 +36,7 @@ namespace ClimbTogether.UI.Voice
 
         private static readonly List<Page> _pages = new List<Page>();
         private static float _nextScan;
+        private static int _scansLeft = 3;
         private static bool _testOn;
         private static string _pendingTab;
         private static float _pendingUntil;
@@ -48,8 +49,9 @@ namespace ClimbTogether.UI.Voice
         internal static void Update()
         {
             float now = Time.unscaledTime;
-            if (now >= _nextScan)
+            if (_scansLeft > 0 && now >= _nextScan)
             {
+                _scansLeft--;
                 _nextScan = now + 1f;
                 try { Scan(); } catch (Exception e) { CtLog.Debug("[Voice] settings scan: " + e.Message); }
             }
@@ -72,6 +74,13 @@ namespace ClimbTogether.UI.Voice
             }
             if (PageVisible && !any && _testOn) { _testOn = false; CtLog.Info("[Voice] mic test off (audio settings page closed)"); }
             PageVisible = any;
+        }
+
+        internal static void RequestScan(int times)
+        {
+            if (times <= _scansLeft) return;
+            _scansLeft = times;
+            _nextScan = 0f;
         }
 
         private static bool Visible(Transform t)
@@ -647,5 +656,11 @@ namespace ClimbTogether.UI.Voice
             }
             return null;
         }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(UI_TabGroup), "OnEnable")]
+    internal static class Patch_UI_TabGroup_OnEnable_VoiceSettings
+    {
+        private static void Postfix() => VoiceSettingsPage.RequestScan(1);
     }
 }

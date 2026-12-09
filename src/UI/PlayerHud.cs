@@ -12,7 +12,13 @@ namespace ClimbTogether.UI
     internal static class PlayerHud
     {
         private static RectTransform _plates, _death, _pause;
+        private sealed class PlateText { public string Name, A, B; }
+
         private static readonly List<TMP_Text> _names = new List<TMP_Text>();
+        private static readonly List<PlateText> _plateText = new List<PlateText>();
+        private static readonly StringBuilder _sb = new StringBuilder();
+        private static float _nextText;
+        private static bool _textShown;
         private static TMP_Text _deathTitle, _deathBody, _pauseTitle, _pauseBy;
 
         internal static void LateUpdate()
@@ -27,11 +33,16 @@ namespace ClimbTogether.UI
             if (_plates == null) Build();
 
             Plates(session);
+            bool anyText = killcam || spectating || paused;
+            float now = Time.unscaledTime;
+            bool refresh = anyText && (!_textShown || now >= _nextText);
+            _textShown = anyText;
+            if (refresh) _nextText = now + 0.25f;
             Hud.Show(_death, killcam || spectating);
-            if (killcam) Killed();
-            else if (spectating) Spectate();
+            if (killcam && refresh) Killed();
+            else if (spectating && refresh) Spectate();
             Hud.Show(_pause, paused);
-            if (paused) Paused();
+            if (paused && refresh) Paused();
         }
 
         private static void Build()
@@ -87,12 +98,19 @@ namespace ClimbTogether.UI
                         t.rectTransform.pivot = new Vector2(0.5f, 0f);
                         t.rectTransform.sizeDelta = new Vector2(320f, 60f);
                         _names.Add(t);
+                        _plateText.Add(new PlateText());
                     }
+                    var cache = _plateText[used];
                     var label = _names[used++];
                     Hud.Show(label, true);
-                    string items = HeldItems.Label(rp);
-                    string s = Hud.NoParse(rp.Name) + (items.Length > 0 ? "\n<size=65%><color=#DDDDDD>" + Hud.NoParse(items) + "</color></size>" : "");
-                    GameUi.Set(label, s);
+                    string a = rp.Held[0].Prefab, b = rp.Held[1].Prefab;
+                    if (!ReferenceEquals(cache.Name, rp.Name) || !ReferenceEquals(cache.A, a) || !ReferenceEquals(cache.B, b))
+                    {
+                        cache.Name = rp.Name; cache.A = a; cache.B = b;
+                        string items = HeldItems.Label(rp);
+                        string s = Hud.NoParse(rp.Name) + (items.Length > 0 ? "\n<size=65%><color=#DDDDDD>" + Hud.NoParse(items) + "</color></size>" : "");
+                        GameUi.Set(label, s);
+                    }
                     var col = PeerPalette.Of(rp.Peer);
                     if (label.color != col) label.color = col;
                     label.rectTransform.anchoredPosition = Hud.FromScreen(sp);
@@ -112,7 +130,7 @@ namespace ClimbTogether.UI
             GameUi.Set(_deathTitle, "YOU DIED");
             string cause = Killcam.DeathMessage ?? "";
             string by = Killcam.KillerName != null ? "Killed by " + Killcam.KillerName : "";
-            var sb = new StringBuilder();
+            var sb = _sb.Clear();
             if (cause.Length > 0) sb.Append(Hud.NoParse(cause));
             if (by.Length > 0) sb.Append(sb.Length > 0 ? "  -  " : "").Append(Hud.NoParse(by));
             string skip = Key("skip");
@@ -123,7 +141,7 @@ namespace ClimbTogether.UI
         private static void Spectate()
         {
             GameUi.Set(_deathTitle, $"YOU DIED  {DeathFlow.DeadSeconds:0}s");
-            var sb = new StringBuilder();
+            var sb = _sb.Clear();
             if (Spectator.TargetName != null)
             {
                 sb.Append("Spectating ").Append(Hud.NoParse(Spectator.TargetName));
@@ -138,7 +156,7 @@ namespace ClimbTogether.UI
 
         private static void Paused()
         {
-            var names = new StringBuilder();
+            var names = _sb.Clear();
             uint mask = SessionPause.Mask;
             foreach (var p in PlayerRegistry.All)
                 if (p != null && p.Peer < 32 && (mask & (1u << p.Peer)) != 0) { if (names.Length > 0) names.Append(", "); names.Append(p.Name); }
