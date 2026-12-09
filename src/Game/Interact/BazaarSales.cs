@@ -31,10 +31,38 @@ namespace ClimbTogether.Game.Interact
         private static readonly HashSet<NetId> _sold = new HashSet<NetId>();
         private static readonly HashSet<NetId> _pending = new HashSet<NetId>();
         public static int Sales, Applied;
+        private const int MaxPerMsg = 64;
 
         internal static void Init()
         {
             Net.On<BazaarSold>(OnSold);
+            JoinSync.Register("bazaarsales", 35, WriteJoin, ReadJoin);
+        }
+
+        private static void WriteJoin(BitWriter w)
+        {
+            var ids = new List<NetId>(_sold);
+            int chunks = (ids.Count + MaxPerMsg - 1) / MaxPerMsg;
+            w.WriteVarUInt((uint)chunks);
+            for (int i = 0; i < chunks; i++)
+            {
+                int start = i * MaxPerMsg;
+                new BazaarSold { Ids = ids.GetRange(start, Math.Min(MaxPerMsg, ids.Count - start)) }.Write(w);
+            }
+        }
+
+        private static void ReadJoin(BitReader r)
+        {
+            uint chunks = r.ReadVarUInt();
+            if (chunks > 1024) { r.MarkOverflow(); return; }
+            for (uint i = 0; i < chunks && !r.Overflow; i++)
+            {
+                var m = default(BazaarSold);
+                m.Read(r);
+                if (r.Overflow || m.Ids == null) return;
+                foreach (var id in m.Ids) _pending.Add(id);
+            }
+            Tick();
         }
 
         internal static void Reset() { _sold.Clear(); _pending.Clear(); _payments.Clear(); _lastPayments = null; }
@@ -65,10 +93,9 @@ namespace ClimbTogether.Game.Interact
 
         internal static void AfterPurchase(List<NetId> forSale)
         {
-            if (forSale == null || forSale.Count == 0) return;
-            if (_lastPayments != null)
-                foreach (var io in _lastPayments) _payments.Add((io, Time.time + 4f));
+            var payments = _lastPayments;
             _lastPayments = null;
+            if (forSale == null || forSale.Count == 0) return;
             var sold = new List<NetId>();
             foreach (var id in forSale)
             {
@@ -76,6 +103,13 @@ namespace ClimbTogether.Game.Interact
                 if (ni != null && ni.ItemObject != null && ni.ItemObject.itemData != null && !ni.ItemObject.itemData.HasTag("unpurchased")) sold.Add(id);
             }
             if (sold.Count == 0) return;
+            if (payments != null)
+                foreach (var io in payments)
+                {
+                    if (io == null) continue;
+                    io.canPickup = false;
+                    _payments.Add((io, Time.time + 4f));
+                }
             foreach (var id in sold) _sold.Add(id);
             Sales++;
             CtLog.Info($"[Bazaar] sold {sold.Count} item(s): {string.Join(", ", sold)}");
@@ -85,7 +119,9 @@ namespace ClimbTogether.Game.Interact
         internal static void SendTo(byte peer)
         {
             if (!Net.IsHost || _sold.Count == 0) return;
-            Net.Send(new BazaarSold { Ids = new List<NetId>(_sold) }, Target.ToPeer(peer));
+            var ids = new List<NetId>(_sold);
+            for (int i = 0; i < ids.Count; i += MaxPerMsg)
+                Net.Send(new BazaarSold { Ids = ids.GetRange(i, Math.Min(MaxPerMsg, ids.Count - i)) }, Target.ToPeer(peer));
         }
 
         private static void OnSold(BazaarSold m, MessageContext ctx)
