@@ -17,22 +17,18 @@ namespace ClimbTogether.Game.Players
     {
         public byte Hand;
         public bool Grab;
-        public byte State;
-        public NetId Handhold;
         public ushort Level;
         public Vector3 LocalPos;
 
         public void Write(BitWriter w)
         {
-            w.WriteBits(Hand, 1); w.WriteBool(Grab); w.WriteBits(State, 3);
-            w.WriteNetId(Handhold);
+            w.WriteBits(Hand, 1); w.WriteBool(Grab);
             w.WriteVarUInt(Level); w.WritePos(LocalPos);
         }
 
         public void Read(BitReader r)
         {
-            Hand = (byte)r.ReadBits(1); Grab = r.ReadBool(); State = (byte)r.ReadBits(3);
-            Handhold = r.ReadNetId();
+            Hand = (byte)r.ReadBits(1); Grab = r.ReadBool();
             Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos();
         }
     }
@@ -208,7 +204,7 @@ namespace ClimbTogether.Game.Players
         }
     }
 
-    [NetMessage(MsgIds.PlayersBase + 12, RateLimit = 30)]
+    [NetMessage(MsgIds.PlayersBase + 12, HostOnly = true, RateLimit = 30)]
     public struct ProxyGrappleMsg : INetMessage
     {
         public bool Grappled;
@@ -225,7 +221,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) { Effect = r.ReadString(16); Amount = r.ReadFloat(); }
     }
 
-    [NetMessage(MsgIds.PlayersBase + 14, RateLimit = 20)]
+    [NetMessage(MsgIds.PlayersBase + 14, HostOnly = true, RateLimit = 20)]
     public struct ProxyBuffMsg : INetMessage
     {
         public string Json;
@@ -233,7 +229,7 @@ namespace ClimbTogether.Game.Players
         public void Read(BitReader r) => Json = r.ReadString(2048);
     }
 
-    [NetMessage(MsgIds.PlayersBase + 15, RateLimit = 5)]
+    [NetMessage(MsgIds.PlayersBase + 15, HostOnly = true, RateLimit = 5)]
     public struct ProxyKillMsg : INetMessage
     {
         public string Type;

@@ -87,13 +87,10 @@ namespace ClimbTogether.Game.Players
             {
                 Vector3 w = hand.GetHoldWorldPosition();
                 ushort lvl = LevelSpace.ToLocal(w, out var local);
-                StaticIds.TryGet(hand.holdTarget, out NetId hid);
                 var m = new HandEventMsg
                 {
                     Hand = (byte)(hand.id == 1 ? 1 : 0),
                     Grab = grab,
-                    State = (byte)hand.interactState,
-                    Handhold = hid,
                     Level = lvl,
                     LocalPos = local,
                 };
@@ -183,16 +180,18 @@ namespace ClimbTogether.Game.Players
         public static void OnProxyHit(ProxyHitMsg m, MessageContext ctx)
         {
             if (!CanApply(ctx, out var p)) return;
-            if (float.IsNaN(m.Amount) || m.Amount < 0f || m.Amount > 10000f) return;
+            if (!Finite.Ok(m.Amount) || m.Amount < 0f || m.Amount > 10000f) return;
+            if (!Finite.Ok(m.Force) || !Finite.Ok(m.Direction) || (m.HasPosition && !Finite.Ok(m.Position))) return;
             var info = Damageable.DamageInfo.CreateDamageInfo(m.Amount, string.IsNullOrEmpty(m.Type) ? "" : m.Type);
             if (m.Tags != null) foreach (var t in m.Tags) if (!string.IsNullOrEmpty(t) && !info.tags.Contains(t)) info.tags.Add(t);
             if (m.HasPosition && LevelSpace.TryToWorld(m.Level, m.Position, out var wp)) info.position = wp;
             info.force = m.Force;
             info.direction = m.Direction;
-            info.intensity = float.IsNaN(m.Intensity) ? 1f : m.Intensity;
+            info.intensity = Finite.Ok(m.Intensity) ? m.Intensity : 1f;
             info.isLight = m.IsLight;
-            if (m.Fire > 0f || m.Shock > 0f || m.Wet > 0f)
-                info.hitEffects = new GameEntity.EntityEffects { fire = m.Fire, shock = m.Shock, wet = m.Wet };
+            float fire = Effect(m.Fire), shock = Effect(m.Shock), wet = Effect(m.Wet);
+            if (fire > 0f || shock > 0f || wet > 0f)
+                info.hitEffects = new GameEntity.EntityEffects { fire = fire, shock = shock, wet = wet };
             if (!m.Source.IsNone && Replicator.TryGet(m.Source, out var src) && src != null)
             {
                 var ge = src.GetComponent<GameEntity>();
@@ -201,11 +200,14 @@ namespace ClimbTogether.Game.Players
             using (Net.Suppress()) p.Damage(info);
         }
 
+        private static float Effect(float v) => Finite.Ok(v) ? Mathf.Clamp(v, 0f, 60f) : 0f;
+
         public static void OnProxyForce(ProxyForceMsg m, MessageContext ctx)
         {
             if (!CanApply(ctx, out var p)) return;
             var v = m.Force;
-            if (float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || v.sqrMagnitude > 1e8f) return;
+            if (!Finite.Ok(v) || v.sqrMagnitude > 1e8f) return;
+            if (m.Kind == ProxyForceKind.AddForceMaxVel && (!Finite.Ok(m.MaxVel) || !Finite.Ok(m.MaxVelScale))) return;
             using (Net.Suppress())
             {
                 switch (m.Kind)
@@ -228,7 +230,7 @@ namespace ClimbTogether.Game.Players
         public static void OnProxyEffect(ProxyEffectMsg m, MessageContext ctx)
         {
             if (!CanApply(ctx, out var p)) return;
-            if (m.Effect != "fire" && m.Effect != "shock" && m.Effect != "wet") return;
+            if (m.Effect != "fire" && m.Effect != "shock" && m.Effect != "wet" || !Finite.Ok(m.Amount)) return;
             using (Net.Suppress()) p.AddEffect(m.Effect, Mathf.Clamp(m.Amount, 0f, 60f));
         }
 
