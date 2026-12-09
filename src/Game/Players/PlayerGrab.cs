@@ -154,6 +154,13 @@ namespace ClimbTogether.Game.Players
                 foreach (var k in _gone) { if (Bodies.TryGetValue(k, out var b) && b != null) UnityEngine.Object.Destroy(b.gameObject); Bodies.Remove(k); }
             }
             if (p == null) return;
+            float offset = LevelSpace.WorldOffset().y;
+            if (offset != _bodyOffset)
+            {
+                float shift = offset - _bodyOffset;
+                _bodyOffset = offset;
+                foreach (var b in Bodies.Values) if (b != null) b.LastPos.y += shift;
+            }
             if (_layerFor != p) { _layerFor = p; _layer = PickLayer(p); foreach (var b in Bodies.Values) if (b != null) Configure(b, p); }
             bool on = Enabled;
             float dt = Time.deltaTime;
@@ -200,6 +207,7 @@ namespace ClimbTogether.Game.Players
         }
 
         private static readonly List<byte> _gone = new List<byte>();
+        private static float _bodyOffset;
 
         private static PlayerGrabBody Create(byte peer, ENT_Player p)
         {
