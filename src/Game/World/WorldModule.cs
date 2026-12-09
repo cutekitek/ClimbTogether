@@ -80,6 +80,7 @@ namespace ClimbTogether.Game.World
             WorldPause.MenuOpen = false;
             SessionPause.Reset();
             RunLifecycle.SessionEnded();
+            SessionPause.RestoreTimeScale();
             LevelChain.ForgetAllIndices();
             SceneWorld.Forget();
             Streaming.Reset();

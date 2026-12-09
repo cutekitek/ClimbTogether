@@ -80,7 +80,7 @@ namespace ClimbTogether.Game.World
         private static bool _audioPausedByUs, _wasDead;
 
         public static uint Mask { get; private set; }
-        public static bool Active => Net.Active && Mask != 0 && !CL_GameManager.runHasEnded && CL_GameManager.gMan != null;
+        public static bool Active => Net.Active && Mask != 0 && !CL_GameManager.runHasEnded && CL_GameManager.gMan != null && !NetScene.InMenu;
         public static int Broadcasts, Dropped, Healed;
         internal static float DevMuteUntil;
 
@@ -194,7 +194,11 @@ namespace ClimbTogether.Game.World
                 gm.UnPause();
             }
             _wasDead = dead;
-            if (now >= _nextReport) SetLocal(WorldPause.MenuOpen);
+            if (now >= _nextReport)
+            {
+                if (WorldPause.MenuOpen || Net.IsHost) SetLocal(WorldPause.MenuOpen);
+                else _nextReport = now + HeartbeatSeconds;
+            }
             if (Net.IsHost)
             {
                 if (now >= _nextHostTick)
@@ -244,8 +248,17 @@ namespace ClimbTogether.Game.World
 
         internal static void Reset()
         {
+            bool was = Mask != 0;
             _hostRaw = 0; Mask = 0; _wasDead = false;
             if (_audioPausedByUs) { AudioListener.pause = false; _audioPausedByUs = false; }
+            if (was) RestoreTimeScale();
+        }
+
+        internal static void RestoreTimeScale()
+        {
+            if (CL_GameManager.gMan == null) { if (Time.timeScale == 0f) Time.timeScale = 1f; return; }
+            try { CL_GameManager.RefreshTimescale(); }
+            catch (System.Exception e) { CtLog.Debug("[World] pause: refresh time scale: " + e.Message); Time.timeScale = 1f; }
         }
 
         public static string Describe() => $"pause mask={Mask:X} raw={_hostRaw:X} menu={WorldPause.MenuOpen} active={Active} ts={Time.timeScale:0.##} audioPaused={AudioListener.pause} broadcasts={Broadcasts} dropped={Dropped} healed={Healed}";
