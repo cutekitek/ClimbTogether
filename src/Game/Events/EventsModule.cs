@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using ClimbTogether.Game.World;
 using ClimbTogether.Networking;
 using UnityEngine;
 
@@ -35,6 +36,8 @@ namespace ClimbTogether.Game.Events
             EventsJoinSync.Register();
             JoinSync.Completed += EventsJoinSync.TryApply;
             StaticIds.LevelIndexed += (lvl, root) => { if (Net.IsClient) EventsWorld.RetryPending(); };
+            StaticIds.LevelForgotten += EventsHost.ForgetLevel;
+            RunLifecycle.ClientRunChanged += () => ResetRun(clientQueuesOnly: true);
 
             EventsConsole.EnsureRegistered();
         }
@@ -61,8 +64,8 @@ namespace ClimbTogether.Game.Events
             }
             else
             {
-                EventsClient.Tick();
                 if (EventsJoinSync.HasPending) EventsJoinSync.TryApply();
+                EventsClient.Tick();
                 if (EventsWorld.PendingCount > 0)
                 {
                     _pendingTimer -= Time.unscaledDeltaTime;
@@ -73,7 +76,7 @@ namespace ClimbTogether.Game.Events
 
         public override void OnSceneLoaded(string sceneName)
         {
-            ResetRun(sceneOnly: true);
+            ResetRun(sceneOnly: !NetScene.InMenu);
             EventsRuntime.ClearCaches();
         }
 
@@ -109,8 +112,15 @@ namespace ClimbTogether.Game.Events
             if (peer != null) EventsHost.ForgetPeer(peer.Id);
         }
 
-        private static void ResetRun(bool sceneOnly = false)
+        private static void ResetRun(bool sceneOnly = false, bool clientQueuesOnly = false)
         {
+            if (clientQueuesOnly)
+            {
+                EventsClient.ResetRunState();
+                EventsWorld.ResetRunState();
+                EventsJoinSync.Reset();
+                return;
+            }
             EventsRuntime.ResetRunState();
             EventsHost.ResetRunState();
             if (!sceneOnly)

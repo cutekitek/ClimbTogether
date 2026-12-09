@@ -7,9 +7,10 @@ namespace ClimbTogether.Game.Events
 {
     internal static class EventsJoinSync
     {
-        private const byte Version = 1;
+        private const byte Version = 2;
+        private const int MaxTriggered = 256;
 
-        private sealed class EventEntry { public string Id, Asset; public float Elapsed; public ushort Level; public byte Trigger; }
+        private sealed class EventEntry { public string Id, Asset; public float Elapsed; public ushort Level; public byte Trigger; public List<ushort> Triggered = new List<ushort>(); }
         private sealed class Snapshot
         {
             public double HostTime;
@@ -39,19 +40,26 @@ namespace ClimbTogether.Game.Events
                 {
                     if (kv.Value == null) continue;
                     EventsRuntime.Live.TryGetValue(kv.Key, out var info);
-                    entries.Add(new EventEntry
+                    var entry = new EventEntry
                     {
                         Id = kv.Key, Asset = info?.Asset ?? EventsRuntime.CleanName(kv.Value.name),
                         Elapsed = info != null ? (float)Math.Max(0, Net.Time - info.StartTime) : 60f,
                         Level = info?.Level ?? GameLevels.IdOf(EventsRuntime.StartLevel?.Invoke(kv.Value)),
                         Trigger = info?.TriggerPeer ?? NetConst.HostPeer,
-                    });
+                    };
+                    var mods = kv.Value.modules;
+                    if (mods != null)
+                        for (int i = 0; i < mods.Count && i <= ushort.MaxValue && entry.Triggered.Count < MaxTriggered; i++)
+                            if (EventsClient.HasTriggered(mods[i])) entry.Triggered.Add((ushort)i);
+                    entries.Add(entry);
                 }
             w.WriteVarUInt((uint)entries.Count);
             foreach (var e in entries)
             {
                 w.WriteString(e.Id, EvLimits.IdBytes); w.WriteString(e.Asset, EvLimits.NameBytes);
                 w.WriteFloat(e.Elapsed); w.WriteVarUInt(e.Level); w.WriteByte(e.Trigger);
+                w.WriteVarUInt((uint)e.Triggered.Count);
+                foreach (var t in e.Triggered) w.WriteUShort(t);
             }
 
             var cold = EventsWorld.ColdInstance;
@@ -76,33 +84,41 @@ namespace ClimbTogether.Game.Events
         {
             var s = new Snapshot { HostTime = Net.Time };
             byte ver = r.ReadByte();
-            if (ver != Version) { CtLog.Warn("Events: join blob version " + ver + " unsupported"); return; }
+            if (ver != Version) { CtLog.Warn("Events: join blob version " + ver + " unsupported"); r.MarkOverflow(); return; }
             s.AllowCheats = r.ReadBool(); s.GamemodeCheats = r.ReadBool();
 
             uint n = r.ReadVarUInt();
-            if (n > 1024) { CtLog.Warn("Events: join blob has too many events"); return; }
+            if (n > 1024) { CtLog.Warn("Events: join blob has too many events"); r.MarkOverflow(); return; }
             for (int i = 0; i < n && !r.Overflow; i++)
-                s.Events.Add(new EventEntry
+            {
+                var e = new EventEntry
                 {
                     Id = r.ReadString(EvLimits.IdBytes), Asset = r.ReadString(EvLimits.NameBytes),
                     Elapsed = Mathf.Clamp(r.ReadFloat(), 0f, 1e6f), Level = (ushort)r.ReadVarUInt(), Trigger = r.ReadByte(),
-                });
+                };
+                if (float.IsNaN(e.Elapsed)) e.Elapsed = 0f;
+                uint t = r.ReadVarUInt();
+                if (t > MaxTriggered) { CtLog.Warn("Events: join blob malformed"); r.MarkOverflow(); return; }
+                for (uint j = 0; j < t && !r.Overflow; j++) e.Triggered.Add(r.ReadUShort());
+                s.Events.Add(e);
+            }
 
             s.HasCold = r.ReadBool();
             if (s.HasCold) { s.ColdBlizzard = r.ReadBool(); s.ColdRemaining = r.ReadFloat(); }
 
             n = r.ReadVarUInt();
-            if (n > 1024) { CtLog.Warn("Events: join blob malformed"); return; }
+            if (n > 1024) { CtLog.Warn("Events: join blob malformed"); r.MarkOverflow(); return; }
             for (int i = 0; i < n && !r.Overflow; i++) s.HerDomain.Add((NetId.Read(r), r.ReadFloat()));
 
             n = r.ReadVarUInt();
-            if (n > 65536) { CtLog.Warn("Events: join blob malformed"); return; }
+            if (n > 65536) { CtLog.Warn("Events: join blob malformed"); r.MarkOverflow(); return; }
             for (int i = 0; i < n && !r.Overflow; i++) s.Locators.Add((NetId.Read(r), r.ReadBool()));
             n = r.ReadVarUInt();
-            if (n > 4096) { CtLog.Warn("Events: join blob malformed"); return; }
+            if (n > 4096) { CtLog.Warn("Events: join blob malformed"); r.MarkOverflow(); return; }
             for (int i = 0; i < n && !r.Overflow; i++) s.LocatorGroups.Add((r.ReadString(EvLimits.NameBytes), r.ReadBool()));
 
             if (r.Overflow) { CtLog.Warn("Events: join blob truncated"); return; }
+            EventsClient.ResetRunState();
             _pending = s;
             EventsConsole.HostAllowsClientCheats = s.AllowCheats;
             EventsConsole.HostGamemodeAllowsCheats = s.GamemodeCheats;
@@ -119,7 +135,10 @@ namespace ClimbTogether.Game.Events
                 EventsClient.StopAllLocal();
                 double waited = Math.Max(0, Net.Time - s.HostTime);
                 foreach (var e in s.Events)
-                    EventsClient.StartLocal(e.Id, e.Asset, e.Level, e.Trigger, Net.Time, e.Elapsed + (float)waited);
+                {
+                    if (!EventsClient.StartLocal(e.Id, e.Asset, e.Level, e.Trigger, Net.Time, e.Elapsed + (float)waited)) continue;
+                    foreach (var t in e.Triggered) EventsClient.MirrorTrigger(e.Id, t);
+                }
                 if (s.HasCold) EventsWorld.SetPendingCold(s.ColdBlizzard, s.ColdRemaining, s.HostTime);
                 foreach (var (id, rem) in s.HerDomain) EventsWorld.ApplyHerDomain(id, rem, s.HostTime);
                 foreach (var (id, st) in s.Locators) EventsWorld.ApplyLocator(id, st);

@@ -178,29 +178,33 @@ namespace ClimbTogether.Game.Events
         internal static void OnModulesTriggered(EvModulesTriggeredMsg m, MessageContext ctx)
         {
             if (!Net.IsClient || !ctx.FromHost) return;
-            RunOrDefer(() =>
+            string id = m.Id;
+            ushort index = m.ModuleIndex;
+            RunOrDefer(() => MirrorTrigger(id, index));
+        }
+
+        internal static void MirrorTrigger(string id, ushort index)
+        {
+            var clone = EventsRuntime.GetLive(id);
+            if (clone?.modules == null || index >= clone.modules.Count) return;
+            var mod = clone.modules[index];
+            try
             {
-                var clone = EventsRuntime.GetLive(m.Id);
-                if (clone?.modules == null || m.ModuleIndex >= clone.modules.Count) return;
-                var mod = clone.modules[m.ModuleIndex];
-                try
+                using (Net.Suppress())
                 {
-                    using (Net.Suppress())
+                    if (mod is SessionEventModule_AddModuleAfterTrigger a)
                     {
-                        if (mod is SessionEventModule_AddModuleAfterTrigger a)
-                        {
-                            if (F_amtTriggered == null || !F_amtTriggered(a)) InvokeAddModules(a);
-                        }
-                        else if (mod is SessionEventModule_CameraDirectionCheck c)
-                        {
-                            if (F_cdcTriggered != null && F_cdcTriggered(c)) return;
-                            if (F_cdcTriggered != null) F_cdcTriggered(c) = true;
-                            if (c.modulesOnCheck != null) foreach (var sub in c.modulesOnCheck) clone.AddModule(sub);
-                        }
+                        if (F_amtTriggered == null || !F_amtTriggered(a)) InvokeAddModules(a);
+                    }
+                    else if (mod is SessionEventModule_CameraDirectionCheck c)
+                    {
+                        if (F_cdcTriggered != null && F_cdcTriggered(c)) return;
+                        if (F_cdcTriggered != null) F_cdcTriggered(c) = true;
+                        if (c.modulesOnCheck != null) foreach (var sub in c.modulesOnCheck) clone.AddModule(sub);
                     }
                 }
-                catch (Exception e) { CtLog.Error($"Events: mirroring trigger of '{m.Id}'", e); }
-            });
+            }
+            catch (Exception e) { CtLog.Error($"Events: mirroring trigger of '{id}'", e); }
         }
     }
 }

@@ -31,6 +31,7 @@ namespace ClimbTogether.Game.World
         private static float _strayRunSince = -1f;
         private static float _noStrayUntil;
         private static bool _clientReleaseReceived;
+        internal static event Action ClientRunChanged;
 
         internal static void Init()
         {
@@ -218,7 +219,9 @@ namespace ClimbTogether.Game.World
                 return;
             }
             JoinSync.ResetRun();
+            bool runChanged = ClientConfig == null || ClientConfig.RunId != cfg.RunId;
             ClientConfig = cfg;
+            if (runChanged) { try { ClientRunChanged?.Invoke(); } catch (Exception e) { CtLog.Error("[World] run change handler", e); } }
             ClientFollowing = true;
             ClientWorldBuilt = false;
             ClientStarted = false;

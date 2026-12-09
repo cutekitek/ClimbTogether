@@ -77,7 +77,6 @@ namespace ClimbTogether.Game.Events
         internal static readonly AccessTools.FieldRef<Event_Cold, bool> F_hasBlizzard = GameReflection.Ref<Event_Cold, bool>("hasBlizzard");
         internal static readonly AccessTools.FieldRef<Event_Cold, float> F_blizzardRemaining = GameReflection.Ref<Event_Cold, float>("blizzardTimeRemaining");
         internal static readonly AccessTools.FieldRef<Event_Cold, float> F_nextBlizzard = GameReflection.Ref<Event_Cold, float>("nextBlizzardTime");
-        internal static bool ColdApplying;
 
         internal static Event_Cold ColdInstance => F_coldInstance?.GetValue(null) as Event_Cold;
 
@@ -189,7 +188,7 @@ namespace ClimbTogether.Game.Events
     {
         private static bool Prefix()
         {
-            if (!Net.IsClient || EventsWorld.ColdApplying) return true;
+            if (!Net.IsClient) return true;
             Net.Send(new EvColdForceRequestMsg(), Target.Host);
             return false;
         }

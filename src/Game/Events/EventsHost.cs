@@ -32,6 +32,15 @@ namespace ClimbTogether.Game.Events
 
         internal static void ForgetPeer(byte peer) => _remote.Remove(peer);
 
+        internal static void ForgetLevel(ushort level)
+        {
+            if (LocatorLedger.Count == 0) return;
+            ushort key = NetId.LevelInstanceKey(level);
+            List<NetId> rm = null;
+            foreach (var id in LocatorLedger.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
+            if (rm != null) foreach (var id in rm) LocatorLedger.Remove(id);
+        }
+
         internal static bool MarkVisited(M_Level level) => level == null || _visited.Add(level);
 
         internal static void BroadcastStart(SessionEvent clone, M_Level curLevel)
@@ -134,8 +143,9 @@ namespace ClimbTogether.Game.Events
                 if (p.IsLocal || p.Peer == Net.LocalPeer) continue;
                 if (!_remote.TryGetValue(p.Peer, out var ctx)) _remote[p.Peer] = ctx = new RemoteCtx();
                 if (p.Level == ctx.LevelId) continue;
-                ctx.LevelId = p.Level;
                 var lvl = GameLevels.ById(p.Level);
+                if (lvl == null && p.Level != LevelSpace.NoLevel) continue;
+                ctx.LevelId = p.Level;
                 if (lvl == null || lvl == ctx.Level) continue;
                 bool enteredRegion = ctx.Region != lvl.region;
                 bool enteredSub = ctx.Sub != lvl.subRegion;
@@ -204,10 +214,24 @@ namespace ClimbTogether.Game.Events
             var prev = EventsRuntime.PreviousDict;
             if (asset.playOnce && prev != null && prev.ContainsKey(asset.id)) return;
             byte prevPeer = ContextPeer;
+            var sL = CL_EventManager.currentLevel; var sR = CL_EventManager.currentRegion; var sS = CL_EventManager.currentSubregion;
             ContextPeer = ctx.Sender;
-            try { CL_EventManager.StartEvent(asset); }
+            try
+            {
+                if (_remote.TryGetValue(ctx.Sender, out var rc) && rc.Level != null)
+                {
+                    CL_EventManager.currentLevel = rc.Level;
+                    CL_EventManager.currentRegion = rc.Level.region;
+                    CL_EventManager.currentSubregion = rc.Level.subRegion;
+                }
+                CL_EventManager.StartEvent(asset);
+            }
             catch (Exception e) { CtLog.Error($"Events: starting '{asset.id}' for peer {ctx.Sender}", e); }
-            finally { ContextPeer = prevPeer; }
+            finally
+            {
+                CL_EventManager.currentLevel = sL; CL_EventManager.currentRegion = sR; CL_EventManager.currentSubregion = sS;
+                ContextPeer = prevPeer;
+            }
         }
     }
 }

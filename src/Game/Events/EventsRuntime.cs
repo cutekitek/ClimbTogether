@@ -34,6 +34,7 @@ namespace ClimbTogether.Game.Events
             AllowStartOf = null;
             AllowStop = 0;
             _assetCache = null;
+            _missingAssets.Clear();
         }
 
         private static readonly FieldInfo F_currentEventDict = GameReflection.Field(typeof(CL_EventManager), "currentEventDict");
@@ -70,15 +71,21 @@ namespace ClimbTogether.Game.Events
 
         private static Dictionary<string, SessionEvent> _assetCache;
         private static Dictionary<string, SessionEvent> _assetByName;
+        private static readonly HashSet<string> _missingAssets = new HashSet<string>();
+        private static readonly HashSet<string> _missingClips = new HashSet<string>();
 
         internal static SessionEvent FindAsset(string id, string assetName)
         {
+            string key = (id ?? "") + "|" + (assetName ?? "");
+            bool knownMissing = _missingAssets.Contains(key);
             for (int attempt = 0; attempt < 2; attempt++)
             {
+                if (attempt == 1 && knownMissing) break;
                 if (_assetCache == null || attempt == 1) BuildAssetCache();
                 if (!string.IsNullOrEmpty(id) && _assetCache.TryGetValue(id, out var se) && se != null) return se;
                 if (!string.IsNullOrEmpty(assetName) && _assetByName.TryGetValue(assetName, out se) && se != null) return se;
             }
+            _missingAssets.Add(key);
             return null;
         }
 
@@ -108,8 +115,10 @@ namespace ClimbTogether.Game.Events
         internal static AudioClip FindClip(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
+            bool knownMissing = _missingClips.Contains(name);
             for (int attempt = 0; attempt < 2; attempt++)
             {
+                if (attempt == 1 && knownMissing) break;
                 if (_clipCache == null || attempt == 1)
                 {
                     _clipCache = new Dictionary<string, AudioClip>();
@@ -122,9 +131,10 @@ namespace ClimbTogether.Game.Events
                 }
                 if (_clipCache.TryGetValue(name, out var clip) && clip != null) return clip;
             }
+            _missingClips.Add(name);
             return null;
         }
 
-        internal static void ClearCaches() { _assetCache = null; _assetByName = null; _clipCache = null; }
+        internal static void ClearCaches() { _assetCache = null; _assetByName = null; _clipCache = null; _missingAssets.Clear(); _missingClips.Clear(); }
     }
 }
