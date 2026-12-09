@@ -42,6 +42,44 @@ namespace ClimbTogether.Game.Economy
         public static void Init()
         {
             Net.On<PerkList>(OnList);
+            JoinSync.Register("perks", 22, WriteJoin, ReadJoin);
+        }
+
+        private static string LocalSummary()
+        {
+            var p = ENT_Player.GetPlayer();
+            if (p == null || p.perks == null) return "";
+            var sb = new StringBuilder();
+            foreach (var perk in p.perks)
+            {
+                if (perk == null || string.IsNullOrEmpty(perk.id)) continue;
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(perk.id);
+            }
+            return sb.ToString();
+        }
+
+        private static void WriteJoin(BitWriter w)
+        {
+            var list = new List<KeyValuePair<byte, string>>(_remoteSummary) { new KeyValuePair<byte, string>(Net.LocalPeer, LocalSummary()) };
+            w.WriteVarUInt((uint)list.Count);
+            foreach (var kv in list) { w.WriteByte(kv.Key); w.WriteString(kv.Value ?? "", 4096); }
+            SharedPerkEffects.WriteJoin(w);
+        }
+
+        private static void ReadJoin(BitReader r)
+        {
+            uint n = Math.Min(r.ReadVarUInt(), (uint)NetConst.MaxPlayers + 1);
+            for (uint i = 0; i < n && !r.Overflow; i++)
+            {
+                byte peer = r.ReadByte();
+                string s = r.ReadString(4096);
+                if (r.Overflow) return;
+                if (peer == Net.LocalPeer || peer >= NetConst.MaxPlayers) continue;
+                if (string.IsNullOrEmpty(s)) _remoteSummary.Remove(peer); else _remoteSummary[peer] = s;
+            }
+            if (r.Overflow) return;
+            SharedPerkEffects.ReadJoin(r);
         }
 
         public static void Reset()

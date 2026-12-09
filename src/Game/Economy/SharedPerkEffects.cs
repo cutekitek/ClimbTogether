@@ -105,9 +105,24 @@ namespace ClimbTogether.Game.Economy
         private static void OnTeamPerks(TeamPerksMsg m, MessageContext ctx)
         {
             if (!ctx.FromHost || Net.IsHost || m.Ids == null) return;
-            _team = new SortedSet<string>(m.Ids.Where(s => !string.IsNullOrEmpty(s)), StringComparer.Ordinal);
+            ApplyHostTeam(m.Ids);
+        }
+
+        private static void ApplyHostTeam(IEnumerable<string> ids)
+        {
+            _team = new SortedSet<string>(ids.Where(s => !string.IsNullOrEmpty(s)), StringComparer.Ordinal);
             _haveHostSet = true;
             CtLog.Info($"[Economy] host team perks: {(_team.Count > 0 ? string.Join(",", _team) : "none")}");
+        }
+
+        internal static void WriteJoin(BitWriter w) => new TeamPerksMsg { Ids = _team.ToArray() }.Write(w);
+
+        internal static void ReadJoin(BitReader r)
+        {
+            var m = default(TeamPerksMsg);
+            m.Read(r);
+            if (r.Overflow || m.Ids == null || Net.IsHost) return;
+            ApplyHostTeam(m.Ids);
         }
 
         private static Perk Asset(string id)
