@@ -19,8 +19,9 @@ namespace ClimbTogether.UI.Voice
     {
         private string _device;
         private AudioClip _clip;
-        private int _rate, _readPos;
-        private float[] _tmp = new float[4096];
+        private int _rate, _readPos, _channels = 1, _block = 160;
+        private float[] _blockBuf = new float[160];
+        private float[] _mono = new float[160];
         private float[] _out = new float[4096];
         private readonly VoiceResampler _rs = new VoiceResampler();
 
@@ -28,7 +29,7 @@ namespace ClimbTogether.UI.Voice
 
         public MicSource(string device) { _wanted = string.IsNullOrEmpty(device) ? null : device; }
 
-        public string Name => "microphone '" + (string.IsNullOrEmpty(_device) ? "default" : _device) + "' " + _rate + " Hz";
+        public string Name => "microphone '" + (string.IsNullOrEmpty(_device) ? "default" : _device) + "' " + _rate + " Hz" + (_channels > 1 ? " " + _channels + " ch" : "");
         public VoiceCodecId Codec => VoiceCodecId.Adpcm16k;
         public static bool Recording(string dev) { try { return Microphone.IsRecording(string.IsNullOrEmpty(dev) ? null : dev); } catch { return false; } }
 
@@ -47,6 +48,10 @@ namespace ClimbTogether.UI.Voice
             _clip = Microphone.Start(_device, true, 1, _rate);
             if (_clip == null) return false;
             _rate = _clip.frequency;
+            _channels = Math.Max(1, _clip.channels);
+            _block = Math.Max(1, _rate / 100);
+            _blockBuf = new float[_block * _channels];
+            _mono = new float[_block];
             _readPos = 0;
             _rs.Reset();
             return true;
@@ -64,17 +69,32 @@ namespace ClimbTogether.UI.Voice
             if (_clip == null) return false;
             int pos = Microphone.GetPosition(_device);
             int len = _clip.samples;
+            if (pos < 0 || pos >= len || len <= 0) return false;
+            if (pos == _readPos) return Microphone.IsRecording(_device);
             int n = (pos - _readPos + len) % len;
-            if (n <= 0) return true;
             if (n > len / 2) { _readPos = pos; return true; }
             while (n > 0)
             {
-                int chunk = Mathf.Min(n, Mathf.Min(_tmp.Length, len - _readPos));
-                var buf = chunk == _tmp.Length ? _tmp : new float[chunk];
+                int chunk = Math.Min(_block, len - _readPos);
+                if (chunk > n) break;
+                var buf = chunk == _block ? _blockBuf : new float[chunk * _channels];
                 _clip.GetData(buf, _readPos);
+                var mono = buf;
+                if (_channels > 1)
+                {
+                    if (_mono.Length < chunk) _mono = new float[chunk];
+                    float inv = 1f / _channels;
+                    for (int f = 0, b = 0; f < chunk; f++)
+                    {
+                        float sum = 0f;
+                        for (int c = 0; c < _channels; c++) sum += buf[b++];
+                        _mono[f] = sum * inv;
+                    }
+                    mono = _mono;
+                }
                 int need = (int)Math.Ceiling(chunk * (double)VoiceFormat.SampleRate / _rate) + 4;
                 if (_out.Length < need) _out = new float[need];
-                int w = _rs.Process(buf, chunk, _out, 0, _out.Length, _rate / (double)VoiceFormat.SampleRate);
+                int w = _rs.Process(mono, chunk, _out, 0, _out.Length, _rate / (double)VoiceFormat.SampleRate);
                 for (int i = 0; i < w; i++) into.Add(_out[i]);
                 _readPos = (_readPos + chunk) % len;
                 n -= chunk;

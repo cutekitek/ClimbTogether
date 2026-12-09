@@ -274,7 +274,12 @@ namespace ClimbTogether.UI.Voice
                 if (_loop != null && n > 0) LoopbackPcm(_dec, n, sp, rxSteam);
                 return;
             }
-            _src.Poll(_pending);
+            if (!_src.Poll(_pending))
+            {
+                StopCapture("the capture device stopped recording (unplugged?)");
+                _retryAt = Time.unscaledTime + 2f;
+                return;
+            }
             int frames = 0;
             bool rxPath = DevReceiverGain;
             float sendGain = rxPath ? 1f : gain;
