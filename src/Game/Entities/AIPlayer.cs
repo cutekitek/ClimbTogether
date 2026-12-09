@@ -15,6 +15,8 @@ namespace ClimbTogether.Game.Entities
 
         public static GameEntity Vanilla() => ENT_Player.GetPlayer();
 
+        internal static bool Placed(NetPlayer p) => p != null && p.Alive && (p.IsLocal || p.TargetObject != null);
+
         public static GameEntity Get(object self)
         {
             var vanilla = Vanilla();

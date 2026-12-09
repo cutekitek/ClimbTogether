@@ -175,7 +175,7 @@ namespace ClimbTogether.Game.Entities
             var all = PlayerRegistry.All;
             bool any = false;
             for (int i = 0; i < all.Count && !any; i++)
-                if (all[i].Alive) any = __instance.waveZoneBounds.Contains(__instance.transform.InverseTransformPoint(all[i].Position));
+                if (AIPlayer.Placed(all[i])) any = __instance.waveZoneBounds.Contains(__instance.transform.InverseTransformPoint(all[i].Position));
             __result = any;
             return false;
         }
@@ -189,7 +189,7 @@ namespace ClimbTogether.Game.Entities
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
             {
-                if (!all[i].Alive) continue;
+                if (!AIPlayer.Placed(all[i])) continue;
                 var d = __0 - all[i].Position;
                 best = Mathf.Min(best, Mathf.Abs(d.x) + Mathf.Abs(d.y) + Mathf.Abs(d.z));
             }
@@ -229,7 +229,7 @@ namespace ClimbTogether.Game.Entities
             var all = PlayerRegistry.All;
             bool near = false;
             for (int i = 0; i < all.Count && !near; i++)
-                near = all[i].Alive && Vector3.Distance(all[i].Position, __instance.transform.position) <= __instance.playerProximitySpawnRadius;
+                near = AIPlayer.Placed(all[i]) && Vector3.Distance(all[i].Position, __instance.transform.position) <= __instance.playerProximitySpawnRadius;
             __result = near;
             return false;
         }
@@ -244,7 +244,7 @@ namespace ClimbTogether.Game.Entities
             float best = float.PositiveInfinity;
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
-                if (all[i].Alive) best = Mathf.Min(best, Vector3.Distance(all[i].Position, __0));
+                if (AIPlayer.Placed(all[i])) best = Mathf.Min(best, Vector3.Distance(all[i].Position, __0));
             if (float.IsPositiveInfinity(best)) return true;
             __result = best;
             return false;

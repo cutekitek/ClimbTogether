@@ -136,7 +136,7 @@ namespace ClimbTogether.Game.Entities
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
             {
-                if (!all[i].Alive) continue;
+                if (!AIPlayer.Placed(all[i]) || MassRun.Away(all[i])) continue;
                 var d = wall.GetDistanceToPoint(all[i].Position);
                 if (float.IsNaN(best.Item2) || (!float.IsNaN(d.Item2) && d.Item2 < best.Item2)) best = d;
             }
@@ -146,7 +146,7 @@ namespace ClimbTogether.Game.Entities
         public static WorldLoader.LevelInfo RefLevel(WorldLoader.LevelInfo vanilla)
         {
             if (!Net.IsHost) return vanilla;
-            var p = PlayerRegistry.LowestAlive();
+            var p = MassRun.LowestPresent();
             if (p == null) return vanilla;
             try { return WorldLoader.GetClosestLevelToPosition(p.Position) ?? vanilla; } catch { return vanilla; }
         }
