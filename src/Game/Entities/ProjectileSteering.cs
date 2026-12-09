@@ -50,18 +50,30 @@ namespace ClimbTogether.Game.Entities
         public uint Seq;
         private float _next, _born;
         private int _sent;
-        private const float Interval = 0.05f;
+        private const float Interval = 0.05f, IdleInterval = 0.5f;
+        private ushort _lastLvl;
+        private Vector3 _lastPos;
+        private Quaternion _lastRot;
+        private bool _lastTethered, _lastStuck, _hasLast, _settled;
+        private float _lastSentAt;
 
         private void Awake() { _born = Time.time; }
 
         private void LateUpdate()
         {
             if (!Net.Active || Time.unscaledTime < _next) return;
-            _sent++;
             _next = Time.unscaledTime + Interval;
             var t = transform;
             ushort lvl = LevelSpace.ToLocal(t.position, out var local);
-            Net.Send(new ProjectilePoseMsg { Seq = Seq, Time = Net.Time, Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, t.rotation), Tethered = GrappleTether.HeldByLocalGun(this), Stuck = RebarStuck(this) },
+            var rot = LevelSpace.RotToLocal(lvl, t.rotation);
+            bool tethered = GrappleTether.HeldByLocalGun(this), stuck = RebarStuck(this);
+            bool same = _hasLast && lvl == _lastLvl && (local - _lastPos).sqrMagnitude < 1e-4f && Quaternion.Angle(rot, _lastRot) < 0.5f
+                        && tethered == _lastTethered && stuck == _lastStuck;
+            if (same && _settled && Time.unscaledTime - _lastSentAt < IdleInterval) return;
+            _settled = same;
+            _hasLast = true; _lastLvl = lvl; _lastPos = local; _lastRot = rot; _lastTethered = tethered; _lastStuck = stuck; _lastSentAt = Time.unscaledTime;
+            _sent++;
+            Net.Send(new ProjectilePoseMsg { Seq = Seq, Time = Net.Time, Level = lvl, LocalPos = local, LocalRot = rot, Tethered = tethered, Stuck = stuck },
                 Target.Others, Delivery.Unreliable);
             ProjectileSteering.PosesSent++;
         }
