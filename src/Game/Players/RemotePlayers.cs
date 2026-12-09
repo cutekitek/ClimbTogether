@@ -80,6 +80,7 @@ namespace ClimbTogether.Game.Players
         {
             foreach (var rp in All.Values)
             {
+                rp.Avatar?.Destroy();
                 rp.Avatar = null; rp.Proxy = null; rp.Buffer.Clear(); rp.HasState = false; rp.Resolved = false;
                 rp.LastPoseTime = 0;
                 var e = PlayerRegistry.Get(rp.Peer);

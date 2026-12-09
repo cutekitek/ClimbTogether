@@ -21,6 +21,7 @@ namespace ClimbTogether.Game.Players
         }
 
         private static Dictionary<uint, Sprite> _spritesByHash;
+        private static readonly Dictionary<uint, int> _missingSprites = new Dictionary<uint, int>();
         private static float _nextSpriteScan;
 
         public static Sprite SpriteByHash(uint hash)
@@ -28,6 +29,7 @@ namespace ClimbTogether.Game.Players
             if (hash == 0) return null;
             if (_spritesByHash != null && _spritesByHash.TryGetValue(hash, out var s) && s != null) return s;
             if (_spritesByHash != null && Time.unscaledTime < _nextSpriteScan) return null;
+            if (_missingSprites.TryGetValue(hash, out int misses) && misses >= 3) return null;
             _nextSpriteScan = Time.unscaledTime + 5f;
             _spritesByHash = new Dictionary<uint, Sprite>();
             foreach (var sp in Resources.FindObjectsOfTypeAll<Sprite>())
@@ -38,7 +40,9 @@ namespace ClimbTogether.Game.Players
                     _spritesByHash[h] = sp;
             }
             CtLog.Debug($"[Hands] sprite table: {_spritesByHash.Count} sprites");
-            return _spritesByHash.TryGetValue(hash, out s) ? s : null;
+            if (_spritesByHash.TryGetValue(hash, out s)) return s;
+            _missingSprites[hash] = misses + 1;
+            return null;
         }
 
 
@@ -155,6 +159,7 @@ namespace ClimbTogether.Game.Players
             var holder = new GameObject("CT_Hand" + (id == 0 ? "L" : "R") + "_Bare");
             holder.SetActive(false);
             holder.transform.SetParent(parent, false);
+            BareRig rig = null;
             try
             {
                 var src = hand.handSprite.gameObject;
@@ -164,7 +169,7 @@ namespace ClimbTogether.Game.Players
                 inst.transform.localRotation = Quaternion.identity;
                 inst.transform.localScale = src.transform.localScale;
                 Strip(holder);
-                var rig = new BareRig { Root = holder };
+                rig = new BareRig { Root = holder };
                 Prepare(holder, rig.Owned);
                 rig.Bg = inst.GetComponent<SpriteRenderer>();
                 if (hand.handForegroundSprite != null && hand.handForegroundSprite.transform.IsChildOf(src.transform))
@@ -186,7 +191,7 @@ namespace ClimbTogether.Game.Players
             catch (Exception e)
             {
                 CtLog.Warn("[Hands] bare hand rig failed: " + e.Message);
-                UnityEngine.Object.Destroy(holder);
+                if (rig != null) Destroy(rig); else UnityEngine.Object.Destroy(holder);
                 return null;
             }
         }
@@ -214,6 +219,7 @@ namespace ClimbTogether.Game.Players
             var holder = new GameObject("CT_HandItem_" + prefab);
             holder.SetActive(false);
             holder.transform.SetParent(parent, false);
+            ItemRig rig = null;
             try
             {
                 var inst = UnityEngine.Object.Instantiate(asset.gameObject, holder.transform, false);
@@ -225,7 +231,7 @@ namespace ClimbTogether.Game.Players
                 float swayScale = sway != null && sway.changeInitialScale && !LegacySizing ? sway.scale : 1f;
                 inst.transform.localScale = new Vector3(hand == 0 ? -ls.x : ls.x, ls.y, ls.z) * swayScale;
                 Strip(holder);
-                var rig = new ItemRig { Prefab = prefab, Root = holder, SwayScale = swayScale, AssetScale = ls.x };
+                rig = new ItemRig { Prefab = prefab, Root = holder, SwayScale = swayScale, AssetScale = ls.x };
                 Prepare(holder, rig.Owned);
                 rig.Anim = inst.GetComponent<Animator>();
                 if (rig.Anim != null)
@@ -258,7 +264,7 @@ namespace ClimbTogether.Game.Players
             {
                 CtLog.Warn("[Hands] hand item rig for " + prefab + " failed: " + e.Message);
                 _noRig.Add(prefab);
-                UnityEngine.Object.Destroy(holder);
+                if (rig != null) Destroy(rig); else UnityEngine.Object.Destroy(holder);
                 return null;
             }
         }
@@ -268,6 +274,7 @@ namespace ClimbTogether.Game.Players
             if (r == null) return;
             if (r.Root != null) UnityEngine.Object.Destroy(r.Root);
             foreach (var m in r.Owned) if (m != null) UnityEngine.Object.Destroy(m);
+            r.Owned.Clear();
         }
 
         public static void Destroy(ItemRig r)
@@ -275,6 +282,7 @@ namespace ClimbTogether.Game.Players
             if (r == null) return;
             if (r.Root != null) UnityEngine.Object.Destroy(r.Root);
             foreach (var m in r.Owned) if (m != null) UnityEngine.Object.Destroy(m);
+            r.Owned.Clear();
         }
 
         private static string RelPath(Transform root, Transform t)

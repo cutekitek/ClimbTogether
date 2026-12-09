@@ -121,7 +121,7 @@ namespace ClimbTogether.Game.Players
             if (Root == null) return;
             _falling = false;
             if (!visible || h.Hidden) { SetShown(false); return; }
-            if (_bare == null || _bare.Root == null) { _bare = HandRigs.BuildBare(Id, Root.transform); if (_bare == null) { SetShown(false); return; } }
+            if (_bare == null || _bare.Root == null) { HandRigs.Destroy(_bare); _bare = HandRigs.BuildBare(Id, Root.transform); if (_bare == null) { SetShown(false); return; } }
             SetShown(true);
             _shownAt = Time.time;
 
@@ -323,7 +323,7 @@ namespace ClimbTogether.Game.Players
         {
             if (Root == null) return;
             _falling = false;
-            if (_bare == null || _bare.Root == null) { _bare = HandRigs.BuildBare(Id, Root.transform); if (_bare == null) return; }
+            if (_bare == null || _bare.Root == null) { HandRigs.Destroy(_bare); _bare = HandRigs.BuildBare(Id, Root.transform); if (_bare == null) return; }
             SetShown(true);
             if (_item != null) { HandRigs.Destroy(_item); _item = null; }
             _itemShown = false; _bareShown = true;
@@ -424,7 +424,7 @@ namespace ClimbTogether.Game.Players
             for (int i = live.Count - 1; i >= 0; i--)
             {
                 var h = live[i];
-                if (h.Root == null) { live.RemoveAt(i); continue; }
+                if (h.Root == null) { h.Destroy(); continue; }
                 h.ProcessPending();
                 h.Late();
             }
