@@ -5,6 +5,7 @@ namespace ClimbTogether.Networking
     public static partial class Replicator
     {
         private static readonly BitReader _reader = new BitReader();
+        private static readonly BitReader _snapReader = new BitReader();
 
         internal static void InitHandlers()
         {
@@ -33,7 +34,8 @@ namespace ClimbTogether.Networking
             ReplStats.SnapshotsRecv.Add();
             ReplStats.BytesRecv.Add(m.Body.Length + PacketOverhead);
 
-            var r = new BitReader(m.Body);
+            var r = _snapReader;
+            r.SetBuffer(m.Body, 0, m.Body.Length);
             while (!r.AtEnd)
             {
                 var id = NetId.Read(r);

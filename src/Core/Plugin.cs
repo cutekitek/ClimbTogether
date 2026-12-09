@@ -68,7 +68,6 @@ namespace ClimbTogether
 
         private void FixedUpdate() => ModuleHost.FixedUpdate();
         private void LateUpdate() => ModuleHost.LateUpdate();
-        private void OnGUI() => ModuleHost.OnGUI();
     }
 
     public static class BuildInfo

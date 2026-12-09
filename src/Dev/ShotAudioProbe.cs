@@ -50,8 +50,11 @@ namespace ClimbTogether.Dev
         [HarmonyPatch(typeof(AudioManager), nameof(AudioManager.PlaySound), new[] { typeof(AudioClip), typeof(Transform), typeof(float), typeof(float), typeof(float), typeof(bool), typeof(float), typeof(AudioMixerGroup), typeof(string) })]
         private static class FromTransform
         {
-            private static void Prefix(AudioClip clip, Transform from, float volume, float spatial, AudioMixerGroup mixerGroup) =>
+            private static void Prefix(AudioClip clip, Transform from, float volume, float spatial, AudioMixerGroup mixerGroup)
+            {
+                if (!On) return;
                 Played(clip, from != null ? from.position : Vector3.zero, volume, spatial, mixerGroup, "follow " + (from != null ? from.name : "-"));
+            }
         }
     }
 }

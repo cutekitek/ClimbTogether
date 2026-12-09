@@ -15,7 +15,6 @@ namespace ClimbTogether
         public virtual void Update() { }
         public virtual void FixedUpdate() { }
         public virtual void LateUpdate() { }
-        public virtual void OnGUI() { }
         public virtual void OnSceneLoaded(string sceneName) { }
         public virtual void OnSessionStarted() { }
         public virtual void OnSessionEnded(string reason) { }
@@ -49,7 +48,6 @@ namespace ClimbTogether
         internal static void Update() => Each(m => m.Update(), "Update");
         internal static void FixedUpdate() => Each(m => m.FixedUpdate(), "FixedUpdate");
         internal static void LateUpdate() => Each(m => m.LateUpdate(), "LateUpdate");
-        internal static void OnGUI() => Each(m => m.OnGUI(), "OnGUI");
         internal static void SceneLoaded(string name) => Each(m => m.OnSceneLoaded(name), "OnSceneLoaded");
 
         private static readonly Dictionary<string, int> _errorCounts = new Dictionary<string, int>();
