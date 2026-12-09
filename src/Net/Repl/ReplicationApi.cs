@@ -42,9 +42,15 @@ namespace ClimbTogether.Networking
 
         public static void ResetAll()
         {
-            foreach (var o in new List<NetObject>(_objects.Values)) if (o != null) o.IsRegistered = false;
+            var all = new List<NetObject>(_objects.Values);
             _objects.Clear();
             _dynCounter = 0;
+            foreach (var o in all)
+            {
+                if (o == null) continue;
+                o.IsRegistered = false;
+                try { o.OnNetUnregistered(); } catch (Exception e) { CtLog.Error("OnNetUnregistered " + o.name, e); }
+            }
             OnReset();
         }
 
@@ -84,7 +90,6 @@ namespace ClimbTogether.Networking
     {
         public const ushort Entity = 1;
         public const ushort ItemObject = 2;
-        public const ushort Projectile = 3;
         public const ushort Prop = 4;
         public const ushort Piton = 5;
         public const ushort ArtifactHold = 6;

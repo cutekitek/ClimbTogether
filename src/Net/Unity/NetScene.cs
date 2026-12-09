@@ -10,13 +10,8 @@ namespace ClimbTogether.Networking
 
         public static bool InMenu => SceneManager.GetActiveScene().name == Menu;
 
-        public static bool IsGameplay
-        {
-            get
-            {
-                string n = SceneManager.GetActiveScene().name;
-                return n != Menu && n != "Intro" && n != "PlatformInit" && !string.IsNullOrEmpty(n);
-            }
-        }
+        public static bool IsGameplay => IsGameplayName(SceneManager.GetActiveScene().name);
+
+        public static bool IsGameplayName(string n) => n != Menu && n != "Intro" && n != "PlatformInit" && !string.IsNullOrEmpty(n);
     }
 }

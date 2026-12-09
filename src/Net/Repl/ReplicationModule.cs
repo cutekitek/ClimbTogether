@@ -24,7 +24,7 @@ namespace ClimbTogether.Networking
             };
             SceneManager.sceneUnloaded += scene =>
             {
-                try { if (scene.name == NetScene.GameMain) Replicator.ResetScene(); }
+                try { if (NetScene.IsGameplayName(scene.name)) Replicator.ResetScene(); }
                 catch (Exception e) { CtLog.Error("Replicator.ResetScene", e); }
             };
             SceneManager.sceneLoaded += (scene, mode) =>

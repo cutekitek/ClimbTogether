@@ -15,14 +15,14 @@ namespace ClimbTogether.Networking
         public static void Register(ushort levelInstanceId, Transform levelRoot)
         {
             if (levelRoot == null) return;
-            if (_levels.TryGetValue(levelInstanceId, out var old) && old != null) _ids.Remove(old);
+            if (_levels.TryGetValue(levelInstanceId, out var old) && !ReferenceEquals(old, null)) _ids.Remove(old);
             _levels[levelInstanceId] = levelRoot;
             _ids[levelRoot] = levelInstanceId;
         }
 
         public static void Unregister(ushort levelInstanceId)
         {
-            if (_levels.TryGetValue(levelInstanceId, out var t)) { if (t != null) _ids.Remove(t); _levels.Remove(levelInstanceId); }
+            if (_levels.TryGetValue(levelInstanceId, out var t)) { if (!ReferenceEquals(t, null)) _ids.Remove(t); _levels.Remove(levelInstanceId); }
         }
 
         public static bool TryGetLevel(ushort id, out Transform t) => _levels.TryGetValue(id, out t) && t != null;

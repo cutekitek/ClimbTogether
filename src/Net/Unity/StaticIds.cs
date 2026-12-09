@@ -61,7 +61,7 @@ namespace ClimbTogether.Networking
             try { LevelForgotten?.Invoke(levelInstance); } catch (System.Exception e) { CtLog.Error("StaticIds.LevelForgotten handler", e); }
             for (int i = 0; i < list.Count; i++)
             {
-                if (list[i] != null) _byTransform.Remove(list[i]);
+                if (!ReferenceEquals(list[i], null)) _byTransform.Remove(list[i]);
                 _byId.Remove(NetId.Static(levelInstance, (uint)i));
             }
             _perLevel.Remove(levelInstance);
