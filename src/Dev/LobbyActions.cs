@@ -5,12 +5,6 @@ namespace ClimbTogether.UI.Lobby
 {
     internal static class LobbyActions
     {
-        internal static UI_TrinketPicker Picker()
-        {
-            var panel = GmScreen.CurrentPanel();
-            return panel != null ? panel.GetComponentInChildren<UI_TrinketPicker>(true) : null;
-        }
-
         internal static void Back()
         {
             var panel = GmScreen.CurrentPanel();
@@ -38,7 +32,7 @@ namespace ClimbTogether.UI.Lobby
 
         internal static void ToggleTrinket(string name)
         {
-            var picker = Picker();
+            var picker = GmScreen.Picker();
             if (picker == null) { CtLog.Warn("[Lobby] dev: no trinket picker"); return; }
             foreach (var icon in picker.GetComponentsInChildren<UI_TrinketPicker_Icon>(true))
             {
@@ -53,7 +47,7 @@ namespace ClimbTogether.UI.Lobby
 
         internal static void PressPlay()
         {
-            var picker = Picker();
+            var picker = GmScreen.Picker();
             var b = picker != null ? picker.playButton : null;
             if (b == null) { CtLog.Warn("[Lobby] dev: no play button"); return; }
             if (!b.interactable || !b.gameObject.activeInHierarchy) { CtLog.Info("[Lobby] dev: play button not clickable"); return; }
@@ -65,7 +59,7 @@ namespace ClimbTogether.UI.Lobby
     {
         internal static string Click(string target)
         {
-            var picker = LobbyActions.Picker();
+            var picker = GmScreen.Picker();
             if (picker == null) return "no trinket picker";
             RectTransform rt = null;
             target = (target ?? "").Trim();
