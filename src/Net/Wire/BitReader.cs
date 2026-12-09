@@ -18,6 +18,7 @@ namespace ClimbTogether.Networking
         }
 
         public bool Overflow { get; private set; }
+        public void MarkOverflow() { Overflow = true; _bitPos = _bitEnd; }
         public int BitsRemaining => Math.Max(0, _bitEnd - _bitPos);
         public int BitPosition => _bitPos;
         public bool AtEnd => _bitEnd - _bitPos < 8;
@@ -82,7 +83,7 @@ namespace ClimbTogether.Networking
 
         public byte[] ReadBytes(int count)
         {
-            if (count < 0 || count * 8 > BitsRemaining) { Overflow = true; _bitPos = _bitEnd; return Array.Empty<byte>(); }
+            if (count < 0 || (long)count * 8 > BitsRemaining) { Overflow = true; _bitPos = _bitEnd; return Array.Empty<byte>(); }
             var a = new byte[count];
             if ((_bitPos & 7) == 0)
             {
