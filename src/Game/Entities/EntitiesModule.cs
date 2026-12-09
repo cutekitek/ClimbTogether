@@ -50,6 +50,7 @@ namespace ClimbTogether.Game.Entities
 
             StaticIds.LevelIndexed += EntitySpawns.OnLevelIndexed;
             StaticIds.LevelForgotten += EntitySpawns.OnLevelForgotten;
+            StaticIds.LevelForgotten += OnLevelForgotten;
         }
 
         public override void Update()
@@ -81,6 +82,7 @@ namespace ClimbTogether.Game.Entities
         public override void OnSceneLoaded(string sceneName)
         {
             SpawnCapture.Clear();
+            EntityPickups.Clear();
             ProjectileSync.Clear();
             Targeting.Clear();
             Explosions.Clear();
@@ -109,11 +111,28 @@ namespace ClimbTogether.Game.Entities
             SpawnCapture.Clear();
             JoinStash.Clear();
             AIPlayer.Clear();
+            Targeting.Clear();
+            Explosions.Clear();
+            RoachSync.Clear();
+            MotherSync.Clear();
+            RoachCounter.Clear();
+            EncounterZones.Clear();
+            ProxyContact.Clear();
+            EntityPickups.Clear();
+            MassRun.Reset();
         }
 
         public override void OnPeerLeft(NetPeerInfo peer)
         {
             MassControl.ForgetPeer(peer.Id);
+        }
+
+        private static void OnLevelForgotten(ushort level)
+        {
+            MassScopes.Prune();
+            if (!Net.IsHost) return;
+            EntityKills.ForgetLevel(level);
+            EntityPickups.ForgetLevel(level);
         }
 
         private void HookEntityStart()

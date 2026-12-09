@@ -161,6 +161,13 @@ namespace ClimbTogether.Game.Entities
             return true;
         }
 
+        internal static void ForgetLevel(ushort level)
+        {
+            ushort key = NetId.LevelInstanceKey(level);
+            StaticKillLedger.RemoveWhere(v => new NetId(v).LevelInstance == key);
+            PendingLedger.RemoveWhere(v => new NetId(v).LevelInstance == key);
+        }
+
         internal static void Clear()
         {
             StaticKillLedger.Clear(); PendingLedger.Clear(); _hurtThrottle.Clear(); _deferred.Clear(); _started.Clear();

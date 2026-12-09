@@ -15,12 +15,17 @@ namespace ClimbTogether.Game.Entities
         public static int Resets { get; private set; }
         public static int Forgotten { get; private set; }
 
-        internal static void OnSceneLoaded(string scene)
+        internal static void Reset()
         {
             _teamBest = 0f;
             _deaths.Reset();
             _forgotten.Clear();
             Holding = false;
+        }
+
+        internal static void OnSceneLoaded(string scene)
+        {
+            Reset();
             if (!Net.Active) return;
             Resets++;
             MassControl.Clear();

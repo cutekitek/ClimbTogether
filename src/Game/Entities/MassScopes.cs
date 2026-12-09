@@ -9,7 +9,8 @@ namespace ClimbTogether.Game.Entities
 {
     internal static class MassScopes
     {
-        private static readonly Dictionary<int, bool> _massChain = new Dictionary<int, bool>();
+        private static readonly Dictionary<int, (Component owner, bool reaches)> _massChain = new Dictionary<int, (Component, bool)>();
+        private static readonly List<int> _gone = new List<int>();
         private static readonly AccessTools.FieldRef<UT_PlayerTriggerRadius, bool> RInside = AccessTools.FieldRefAccess<UT_PlayerTriggerRadius, bool>("isInside");
         private static readonly Dictionary<UT_EventController.EventContainer, byte> _delayed = new Dictionary<UT_EventController.EventContainer, byte>();
 
@@ -20,11 +21,11 @@ namespace ClimbTogether.Game.Entities
         {
             if (c == null) return false;
             int key = c.GetInstanceID();
-            if (_massChain.TryGetValue(key, out var v)) return v;
-            v = false;
+            if (_massChain.TryGetValue(key, out var hit)) return hit.reaches;
+            bool v = false;
             try { foreach (var ev in events) if (Chain(ev, 0)) { v = true; break; } }
             catch (Exception e) { CtLog.Debug("[Entities] mass chain scan: " + e.Message); }
-            _massChain[key] = v;
+            _massChain[key] = (c, v);
             return v;
         }
 
@@ -63,6 +64,14 @@ namespace ClimbTogether.Game.Entities
         }
 
         internal static void Clear() { _massChain.Clear(); _delayed.Clear(); }
+
+        internal static void Prune()
+        {
+            _gone.Clear();
+            foreach (var kv in _massChain) if (kv.Value.owner == null) _gone.Add(kv.Key);
+            foreach (var k in _gone) _massChain.Remove(k);
+            _gone.Clear();
+        }
 
 
         internal static bool RadiusPrefix(UT_PlayerTriggerRadius pr)
