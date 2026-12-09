@@ -31,8 +31,11 @@ namespace ClimbTogether.Game.Players
             return NetConst.InvalidPeer;
         }
 
-        internal static string HostMove(byte kind, IEnumerable<byte> peers, byte anchor)
+        internal static string HostMove(byte kind, IEnumerable<byte> peers, byte anchor) => HostMove(kind, peers, anchor, out _);
+
+        internal static string HostMove(byte kind, IEnumerable<byte> peers, byte anchor, out List<byte> moved)
         {
+            moved = new List<byte>();
             if (!Net.IsHost) return "only the host can do that";
             var a = PlayerRegistry.Get(anchor);
             if (a == null || !a.Alive) return $"#{anchor} is not a living player to move next to";
@@ -53,6 +56,7 @@ namespace ClimbTogether.Game.Players
                 if (peer == Net.LocalPeer) Apply(msg);
                 else Net.Send(msg, Target.ToPeer(peer));
                 Sent++;
+                moved.Add(peer);
                 done.Add(name);
             }
             string what = kind == KRespawn ? "respawning" : "teleporting";
@@ -100,10 +104,16 @@ namespace ClimbTogether.Game.Players
         {
             var wl = WorldLoader.instance;
             if (wl != null && !wl.gameObject.activeInHierarchy) { CtLog.Warn("[Admin] teleport refused: this player is inside a chamber (world hidden)"); yield break; }
+            var start = ENT_Player.GetPlayer();
+            float since = Time.unscaledTime;
             Vector3? s = null;
-            while (!(s = spot()).HasValue) yield return null;
+            while (!(s = spot()).HasValue)
+            {
+                if (!Net.Active || ENT_Player.GetPlayer() != start || Time.unscaledTime - since > 20f) { CtLog.Warn("[Admin] teleport dropped: no spot next to the target"); yield break; }
+                yield return null;
+            }
             var me = ENT_Player.GetPlayer();
-            if (me == null || me.dead) yield break;
+            if (me == null || me != start || me.dead || !Net.Active) yield break;
             SwitchBranchTo(AnchorLevel(m));
             float yaw = YawTowards(s.Value, AnchorWorld(m) ?? s.Value + Vector3.forward);
             me.Teleport(s.Value, Quaternion.Euler(0f, yaw, 0f));

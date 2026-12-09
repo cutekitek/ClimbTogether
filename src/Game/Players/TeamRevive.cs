@@ -49,6 +49,7 @@ namespace ClimbTogether.Game.Players
         public override void OnSceneLoaded(string sceneName)
         {
             DiskReload.Abort("scene " + sceneName + " loaded");
+            TeamRevive.OnGameOver();
             if (Net.IsClient) TeamRevive.Lives.Entries.Clear();
         }
         public override void OnSessionEnded(string reason) { TeamRevive.Reset(); CoopSaves.Cancel("session ended"); }
@@ -63,7 +64,9 @@ namespace ClimbTogether.Game.Players
         public static int Revives;
         public static string Last = "-";
 
-        internal static void Reset() { Lives.Entries.Clear(); _run = uint.MaxValue; DiskReload.Reset(); }
+        private static bool _wipeOnRespawn;
+
+        internal static void Reset() { Lives.Entries.Clear(); _run = uint.MaxValue; _wipeOnRespawn = false; DiskReload.Reset(); }
 
         internal static void Tick()
         {
@@ -71,7 +74,11 @@ namespace ClimbTogether.Game.Players
             _run = RunLifecycle.RunId;
             Lives.Entries.Clear();
             DiskReload.Reset();
-            if (PendingLives != null) { Lives.Entries.AddRange(PendingLives.Entries); PendingLives = null; CtLog.Info($"[Saves] continued run: team disk lives {Lives.Total}"); }
+            if (PendingLives != null)
+            {
+                foreach (var e in PendingLives.Entries) { e.Level = 0; Lives.Entries.Add(e); }
+                PendingLives = null; CtLog.Info($"[Saves] continued run: team disk lives {Lives.Total}");
+            }
             SendLives(Target.Others);
         }
 
@@ -107,6 +114,7 @@ namespace ClimbTogether.Game.Players
         {
             if (!Net.IsHost) return;
             if (m.Capacity <= 0 || m.Capacity > 20 || string.IsNullOrEmpty(m.Computer)) return;
+            if (!Finite.Ok(m.LocalPos) || !Finite.Ok(m.GooRelative) || !Finite.Ok(m.LocalYaw)) return;
             Lives.Add(m.Computer, m.Capacity, m.Level, Rejoin.LevelName(m.Level), m.LocalPos.x, m.LocalPos.y, m.LocalPos.z, m.GooRelative);
             DiskReload.Capture(m.Computer, m.Level, m.LocalPos, m.LocalYaw, m.GooRelative, ctx.Sender);
             string who = Net.GetPeer(ctx.Sender)?.Name ?? "#" + ctx.Sender;
@@ -163,7 +171,8 @@ namespace ClimbTogether.Game.Players
             if (!ctx.FromHost) return;
             var p = ENT_Player.playerObject;
             CtLog.Info($"[Saves] team revive at '{m.Computer}' (level {m.Level}), {m.LivesLeft} lives left");
-            if (p != null) WipeLikeDiskRevive(p);
+            if (p != null && Spectator.IsOutOfPlay(p)) _wipeOnRespawn = true;
+            else if (p != null) WipeLikeDiskRevive(p);
             try
             {
                 string text = m.LivesLeft > 0 ? $"<size=28>Life Lost. {m.LivesLeft} {(m.LivesLeft == 1 ? "Life" : "Lives")} Remaining." : "<size=28>No Lives Remaining.\nGood Luck.";
@@ -171,6 +180,15 @@ namespace ClimbTogether.Game.Players
             }
             catch { }
         }
+
+        internal static void OnLocalRespawned(ENT_Player p)
+        {
+            if (!_wipeOnRespawn || p == null) return;
+            _wipeOnRespawn = false;
+            WipeLikeDiskRevive(p);
+        }
+
+        internal static void OnGameOver() => _wipeOnRespawn = false;
 
         internal static void WipeLikeDiskRevive(ENT_Player p)
         {

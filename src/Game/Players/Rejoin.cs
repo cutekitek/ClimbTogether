@@ -61,8 +61,6 @@ namespace ClimbTogether.Game.Players
         public static readonly PlayerRecordBook Book = new PlayerRecordBook();
         private static uint _bookRun = uint.MaxValue;
         private static readonly Dictionary<byte, ChunkAssembler> _hostAsm = new Dictionary<byte, ChunkAssembler>();
-        private static readonly Dictionary<byte, byte> _sentMode = new Dictionary<byte, byte>();
-        private static uint _hostSelfSeq;
         internal static List<PlayerRecord> PendingContinueRecords;
         public static int RestoresSent, ReportsAccepted, ReportsFrozen;
 
@@ -78,7 +76,7 @@ namespace ClimbTogether.Game.Players
         private static float _pendingSince;
         public static string LastRestore = "-";
 
-        private static float _guardUntil;
+        private static float _guardUntil, _guardOffset;
         private static Vector3 _guardPos;
         private static Quaternion _guardRot;
         private static int _guardFixes;
@@ -97,7 +95,7 @@ namespace ClimbTogether.Game.Players
 
         internal static void ResetAll()
         {
-            Book.Clear(); _bookRun = uint.MaxValue; _hostAsm.Clear(); _sentMode.Clear(); _hostSelfSeq = 0;
+            Book.Clear(); _bookRun = uint.MaxValue; _hostAsm.Clear();
             ResetLocal();
         }
 
@@ -110,8 +108,7 @@ namespace ClimbTogether.Game.Players
         internal static void OnSceneLoaded(string sceneName)
         {
             ResetLocal();
-            _sentMode.Clear();
-            _shieldWaiting = Net.IsClient && Enabled && RunLifecycle.ClientConfig != null && sceneName != NetScene.Menu;
+            _shieldWaiting = Net.IsClient && RunLifecycle.ClientConfig != null && sceneName != NetScene.Menu;
             _shieldSince = Time.unscaledTime; _shieldUntil = 0f; _shieldBlocks = 0;
         }
 
@@ -146,7 +143,7 @@ namespace ClimbTogether.Game.Players
             if (_bookRun == HostRun) return;
             _bookRun = HostRun;
             Book.Clear();
-            _hostAsm.Clear(); _sentMode.Clear();
+            _hostAsm.Clear();
             if (PendingContinueRecords != null)
             {
                 foreach (var r in PendingContinueRecords) { var c = r.Clone(); c.RunId = 0; c.Level = 0; Book.Put(c); }
@@ -174,7 +171,6 @@ namespace ClimbTogether.Game.Players
             w.WriteBool(rec != null);
             if (rec != null) rec.Write(w);
             SendChunks(KindRestore, w.ToArray(), Target.ToPeer(ctx.Sender));
-            _sentMode[ctx.Sender] = mode;
             RestoresSent++;
             CtLog.Info(rec != null
                 ? $"[Rejoin] {(mode == ModeRejoin ? "rejoin" : "continue")}: sending {info.Name} [{key}] its record: {rec}"
@@ -211,7 +207,13 @@ namespace ClimbTogether.Game.Players
             if (!ctx.IsLocal && Net.GetPeer(ctx.Sender) is NetPeerInfo info && !info.InGame) return;
             HostCheckRun();
             string key = KeyOf(ctx.Sender);
-            if (!Book.TryGet(key, out var rec)) return;
+            if (!Book.TryGet(key, out var rec))
+            {
+                if (string.IsNullOrEmpty(key) || !RunLifecycle.HostRunActive) return;
+                rec = new PlayerRecord { Key = key, Name = Net.GetPeer(ctx.Sender)?.Name ?? "", RunId = HostRun };
+                Book.Put(rec);
+                CtLog.Info($"[Rejoin] {rec.Name} [{key}] died before its first report: record created");
+            }
             if (Book.IsAwaitingRestore(key)) { CtLog.Info($"[Rejoin] {rec.Name} died before its restore was applied: the record keeps {rec.Level} {rec.LevelName}"); return; }
             rec.Alive = false; rec.Level = m.Level; rec.LevelName = LevelName(m.Level);
             rec.X = m.LocalPos.x; rec.Y = m.LocalPos.y; rec.Z = m.LocalPos.z; rec.Seq++;
@@ -220,8 +222,10 @@ namespace ClimbTogether.Game.Players
         internal static void OnRespawned(RespawnedMsg m, MessageContext ctx)
         {
             if (!Net.IsHost) return;
+            if (!ctx.IsLocal && Net.GetPeer(ctx.Sender) is NetPeerInfo info && !info.InGame) return;
+            HostCheckRun();
             string key = KeyOf(ctx.Sender);
-            if (!Book.TryGet(key, out var rec)) return;
+            if (!Book.TryGet(key, out var rec) || Book.IsAwaitingRestore(key)) return;
             rec.Alive = true; rec.Level = m.Level; rec.LevelName = LevelName(m.Level);
             rec.X = m.LocalPos.x; rec.Y = m.LocalPos.y; rec.Z = m.LocalPos.z; rec.Seq++;
         }
@@ -229,7 +233,7 @@ namespace ClimbTogether.Game.Players
         internal static void OnPeerLeft(NetPeerInfo p)
         {
             if (p == null) return;
-            _hostAsm.Remove(p.Id); _sentMode.Remove(p.Id);
+            _hostAsm.Remove(p.Id);
             if (!Net.IsHost) return;
             string key = KeyOf(p);
             Book.EndRestore(key);
@@ -258,9 +262,10 @@ namespace ClimbTogether.Game.Players
 
         internal static void Tick()
         {
-            if (!Net.Active || !Enabled) return;
+            if (!Net.Active) return;
             if (Net.IsHost)
             {
+                if (!Enabled) return;
                 if (RunLifecycle.HostRunActive) HostCheckRun();
                 if (RunLifecycle.HostRunActive && !_reporting && WorldLoader.isLoaded && ENT_Player.playerObject != null && !CoopSaves.ContinueLoading) _reporting = true;
             }
@@ -475,13 +480,14 @@ namespace ClimbTogether.Game.Players
         private static RemotePlayer AnchorPlayer()
         {
             RemotePlayer best = null;
+            int bestRank = -1;
             foreach (var rp in RemotePlayers.All.Values)
             {
                 if (rp == null || !rp.Resolved) continue;
                 var e = PlayerRegistry.Get(rp.Peer);
-                bool alive = e == null || e.Alive;
-                if (best == null || (alive && rp.Peer == NetConst.HostPeer)) best = rp;
-                if (alive && rp.Peer == NetConst.HostPeer) break;
+                bool alive = (e == null || e.Alive) && !rp.PoseDead;
+                int rank = alive ? (rp.Peer == NetConst.HostPeer ? 2 : 1) : 0;
+                if (rank > bestRank) { best = rp; bestRank = rank; }
             }
             return best;
         }
@@ -503,7 +509,7 @@ namespace ClimbTogether.Game.Players
                 p.Teleport(world, rot);
                 p.SetPlayerRotation(new Vector3(0f, rec.Yaw, 0f));
                 PlayerAccess.SetCamY(p, rec.Pitch < 0f ? rec.Pitch + 360f : rec.Pitch);
-                _guardPos = world; _guardRot = rot; _guardUntil = Time.unscaledTime + 15f; _guardFixes = 0;
+                _guardPos = world; _guardRot = rot; _guardUntil = Time.unscaledTime + 15f; _guardFixes = 0; _guardOffset = LevelSpace.WorldOffset().y;
             }
             catch (Exception e) { CtLog.Error("[Rejoin] applying the host's record", e); }
             finally { Restoring = false; }
@@ -529,6 +535,7 @@ namespace ClimbTogether.Game.Players
             if (Time.unscaledTime > _guardUntil) { _guardUntil = 0f; CtLog.Info($"[Rejoin] position guard ended ({_guardFixes} corrections)"); return; }
             var p = ENT_Player.playerObject;
             if (Spectator.IsOutOfPlay(p)) { _guardUntil = 0f; return; }
+            FollowOrigin();
             float d = (p.transform.position - _guardPos).magnitude;
             if (d > 6f && _guardFixes < 3)
             {
@@ -538,9 +545,18 @@ namespace ClimbTogether.Game.Players
             }
         }
 
+        private static void FollowOrigin()
+        {
+            float off = LevelSpace.WorldOffset().y;
+            if (off == _guardOffset) return;
+            _guardPos.y += off - _guardOffset;
+            _guardOffset = off;
+        }
+
         internal static void OnTeleport(Vector3 to)
         {
             if (_guardUntil <= 0f || Restoring) return;
+            FollowOrigin();
             if ((to - _guardPos).sqrMagnitude < 1f) return;
             var st = new System.Diagnostics.StackTrace(2, false).ToString();
             if (st.Length > 900) st = st.Substring(0, 900);

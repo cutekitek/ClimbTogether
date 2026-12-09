@@ -251,18 +251,26 @@ namespace ClimbTogether.Game.Players
                 return;
             }
 
-            if (plan.TotalCost > 0) CL_GameManager.AddRoaches(-plan.TotalCost);
-            foreach (var peer in plan.Respawn) _busy[peer] = Time.unscaledTime;
+            string moved = AdminMoves.HostMove(AdminMoves.KRespawn, plan.Respawn, sender, out var sent);
+            if (sent.Count == 0)
+            {
+                Refused++;
+                CtLog.Info($"[Respawn] {who} pressed RESPAWN for {whom}: nobody could be moved ({moved})");
+                Reply(sender, false, m.Target, "Cannot respawn: nobody could be moved next to you.");
+                return;
+            }
+            int paid = cost * sent.Count;
+            if (paid > 0) CL_GameManager.AddRoaches(-paid);
+            foreach (var peer in sent) _busy[peer] = Time.unscaledTime;
             Granted++;
-            Respawned += plan.Respawn.Count;
-            string moved = AdminMoves.HostMove(AdminMoves.KRespawn, plan.Respawn, sender);
-            string names = string.Join(", ", plan.Respawn.Select(p => PlayerRegistry.Get(p)?.Name ?? NameOf(p)));
+            Respawned += sent.Count;
+            string names = string.Join(", ", sent.Select(p => PlayerRegistry.Get(p)?.Name ?? NameOf(p)));
             string unpaid = plan.Unpaid.Count > 0 ? $" Not enough roaches for {string.Join(", ", plan.Unpaid.Select(p => PlayerRegistry.Get(p)?.Name ?? NameOf(p)))}." : "";
             CtLog.Info($"[Respawn] {who} pressed RESPAWN at computer '{pc.computerID}' (level {LevelSpace.LevelOf(pc.transform)} {LevelName(pc)}, {dist:0.0} m): {moved}; "
-                     + $"cost {plan.TotalCost} ({cost} each), pool {pool} -> {CL_GameManager.runRoaches}"
+                     + $"cost {paid} ({cost} each), pool {pool} -> {CL_GameManager.runRoaches}"
                      + (plan.Unpaid.Count > 0 ? $"; not paid for: {string.Join(", ", plan.Unpaid.Select(NameOf))}" : ""));
-            Notices.Broadcast($"{requester?.Name ?? who} respawned {names} at a computer" + (plan.TotalCost > 0 ? $" ({plan.TotalCost} roaches)" : ""));
-            Reply(sender, true, m.Target, $"Respawning {names} next to you." + (plan.TotalCost > 0 ? $" {plan.TotalCost} roaches paid." : "") + unpaid);
+            Notices.Broadcast($"{requester?.Name ?? who} respawned {names} at a computer" + (paid > 0 ? $" ({paid} roaches)" : ""));
+            Reply(sender, true, m.Target, $"Respawning {names} next to you." + (paid > 0 ? $" {paid} roaches paid." : "") + unpaid);
         }
 
         private static void Reply(byte peer, bool ok, byte target, string text)

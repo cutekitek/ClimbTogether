@@ -18,6 +18,7 @@ namespace ClimbTogether.Game.Players
             public bool Assigned;
             public ushort AssignedLevel;
             public float Since = Time.unscaledTime;
+            public float AdminUntil;
         }
 
         private static readonly Dictionary<byte, DeadInfo> _dead = new Dictionary<byte, DeadInfo>();
@@ -55,7 +56,7 @@ namespace ClimbTogether.Game.Players
 
         internal static void MarkAdminRespawn(byte peer)
         {
-            if (_dead.TryGetValue(peer, out var d)) d.Assigned = true;
+            if (_dead.TryGetValue(peer, out var d)) { d.Assigned = true; d.AdminUntil = Time.unscaledTime + 20f; }
         }
 
         internal static bool ForceRespawn(Func<Vector3?> spot, float yaw)
@@ -83,7 +84,7 @@ namespace ClimbTogether.Game.Players
                 ushort lvl = level; Vector3 loc = local; float y = yaw;
                 if (lvl == 0 && !Breakrooms.TryFindAbove(d.Level, d.Local, out lvl, out loc, out y)) { lvl = d.Level; loc = d.Local; y = 0f; }
                 if (exact && lvl == level) loc += SpreadOffset(n++);
-                d.Assigned = true; d.AssignedLevel = lvl;
+                d.Assigned = true; d.AssignedLevel = lvl; d.AdminUntil = 0f;
                 var msg = new RespawnAssignMsg { Level = lvl, LocalPos = loc, Yaw = y, Exact = exact && lvl == level };
                 if (kv.Key == Net.LocalPeer) ApplyAssignment(msg);
                 else Net.Send(in msg, Target.ToPeer(kv.Key), Delivery.Reliable);
@@ -230,6 +231,7 @@ namespace ClimbTogether.Game.Players
                 }
             }
             catch (Exception e) { CtLog.Error("[Players] respawn", e); }
+            TeamRevive.OnLocalRespawned(p);
             LocalPlayerSync.ForceResend();
             ushort lvl = LevelSpace.ToLocal(p.transform.position, out var local);
             CtLog.Info($"[Players] respawned at breakroom (level {lvl})");
@@ -295,6 +297,7 @@ namespace ClimbTogether.Game.Players
             if (!ctx.FromHost || _gameOverRan) return;
             _gameOverRan = true;
             _hasPending = false;
+            TeamRevive.OnGameOver();
             string type = string.IsNullOrEmpty(m.Type) ? _localDeathType : m.Type;
             CtLog.Info("[Players] all players are dead: game over");
             if (Spectator.InKillcam) { _deferredGameOver = type ?? ""; return; }
@@ -372,6 +375,17 @@ namespace ClimbTogether.Game.Players
                 return;
             }
             _allDeadSince = -1f;
+
+            foreach (var kv in _dead)
+            {
+                var d = kv.Value;
+                if (d.AdminUntil <= 0f || now < d.AdminUntil) continue;
+                d.AdminUntil = 0f;
+                if (!d.Assigned) continue;
+                d.Assigned = false;
+                CtLog.Info($"[Players] peer {kv.Key}: forced respawn never arrived, back to the normal respawn rules");
+                BroadcastRoster();
+            }
 
             if (!RespawnButtonMath.AutomaticBreakroomRespawn(CtConfig.EffectiveRespawnMethod)) return;
             if (HoldAssignments != null && HoldAssignments()) return;
