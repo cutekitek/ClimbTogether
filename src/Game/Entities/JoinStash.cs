@@ -26,6 +26,7 @@ namespace ClimbTogether.Game.Entities
                 w.WriteBlob(tmp.ToArray());
             }
             EntityPickups.WriteJoin(w);
+            EggSacks.WriteJoin(w);
         }
 
         internal static void Read(BitReader r)
@@ -46,6 +47,7 @@ namespace ClimbTogether.Game.Entities
                 if (MassNet.Instance != null) ApplyMass(MassNet.Instance);
             }
             EntityPickups.ReadJoin(r);
+            EggSacks.ReadJoin(r);
         }
 
         internal static void ApplyMass(MassNet m)
