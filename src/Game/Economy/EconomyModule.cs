@@ -24,6 +24,14 @@ namespace ClimbTogether.Game.Economy
         public ushort AckFor(byte peer) => peer == 0 ? Ack0 : peer == 1 ? Ack1 : peer == 2 ? Ack2 : peer == 3 ? Ack3 : (ushort)0;
     }
 
+    [NetMessage(MsgIds.EconomyBase + 3, HostOnly = true, RateLimit = 10)]
+    public struct RoachBankMsg : INetMessage
+    {
+        public int Run;
+        public void Write(BitWriter w) => w.WriteVarInt(Run);
+        public void Read(BitReader r) => Run = r.ReadVarInt();
+    }
+
     public sealed class EconomyModule : CtModule
     {
         public override string Name => "Economy";
@@ -35,6 +43,8 @@ namespace ClimbTogether.Game.Economy
         private static int _hostRun;
         private static bool _haveHost;
         private static ushort _seq;
+        private static int _bankRun = -1;
+        private static bool _bankedLocally;
         private static readonly List<(ushort seq, int delta)> _unacked = new List<(ushort, int)>();
         public static int Requests, Denied;
 
@@ -42,11 +52,13 @@ namespace ClimbTogether.Game.Economy
         {
             Net.On<RoachDelta>(OnDelta);
             Net.On<RoachBalance>(OnBalance);
+            Net.On<RoachBankMsg>(OnBank);
             JoinSync.Register("economy", 20, w => { w.WriteVarInt(CL_GameManager.runRoaches); }, r =>
             {
                 int run = r.ReadVarInt();
                 if (r.Overflow) return;
                 _hostRun = Mathf.Clamp(run, 0, 999); _haveHost = true; _unacked.Clear();
+                _bankRun = -1; _bankedLocally = false;
                 Enforce();
             });
             Perks.Init();
@@ -56,9 +68,9 @@ namespace ClimbTogether.Game.Economy
         public override void OnSessionEnded(string reason) { Reset(); Perks.Reset(); PerkComputers.Reset(); }
         public override void OnPeerJoined(NetPeerInfo peer) { if (Net.IsHost) { _acks[peer.Id % NetConst.MaxPlayers] = 0; _dirty = true; } }
         public override void OnPeerLeft(NetPeerInfo peer) { Perks.OnPeerLeft(peer.Id); }
-
         public override void OnSceneLoaded(string sceneName)
         {
+            _bankRun = -1; _bankedLocally = false;
             if (!Net.Active) return;
             if (Net.IsHost) { _lastSent = int.MinValue; _dirty = true; }
             else { _haveHost = false; _unacked.Clear(); }
@@ -71,6 +83,7 @@ namespace ClimbTogether.Game.Economy
             Array.Clear(_acks, 0, _acks.Length);
             _lastSent = int.MinValue; _dirty = false;
             _haveHost = false; _seq = 0; _unacked.Clear();
+            _bankRun = -1; _bankedLocally = false;
         }
 
         public override void Update()
@@ -124,9 +137,38 @@ namespace ClimbTogether.Game.Economy
             Enforce();
         }
 
+        private static void OnBank(RoachBankMsg m, MessageContext ctx)
+        {
+            if (!ctx.FromHost || Net.IsHost) return;
+            if (_bankedLocally) { _bankedLocally = false; _bankRun = -1; return; }
+            _bankRun = Mathf.Clamp(m.Run, 0, 999);
+            Enforce();
+        }
+
+        internal static void BeforeBank()
+        {
+            if (!Net.Active) return;
+            if (Net.IsHost)
+            {
+                Net.Send(new RoachBankMsg { Run = CL_GameManager.runRoaches }, Target.Others, Delivery.Reliable);
+                return;
+            }
+            if (_bankRun >= 0)
+            {
+                CL_GameManager.runRoaches = _bankRun;
+                _bankRun = -1;
+            }
+            else _bankedLocally = true;
+        }
+
         private static void Enforce()
         {
-            if (!_haveHost) return;
+            if (!_haveHost || _bankedLocally) return;
+            if (_bankRun >= 0)
+            {
+                if (CL_GameManager.runRoaches != _bankRun) CL_GameManager.runRoaches = _bankRun;
+                return;
+            }
             int v = _hostRun;
             foreach (var u in _unacked) v += RoachIncome.DisplayDelta(u.delta);
             v = Mathf.Clamp(v, 0, 999);
@@ -135,7 +177,7 @@ namespace ClimbTogether.Game.Economy
 
         public static string Describe()
             => Net.IsHost ? $"roaches(host) run={CL_GameManager.runRoaches} acks={string.Join(",", _acks)} denied={Denied}"
-                          : $"roaches(client) shown={CL_GameManager.runRoaches} host={_hostRun} unacked={_unacked.Count} req={Requests}";
+                          : $"roaches(client) shown={CL_GameManager.runRoaches} host={_hostRun} unacked={_unacked.Count} req={Requests} bank={_bankRun} bankedLocally={_bankedLocally}";
     }
 
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.AddRoaches))]

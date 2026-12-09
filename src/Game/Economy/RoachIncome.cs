@@ -80,6 +80,7 @@ namespace ClimbTogether.Game.Economy
         internal static void BeforeBank()
         {
             if (!Net.Active) return;
+            EconomyModule.BeforeBank();
             float m = Multiplier;
             int run = CL_GameManager.runRoaches;
             int share = EconomyMath.BankShare(run, m);
