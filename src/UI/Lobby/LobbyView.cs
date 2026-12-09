@@ -188,7 +188,6 @@ namespace ClimbTogether.UI.Lobby
             float w = Mathf.Max(120f, row.rect.width - used - spacing * n - pad - 8f);
             var lrt = (RectTransform)_label.transform;
             if (Mathf.Abs(lrt.sizeDelta.x - w) > 1f || Mathf.Abs(lrt.sizeDelta.y - 56f) > 1f) lrt.sizeDelta = new Vector2(w, 56f);
-            lrt.anchoredPosition = new Vector2(lrt.anchoredPosition.x, lrt.anchoredPosition.y);
             var le = _label.GetComponent<LayoutElement>();
             if (le != null) le.preferredWidth = w;
             _label.margin = new Vector4(12f, 0f, 0f, 0f);
@@ -196,15 +195,13 @@ namespace ClimbTogether.UI.Lobby
 
         private static TMP_Text FindStyle(RectTransform row, Button play)
         {
-            TMP_Text best = null;
             foreach (Transform c in row)
             {
                 if (c == play.transform) continue;
                 var t = c.GetComponentInChildren<TMP_Text>(true);
                 if (t != null) return t;
             }
-            if (best == null) best = play.GetComponentInChildren<TMP_Text>(true);
-            return best;
+            return play.GetComponentInChildren<TMP_Text>(true);
         }
 
         private static TMP_Text SettingsTitle(UI_GamemodeScreen_Panel panel)

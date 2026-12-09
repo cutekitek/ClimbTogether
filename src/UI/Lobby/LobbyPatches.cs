@@ -94,6 +94,26 @@ namespace ClimbTogether.UI.Lobby
         internal static readonly AccessTools.FieldRef<UI_GamemodeSetting, UI_GamemodeScreen_Panel> Panel =
             AccessTools.FieldRefAccess<UI_GamemodeSetting, UI_GamemodeScreen_Panel>("gamemodePanel");
         private static float _nextToast;
+        private static readonly HashSet<UI_GamemodeSetting> _locked = new HashSet<UI_GamemodeSetting>();
+        private static readonly System.Reflection.MethodInfo UpdateColor = AccessTools.Method(typeof(UI_GamemodeSetting), "UpdateColor");
+
+        internal static void Lock(UI_GamemodeSetting row)
+        {
+            row.toggle.interactable = false;
+            _locked.Add(row);
+        }
+
+        internal static void Unlock()
+        {
+            if (_locked.Count == 0) return;
+            foreach (var row in _locked)
+            {
+                if (row == null) continue;
+                try { UpdateColor?.Invoke(row, null); }
+                catch (System.Exception e) { CtLog.Debug("[Lobby] setting row restore: " + e.Message); if (row.toggle != null) row.toggle.interactable = true; }
+            }
+            _locked.Clear();
+        }
 
         internal static bool Governed(UI_GamemodeSetting row)
         {
@@ -127,7 +147,7 @@ namespace ClimbTogether.UI.Lobby
     {
         private static void Postfix(UI_GamemodeSetting __instance)
         {
-            if (SettingRows.Governed(__instance) && __instance.toggle != null) __instance.toggle.interactable = false;
+            if (SettingRows.Governed(__instance) && __instance.toggle != null) SettingRows.Lock(__instance);
         }
     }
 

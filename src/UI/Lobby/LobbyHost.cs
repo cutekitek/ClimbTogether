@@ -19,6 +19,8 @@ namespace ClimbTogether.UI.Lobby
         private static readonly StartAnyway _anyway = new StartAnyway();
         private static float _nextPoll;
         private static bool _dirty, _starting;
+        private static float _startingSince;
+        private const float StartTimeout = 30f;
         private static string _sig = "";
         private static float _hostMult = 1f;
 
@@ -43,8 +45,13 @@ namespace ClimbTogether.UI.Lobby
             var screen = GmScreen.LocalScreen(out var mode);
             if (_starting)
             {
-                if (NetScene.InMenu) { screen = LobbyScreen.Starting; mode = GmScreen.FindGamemode(State.ModeAsset); }
-                else _starting = false;
+                if (!NetScene.InMenu) _starting = false;
+                else if (Time.unscaledTime - _startingSince > StartTimeout)
+                {
+                    _starting = false;
+                    CtLog.Warn($"[Lobby] the run did not start within {StartTimeout:0} s: back to the setup screen");
+                }
+                else { screen = LobbyScreen.Starting; mode = GmScreen.FindGamemode(State.ModeAsset); }
             }
             if (!NetScene.InMenu) mode = CL_GameManager.gamemode;
             string asset = mode != null ? mode.name : "";
@@ -161,7 +168,6 @@ namespace ClimbTogether.UI.Lobby
             }
             if (c.Ready != wasReady)
             {
-                Counts(out _, out _);
                 CtLog.Info($"[Lobby] peer {ctx.Sender} {(c.Ready ? "READY" : "not ready")} (loadout [{string.Join(",", c.Loadout)}] x{c.Mult:0.##}); {CountText()}");
             }
             _dirty = true;
@@ -176,13 +182,16 @@ namespace ClimbTogether.UI.Lobby
 
         internal static bool AllowPlay()
         {
-            if (!Net.IsHost || State.Screen != LobbyScreen.Setup) return true;
+            if (!Net.IsHost) return true;
+            Poll();
+            if (State.Screen != LobbyScreen.Setup) return true;
             Rebuild();
             Counts(out int ready, out int clients);
             if (clients == 0) return true;
             if (_anyway.Press(ready, clients, Time.unscaledTime))
             {
                 _starting = true;
+                _startingSince = Time.unscaledTime;
                 State.Screen = LobbyScreen.Starting;
                 Broadcast();
                 CtLog.Info($"[Lobby] host starts the run ({ready}/{clients} ready)");

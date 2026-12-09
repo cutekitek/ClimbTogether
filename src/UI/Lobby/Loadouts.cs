@@ -48,10 +48,8 @@ namespace ClimbTogether.UI.Lobby
             {
                 var t = GmScreen.FindTrinket(n);
                 if (t == null) { why = $"unknown trinket '{n}'"; return false; }
-                if (!GmScreen.Offered(mode, t)) { why = $"{t.name} is not offered by {mode.name}"; return false; }
-                if (LoadoutRules.IsHostOnly(t)) { why = $"{t.name} is host-only"; return false; }
-                if (!t.isBinding && ironKnuckle) { why = "no trinkets in Iron Knuckle"; return false; }
-                if (t.settingBlacklist != null && t.settingBlacklist.Any(s => mode.HasActiveSetting(s))) { why = $"{t.name} is not available with the current settings"; return false; }
+                why = Problem(mode, t, ironKnuckle, mode.HasActiveSetting);
+                if (why != null) return false;
                 if (picks.Contains(t)) continue;
                 picks.Add(t);
                 clean.Add(t.name);
@@ -62,6 +60,41 @@ namespace ClimbTogether.UI.Lobby
             { why = $"too expensive ({used}/{avail})"; return false; }
             mult = GmScreen.Multiplier(all);
             return true;
+        }
+
+        private static string Problem(M_Gamemode mode, Trinket t, bool ironKnuckle, System.Func<string, bool> active)
+        {
+            if (!GmScreen.Offered(mode, t)) return $"{t.name} is not offered by {mode.name}";
+            if (LoadoutRules.IsHostOnly(t)) return $"{t.name} is host-only";
+            if (!t.isBinding && ironKnuckle) return "no trinkets in Iron Knuckle";
+            if (t.settingBlacklist != null && t.settingBlacklist.Any(active)) return $"{t.name} is not available with the current settings";
+            return null;
+        }
+
+        internal static List<string> Sanitize(M_Gamemode mode, List<string> names, List<string> hostOnly, List<string> settings)
+        {
+            var kept = new List<Trinket>();
+            if (mode == null || names == null) return new List<string>();
+            settings = settings ?? new List<string>();
+            bool iron = settings.Contains("ironknuckle");
+            foreach (var n in names)
+            {
+                var t = GmScreen.FindTrinket(n);
+                if (t == null || kept.Contains(t)) continue;
+                string why = Problem(mode, t, iron, settings.Contains);
+                if (why != null) { CtLog.Info($"[Lobby] run start loadout: {t.name} dropped ({why})"); continue; }
+                kept.Add(t);
+            }
+            var host = Resolve(hostOnly ?? new List<string>());
+            while (kept.Count > 0)
+            {
+                var all = new List<Trinket>(kept);
+                foreach (var h in host) if (!all.Contains(h)) all.Add(h);
+                if (LobbyRules.BudgetOk(all.Select(t => (t.isBinding, t.cost)), out int used, out int avail)) break;
+                CtLog.Info($"[Lobby] run start loadout: {kept[kept.Count - 1].name} dropped (too expensive, {used}/{avail})");
+                kept.RemoveAt(kept.Count - 1);
+            }
+            return kept.Select(t => t.name).ToList();
         }
     }
 }

@@ -62,13 +62,15 @@ namespace ClimbTogether.UI.Lobby
             if (prev == null || newEpoch || string.Join(",", prev.Settings) != string.Join(",", s.Settings)) _settingsDirty = true;
             if (newEpoch || newRev) _forceSend = true;
             UpdateOverride();
+            CheckRefused();
+        }
 
-            var me = s.Member(Net.LocalPeer);
-            if (Ready && _sentReady && me.HasValue && !me.Value.Ready && _readySentAt > 0f && Time.unscaledTime - _readySentAt > 2f)
-            {
-                Unready();
-                Toasts.Error("The host refused your loadout; check it and press READY again");
-            }
+        private static void CheckRefused()
+        {
+            var me = Remote?.Member(Net.LocalPeer);
+            if (!Ready || !_sentReady || !me.HasValue || me.Value.Ready || _readySentAt <= 0f || Time.unscaledTime - _readySentAt <= 2f) return;
+            Unready();
+            Toasts.Error("The host refused your loadout; check it and press READY again");
         }
 
         private static void UpdateOverride()
@@ -91,6 +93,7 @@ namespace ClimbTogether.UI.Lobby
             if (now < _nextTick) return;
             _nextTick = now + 0.1f;
             UpdateOverride();
+            CheckRefused();
             if (!NetScene.InMenu || !GameAssets.Ready || UI_GamemodeScreen.instance == null) return;
 
             var mode = HostMode;
@@ -284,7 +287,10 @@ namespace ClimbTogether.UI.Lobby
             var basis = _locked != null && _lockedMode == asset ? _locked : (saved ?? new List<string>());
             var r = basis.Where(n => !Loadouts.IsHostOnly(n)).ToList();
             if (Remote != null && Remote.ModeAsset == asset)
+            {
+                r = Loadouts.Sanitize(mode, r, Remote.HostOnly, Remote.Settings);
                 foreach (var h in Remote.HostOnly) if (!r.Contains(h)) r.Add(h);
+            }
             CtLog.Info($"[Lobby] run start loadout ({(basis == _locked ? "from the lobby" : "saved")}): [{string.Join(",", r)}]");
             return r;
         }

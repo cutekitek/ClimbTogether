@@ -15,7 +15,7 @@ namespace ClimbTogether.UI.Lobby
 
         public override void Update()
         {
-            if (!Net.Active) { LobbyView.Restore(); return; }
+            if (!Net.Active) { LobbyView.Restore(); SettingRows.Unlock(); return; }
             LobbyHost.Update();
             LobbyClient.Update();
             LobbyView.Update();
@@ -33,6 +33,7 @@ namespace ClimbTogether.UI.Lobby
             LobbyHost.Reset();
             LobbyClient.Reset();
             LobbyView.Restore();
+            SettingRows.Unlock();
         }
 
         public override void OnPeerJoined(NetPeerInfo peer) => LobbyHost.PeerJoined(peer);
