@@ -26,6 +26,7 @@ namespace ClimbTogether.Networking.Session
         private readonly List<NetPeerInfo> _peers = new List<NetPeerInfo>();
         private readonly Dictionary<int, Remote> _remotes = new Dictionary<int, Remote>();
         private readonly ClockSync _clock = new ClockSync();
+        private readonly List<Remote> _timerRemotes = new List<Remote>();
 
         private ITransport _transport;
         private SessionState _state = SessionState.Offline;
@@ -259,8 +260,11 @@ namespace ClimbTogether.Networking.Session
 
         private void HostTimers(double now)
         {
-            foreach (var r in SnapshotRemotes())
+            _timerRemotes.Clear();
+            _timerRemotes.AddRange(_remotes.Values);
+            for (int i = 0; i < _timerRemotes.Count; i++)
             {
+                var r = _timerRemotes[i];
                 if (r.Info == null && now - r.ConnectedAt > _opt.HandshakeTimeout)
                 {
                     CtLog.Info($"Connection {r.Conn}: no handshake within {_opt.HandshakeTimeout:F0}s");
@@ -271,6 +275,7 @@ namespace ClimbTogether.Networking.Session
                     DropRemote(r, "timed out", disconnectTransport: true);
                 }
             }
+            _timerRemotes.Clear();
 
             if (now >= _nextPeerStats)
             {

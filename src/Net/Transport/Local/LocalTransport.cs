@@ -9,11 +9,12 @@ using ClimbTogether.Networking.Session;
 
 namespace ClimbTogether.Networking.Transport
 {
-    public sealed class LocalTransport : ITransport, ITransportJoinInfo
+    public sealed class LocalTransport : ITransport, ITransportJoinInfo, ITransportPeers
     {
         private const byte TcpData = 0, TcpToken = 1, TcpClose = 2;
         private const byte UdpData = 10, UdpBind = 11, UdpBindAck = 12;
-        private const int MaxFrame = 64 * 1024 * 1024;
+        private const int MaxFrame = 4 * 1024 * 1024 + 64 * 1024;
+        private const int MaxFrameBeforeAdmit = 16 * 1024;
         private const int MaxUdpPayload = 60 * 1024;
         private const int HostConnection = 1;
 
@@ -27,20 +28,22 @@ namespace ClimbTogether.Networking.Transport
             public volatile bool UdpBound;
             public readonly BlockingCollection<byte[]> SendQueue = new BlockingCollection<byte[]>();
             public Thread SendThread, RecvThread;
-            public volatile bool LocallyClosed;
+            public volatile bool LocallyClosed, RemoteClosed, Admitted;
             public string RemoteCloseReason;
         }
 
         private readonly int _defaultPort;
         private readonly string _bindAddress;
         private readonly ConcurrentDictionary<int, Conn> _conns = new ConcurrentDictionary<int, Conn>();
+        private readonly List<Conn> _closing = new List<Conn>();
+        private readonly object _gate = new object();
         private readonly ConcurrentQueue<TransportEvent> _incoming = new ConcurrentQueue<TransportEvent>();
         private readonly DelayLine<TransportEvent> _delay = new DelayLine<TransportEvent>(Environment.TickCount);
         private readonly Func<double> _clock = SessionOptions.DefaultClock;
         private TcpListener _listener;
         private UdpClient _udp;
         private Thread _acceptThread, _udpThread;
-        private volatile bool _running;
+        private volatile bool _running, _stopping;
         private int _nextConn = 1, _maxClients, _port;
         private IPEndPoint _serverUdp;
 
@@ -144,16 +147,24 @@ namespace ClimbTogether.Networking.Transport
                 var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
                 var task = tcp.ConnectAsync(ip, port);
                 if (!task.Wait(5000) || !tcp.Connected) { tcp.Close(); throw new Exception("no answer from " + host + ":" + port); }
-                c.Tcp = tcp;
-                c.Stream = tcp.GetStream();
-                _serverUdp = new IPEndPoint(ip, port);
-                _udp = CreateUdp(new IPEndPoint(ip.Equals(IPAddress.Loopback) ? IPAddress.Loopback : IPAddress.Any, 0));
-                _conns[c.Id] = c;
-                StartConnThreads(c);
-                _udpThread = StartThread(UdpLoop, "CT-Local-UDP");
+                lock (_gate)
+                {
+                    if (_stopping || !_running) { tcp.Close(); c.SendQueue.Dispose(); return; }
+                    c.Tcp = tcp;
+                    c.Stream = tcp.GetStream();
+                    c.Admitted = true;
+                    _serverUdp = new IPEndPoint(ip, port);
+                    _udp = CreateUdp(new IPEndPoint(ip.Equals(IPAddress.Loopback) ? IPAddress.Loopback : IPAddress.Any, 0));
+                    _conns[c.Id] = c;
+                    StartConnThreads(c);
+                    _udpThread = StartThread(UdpLoop, "CT-Local-UDP");
+                }
             }
             catch (Exception e)
             {
+                try { c.Tcp?.Close(); } catch { }
+                c.SendQueue.Dispose();
+                if (_stopping) return;
                 var inner = e is AggregateException ae && ae.InnerException != null ? ae.InnerException : e;
                 _incoming.Enqueue(TransportEvent.MakeDisconnected(HostConnection, "Could not connect to " + host + ":" + port + " (" + inner.Message + ")"));
             }
@@ -189,7 +200,11 @@ namespace ClimbTogether.Networking.Transport
                 }
             }
             catch (Exception e) { if (!c.LocallyClosed) CtLog.Debug("Local: send loop ended: " + e.Message); }
-            finally { if (c.LocallyClosed) try { c.Tcp.Close(); } catch { } }
+            finally
+            {
+                if (c.LocallyClosed) try { c.Tcp.Close(); } catch { }
+                c.SendQueue.Dispose();
+            }
         }
 
         private void RecvLoop(Conn c)
@@ -202,19 +217,15 @@ namespace ClimbTogether.Networking.Transport
                 {
                     if (!ReadExact(c.Stream, header, 4)) { reason = c.RemoteCloseReason ?? "Connection closed by remote"; break; }
                     int len = BitConverter.ToInt32(header, 0);
-                    if (len < 1 || len > MaxFrame) { reason = "Invalid frame"; break; }
+                    if (len < 1 || len > (c.Admitted ? MaxFrame : MaxFrameBeforeAdmit)) { reason = "Invalid frame"; break; }
                     var body = new byte[len];
                     if (!ReadExact(c.Stream, body, len)) { reason = c.RemoteCloseReason ?? "Connection closed by remote"; break; }
                     byte kind = body[0];
                     switch (kind)
                     {
                         case TcpData:
-                        {
-                            var data = new byte[len - 1];
-                            Buffer.BlockCopy(body, 1, data, 0, len - 1);
-                            _incoming.Enqueue(TransportEvent.MakeData(c.Id, data, true));
+                            _incoming.Enqueue(TransportEvent.MakeData(c.Id, new ArraySegment<byte>(body, 1, len - 1), true));
                             break;
-                        }
                         case TcpToken when !IsServer && len >= 5:
                             c.Token = BitConverter.ToUInt32(body, 1);
                             _incoming.Enqueue(TransportEvent.MakeConnected(c.Id));
@@ -228,10 +239,11 @@ namespace ClimbTogether.Networking.Transport
             }
             catch (Exception e) { reason = c.RemoteCloseReason ?? ("Connection lost: " + e.Message); }
 
-            if (!c.LocallyClosed && _conns.TryRemove(c.Id, out _))
+            if (!c.LocallyClosed && !c.RemoteClosed)
             {
+                c.RemoteClosed = true;
                 _incoming.Enqueue(TransportEvent.MakeDisconnected(c.Id, reason));
-                c.SendQueue.CompleteAdding();
+                try { c.SendQueue.CompleteAdding(); } catch (ObjectDisposedException) { }
                 try { c.Tcp.Close(); } catch { }
             }
         }
@@ -265,43 +277,40 @@ namespace ClimbTogether.Networking.Transport
                 {
                     Conn c = null;
                     foreach (var kv in _conns) if (kv.Value.Token == token) { c = kv.Value; break; }
-                    if (c == null || c.LocallyClosed) continue;
+                    if (c == null || c.LocallyClosed || c.RemoteClosed) continue;
                     c.UdpEndpoint = from;
                     if (kind == UdpBind) SendUdp(c, UdpBindAck, null, 0, 0);
-                    else if (kind == UdpData) _incoming.Enqueue(TransportEvent.MakeData(c.Id, Slice(d, 5), false));
+                    else if (kind == UdpData) _incoming.Enqueue(TransportEvent.MakeData(c.Id, new ArraySegment<byte>(d, 5, d.Length - 5), false));
                 }
                 else
                 {
                     if (!_conns.TryGetValue(HostConnection, out var c) || token != c.Token || !from.Equals(_serverUdp)) continue;
                     if (kind == UdpBindAck) c.UdpBound = true;
-                    else if (kind == UdpData) _incoming.Enqueue(TransportEvent.MakeData(c.Id, Slice(d, 5), false));
+                    else if (kind == UdpData) _incoming.Enqueue(TransportEvent.MakeData(c.Id, new ArraySegment<byte>(d, 5, d.Length - 5), false));
                 }
             }
         }
 
-        private static byte[] Slice(byte[] d, int from)
-        {
-            var r = new byte[d.Length - from];
-            Buffer.BlockCopy(d, from, r, 0, r.Length);
-            return r;
-        }
+        [ThreadStatic] private static byte[] _udpScratch;
 
         private void SendUdp(Conn c, byte kind, byte[] data, int offset, int count)
         {
             var ep = IsServer ? c.UdpEndpoint : _serverUdp;
             var udp = _udp;
             if (ep == null || udp == null) return;
-            var d = new byte[5 + count];
+            var d = _udpScratch;
+            if (d == null || d.Length < 5 + count) _udpScratch = d = new byte[Math.Max(5 + count, 1500)];
             d[0] = kind;
-            BitConverter.GetBytes(c.Token).CopyTo(d, 1);
+            uint token = c.Token;
+            d[1] = (byte)token; d[2] = (byte)(token >> 8); d[3] = (byte)(token >> 16); d[4] = (byte)(token >> 24);
             if (count > 0) Buffer.BlockCopy(data, offset, d, 5, count);
-            try { udp.Send(d, d.Length, ep); } catch (Exception e) { CtLog.Debug("Local: UDP send failed: " + e.Message); }
+            try { udp.Send(d, 5 + count, ep); } catch (Exception e) { CtLog.Debug("Local: UDP send failed: " + e.Message); }
         }
 
 
         public void Send(int connectionId, ArraySegment<byte> data, bool reliable)
         {
-            if (!_conns.TryGetValue(connectionId, out var c) || c.LocallyClosed || c.SendQueue.IsAddingCompleted) return;
+            if (!_conns.TryGetValue(connectionId, out var c) || c.LocallyClosed || c.RemoteClosed) return;
             bool udpReady = c.Token != 0 && (IsServer ? c.UdpEndpoint != null : true);
             if (!reliable && udpReady && data.Count <= MaxUdpPayload)
             {
@@ -322,7 +331,19 @@ namespace ClimbTogether.Networking.Transport
                 c.SendQueue.CompleteAdding();
             }
             catch (InvalidOperationException) { }
+            lock (_gate)
+            {
+                _closing.RemoveAll(x => x.SendThread == null || !x.SendThread.IsAlive);
+                if (c.SendThread != null) _closing.Add(c);
+            }
         }
+
+        public void Admit(int connectionId)
+        {
+            if (_conns.TryGetValue(connectionId, out var c)) c.Admitted = true;
+        }
+
+        public ulong AuthenticatedSteamId(int connectionId) => 0UL;
 
         public void Poll()
         {
@@ -336,10 +357,11 @@ namespace ClimbTogether.Networking.Transport
                         if (_conns.ContainsKey(e.Connection)) Connected?.Invoke(e.Connection);
                         break;
                     case TransportEvent.Kind.Disconnected:
+                        if (_conns.TryGetValue(e.Connection, out var gone) && gone.RemoteClosed) _conns.TryRemove(e.Connection, out _);
                         Disconnected?.Invoke(e.Connection, e.Reason);
                         break;
                     case TransportEvent.Kind.Data:
-                        if (_conns.ContainsKey(e.Connection)) DataReceived?.Invoke(e.Connection, new ArraySegment<byte>(e.Data));
+                        if (_conns.ContainsKey(e.Connection)) DataReceived?.Invoke(e.Connection, e.Data);
                         break;
                 }
                 if (!_running) break;
@@ -348,12 +370,18 @@ namespace ClimbTogether.Networking.Transport
 
         public void Shutdown()
         {
-            if (!_running && _listener == null && _udp == null) return;
-            var threads = new List<Thread>();
-            foreach (var id in new List<int>(_conns.Keys))
+            lock (_gate)
             {
-                if (_conns.TryGetValue(id, out var c) && c.SendThread != null) threads.Add(c.SendThread);
-                Disconnect(id, "shutdown");
+                if (_stopping || (!_running && _listener == null && _udp == null)) return;
+                _stopping = true;
+            }
+            foreach (var id in new List<int>(_conns.Keys)) Disconnect(id, "shutdown");
+            List<Thread> threads;
+            lock (_gate)
+            {
+                threads = new List<Thread>(_closing.Count);
+                foreach (var c in _closing) threads.Add(c.SendThread);
+                _closing.Clear();
             }
             foreach (var t in threads) t.Join(500);
             _running = false;

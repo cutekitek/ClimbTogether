@@ -98,7 +98,6 @@ namespace ClimbTogether.Networking.Session
 
         public int Flush(ITransport t, int connectionId, out int packets)
         {
-            Cut();
             int bytes = 0;
             packets = _ready.Count;
             for (int i = 0; i < _ready.Count; i++)
@@ -108,6 +107,16 @@ namespace ClimbTogether.Networking.Session
                 t.Send(connectionId, new ArraySegment<byte>(p), _reliable);
             }
             _ready.Clear();
+            if (_messages > 0)
+            {
+                int n = _w.ByteLength;
+                bytes += n;
+                packets++;
+                t.Send(connectionId, new ArraySegment<byte>(_w.Buffer, 0, n), _reliable);
+            }
+            _w.Reset();
+            _messages = 0;
+            _hasContext = false;
             return bytes;
         }
 

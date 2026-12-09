@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ClimbTogether.Networking.Transport;
 
 namespace ClimbTogether.Networking.Session
 {
@@ -109,6 +110,7 @@ namespace ClimbTogether.Networking.Session
                 else ClientHandle(ctx, id, data.Array, offset, (int)len, delivery);
 
                 if (_transport == null || !_remotes.ContainsKey(r.Conn)) return;
+                if (_isHost && id == CoreIds.Hello) haveCtx = false;
             }
         }
 
@@ -121,6 +123,9 @@ namespace ClimbTogether.Networking.Session
             if (attr.RateLimit > 0 && !r.Rate.Allow(id, attr.RateLimit, _opt.Clock())) { Stats.DroppedRateLimited++; return; }
             Stats.MessageIn(id, len);
 
+            _reader.SetBuffer(buf, offset, len);
+            if (!MessageRegistry.Decode(id, _reader)) { Malformed(r, "payload of " + MessageRegistry.NameOf(id) + " is malformed"); return; }
+
             foreach (var other in _remotes.Values)
             {
                 if (other == r || other.Info == null) continue;
@@ -130,9 +135,9 @@ namespace ClimbTogether.Networking.Session
             }
 
             if (PacketFormat.InTarget(ctx.Kind, ctx.TargetPeer, ctx.Origin, NetConst.HostPeer))
-            {
-                if (!Dispatch(id, buf, offset, len, ctx, delivery)) Malformed(r, "payload of " + MessageRegistry.NameOf(id) + " is malformed");
-            }
+                MessageRegistry.DispatchDecoded(id, new MessageContext(ctx.Origin, ctx.SentTime, delivery));
+            else
+                MessageRegistry.DiscardDecoded(id);
         }
 
         private void ClientHandle(in BlockContext ctx, ushort id, byte[] buf, int offset, int len, Delivery delivery)
@@ -213,8 +218,14 @@ namespace ClimbTogether.Networking.Session
             }
         }
 
-        private void AcceptOrReject(Remote r, in HelloMsg m)
+        private void AcceptOrReject(Remote r, HelloMsg m)
         {
+            ulong verified = (_transport as ITransportPeers)?.AuthenticatedSteamId(r.Conn) ?? 0UL;
+            if (verified != 0 && m.SteamId != verified)
+            {
+                if (m.SteamId != 0) CtLog.Warn($"Connection {r.Conn} claims SteamID {m.SteamId} but is authenticated as {verified}");
+                m.SteamId = verified;
+            }
             if (m.Protocol != NetConst.ProtocolVersion) { RejectHandshake(r, $"Protocol mismatch: host {NetConst.ProtocolVersion}, you {m.Protocol}. Install the same ClimbTogether version."); return; }
             if (m.ModVersion != _opt.ModVersion) { RejectHandshake(r, $"ClimbTogether version mismatch: host has {_opt.ModVersion}, you have {m.ModVersion}."); return; }
             if (m.GameMvid != _opt.GameMvid) { RejectHandshake(r, "White Knuckle version mismatch: host and client run different game builds. Update the game on both machines."); return; }
@@ -239,6 +250,7 @@ namespace ClimbTogether.Networking.Session
 
             var info = new NetPeerInfo { Id = id, Name = UniqueName(SanitizeName(m.Name)), SteamId = m.SteamId };
             r.Info = info;
+            (_transport as ITransportPeers)?.Admit(r.Conn);
             r.LastRecv = _opt.Clock();
             _peers.Add(info);
             _peers.Sort((a, b) => a.Id.CompareTo(b.Id));

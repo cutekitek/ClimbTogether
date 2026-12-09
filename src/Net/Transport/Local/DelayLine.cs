@@ -63,12 +63,12 @@ namespace ClimbTogether.Networking.Transport
         public enum Kind : byte { Connected, Disconnected, Data }
         public Kind Type;
         public int Connection;
-        public byte[] Data;
+        public ArraySegment<byte> Data;
         public string Reason;
         public bool Reliable;
 
         public static TransportEvent MakeConnected(int c) => new TransportEvent { Type = Kind.Connected, Connection = c, Reliable = true };
         public static TransportEvent MakeDisconnected(int c, string reason) => new TransportEvent { Type = Kind.Disconnected, Connection = c, Reason = reason, Reliable = true };
-        public static TransportEvent MakeData(int c, byte[] data, bool reliable) => new TransportEvent { Type = Kind.Data, Connection = c, Data = data, Reliable = reliable };
+        public static TransportEvent MakeData(int c, ArraySegment<byte> data, bool reliable) => new TransportEvent { Type = Kind.Data, Connection = c, Data = data, Reliable = reliable };
     }
 }

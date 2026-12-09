@@ -8,12 +8,13 @@ using Steamworks.Data;
 
 namespace ClimbTogether.Networking.Transport
 {
-    public sealed class SteamTransport : ITransport, ITransportJoinInfo
+    public sealed class SteamTransport : ITransport, ITransportJoinInfo, ITransportPeers
     {
         public const int VirtualPort = 27791;
         private const byte FragWhole = 0, FragFirst = 1, FragMore = 2;
         private const int FragmentSize = 64 * 1024;
-        private const int MaxReassembly = 64 * 1024 * 1024;
+        private const int MaxReassembly = 4 * 1024 * 1024 + 64 * 1024;
+        private const int MaxBeforeAdmit = 16 * 1024;
         private const int CloseReasonApp = 1000;
         private const int HostConnection = 1;
 
@@ -26,6 +27,8 @@ namespace ClimbTogether.Networking.Transport
             public readonly Queue<byte[]> Pending = new Queue<byte[]>();
             public byte[] Reassembly;
             public int ReassemblyFill;
+            public ulong SteamId;
+            public bool Closed, Admitted;
         }
 
         private readonly string _modVersion;
@@ -37,7 +40,8 @@ namespace ClimbTogether.Networking.Transport
         private ConnectionManager _client;
         private Lobby? _lobby;
         private int _nextId = 1, _maxClients;
-        private bool _shutdown;
+        private volatile bool _shutdown;
+        private byte[] _sendScratch = new byte[2048];
 
         public SteamTransport(string modVersion)
         {
@@ -70,6 +74,7 @@ namespace ClimbTogether.Networking.Transport
             {
                 var lobby = t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? t.Result : null;
                 _mainThread.Enqueue(() => OnLobbyCreated(lobby));
+                if (_shutdown) RunMainThreadQueue();
             });
         }
 
@@ -105,7 +110,7 @@ namespace ClimbTogether.Networking.Transport
 
             public void OnConnected(Connection connection, ConnectionInfo info)
             {
-                var p = new Peer { Id = ++_t._nextId, Conn = connection };
+                var p = new Peer { Id = ++_t._nextId, Conn = connection, SteamId = info.Identity.SteamId.Value };
                 _t._peers[p.Id] = p;
                 _t._byConnection[connection.Id] = p.Id;
                 CtLog.Debug($"Steam: connection {connection.Id} from {info.Identity.SteamId.Value} → #{p.Id}");
@@ -117,7 +122,7 @@ namespace ClimbTogether.Networking.Transport
                 if (_t._byConnection.TryGetValue(connection.Id, out int id))
                 {
                     _t._byConnection.Remove(connection.Id);
-                    _t._peers.Remove(id);
+                    if (_t._peers.TryGetValue(id, out var p)) p.Closed = true;
                     _t._events.Enqueue(TransportEvent.MakeDisconnected(id, DescribeEnd(info)));
                 }
                 connection.Close();
@@ -146,6 +151,7 @@ namespace ClimbTogether.Networking.Transport
                 {
                     var lobby = t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? t.Result : null;
                     _mainThread.Enqueue(() => OnLobbyJoined(lobby, id));
+                    if (_shutdown) RunMainThreadQueue();
                 });
             }
             else ConnectTo(id);
@@ -174,7 +180,7 @@ namespace ClimbTogether.Networking.Transport
             CtLog.Info("Steam: connecting to " + host + " via relay");
             _client = SteamNetworkingSockets.ConnectRelay(host, VirtualPort, new ClientCallbacks(this));
             if (_client == null) { FailConnect("ConnectRelay failed"); return; }
-            _peers[HostConnection] = new Peer { Id = HostConnection, Conn = _client.Connection };
+            _peers[HostConnection] = new Peer { Id = HostConnection, Conn = _client.Connection, SteamId = host, Admitted = true };
         }
 
         private void FailConnect(string reason)
@@ -197,7 +203,11 @@ namespace ClimbTogether.Networking.Transport
 
             public void OnDisconnected(ConnectionInfo info)
             {
-                if (_t._peers.Remove(HostConnection)) _t._events.Enqueue(TransportEvent.MakeDisconnected(HostConnection, DescribeEnd(info)));
+                if (_t._peers.TryGetValue(HostConnection, out var p) && !p.Closed)
+                {
+                    p.Closed = true;
+                    _t._events.Enqueue(TransportEvent.MakeDisconnected(HostConnection, DescribeEnd(info)));
+                }
                 try { _t._client?.Close(); } catch { }
             }
 
@@ -207,56 +217,60 @@ namespace ClimbTogether.Networking.Transport
 
         private void Incoming(int id, IntPtr data, int size)
         {
-            if (size < 1 || !_peers.TryGetValue(id, out var p)) return;
-            var buf = new byte[size];
-            Marshal.Copy(data, buf, 0, size);
-            switch (buf[0])
+            if (size < 1 || !_peers.TryGetValue(id, out var p) || p.Closed) return;
+            int limit = p.Admitted ? MaxReassembly : MaxBeforeAdmit;
+            switch (Marshal.ReadByte(data))
             {
                 case FragWhole:
                 {
+                    if (size - 1 > limit) { CtLog.Warn("Steam: oversized message from #" + id); return; }
                     var d = new byte[size - 1];
-                    Buffer.BlockCopy(buf, 1, d, 0, d.Length);
-                    _events.Enqueue(TransportEvent.MakeData(id, d, true));
+                    Marshal.Copy(IntPtr.Add(data, 1), d, 0, d.Length);
+                    _events.Enqueue(TransportEvent.MakeData(id, new ArraySegment<byte>(d), true));
                     break;
                 }
                 case FragFirst:
                 {
                     if (size < 5) return;
-                    int total = BitConverter.ToInt32(buf, 1);
-                    if (total <= 0 || total > MaxReassembly) { CtLog.Warn("Steam: bad fragment header"); return; }
+                    int total = Marshal.ReadInt32(data, 1);
+                    if (total <= 0 || total > limit) { CtLog.Warn("Steam: bad fragment header"); return; }
                     p.Reassembly = new byte[total];
                     p.ReassemblyFill = 0;
-                    Append(p, id, buf, 5, size - 5);
+                    Append(p, id, data, 5, size - 5);
                     break;
                 }
                 case FragMore:
-                    if (p.Reassembly != null) Append(p, id, buf, 1, size - 1);
+                    if (p.Reassembly != null) Append(p, id, data, 1, size - 1);
                     break;
             }
         }
 
-        private void Append(Peer p, int id, byte[] src, int offset, int count)
+        private void Append(Peer p, int id, IntPtr src, int offset, int count)
         {
             if (p.ReassemblyFill + count > p.Reassembly.Length) { CtLog.Warn("Steam: fragment overflow"); p.Reassembly = null; return; }
-            Buffer.BlockCopy(src, offset, p.Reassembly, p.ReassemblyFill, count);
+            Marshal.Copy(IntPtr.Add(src, offset), p.Reassembly, p.ReassemblyFill, count);
             p.ReassemblyFill += count;
             if (p.ReassemblyFill == p.Reassembly.Length)
             {
-                _events.Enqueue(TransportEvent.MakeData(id, p.Reassembly, true));
+                _events.Enqueue(TransportEvent.MakeData(id, new ArraySegment<byte>(p.Reassembly), true));
                 p.Reassembly = null;
             }
         }
 
         public void Send(int connectionId, ArraySegment<byte> data, bool reliable)
         {
-            if (!_peers.TryGetValue(connectionId, out var p)) return;
-            if (!reliable)
+            if (!_peers.TryGetValue(connectionId, out var p) || p.Closed) return;
+            if (!reliable || (data.Count + 1 <= FragmentSize && p.Pending.Count == 0))
             {
-                var d = new byte[data.Count + 1];
-                d[0] = FragWhole;
-                Buffer.BlockCopy(data.Array, data.Offset, d, 1, data.Count);
-                p.Conn.SendMessage(d, 0, d.Length, SendType.Unreliable | SendType.NoNagle);
-                return;
+                if (_sendScratch.Length < data.Count + 1) _sendScratch = new byte[Math.Max(data.Count + 1, _sendScratch.Length * 2)];
+                _sendScratch[0] = FragWhole;
+                Buffer.BlockCopy(data.Array, data.Offset, _sendScratch, 1, data.Count);
+                var r = p.Conn.SendMessage(_sendScratch, 0, data.Count + 1, (reliable ? SendType.Reliable : SendType.Unreliable) | SendType.NoNagle);
+                if (!reliable || r != Result.LimitExceeded)
+                {
+                    if (reliable && r != Result.OK) CtLog.Warn("Steam: reliable send failed: " + r);
+                    return;
+                }
             }
             if (data.Count + 1 <= FragmentSize)
             {
@@ -296,26 +310,39 @@ namespace ClimbTogether.Networking.Transport
         public void Disconnect(int connectionId, string reason)
         {
             if (!_peers.TryGetValue(connectionId, out var p)) return;
+            _peers.Remove(connectionId);
+            if (p.Closed) return;
             PumpReliable(p);
             if (p.Pending.Count > 0) CtLog.Warn($"Steam: closing #{connectionId} with {p.Pending.Count} unsent fragments");
-            _peers.Remove(connectionId);
             _byConnection.Remove(p.Conn.Id);
             p.Conn.Close(true, CloseReasonApp, string.IsNullOrEmpty(reason) ? "closed" : reason);
         }
 
-        public void Poll()
+        public void Admit(int connectionId)
+        {
+            if (_peers.TryGetValue(connectionId, out var p)) p.Admitted = true;
+        }
+
+        public ulong AuthenticatedSteamId(int connectionId) => _peers.TryGetValue(connectionId, out var p) ? p.SteamId : 0UL;
+
+        private void RunMainThreadQueue()
         {
             while (_mainThread.TryDequeue(out var a))
             {
                 try { a(); } catch (Exception e) { CtLog.Error("Steam async continuation", e); }
             }
+        }
+
+        public void Poll()
+        {
+            RunMainThreadQueue();
             try
             {
                 _socket?.Receive();
                 _client?.Receive();
             }
             catch (Exception e) { CtLog.Error("Steam receive", e); }
-            foreach (var p in _peers.Values) if (p.Pending.Count > 0) PumpReliable(p);
+            foreach (var p in _peers.Values) if (p.Pending.Count > 0 && !p.Closed) PumpReliable(p);
 
             while (_events.Count > 0 && !_shutdown)
             {
@@ -326,10 +353,11 @@ namespace ClimbTogether.Networking.Transport
                         if (_peers.ContainsKey(e.Connection)) Connected?.Invoke(e.Connection);
                         break;
                     case TransportEvent.Kind.Disconnected:
+                        if (_peers.TryGetValue(e.Connection, out var gone) && gone.Closed) _peers.Remove(e.Connection);
                         Disconnected?.Invoke(e.Connection, e.Reason);
                         break;
                     case TransportEvent.Kind.Data:
-                        if (_peers.ContainsKey(e.Connection)) DataReceived?.Invoke(e.Connection, new ArraySegment<byte>(e.Data));
+                        if (_peers.ContainsKey(e.Connection)) DataReceived?.Invoke(e.Connection, e.Data);
                         break;
                 }
             }
@@ -347,6 +375,7 @@ namespace ClimbTogether.Networking.Transport
             _events.Clear();
             IsRunning = false;
             SteamPresence.Clear();
+            RunMainThreadQueue();
         }
 
         public void Dispose() => Shutdown();

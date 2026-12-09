@@ -26,10 +26,15 @@ namespace ClimbTogether.Networking
         {
             public ushort Id; public Type Type; public NetMessageAttribute Attr;
             public abstract void DecodeAndDispatch(BitReader r, MessageContext ctx, out bool overflow);
+            public abstract bool Decode(BitReader r);
+            public abstract void DispatchDecoded(MessageContext ctx);
+            public abstract void DiscardDecoded();
         }
 
         private sealed class Entry<T> : Entry where T : struct, INetMessage
         {
+            private T _decoded;
+
             public override void DecodeAndDispatch(BitReader r, MessageContext ctx, out bool overflow)
             {
                 var m = default(T);
@@ -37,6 +42,24 @@ namespace ClimbTogether.Networking
                 overflow = r.Overflow;
                 if (!overflow) MessageBus.Dispatch(in m, ctx);
             }
+
+            public override bool Decode(BitReader r)
+            {
+                var m = default(T);
+                m.Read(r);
+                if (r.Overflow) { _decoded = default; return false; }
+                _decoded = m;
+                return true;
+            }
+
+            public override void DispatchDecoded(MessageContext ctx)
+            {
+                var m = _decoded;
+                _decoded = default;
+                MessageBus.Dispatch(in m, ctx);
+            }
+
+            public override void DiscardDecoded() => _decoded = default;
         }
 
         private static readonly Dictionary<ushort, Entry> _byId = new Dictionary<ushort, Entry>();
@@ -94,6 +117,24 @@ namespace ClimbTogether.Networking
             e.DecodeAndDispatch(r, ctx, out bool overflow);
             if (overflow) CtLog.Warn($"Malformed {e.Type.Name} from peer {ctx.Sender} (read past end)");
             return !overflow;
+        }
+
+        internal static bool Decode(ushort id, BitReader r)
+        {
+            if (!_byId.TryGetValue(id, out var e)) return false;
+            if (e.Decode(r)) return true;
+            CtLog.Warn($"Malformed {e.Type.Name} (read past end)");
+            return false;
+        }
+
+        internal static void DispatchDecoded(ushort id, MessageContext ctx)
+        {
+            if (_byId.TryGetValue(id, out var e)) e.DispatchDecoded(ctx);
+        }
+
+        internal static void DiscardDecoded(ushort id)
+        {
+            if (_byId.TryGetValue(id, out var e)) e.DiscardDecoded();
         }
 
         public static uint SchemaHash()

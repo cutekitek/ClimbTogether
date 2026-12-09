@@ -25,6 +25,13 @@ namespace ClimbTogether.Networking.Transport
         event Action<int, ArraySegment<byte>> DataReceived;
     }
 
+    public interface ITransportPeers
+    {
+        void Admit(int connectionId);
+
+        ulong AuthenticatedSteamId(int connectionId);
+    }
+
     public sealed class NetworkSimulation
     {
         public int LatencyMs;
