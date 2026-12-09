@@ -1,3 +1,4 @@
+using ClimbTogether.Networking;
 using UnityEngine;
 
 namespace ClimbTogether.Game.Players
@@ -13,22 +14,23 @@ namespace ClimbTogether.Game.Players
         private readonly Transform[] _hands = new Transform[2];
         private readonly Transform[] _arms = new Transform[2];
         private readonly Renderer[] _renderers;
-        private readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
+        private readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock(), _visorMpb = new MaterialPropertyBlock();
         private readonly Color _color;
         private readonly Vector3[] _handSmoothed = new Vector3[2];
+        private readonly Vector3[] _targets = new Vector3[2];
+        private readonly bool[] _grip = new bool[2];
+        private float _handOffset;
         private bool _handInit;
         private float _flashUntil;
 
         private readonly HeldItemVisual[] _held = new HeldItemVisual[HeldItems.Slots];
         private readonly float[] _useKickUntil = new float[2];
         private readonly Vector3[] _shoulder = new Vector3[2];
-        private float _crouchDrop;
 
         internal RemoteHand[] Hands { get; }
         private RemoteHandStyle _style;
         private bool _heldModels = true;
         private bool _deadSeen;
-        private readonly byte _peer;
 
         private float _bodyHeight = 1.8f, _bodyRadius = 0.3f, _eyeHeight = 0.7f;
         private Vector3 _bodyCenter = Vector3.zero;
@@ -36,7 +38,6 @@ namespace ClimbTogether.Game.Players
         public RemoteAvatar(byte peer, string name)
         {
             _color = PeerPalette.Of(peer);
-            _peer = peer;
             Hands = new[] { new RemoteHand(peer, 0, _color), new RemoteHand(peer, 1, _color) };
             Root = new GameObject("CT_RemoteAvatar_" + peer + "_" + name);
 
@@ -68,6 +69,8 @@ namespace ClimbTogether.Game.Players
             }
 
             _renderers = Root.GetComponentsInChildren<Renderer>(true);
+            _visorMpb.SetColor("_Color", Color.black);
+            _visorMpb.SetColor("_BaseColor", Color.black);
             ApplyColor(_color);
             _style = (RemoteHandStyle)(-1);
             _heldModels = HandConfig.Primitives;
@@ -120,8 +123,7 @@ namespace ClimbTogether.Game.Players
             {
                 if (r == null) continue;
                 bool visor = r.transform == _visor;
-                if (visor) { var v = new MaterialPropertyBlock(); v.SetColor("_Color", Color.black); v.SetColor("_BaseColor", Color.black); r.SetPropertyBlock(v); }
-                else r.SetPropertyBlock(_mpb);
+                r.SetPropertyBlock(visor ? _visorMpb : _mpb);
             }
         }
 
@@ -146,7 +148,6 @@ namespace ClimbTogether.Game.Players
             Forward = rot * Vector3.forward;
 
             float crouchDrop = crouch ? _bodyHeight * 0.3f : 0f;
-            _crouchDrop = crouchDrop;
             _body.localPosition = _bodyCenter + Vector3.down * (0.15f + crouchDrop * 0.5f);
             _body.localScale = new Vector3(_bodyRadius * 2f, (_bodyHeight - 0.35f - crouchDrop) * 0.5f, _bodyRadius * 2f);
 
@@ -156,19 +157,25 @@ namespace ClimbTogether.Game.Players
 
             Vector3 shoulderBase = worldPos + Vector3.up * (_eyeHeight - crouchDrop - 0.3f);
             Vector3 right = rot * Vector3.right;
-            Vector3[] targets = { h0, h1 };
-            bool[] grip = { g0, g1 };
+            _targets[0] = h0; _targets[1] = h1;
+            _grip[0] = g0; _grip[1] = g1;
+            float offset = LevelSpace.WorldOffset().y;
+            if (offset != _handOffset)
+            {
+                for (int i = 0; i < 2; i++) _handSmoothed[i].y += offset - _handOffset;
+                _handOffset = offset;
+            }
             for (int i = 0; i < 2; i++)
             {
                 Vector3 shoulder = shoulderBase + right * (i == 0 ? -0.22f : 0.22f);
                 _shoulder[i] = shoulder;
-                Vector3 target = targets[i];
+                Vector3 target = _targets[i];
                 Vector3 d = target - shoulder;
                 if (d.sqrMagnitude > 1.6f * 1.6f) target = shoulder + d.normalized * 1.6f;
                 if (!_handInit) _handSmoothed[i] = target;
-                _handSmoothed[i] = grip[i] ? target : Vector3.Lerp(_handSmoothed[i], target, 1f - Mathf.Exp(-dt * 18f));
+                _handSmoothed[i] = _grip[i] ? target : Vector3.Lerp(_handSmoothed[i], target, 1f - Mathf.Exp(-dt * 18f));
                 _hands[i].position = _handSmoothed[i];
-                _hands[i].localScale = Vector3.one * (grip[i] ? 0.13f : 0.16f);
+                _hands[i].localScale = Vector3.one * (_grip[i] ? 0.13f : 0.16f);
                 PlaceArm(_arms[i], shoulder, _handSmoothed[i]);
             }
             _handInit = true;

@@ -207,6 +207,9 @@ namespace ClimbTogether.Game.Players
         private static readonly float[] _lastMaskSend = new float[2];
         private static readonly bool[] _pending = new bool[2];
         private static readonly HandItem[] _lastItem = new HandItem[2];
+        private static readonly AnimatorControllerParameter[][] _params = new AnimatorControllerParameter[2][];
+        private static readonly Animator[] _paramsAnim = new Animator[2];
+        private static readonly RuntimeAnimatorController[] _paramsCtrl = new RuntimeAnimatorController[2];
         private static readonly List<SpriteRenderer>[] _itemRenderers = { new List<SpriteRenderer>(), new List<SpriteRenderer>() };
 
         public static string DebugSkinOverride;
@@ -356,7 +359,13 @@ namespace ClimbTogether.Game.Players
                     L.Time = info.normalizedTime;
                     L.Length = info.length;
                 }
-                var pars = a.parameters;
+                if (_params[i] == null || _paramsAnim[i] != a || _paramsCtrl[i] != a.runtimeAnimatorController)
+                {
+                    _params[i] = a.parameters;
+                    _paramsAnim[i] = a;
+                    _paramsCtrl[i] = a.runtimeAnimatorController;
+                }
+                var pars = _params[i];
                 int np = 0;
                 foreach (var par in pars) if (par.type != AnimatorControllerParameterType.Trigger) np++;
                 np = Mathf.Min(np, HandAnimState.MaxParams);
