@@ -284,9 +284,9 @@ namespace ClimbTogether.Game.Entities
     [NetMessage(MsgIds.EntitiesBase + 40, RateLimit = 20)]
     public struct EntityTakenMsg : INetMessage
     {
-        public NetId Id;
-        public void Write(BitWriter w) { w.WriteNetId(Id); }
-        public void Read(BitReader r) { Id = r.ReadNetId(); }
+        public NetId Id; public byte Picker;
+        public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteByte(Picker); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); Picker = r.ReadByte(); }
     }
 
     [NetMessage(MsgIds.EntitiesBase + 38, RateLimit = 10)]
