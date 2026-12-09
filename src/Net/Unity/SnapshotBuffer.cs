@@ -13,6 +13,8 @@ namespace ClimbTogether.Networking
 
         public static double InterpolationDelay = 0.1;
         public double MaxExtrapolation = 0.25;
+        public const double MinExtrapolationSpan = 0.015;
+        public const float MaxExtrapolationT = 2f;
 
         public SnapshotBuffer(Lerp lerp, int capacity = 32)
         {
@@ -28,7 +30,6 @@ namespace ClimbTogether.Networking
         {
             if (_count > 0 && time <= _times[_head])
             {
-                if (time == _times[_head]) return;
                 return;
             }
             _head = (_head + 1) % _states.Length;
@@ -47,13 +48,10 @@ namespace ClimbTogether.Networking
                 if (_count >= 2 && renderTime > _times[_head])
                 {
                     int a = Idx(1), b = _head;
-                    double span = _times[b] - _times[a];
+                    double span = Math.Max(_times[b] - _times[a], MinExtrapolationSpan);
                     double over = Math.Min(renderTime - _times[b], MaxExtrapolation);
-                    if (span > 1e-6)
-                    {
-                        result = _lerp(in _states[a], in _states[b], (float)(1.0 + over / span));
-                        return true;
-                    }
+                    result = _lerp(in _states[a], in _states[b], Math.Min((float)(1.0 + over / span), MaxExtrapolationT));
+                    return true;
                 }
                 result = _states[_head];
                 return true;
