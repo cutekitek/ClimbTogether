@@ -18,9 +18,9 @@ namespace ClimbTogether.Game.Interact
     [NetMessage(MsgIds.InteractBase + 0, RateLimit = 20)]
     public struct ItemPickupRequest : INetMessage
     {
-        public NetId Id;
-        public void Write(BitWriter w) => Id.Write(w);
-        public void Read(BitReader r) => Id = NetId.Read(r);
+        public NetId Id; public bool Recheck;
+        public void Write(BitWriter w) { Id.Write(w); w.WriteBool(Recheck); }
+        public void Read(BitReader r) { Id = NetId.Read(r); Recheck = r.ReadBool(); }
     }
 
     [NetMessage(MsgIds.InteractBase + 1, HostOnly = true)]

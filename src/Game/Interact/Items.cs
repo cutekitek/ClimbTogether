@@ -9,7 +9,8 @@ namespace ClimbTogether.Game.Interact
     public static class Items
     {
         private static readonly Dictionary<NetId, byte> _taken = new Dictionary<NetId, byte>();
-        private static readonly Dictionary<NetId, (Item item, NetItem obj, float time, WorldPlacement where)> _pending = new Dictionary<NetId, (Item, NetItem, float, WorldPlacement)>();
+        private sealed class PendingPickup { public Item Item; public NetItem Obj; public float Time; public WorldPlacement Where; public bool Rechecked, Dropped; }
+        private static readonly Dictionary<NetId, PendingPickup> _pending = new Dictionary<NetId, PendingPickup>();
 
         internal static bool FixesOn = true;
 
@@ -124,7 +125,7 @@ namespace ClimbTogether.Game.Interact
             if (ni.LocallyTaken) return false;
             var where = WorldPlacement.Capture(drop.transform);
             ni.LocallyTaken = true; ni.TakenAt = Time.time;
-            _pending[id] = (item, ni, Time.time, where);
+            _pending[id] = new PendingPickup { Item = item, Obj = ni, Time = Time.time, Where = where };
             Net.Send(new ItemPickupRequest { Id = id }, Target.Host);
             return true;
         }
@@ -132,6 +133,13 @@ namespace ClimbTogether.Game.Interact
         private static void OnPickupRequest(ItemPickupRequest m, MessageContext ctx)
         {
             if (!Net.IsHost || ctx.IsLocal) return;
+            bool takenBySender = _taken.TryGetValue(m.Id, out var taker) && taker == ctx.Sender;
+            if (takenBySender) { Net.Send(new ItemTaken { Id = m.Id, Peer = ctx.Sender }, Target.ToPeer(ctx.Sender)); return; }
+            if (m.Recheck)
+            {
+                Net.Send(new ItemPickupDenied { Id = m.Id, Reason = _taken.ContainsKey(m.Id) ? DenyReason.Taken : DenyReason.NotAllowed }, Target.ToPeer(ctx.Sender));
+                return;
+            }
             var ni = Replicator.Get<NetItem>(m.Id);
             DenyReason? deny = null;
             if (_taken.ContainsKey(m.Id)) deny = DenyReason.Taken;
@@ -162,7 +170,7 @@ namespace ClimbTogether.Game.Interact
                 if (_pending.TryGetValue(m.Id, out var p))
                 {
                     _pending.Remove(m.Id);
-                    if (p.obj != null) { p.obj.LocallyTaken = false; Replicator.Unregister(p.obj); }
+                    Settle(p);
                 }
                 return;
             }
@@ -188,7 +196,15 @@ namespace ClimbTogether.Game.Interact
         {
             if (!ctx.FromHost || !_pending.TryGetValue(m.Id, out var p)) return;
             _pending.Remove(m.Id);
-            UndoPickup(p.item, p.obj, m.Reason != DenyReason.NotAllowed, p.where);
+            UndoPickup(p.Item, p.Obj, m.Reason != DenyReason.NotAllowed, p.Where);
+        }
+
+        private static void Settle(PendingPickup p)
+        {
+            if (p.Obj != null) { p.Obj.LocallyTaken = false; Replicator.Unregister(p.Obj); }
+            if (!p.Dropped || p.Item == null || p.Item.inventory != null) return;
+            var drop = DropObject(p.Item);
+            if (drop != null) AnnounceDrop(p.Item, drop);
         }
 
         private static readonly System.Reflection.FieldInfo PouchesField = AccessTools.Field(typeof(Inventory), "pouches");
@@ -251,6 +267,17 @@ namespace ClimbTogether.Game.Interact
             if (LocalHandMoveDepth > 0) return;
             var drop = DropObject(item);
             if (drop == null) return;
+            var held = drop.GetComponent<NetItem>();
+            if (held != null && held.IsRegistered && _pending.TryGetValue(held.Id, out var p) && p.Obj == held)
+            {
+                p.Dropped = true;
+                return;
+            }
+            AnnounceDrop(item, drop);
+        }
+
+        private static void AnnounceDrop(Item item, Item_Object drop)
+        {
             var nb = EnsureBody(drop.gameObject) as NetItem;
             if (nb == null) return;
             if (nb.IsRegistered) Replicator.Unregister(nb);
@@ -466,13 +493,23 @@ namespace ClimbTogether.Game.Interact
             if (_pending.Count == 0) return;
             List<NetId> stale = null;
             foreach (var kv in _pending)
-                if (Time.time - kv.Value.time > 6f) (stale ?? (stale = new List<NetId>())).Add(kv.Key);
+            {
+                if (Time.time - kv.Value.Time <= 6f) continue;
+                if (!kv.Value.Rechecked)
+                {
+                    kv.Value.Rechecked = true;
+                    kv.Value.Time = Time.time;
+                    Net.Send(new ItemPickupRequest { Id = kv.Key, Recheck = true }, Target.Host);
+                    continue;
+                }
+                (stale ?? (stale = new List<NetId>())).Add(kv.Key);
+            }
             if (stale == null) return;
             foreach (var id in stale)
             {
                 var p = _pending[id];
                 _pending.Remove(id);
-                if (p.obj != null) { p.obj.LocallyTaken = false; Replicator.Unregister(p.obj); }
+                Settle(p);
             }
         }
 
