@@ -69,6 +69,7 @@ namespace ClimbTogether.Game.Interact
             public readonly List<Item_Object> Originals = new List<Item_Object>();
             public readonly List<NetId> OriginalIds = new List<NetId>();
             public float ActiveFor;
+            public int SptScans;
             public int Present;
             public int Created;
             public readonly List<GameObject> Copies = new List<GameObject>();
@@ -80,6 +81,7 @@ namespace ClimbTogether.Game.Interact
 
         private const float SettleSeconds = 1.5f;
         private const float TickInterval = 0.5f;
+        private const int MaxSptScans = 20;
         private const float AheadMargin = 25f;
 
         private static readonly List<Cluster> _clusters = new List<Cluster>();
@@ -147,7 +149,7 @@ namespace ClimbTogether.Game.Interact
 
         internal static void OnLevelIndexed(ushort level, Transform root)
         {
-            if (root == null) return;
+            if (root == null || !Net.IsHost) return;
             try
             {
                 _clusters.RemoveAll(c => c.Level == level);
@@ -244,7 +246,7 @@ namespace ClimbTogether.Game.Interact
             if (!c.Parent.gameObject.activeInHierarchy) { if (!c.Settled) c.ActiveFor = 0f; return; }
             c.ActiveFor += dt;
             if (c.Spawner != null) RefreshSpawned(c);
-            if (c.Spt != null && c.Originals.Count == 0) FindSptOriginals(c);
+            if (c.Spt != null && c.Originals.Count == 0 && c.SptScans < MaxSptScans) { c.SptScans++; FindSptOriginals(c); }
             RefreshIds(c);
             if (!c.Settled) return;
             CaptureCopyIds(c);

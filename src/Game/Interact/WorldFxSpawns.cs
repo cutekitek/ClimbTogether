@@ -71,6 +71,7 @@ namespace ClimbTogether.Game.Interact
         private static readonly HashSet<GameObject> _marked = new HashSet<GameObject>();
         private static readonly Dictionary<uint, GameObject> _clientCopies = new Dictionary<uint, GameObject>();
         private static Dictionary<string, List<GameObject>> _prefabs;
+        private static readonly HashSet<string> _missing = new HashSet<string>();
         private static uint _next;
         public static int Sent, Spawned, Despawned, Rejected, Missing;
         public static string Last = "-";
@@ -87,6 +88,7 @@ namespace ClimbTogether.Game.Interact
             _marked.Clear();
             _clientCopies.Clear();
             _prefabs = null;
+            _missing.Clear();
         }
 
         internal static void PruneMarked() => _marked.RemoveWhere(g => g == null);
@@ -195,8 +197,10 @@ namespace ClimbTogether.Game.Interact
         private static GameObject FindPrefab(string name, int children)
         {
             if (string.IsNullOrEmpty(name)) return null;
+            bool knownMissing = _missing.Contains(name);
             for (int pass = 0; pass < 2; pass++)
             {
+                if (pass == 1 && knownMissing) break;
                 if (_prefabs == null || pass == 1)
                 {
                     _prefabs = new Dictionary<string, List<GameObject>>();
@@ -213,6 +217,7 @@ namespace ClimbTogether.Game.Interact
                     foreach (var g in list) if (g != null) return g;
                 }
             }
+            _missing.Add(name);
             return null;
         }
 

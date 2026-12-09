@@ -14,6 +14,8 @@ namespace ClimbTogether.Game.Interact
         private static readonly PendingStates<(DeviceKind kind, string json)> _pendingStates = new PendingStates<(DeviceKind kind, string json)>("Devices", (id, s, t) => Apply(t, s.kind, s.json));
         private static readonly List<(byte peer, ushort level, float time)> _requests = new List<(byte, ushort, float)>();
         private static readonly Dictionary<ushort, float> _hostIndexed = new Dictionary<ushort, float>();
+        private static readonly Dictionary<ushort, List<(NetId id, DeviceKind kind, MonoBehaviour dev)>> _byLevel = new Dictionary<ushort, List<(NetId, DeviceKind, MonoBehaviour)>>();
+        private static float _nextHostTick;
         public static int StatesSent, StatesApplied, Actions;
         private const int MaxJoinStates = 4096;
 
@@ -23,11 +25,12 @@ namespace ClimbTogether.Game.Interact
             Net.On<DeviceAction>(OnAction);
         }
 
-        public static void Reset() { _pendingStates.Clear(); _requests.Clear(); _hostIndexed.Clear(); }
+        public static void Reset() { _pendingStates.Clear(); _requests.Clear(); _hostIndexed.Clear(); _byLevel.Clear(); }
 
         public static void OnLevelIndexed(ushort level, Transform root)
         {
             if (!Net.Active) return;
+            _byLevel.Remove(level);
             if (Net.IsHost) _hostIndexed[level] = Time.time;
             _pendingStates.ApplyResolvable();
         }
@@ -37,7 +40,15 @@ namespace ClimbTogether.Game.Interact
             if (_requests.Count < 64) _requests.Add((peer, level, Time.time));
         }
 
-        public static void OnLevelForgotten(ushort level) => _hostIndexed.Remove(level);
+        public static void OnLevelForgotten(ushort level) { _hostIndexed.Remove(level); _byLevel.Remove(level); }
+
+        private static List<(NetId id, DeviceKind kind, MonoBehaviour dev)> DevicesOf(ushort level, Transform root)
+        {
+            if (_byLevel.TryGetValue(level, out var list)) return list;
+            list = new List<(NetId, DeviceKind, MonoBehaviour)>(DevicesIn(root));
+            _byLevel[level] = list;
+            return list;
+        }
 
 
         private static IEnumerable<(NetId id, DeviceKind kind, MonoBehaviour dev)> DevicesIn(Transform root)
@@ -63,7 +74,8 @@ namespace ClimbTogether.Game.Interact
 
         internal static void TickHost()
         {
-            if (!Net.IsHost) return;
+            if (!Net.IsHost || (_hostIndexed.Count == 0 && _requests.Count == 0) || Time.time < _nextHostTick) return;
+            _nextHostTick = Time.time + 0.25f;
             if (_hostIndexed.Count > 0)
             {
                 List<ushort> done = null;
@@ -84,11 +96,12 @@ namespace ClimbTogether.Game.Interact
 
         private static bool SendLevel(ushort level, Target target, bool force)
         {
-            if (!LevelSpace.TryGetLevel(level, out var root)) return force;
-            var list = new List<(NetId, DeviceKind, MonoBehaviour)>(DevicesIn(root));
-            if (!force) foreach (var d in list) if (!Ready(d.Item3)) return false;
+            if (!LevelSpace.TryGetLevel(level, out var root) || root == null) return force;
+            var list = DevicesOf(level, root);
+            if (!force)             foreach (var d in list) if (d.dev != null && !Ready(d.dev)) return false;
             foreach (var (id, kind, dev) in list)
             {
+                if (dev == null) continue;
                 string json = StateOf(dev);
                 if (json == null) continue;
                 Net.Send(new DeviceState { Id = id, Kind = kind, Json = json }, target);
@@ -112,8 +125,9 @@ namespace ClimbTogether.Game.Interact
             foreach (var lvl in LevelSpace.Levels)
             {
                 if (lvl.Value == null) continue;
-                foreach (var (id, kind, dev) in DevicesIn(lvl.Value))
+                foreach (var (id, kind, dev) in DevicesOf(lvl.Key, lvl.Value))
                 {
+                    if (dev == null) continue;
                     var json = StateOf(dev);
                     if (json != null) all.Add((id, kind, json));
                 }

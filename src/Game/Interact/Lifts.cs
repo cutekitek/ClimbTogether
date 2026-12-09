@@ -368,11 +368,12 @@ namespace ClimbTogether.Game.Interact
                 }
                 int value = Encode(m);
                 bool changed = value != l.LastValue;
-                if ((m.active && now >= l.NextSync) || (changed && ((value >> 8) & 1) != ((l.LastValue >> 8) & 1)))
+                bool flipped = changed && ((value >> 8) & 1) != ((l.LastValue >> 8) & 1);
+                if ((m.active && now >= l.NextSync) || flipped)
                 {
                     l.NextSync = now + 0.25f;
                     Syncs++;
-                    Net.Send(Make(l, LiftMsg.KindSync), Target.Others, Delivery.Reliable);
+                    Net.Send(Make(l, LiftMsg.KindSync), Target.Others, flipped ? Delivery.Reliable : Delivery.Unreliable);
                 }
                 if (changed && (PointIndex(m) != (l.LastValue & 0xFF) || ((value >> 8) & 1) != ((l.LastValue >> 8) & 1) || !m.active))
                     WorldStates.Record(m, WorldStateKind.Lift, value);
