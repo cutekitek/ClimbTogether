@@ -254,18 +254,23 @@ namespace ClimbTogether.UI
 
         private static void Strip(GameObject go)
         {
-            var gameAsm = typeof(UI_TabGroup).Assembly;
-            foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
-            {
-                if (mb == null) continue;
-                var t = mb.GetType();
-                if ((t.Assembly == gameAsm && !Keep.Contains(t.Name)) || mb is EventTrigger) UnityEngine.Object.DestroyImmediate(mb);
-            }
+            StripGame(go, true, Keep);
             foreach (var g in go.GetComponentsInChildren<CanvasGroup>(true))
             {
                 g.alpha = 1f;
                 g.interactable = true;
                 g.blocksRaycasts = true;
+            }
+        }
+
+        public static void StripGame(GameObject go, bool eventTriggers, ICollection<string> keep = null)
+        {
+            var gameAsm = typeof(UI_TabGroup).Assembly;
+            foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null) continue;
+                var t = mb.GetType();
+                if ((t.Assembly == gameAsm && (keep == null || !keep.Contains(t.Name))) || (eventTriggers && mb is EventTrigger)) UnityEngine.Object.DestroyImmediate(mb);
             }
         }
 

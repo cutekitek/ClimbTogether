@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace ClimbTogether.UI
@@ -126,7 +125,7 @@ namespace ClimbTogether.UI
             {
                 clone = UnityEngine.Object.Instantiate(template.gameObject, holder.transform, false);
                 clone.name = CloneName;
-                StripGameBehaviours(clone);
+                GameUi.StripGame(clone, true);
 
                 var btn = clone.GetComponent<Button>();
                 btn.onClick = new Button.ButtonClickedEvent();
@@ -155,17 +154,6 @@ namespace ClimbTogether.UI
                 UnityEngine.Object.Destroy(holder);
             }
             return clone;
-        }
-
-        private static void StripGameBehaviours(GameObject clone)
-        {
-            var gameAsm = typeof(MenuManager).Assembly;
-            foreach (var mb in clone.GetComponentsInChildren<MonoBehaviour>(true))
-            {
-                if (mb == null) continue;
-                var t = mb.GetType();
-                if (t.Assembly == gameAsm || mb is EventTrigger) UnityEngine.Object.DestroyImmediate(mb);
-            }
         }
 
         private static void SetLabel(GameObject clone, Button template)

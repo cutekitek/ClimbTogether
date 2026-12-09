@@ -59,9 +59,7 @@ namespace ClimbTogether.UI.Voice
                 _toggle = src.toggle; _title = src.titleText; _desc = src.descriptionText; _outline = src.outline;
                 if (src.unlockHint != null) src.unlockHint.text = "";
                 if (src.lockObject != null) src.lockObject.SetActive(false);
-                var gameAsm = typeof(UI_GamemodeSetting).Assembly;
-                foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
-                    if (mb != null && mb.GetType().Assembly == gameAsm) UnityEngine.Object.DestroyImmediate(mb);
+                GameUi.StripGame(go, false);
                 if (_toggle == null) { UnityEngine.Object.Destroy(go); return; }
                 _toggle.onValueChanged = new Toggle.ToggleEvent();
                 _toggle.onValueChanged.AddListener(OnToggled);

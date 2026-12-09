@@ -15,6 +15,7 @@ namespace ClimbTogether.UI.Voice
         static partial void DevTick(float now);
 
         private const string Marker = "CT_VoiceSection";
+        private static readonly string[] CloneKeep = { "UI_CopySelectedColor", "UI_AutoScrollToSelected" };
         private static readonly Color MeterIdle = new Color(0.62f, 0.62f, 0.6f, 0.95f);
         private static readonly Color MeterOpen = new Color(0.33f, 0.9f, 0.38f, 1f);
         private static readonly Color MarkerColor = new Color(1f, 0.85f, 0.3f, 1f);
@@ -232,14 +233,7 @@ namespace ClimbTogether.UI.Voice
             {
                 var go = UnityEngine.Object.Instantiate(src, holder.transform, false);
                 go.name = Marker + "_" + name;
-                var gameAsm = typeof(SliderSettingBinder).Assembly;
-                foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
-                {
-                    if (mb == null || mb.GetType().Assembly != gameAsm) continue;
-                    string n = mb.GetType().Name;
-                    if (n == "UI_CopySelectedColor" || n == "UI_AutoScrollToSelected") continue;
-                    UnityEngine.Object.DestroyImmediate(mb);
-                }
+                GameUi.StripGame(go, false, CloneKeep);
                 go.SetActive(true);
                 go.transform.SetParent(parent, false);
                 go.transform.SetAsLastSibling();
