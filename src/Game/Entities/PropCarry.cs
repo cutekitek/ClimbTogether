@@ -1,5 +1,6 @@
 using System;
 using ClimbTogether.Networking;
+using ClimbTogether.Game.Players;
 using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
@@ -140,6 +141,7 @@ namespace ClimbTogether.Game.Entities
         {
             var sender = PlayerRegistry.Get(peer);
             if (sender == null || !sender.Alive) { CarryRejected++; return; }
+            if (!Finite.Ok(m.LocalPos) || !Finite.Ok(m.LocalVel) || !Finite.Ok(m.LocalAngVel) || !Finite.Ok(m.LocalRot.x) || !Finite.Ok(m.LocalRot.y) || !Finite.Ok(m.LocalRot.z) || !Finite.Ok(m.LocalRot.w)) { CarryRejected++; return; }
             if (_driver != NetConst.InvalidPeer && _driver != peer && Time.time - _driveLast < DriverTimeout) { CarryRejected++; return; }
             if (HeldBy(ENT_Player.GetPlayer())) { CarryRejected++; return; }
             if (!LevelSpace.TryToWorld(m.Level, m.LocalPos, out var world)) { CarryRejected++; return; }
