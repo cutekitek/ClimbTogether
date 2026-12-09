@@ -16,6 +16,7 @@ namespace ClimbTogether.UI
         private static CursorLockMode _savedLock;
         private static bool _savedVisible;
         private static bool _savedPaused;
+        private static int _savedScene;
 
         internal static readonly Dictionary<string, bool> FrozenPressed = new Dictionary<string, bool>();
         internal static bool FreezeSnapshotPending;
@@ -62,6 +63,7 @@ namespace ClimbTogether.UI
             _savedVisible = Cursor.visible;
             try { _savedShowCursor = CL_GameManager.showCursor; } catch { _savedShowCursor = true; }
             _savedPaused = IsGamePaused();
+            _savedScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
             Tick();
         }
 
@@ -70,12 +72,13 @@ namespace ClimbTogether.UI
             if (!_cursorTaken) return;
             _cursorTaken = false;
             bool paused = IsGamePaused();
-            bool show = paused == _savedPaused ? _savedShowCursor : paused;
-            CursorLockMode lockMode = paused == _savedPaused ? _savedLock : (paused ? CursorLockMode.None : CursorLockMode.Locked);
+            bool same = paused == _savedPaused && UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle == _savedScene;
+            bool show = same ? _savedShowCursor : paused;
+            CursorLockMode lockMode = same ? _savedLock : (paused ? CursorLockMode.None : CursorLockMode.Locked);
             if (InMainMenu()) { show = true; lockMode = CursorLockMode.None; }
             try { CL_GameManager.showCursor = show; } catch { }
             Cursor.lockState = lockMode;
-            Cursor.visible = paused == _savedPaused ? _savedVisible && show : show;
+            Cursor.visible = same ? _savedVisible && show : show;
         }
 
         public static bool IsGamePaused()
