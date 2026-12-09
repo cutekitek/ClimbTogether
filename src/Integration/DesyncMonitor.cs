@@ -16,6 +16,7 @@ namespace ClimbTogether.Integration
         private float _next;
         private uint _seq;
         private readonly Dictionary<byte, int> _strikes = new Dictionary<byte, int>();
+        private readonly Dictionary<byte, uint> _answered = new Dictionary<byte, uint>();
         public static int ProbesSent, Reports, Mismatches, Resyncs;
         public static string LastMismatch = "-";
 
@@ -25,7 +26,7 @@ namespace ClimbTogether.Integration
             Net.On<DesyncReport>(OnReport);
         }
 
-        public override void OnSessionEnded(string reason) { _strikes.Clear(); _seq = 0; }
+        public override void OnSessionEnded(string reason) { _strikes.Clear(); _answered.Clear(); _seq = 0; }
         public override void OnSceneLoaded(string sceneName) => _strikes.Clear();
 
         public override void Update()
@@ -84,7 +85,9 @@ namespace ClimbTogether.Integration
 
         private void OnReport(DesyncReport m, MessageContext ctx)
         {
-            if (!Net.IsHost) return;
+            if (!Net.IsHost || m.Seq == 0 || m.Seq != _seq) return;
+            if (_answered.TryGetValue(ctx.Sender, out uint last) && last == m.Seq) return;
+            _answered[ctx.Sender] = m.Seq;
             Reports++;
             _strikes.TryGetValue(ctx.Sender, out int strikes);
             if ((m.Diff & HardMask) == 0) { _strikes[ctx.Sender] = 0; if (m.Diff != 0) LastMismatch = $"peer {ctx.Sender}: {Describe(m.Diff)}"; return; }
