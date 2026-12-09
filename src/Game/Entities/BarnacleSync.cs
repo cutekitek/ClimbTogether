@@ -69,6 +69,8 @@ namespace ClimbTogether.Game.Entities
             base.OnDestroy();
         }
 
+        private void OnDisable() => SetLocalGrapple(false);
+
         protected override void OnPuppetModeChanged(bool puppet)
         {
             if (!puppet) SetLocalGrapple(false);

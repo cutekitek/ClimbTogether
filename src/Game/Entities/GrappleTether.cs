@@ -16,7 +16,7 @@ namespace ClimbTogether.Game.Entities
         public static int TetherCount;
 
         private Projectile_Grapple _p;
-        private bool _counted;
+        private bool _counted, _drawn;
 
         internal static void KeepAlive(Projectile p)
         {
@@ -61,16 +61,24 @@ namespace ClimbTogether.Game.Entities
 
         private void Update()
         {
-            if (_p == null || !Tethered || !RemotePlayers.All.TryGetValue(Peer, out var rp)) return;
-            var hands = rp.Avatar?.Hands;
-            if (hands == null) return;
-            for (int i = 0; i < hands.Length && i < 2; i++)
+            if (_p == null) return;
+            if (Tethered && RemotePlayers.All.TryGetValue(Peer, out var rp) && rp.Avatar != null && rp.Avatar.Visible)
             {
-                if (!IsGrappleGun(rp.Held[i].Prefab) || hands[i] == null || !hands[i].Shown || hands[i].Root == null) continue;
-                _p.ScaleTetherTo(hands[i].Root.transform.position);
-                if (!_counted) { _counted = true; TetherCount++; }
-                return;
+                var hands = rp.Avatar.Hands;
+                for (int i = 0; i < 2; i++)
+                {
+                    if (!IsGrappleGun(rp.Held[i].Prefab)) continue;
+                    var h = hands != null && i < hands.Length ? hands[i] : null;
+                    Vector3 at = h != null && h.Shown && h.Root != null ? h.Root.transform.position : rp.Avatar.HandPoint(i);
+                    _p.ScaleTetherTo(at);
+                    _drawn = true;
+                    if (!_counted) { _counted = true; TetherCount++; }
+                    return;
+                }
             }
+            if (!_drawn) return;
+            _drawn = false;
+            if (_p.hookMesh != null) _p.hookMesh.gameObject.SetActive(false);
         }
     }
 }

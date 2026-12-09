@@ -23,6 +23,7 @@ namespace ClimbTogether.Game.Entities
         private static readonly MethodInfo DropHandSpriteM = AccessTools.Method(typeof(DEN_VentThing), "DropHandSprite");
         private static readonly int SlackId = Shader.PropertyToID("_Slack");
         private static readonly int WiggleId = Shader.PropertyToID("_Wiggle");
+        private static readonly MaterialPropertyBlock _armBlock = new MaterialPropertyBlock();
 
         private static readonly List<VentNet> _all = new List<VentNet>();
         internal static IReadOnlyList<VentNet> AllVents => _all;
@@ -46,7 +47,6 @@ namespace ClimbTogether.Game.Entities
 
         internal bool VictimHanging;
         internal float VictimReportAt;
-        private bool _lastGrabbing;
         private byte _lastVictim = NetConst.InvalidPeer;
 
         public override float SendRateHz => 15f;
@@ -67,6 +67,8 @@ namespace ClimbTogether.Game.Entities
             EndVictim(false);
             base.OnDestroy();
         }
+
+        private void OnDisable() => EndVictim(false);
 
         internal byte GrabbedPeer
         {
@@ -120,7 +122,7 @@ namespace ClimbTogether.Game.Entities
             Quaternion handRot = r.ReadRotation();
             Vector3 off = grabbing ? r.ReadHalfVector3() : Vector3.zero;
             int n = r.ReadByte();
-            if (n > MaxArms) { n = 0; }
+            if (n > MaxArms) { n = 0; r.MarkOverflow(); }
             _repArms.Clear();
             for (int i = 0; i < n; i++) _repArms.Add(r.ReadPos());
             float stamina = r.ReadHalf();
@@ -137,6 +139,7 @@ namespace ClimbTogether.Game.Entities
         {
             _deathShown = true;
             if (_vent == null) return;
+            if (!_vent.dead) EntityKills.ApplyRemoteKill(this, "", NetConst.InvalidPeer);
             _vent.dead = true;
             try
             {
@@ -334,8 +337,10 @@ namespace ClimbTogether.Game.Entities
                 if (rend != null)
                 {
                     float s = Mathf.Clamp01(arm.localScale.z) * 0.1f;
-                    rend.material.SetFloat(SlackId, s);
-                    rend.material.SetFloat(WiggleId, s);
+                    rend.GetPropertyBlock(_armBlock);
+                    _armBlock.SetFloat(SlackId, s);
+                    _armBlock.SetFloat(WiggleId, s);
+                    rend.SetPropertyBlock(_armBlock);
                 }
             }
             LastArmId(v) = Mathf.Max(0, n - 1);
