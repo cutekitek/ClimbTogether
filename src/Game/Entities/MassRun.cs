@@ -50,7 +50,7 @@ namespace ClimbTogether.Game.Entities
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
-                if (p == null || !p.Alive || !_forgotten.Remove(p.Peer)) continue;
+                if (!AIPlayer.Placed(p) || !_forgotten.Remove(p.Peer)) continue;
                 InheritFromNearest(p);
             }
         }
@@ -62,7 +62,7 @@ namespace ClimbTogether.Game.Entities
             for (int i = 0; i < all.Count; i++)
             {
                 var o = all[i];
-                if (o == null || o == p || !o.Alive || _forgotten.Contains(o.Peer)) continue;
+                if (o == p || !AIPlayer.Placed(o) || _forgotten.Contains(o.Peer)) continue;
                 float d = (o.Position - p.Position).sqrMagnitude;
                 if (d < best) { best = d; src = o; }
             }
