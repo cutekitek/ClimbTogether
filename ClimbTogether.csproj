@@ -18,7 +18,7 @@
     <ManagedDir>$(GameDir)\White Knuckle_Data\Managed</ManagedDir>
 
     <IncludeDev Condition="'$(Configuration)' == 'Debug'">true</IncludeDev>
-    <DefineConstants Condition="'$(IncludeDev)' == 'true'">$(DefineConstants);CT_DEV</DefineConstants>
+    <DefineConstants Condition="'$(IncludeDev)' == 'true' And Exists('$(MSBuildProjectDirectory)\src\Dev')">$(DefineConstants);CT_DEV</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
