@@ -28,6 +28,7 @@
 - Items in the Entangled Pouch no longer drift, and ammo used straight from it no longer comes back.
 - Items put into a slot that another player has already used are returned to the bag.
 - Harvesting a creature with the cleaver now removes the carcass for everyone, and all players can see and pick up the meat.
+- Grenades that stick to a player stay on that player for everyone, and everyone sees the explosion.
 - Rebar and other projectiles that bounce off a player now fly the same way for everyone.
 - Pitons and other items that drop when a handhold breaks are now shared between players.
 - Toggle buttons no longer end up in opposite positions for different players.
