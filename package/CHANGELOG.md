@@ -31,6 +31,7 @@
 - Grenades that stick to a player stay on that player for everyone, and everyone sees the explosion.
 - Rebar and other projectiles that bounce off a player now fly the same way for everyone.
 - Pitons and other items that drop when a handhold breaks are now shared between players.
+- Players who grab the Hadal Diver away from its tail now board it properly, and riding past the domain entrance no longer leaves them outside.
 - Toggle buttons no longer end up in opposite positions for different players.
 - Players standing on moving objects no longer jitter.
 - Rejoined players are no longer pulled back when they move right after joining.

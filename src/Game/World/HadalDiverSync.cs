@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using ClimbTogether.Game.Players;
@@ -44,6 +45,7 @@ namespace ClimbTogether.Game.World
                 if (m != null && !m.resetFallingDistance && m.activePlayerGravity <= 0f && m.playerPullForce > 0f) { m.resetFallingDistance = true; safe++; }
             if (safe > 0) CtLog.Info($"[Diver] {safe} pull mover(s) now reset the fall height while they pull: no fall death on the way to the diver");
             CtLog.Info($"[Diver] hadal diver {(StaticIds.TryGet(d.transform, out var a) ? a.ToString() : "(no id)")} started here ({d.segments?.Count ?? 0} segments, generator {(g != null ? g.name : "none")})");
+            Plugin.StartRoutine(WatchRide(d, ++_ride));
         }
 
         public static bool TrySeed(DEN_HadalDiver d, out int seed)
@@ -83,32 +85,83 @@ namespace ClimbTogether.Game.World
             if (!Net.Active) return;
             _pullAt = Time.time;
             CtLog.Info("[Diver] the local player is pulled to the tail: falling kill floors spare them until they reach it");
-            Plugin.StartRoutine(WatchRide(++_ride));
         }
 
-        private static IEnumerator WatchRide(int ride)
+        private static IEnumerator WatchRide(DEN_HadalDiver d, int ride)
         {
-            bool riding = false;
-            float t0 = Time.time;
-            while (_ride == ride && Time.time - t0 < 180f)
+            var loader = d.GetComponent<UT_ChamberLoader>();
+            var entrance = FindEntrance(d, loader);
+            var tail = TailRadius(d);
+            bool riding = false, reached = false, passed = false, admitted = false;
+            while (d != null && _ride == ride)
             {
-                yield return new WaitForSeconds(0.2f);
-                var d = DEN_HadalDiver.instance;
+                yield return null;
+                if (d == null) yield break;
+                if (!d.gameObject.activeInHierarchy || tail == null) continue;
+                if (entrance != null && !passed)
+                {
+                    bool inside = Contains(entrance, tail.transform.position);
+                    passed = reached && !inside;
+                    reached |= inside;
+                }
                 var me = ENT_Player.GetPlayer();
-                if (d == null || me == null || me.dead || DeathFlow.LocalDead) yield break;
-                var loader = d.GetComponent<UT_ChamberLoader>();
+                if (me == null || me.dead || DeathFlow.LocalDead) continue;
                 if (loader != null && GameFields.ChamberLoaderSpawned != null && GameFields.ChamberLoaderSpawned(loader) != null)
                 {
                     Plugin.StartRoutine(GuardDomain(d, loader, ride));
                     yield break;
                 }
-                if (riding || !d.gameObject.activeInHierarchy) continue;
-                var tail = TailRadius(d);
-                if (tail == null || !GameFields.TriggerRadiusHasRun(tail)) continue;
-                riding = true;
-                _pullAt = -1f;
-                CtLog.Info($"[Diver] the local player reached the tail ({Vector3.Distance(me.transform.position, tail.transform.position):0} m): riding the diver");
+                if (!riding)
+                {
+                    if (!GameFields.TriggerRadiusHasRun(tail))
+                    {
+                        if (!IsOn(d, me) || !IsCarried(d, me)) continue;
+                        CtLog.Info("[Diver] the local player holds on to the diver away from the boarding point: boarding them");
+                        try { GameFields.StepLocalRadius(tail, true, tail.transform.position, e => e.Invoke()); }
+                        catch (Exception e) { CtLog.Error("[Diver] boarding", e); }
+                    }
+                    riding = true;
+                    _pullAt = -1f;
+                    CtLog.Info($"[Diver] the local player boarded ({Vector3.Distance(me.transform.position, tail.transform.position):0} m from the boarding point, entrance {(passed ? "already passed" : "ahead")}): riding the diver");
+                }
+                if (!passed || admitted || !IsOn(d, me)) continue;
+                admitted = true;
+                CtLog.Info("[Diver] the local player rides past the domain entrance: letting them in");
+                try { entrance.OnEnter(true); }
+                catch (Exception e) { CtLog.Error("[Diver] late entrance", e); }
             }
+        }
+
+        private static bool IsOn(DEN_HadalDiver d, ENT_Player me)
+        {
+            var under = me.GetSoftParent();
+            if (under != null && under.IsParented() && under.GetParent().IsChildOf(d.transform)) return true;
+            if (me.hands == null) return false;
+            foreach (var hand in me.hands)
+                if (hand != null && hand.IsHanging() && hand.holdTarget != null && hand.holdTarget.IsChildOf(d.transform)) return true;
+            return false;
+        }
+
+        private static bool IsCarried(DEN_HadalDiver d, ENT_Player me)
+        {
+            foreach (var zone in d.GetComponentsInChildren<UT_SoftParentZone>())
+                if (zone.IsPositionInBounds(me.transform.position)) return true;
+            return false;
+        }
+
+        private static UT_TriggerZone FindEntrance(DEN_HadalDiver d, UT_ChamberLoader loader)
+        {
+            if (loader == null) return null;
+            foreach (var zone in d.GetComponentsInChildren<UT_TriggerZone>(true))
+                for (int i = 0; zone.onEnter != null && i < zone.onEnter.GetPersistentEventCount(); i++)
+                    if (zone.onEnter.GetPersistentTarget(i) == loader && zone.onEnter.GetPersistentMethodName(i) == nameof(UT_ChamberLoader.EnterChamber)) return zone;
+            return null;
+        }
+
+        private static bool Contains(UT_TriggerZone zone, Vector3 point)
+        {
+            var box = zone.GetComponent<BoxCollider>();
+            return box != null && new Bounds(box.center, box.size).Contains(zone.transform.InverseTransformPoint(point));
         }
 
         private static IEnumerator GuardDomain(DEN_HadalDiver d, UT_ChamberLoader loader, int ride)
