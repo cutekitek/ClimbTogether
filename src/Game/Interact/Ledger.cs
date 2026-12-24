@@ -64,6 +64,7 @@ namespace ClimbTogether.Game.Interact
                 {
                     case LedgerKind.ItemTaken:
                         var no = t.GetComponent<NetObject>();
+                        if (Items.IsReusedLocally(t.gameObject)) { Items.ResyncKept++; CtLog.Info($"[Ledger] {id}: taken item {t.name} is back in use here{(no != null && no.IsRegistered ? " as " + no.Id : "")}, kept"); break; }
                         if (no != null && no.IsRegistered) Replicator.Unregister(no);
                         if (Items.FixesOn && Items.IsInLocalInventory(t.gameObject)) { Items.ResyncKept++; CtLog.Info($"[Ledger] {id}: taken item {t.name} is in the local inventory, kept"); break; }
                         t.gameObject.SetActive(false);
