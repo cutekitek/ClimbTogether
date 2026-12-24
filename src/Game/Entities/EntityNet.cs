@@ -399,6 +399,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (Entity != null) ApplyPuppetMode(IsPuppetNow);
             EntityPickups.OnRegistered(this);
+            Harvests.OnRegistered(this);
         }
 
         public override void OnNetUnregistered()

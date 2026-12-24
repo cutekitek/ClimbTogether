@@ -41,6 +41,7 @@ namespace ClimbTogether.Game.Entities
             Net.On<VentReleaseMsg>(VentBrain.OnReleaseMsg);
             Net.On<GantryBatteryMsg>(EntityPickups.OnBatteryMsg);
             Net.On<EntityTakenMsg>(EntityPickups.OnTakenMsg);
+            Net.On<EntityHarvestedMsg>(Harvests.OnMessage);
             RoachSync.Init();
             MotherSync.Init();
             RatKingSync.Init();
@@ -88,6 +89,7 @@ namespace ClimbTogether.Game.Entities
         {
             SpawnCapture.Clear();
             EntityPickups.Clear();
+            Harvests.Clear();
             ProjectileSync.Clear();
             Targeting.Clear();
             Explosions.Clear();
@@ -123,6 +125,7 @@ namespace ClimbTogether.Game.Entities
             EncounterZones.Clear();
             ProxyContact.Clear();
             EntityPickups.Clear();
+            Harvests.Clear();
             HopperThief.Clear();
             MassRun.Reset();
         }
@@ -138,6 +141,7 @@ namespace ClimbTogether.Game.Entities
             if (!Net.IsHost) return;
             EntityKills.ForgetLevel(level);
             EntityPickups.ForgetLevel(level);
+            Harvests.ForgetLevel(level);
         }
 
         private void HookEntityStart()
