@@ -116,7 +116,7 @@ namespace ClimbTogether.Game.Interact
                     }
                     else
                     {
-                        if (kind != HandholdEventKind.PitonTaken && hh.breakObject != null) UnityEngine.Object.Instantiate(hh.breakObject, hh.transform.position, hh.transform.rotation);
+                        if (kind != HandholdEventKind.PitonTaken && hh.breakObject != null && !SpawnedItems.HasItem(hh.breakObject)) UnityEngine.Object.Instantiate(hh.breakObject, hh.transform.position, hh.transform.rotation);
                         hh.ForceDropHands();
                         UnityEngine.Object.Destroy(hh.gameObject);
                     }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -144,6 +145,9 @@ namespace ClimbTogether.Game.Interact
         {
             if (!__state.IsNone) Handholds.AfterPitonBreak(__instance, __state);
         }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            => SpawnedItems.Transpile(instructions, "CL_Handhold.FixedUpdate");
     }
 
     [HarmonyPatch(typeof(CL_Handhold), nameof(CL_Handhold.HammerIn))]

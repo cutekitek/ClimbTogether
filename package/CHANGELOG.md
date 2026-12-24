@@ -27,6 +27,7 @@
 - Items no longer look mirrored to other players in flipped levels.
 - Items in the Entangled Pouch no longer drift, and ammo used straight from it no longer comes back.
 - Items put into a slot that another player has already used are returned to the bag.
+- Pitons and other items that drop when a handhold breaks are now shared between players.
 - Toggle buttons no longer end up in opposite positions for different players.
 - Players standing on moving objects no longer jitter.
 - Rejoined players are no longer pulled back when they move right after joining.
