@@ -39,13 +39,15 @@ namespace ClimbTogether.Game.Entities
             var go = _made;
             _made = null;
             if (!Net.Active || Net.Suppressed || go == null || p == null || effect == null) return;
-            if (go.GetComponentInChildren<CL_Handhold>(true) == null || go.GetComponent<NetObject>() != null) return;
+            bool item = SpawnedItems.HasItem(go);
+            if ((!item && go.GetComponentInChildren<CL_Handhold>(true) == null) || go.GetComponent<NetObject>() != null) return;
             if (p.GetComponent<ProjectileReplica>() != null)
             {
                 ReplicaDropped++;
                 Object.Destroy(go);
                 return;
             }
+            if (item) { StuckItems.OnItemPlaced(go, hit.collider); return; }
             if (p.GetComponent<ProjectileOrigin>() == null) return;
             string prefab = ProjectileSync.PrefabName(p.gameObject);
             string effectName = effect.hitEffect == p.hitEffect ? "" : effect.name ?? "";

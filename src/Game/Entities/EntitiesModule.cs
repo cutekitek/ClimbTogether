@@ -42,6 +42,7 @@ namespace ClimbTogether.Game.Entities
             Net.On<GantryBatteryMsg>(EntityPickups.OnBatteryMsg);
             Net.On<EntityTakenMsg>(EntityPickups.OnTakenMsg);
             Net.On<EntityHarvestedMsg>(Harvests.OnMessage);
+            Net.On<ItemStuckMsg>(StuckItems.OnMessage);
             RoachSync.Init();
             MotherSync.Init();
             RatKingSync.Init();
