@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.3.0
+### Players
+- Up to **6 players** can play together (was 4).
+- New character: **Gordon Freeman**.
+- Dead players drop their ordinary items (rebar, food, pitons and so on), so teammates can pick them up. Artifacts, trinkets, the hammer and items in the Entangled Pouch are kept. The host can turn this off with the **Drop items on death** run setting or the `DropItemsOnDeath` config option.
+- Teammates who get close to your camera fade out instead of just disappearing.
+- Hammer skins are visible to other players.
+
+### Synchronization
+- Creatures choose their targets better: Teeth now hunts any player, not only the host, and creatures stop chasing players who are dead.
+- Players who join late see an angered Mother as angry, and teammates perk stacks with the right count.
+- Joining while the host is on a side branch builds the right levels.
+- Entangled Pouch contents are kept in co-op saves.
+- Less network traffic for creatures and objects that do not move.
+
+### Fixes
+- The Translocator and other charging items no longer stop recharging.
+- The mass no longer starts rising again after a death and revive if it was stopped.
+- The hallway to the artifacts in the Abyss interlude no longer turns into a void for clients after a disk revive.
+- Players no longer get stuck at the entrance to the Body Cavity.
+- The elevator in Habitation waits until everyone is on it before it falls.
+- The service shaft elevator no longer leaves without a teammate who climbed above it, trapping them behind an invisible wall.
+- Hosting from the pause menu during a run no longer leaves the host stuck. The run now restarts when you do this.
+- Items no longer disappear when picked up right after being dropped.
+- Items no longer look mirrored to other players in flipped levels.
+- Items in the Entangled Pouch no longer drift, and ammo used straight from it no longer comes back.
+- Items put into a slot that another player has already used are returned to the bag.
+- Toggle buttons no longer end up in opposite positions for different players.
+- Players standing on moving objects no longer jitter.
+- Rejoined players are no longer pulled back when they move right after joining.
+- The camera no longer moves while the game is paused.
+- Key bindings no longer trigger while typing in chat.
+- Tick egg sacks no longer react to players through walls.
+- The `deathgoo-stop` and `deathgoo-goaway` commands work in multiplayer.
+
 ## 1.2.0
 Updated for winter update
 

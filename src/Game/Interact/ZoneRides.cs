@@ -100,6 +100,30 @@ namespace ClimbTogether.Game.Interact
             return BoxCorners.World(bc.transform, bc.center, bc.size * 0.5f);
         }
 
+        private static bool InZone(Collider col, Vector3 p, float margin)
+        {
+            if (!(col is BoxCollider bc)) { var b = col.bounds; b.Expand(margin * 2f); return b.Contains(p); }
+            var t = bc.transform;
+            var d = p - t.TransformPoint(bc.center);
+            var half = Vector3.Scale(bc.size, t.lossyScale) * 0.5f;
+            return Mathf.Abs(Vector3.Dot(d, t.right)) <= Mathf.Abs(half.x) + margin
+                && Mathf.Abs(Vector3.Dot(d, t.up)) <= Mathf.Abs(half.y) + margin
+                && Mathf.Abs(Vector3.Dot(d, t.forward)) <= Mathf.Abs(half.z) + margin;
+        }
+
+        private static float NearFace(Collider col, Vector3 from, Vector3 dir)
+        {
+            if (!(col is BoxCollider bc))
+            {
+                var e = col.bounds.extents;
+                return Vector3.Dot(col.bounds.center - from, dir) - (Mathf.Abs(dir.x) * e.x + Mathf.Abs(dir.y) * e.y + Mathf.Abs(dir.z) * e.z);
+            }
+            float near = float.MaxValue;
+            for (int i = 0; i < 8; i++)
+                near = Mathf.Min(near, Vector3.Dot(bc.transform.TransformPoint(bc.center + BoxCorners.Offset(bc.size * 0.5f, i)) - from, dir));
+            return near;
+        }
+
         private static Bounds RendererBounds(Transform root)
         {
             var b = new Bounds(); bool any = false;
@@ -132,7 +156,7 @@ namespace ClimbTogether.Game.Interact
                     r.From = RendererBounds(anim.transform).center;
                     var d = zc.center - r.From; d.y = 0f;
                     r.Dir = d.sqrMagnitude > 1e-4f ? d.normalized : Vector3.forward;
-                    r.Near = Vector3.Dot(zc.center - r.From, r.Dir) - (Mathf.Abs(r.Dir.x) * zc.extents.x + Mathf.Abs(r.Dir.z) * zc.extents.z);
+                    r.Near = NearFace(r.ZoneCol, r.From, r.Dir);
                     FindCounters(r, root);
                     FindBrakes(r, root);
                 }
@@ -241,10 +265,8 @@ namespace ClimbTogether.Game.Interact
                 return Mathf.Abs(w.x) <= h.x + Margin && Mathf.Abs(w.y) <= h.y + Margin && Mathf.Abs(w.z) <= h.z + Margin;
             }
             if (r.ZoneCol == null) return RideMath.IsPast(Vector3.Dot(p - r.From, r.Dir), r.Near, Margin);
-            var box = ZoneBox(r.ZoneCol);
-            var grown = box; grown.Expand(Margin * 2f);
-            if (grown.Contains(p)) return true;
-            return p.y >= box.min.y - PastBelow && RideMath.IsPast(Vector3.Dot(p - r.From, r.Dir), r.Near, Margin);
+            if (InZone(r.ZoneCol, p, Margin)) return true;
+            return p.y >= ZoneBox(r.ZoneCol).min.y - PastBelow && RideMath.IsPast(Vector3.Dot(p - r.From, r.Dir), r.Near, Margin);
         }
 
         private static bool Arms(ZoneRide r, Vector3 p)
@@ -256,9 +278,7 @@ namespace ClimbTogether.Game.Interact
                 var flat = p - box.center; flat.y = 0f;
                 return p.y <= box.max.y + ArmAbove && flat.magnitude <= ArmReach;
             }
-            if (r.ZoneCol == null) return false;
-            var b = ZoneBox(r.ZoneCol); b.Expand(Margin);
-            return b.Contains(p);
+            return r.ZoneCol != null && InZone(r.ZoneCol, p, Margin * 0.5f);
         }
 
         private static string WaitText(ZoneRide r, List<string> missing) => r.Rule == Rule.Aboard
