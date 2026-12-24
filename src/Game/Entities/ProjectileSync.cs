@@ -54,24 +54,35 @@ namespace ClimbTogether.Game.Entities
             var origin = p.GetComponent<ProjectileOrigin>();
             if (origin == null) { origin = p.gameObject.AddComponent<ProjectileOrigin>(); origin.Seq = ++_seq; }
 
-            var t = p.transform;
-            ushort lvl = LevelSpace.ToLocal(t.position, out var local);
-            Vector3 vel = GameFields.ProjectileVelocity(p);
-            if (lvl != LevelSpace.NoLevel && LevelSpace.TryGetLevel(lvl, out var lt)) vel = lt.InverseTransformDirection(vel);
-            var m = new ProjectileMsg
-            {
-                Kind = ProjectileMsg.KindInit, Seq = origin.Seq, Prefab = PrefabName(p.gameObject),
-                Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, t.rotation),
-                LocalVelocity = vel, VelMult = VelMult(p), Source = srcId, SourcePeer = srcPeer,
-            };
-            Net.Send(m, Target.Others, Delivery.Reliable);
-            Sent++;
+            SendInit(p, origin.Seq, srcId, srcPeer, NetConst.InvalidPeer);
             if (ProjectileSteering.IsSteered(p) && p.GetComponent<ProjectilePoseStreamer>() == null)
             {
                 p.gameObject.AddComponent<ProjectilePoseStreamer>().Seq = origin.Seq;
                 _local[origin.Seq] = p;
                 if (_local.Count > 256) Gc();
             }
+        }
+
+        private static void SendInit(Projectile p, uint seq, NetId source, byte sourcePeer, byte hitPeer)
+        {
+            var t = p.transform;
+            ushort lvl = LevelSpace.ToLocal(t.position, out var local);
+            Vector3 vel = GameFields.ProjectileVelocity(p);
+            if (lvl != LevelSpace.NoLevel && LevelSpace.TryGetLevel(lvl, out var lt)) vel = lt.InverseTransformDirection(vel);
+            Net.Send(new ProjectileMsg
+            {
+                Kind = ProjectileMsg.KindInit, Seq = seq, Prefab = PrefabName(p.gameObject),
+                Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, t.rotation),
+                LocalVelocity = vel, VelMult = VelMult(p), Source = source, SourcePeer = sourcePeer, TargetPeer = hitPeer,
+            }, Target.Others, Delivery.Reliable);
+            Sent++;
+        }
+
+        internal static void OnBounced(Projectile p, byte hitPeer)
+        {
+            if (!Net.Active || Net.Suppressed || p == null || ProjectileSteering.IsSteered(p)) return;
+            var origin = p.GetComponent<ProjectileOrigin>();
+            if (origin != null) SendInit(p, origin.Seq, NetId.None, Net.LocalPeer, hitPeer);
         }
 
         internal static void OnVelMult(Projectile p)
@@ -145,8 +156,10 @@ namespace ClimbTogether.Game.Entities
             {
                 _replicas.TryGetValue(key, out var existing);
                 Projectile p = existing;
+                bool bounced = m.TargetPeer != NetConst.InvalidPeer;
                 using (Net.Suppress())
                 {
+                    if (bounced && p != null && p.HasHitSurface()) { UnityEngine.Object.Destroy(p.gameObject); p = null; }
                     if (p == null)
                     {
                         p = UnityEngine.Object.Instantiate(prefab, pos, rot);
@@ -160,6 +173,13 @@ namespace ClimbTogether.Game.Entities
                     float speed = Mathf.Abs(p.speed) > 1e-4f ? p.speed : 1f;
                     p.Initialize(vel / speed, source, null);
                     if (source != null) p.AddIgnore(source.gameObject);
+                    if (Players.PlayerGrab.Bodies.TryGetValue(m.SourcePeer, out var body) && body != null) p.AddIgnore(body.gameObject);
+                    if (bounced)
+                    {
+                        p.lastPos = pos;
+                        ProjectilePlayerHits.IgnorePlayer(p, m.TargetPeer);
+                        ProjectilePlayerHits.ReplicaBounces++;
+                    }
                     GrappleTether.KeepAlive(p);
                     if (!Mathf.Approximately(m.VelMult, 1f)) p.SetVelocityMultiplier(m.VelMult);
                 }

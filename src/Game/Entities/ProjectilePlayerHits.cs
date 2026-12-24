@@ -47,6 +47,36 @@ namespace ClimbTogether.Game.Entities
             return attaches || p is Projectile_ReturnRebar || p is Projectile_Boomerang || HitItem(p) != null || !p.destroyOnHit || p.softParentProjectileOnHit;
         }
 
+        internal static byte PeerOf(GameObject root)
+        {
+            var proxy = root.GetComponent<RemotePlayerProxy>();
+            if (proxy != null) return proxy.OwnerPeer;
+            var body = root.GetComponent<PlayerGrabBody>();
+            return body != null ? body.Peer : Net.LocalPeer;
+        }
+
+        private static void IgnoreCollider(Projectile p, GameObject go)
+        {
+            var ignore = IgnoreObjects(p);
+            if (ignore != null && go != null && !ignore.Contains(go)) ignore.Add(go);
+        }
+
+        private static void IgnoreRoot(Projectile p, GameObject root)
+        {
+            if (root == null) return;
+            IgnoreCollider(p, root);
+            foreach (var c in root.GetComponentsInChildren<Collider>(true)) IgnoreCollider(p, c.gameObject);
+        }
+
+        internal static void IgnorePlayer(Projectile p, byte peer)
+        {
+            if (PlayerGrab.Bodies.TryGetValue(peer, out var body) && body != null) IgnoreRoot(p, body.gameObject);
+            var player = PlayerRegistry.Get(peer);
+            if (player == null) return;
+            if (player.Entity != null) IgnoreRoot(p, player.Entity.gameObject);
+            IgnoreCollider(p, player.TargetObject);
+        }
+
         internal static bool BeforeRicochet(Projectile p, in RaycastHit hit, ref bool result)
         {
             if (!Net.Active || p == null || !Interact.Items.FixesOn) return true;
@@ -64,26 +94,12 @@ namespace ClimbTogether.Game.Entities
             }
             _lastP = p; _lastFrame = Time.frameCount;
 
-            var ignore = IgnoreObjects(p);
-            if (ignore != null)
-            {
-                void Add(GameObject g) { if (g != null && !ignore.Contains(g)) ignore.Add(g); }
-                Add(hit.collider.gameObject);
-                Add(root);
-                if (root != null)
-                {
-                    var proxy = root.GetComponent<RemotePlayerProxy>();
-                    var bodyComp = root.GetComponent<PlayerGrabBody>();
-                    byte peer = proxy != null ? proxy.OwnerPeer : bodyComp != null ? bodyComp.Peer : NetConst.InvalidPeer;
-                    if (peer != NetConst.InvalidPeer)
-                    {
-                        if (PlayerGrab.Bodies.TryGetValue(peer, out var gb) && gb != null) Add(gb.gameObject);
-                        var np = PlayerRegistry.Get(peer);
-                        if (np?.TargetObject != null) Add(np.TargetObject);
-                    }
-                    foreach (var c in root.GetComponentsInChildren<Collider>(true)) Add(c.gameObject);
-                }
-            }
+            byte peer = PeerOf(root);
+            IgnoreCollider(p, hit.collider.gameObject);
+            IgnoreRoot(p, root);
+            IgnorePlayer(p, peer);
+            result = true;
+            if (p.GetComponent<ProjectileReplica>() != null) return false;
 
             bool returning = (p is Projectile_ReturnRebar rr && rr.returning) || (p is Projectile_Boomerang b && b.returning);
             if (!returning)
@@ -93,16 +109,42 @@ namespace ClimbTogether.Game.Entities
                 if (Vector3.Dot(v, n) < 0f) v = Vector3.Reflect(v, n);
                 GameFields.ProjectileVelocity(p) = v * BounceKeep;
                 p.transform.position = p.lastPos;
+                ProjectileSync.OnBounced(p, peer);
             }
-            bool replica = p.GetComponent<ProjectileReplica>() != null;
-            if (replica) ReplicaBounces++; else Bounces++;
+            Bounces++;
             if (Time.unscaledTime >= _nextLog)
             {
                 _nextLog = Time.unscaledTime + 1f;
-                CtLog.Info($"[Entities] projectile {p.name}{(replica ? " (replica)" : "")} hit {who} ({hit.collider.name}): {(returning ? "passes on home" : "bounced off")}, not embedded");
+                CtLog.Info($"[Entities] projectile {p.name} hit {who} ({hit.collider.name}): {(returning ? "passes on home" : "bounced off")}, not embedded");
             }
-            result = true;
             return false;
+        }
+
+        private static readonly RaycastHit[] _behind = new RaycastHit[16];
+
+        private static bool Ignored(List<GameObject> ignore, Collider c)
+        {
+            if (ignore.Contains(c.gameObject)) return true;
+            var hitbox = c.GetComponent<Hitbox>();
+            var entity = hitbox != null ? hitbox.GetGameEntity() : null;
+            return entity != null && ignore.Contains(entity.gameObject);
+        }
+
+        internal static void SkipIgnoredBodies(Projectile p)
+        {
+            if (!Net.Active || p.GetComponent<ProjectileReplica>() == null) return;
+            var ignore = IgnoreObjects(p);
+            if (ignore == null || ignore.Count == 0) return;
+            Vector3 step = p.transform.position - p.lastPos;
+            float length = step.magnitude;
+            if (length < 1e-4f) return;
+            Vector3 dir = step / length;
+            if (!Physics.SphereCast(p.lastPos, p.hitRadius, dir, out var first, length, p.hitMask) || !Ignored(ignore, first.collider)) return;
+            int n = Physics.SphereCastNonAlloc(p.lastPos, p.hitRadius, dir, _behind, length, p.hitMask);
+            float nearest = float.MaxValue;
+            for (int i = 0; i < n; i++)
+                if (_behind[i].distance > 0f && _behind[i].distance < nearest && !Ignored(ignore, _behind[i].collider)) nearest = _behind[i].distance;
+            if (nearest < float.MaxValue) p.lastPos += dir * Mathf.Max(0f, nearest - 0.01f);
         }
 
         public static int GrabBodyPassThroughs, GrabBodyHitsSkipped;
@@ -128,6 +170,16 @@ namespace ClimbTogether.Game.Entities
         {
             try { return ProjectilePlayerHits.BeforeRicochet(__instance, __0, ref __result); }
             catch (Exception e) { CtLog.Debug("[Entities] projectile player hit: " + e.Message); return true; }
+        }
+    }
+
+    [HarmonyPatch(typeof(Projectile), "CollisionCheck")]
+    internal static class ProjectileIgnoredBodyPatch
+    {
+        private static void Prefix(Projectile __instance)
+        {
+            try { ProjectilePlayerHits.SkipIgnoredBodies(__instance); }
+            catch (Exception e) { CtLog.Debug("[Entities] projectile ignored body: " + e.Message); }
         }
     }
 

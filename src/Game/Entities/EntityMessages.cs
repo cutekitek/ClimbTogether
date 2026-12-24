@@ -99,7 +99,7 @@ namespace ClimbTogether.Game.Entities
             if (Kind == KindInit)
             {
                 w.WriteString(Prefab, 96); w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteRotation(LocalRot);
-                w.WriteVector3(LocalVelocity); w.WriteHalf(VelMult); w.WriteNetId(Source); w.WriteByte(SourcePeer);
+                w.WriteVector3(LocalVelocity); w.WriteHalf(VelMult); w.WriteNetId(Source); w.WriteByte(SourcePeer); w.WriteByte(TargetPeer);
             }
             else if (Kind == KindVelMult) { w.WriteHalf(VelMult); w.WriteVarUInt(Level); w.WritePos(LocalPos); }
             else { w.WriteNetId(TargetEntity); w.WriteByte(TargetPeer); }
@@ -111,7 +111,7 @@ namespace ClimbTogether.Game.Entities
             if (Kind == KindInit)
             {
                 Prefab = r.ReadString(96); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); LocalRot = r.ReadRotation();
-                LocalVelocity = r.ReadVector3(); VelMult = r.ReadHalf(); Source = r.ReadNetId(); SourcePeer = r.ReadByte();
+                LocalVelocity = r.ReadVector3(); VelMult = r.ReadHalf(); Source = r.ReadNetId(); SourcePeer = r.ReadByte(); TargetPeer = r.ReadByte();
             }
             else if (Kind == KindVelMult) { VelMult = r.ReadHalf(); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
             else { TargetEntity = r.ReadNetId(); TargetPeer = r.ReadByte(); }
