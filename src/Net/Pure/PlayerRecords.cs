@@ -8,7 +8,7 @@ namespace ClimbTogether.Networking
 {
     public sealed class PlayerRecord
     {
-        public const int Version = 1;
+        public const int Version = 2;
         public string Key = "";
         public string Name = "";
         public uint Seq;
@@ -20,6 +20,9 @@ namespace ClimbTogether.Networking
         public float Health = -1f, MaxHealth = -1f;
         public string StateJson = "";
         public string Summary = "";
+        public bool WipePending;
+
+        public void ReviveByDisk() { Alive = true; Health = -1f; Level = 0; WipePending = true; }
 
         public PlayerRecord Clone()
         {
@@ -36,6 +39,7 @@ namespace ClimbTogether.Networking
             w.WriteFloat(Health); w.WriteFloat(MaxHealth);
             w.WriteBlob(RecordCodec.Pack(StateJson));
             w.WriteString(Summary, 512);
+            w.WriteBool(WipePending);
         }
 
         public static PlayerRecord Read(BitReader r)
@@ -50,11 +54,12 @@ namespace ClimbTogether.Networking
             p.Health = r.ReadFloat(); p.MaxHealth = r.ReadFloat();
             p.StateJson = RecordCodec.Unpack(r.ReadBlob(RecordCodec.MaxPacked));
             p.Summary = r.ReadString(512);
+            p.WipePending = r.ReadBool();
             return r.Overflow ? null : p;
         }
 
         public override string ToString() =>
-            $"{Name}[{Key}] seq {Seq} {(Alive ? "alive" : "dead")} level {Level} {LevelName} ({X:F1}, {Y:F1}, {Z:F1}) hp {Health:0.#}/{MaxHealth:0.#} {Summary}";
+            $"{Name}[{Key}] seq {Seq} {(Alive ? "alive" : "dead")} level {Level} {LevelName} ({X:F1}, {Y:F1}, {Z:F1}) hp {Health:0.#}/{MaxHealth:0.#}{(WipePending ? " wipe pending" : "")} {Summary}";
     }
 
     public static class PlayerIdentity
@@ -142,7 +147,7 @@ namespace ClimbTogether.Networking
             if (old != null)
             {
                 rec.Seq = old.Seq + 1;
-                if (string.IsNullOrEmpty(rec.StateJson)) { rec.StateJson = old.StateJson; if (string.IsNullOrEmpty(rec.Summary)) rec.Summary = old.Summary; }
+                if (string.IsNullOrEmpty(rec.StateJson)) { rec.StateJson = old.StateJson; rec.WipePending = old.WipePending; if (string.IsNullOrEmpty(rec.Summary)) rec.Summary = old.Summary; }
                 if (!rec.Alive && !old.Alive)
                 {
                     rec.Level = old.Level; rec.LevelName = old.LevelName; rec.X = old.X; rec.Y = old.Y; rec.Z = old.Z;
@@ -158,7 +163,7 @@ namespace ClimbTogether.Networking
     public sealed class CoopSaveData
     {
         public const uint Magic = 0x43545356;
-        public const int FormatVersion = 1;
+        public const int FormatVersion = 2;
         public string Gamemode = "";
         public string ModeName = "";
         public bool Hardmode;
@@ -167,7 +172,6 @@ namespace ClimbTogether.Networking
         public string Area = "";
         public string SessionJson = "";
         public List<PlayerRecord> Players = new List<PlayerRecord>();
-        public DiskLives Disks = new DiskLives();
 
         public byte[] ToBytes()
         {
@@ -178,7 +182,6 @@ namespace ClimbTogether.Networking
             w.WriteBlob(RecordCodec.Pack(SessionJson));
             w.WriteVarUInt((uint)Math.Min(Players.Count, 64));
             for (int i = 0; i < Players.Count && i < 64; i++) Players[i].Write(w);
-            Disks.Write(w);
             return w.ToArray();
         }
 
@@ -201,7 +204,6 @@ namespace ClimbTogether.Networking
                 var p = PlayerRecord.Read(r);
                 if (p != null) s.Players.Add(p);
             }
-            s.Disks.Read(r);
             return r.Overflow ? null : s;
         }
 
@@ -213,60 +215,6 @@ namespace ClimbTogether.Networking
             var sb = new StringBuilder();
             foreach (char c in (s ?? "").ToLowerInvariant()) sb.Append(char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '_');
             return sb.Length > 0 ? sb.ToString() : "run";
-        }
-    }
-
-    public sealed class DiskLives
-    {
-        public sealed class Entry { public string Computer = ""; public int Amount; public ushort Level; public float X, Y, Z; public string LevelName = ""; public float GooRelative = -30f; }
-
-        public readonly List<Entry> Entries = new List<Entry>();
-
-        public int Total { get { int n = 0; foreach (var e in Entries) n += Math.Max(0, e.Amount); return n; } }
-
-        public void Add(string computer, int capacity, ushort level, string levelName, float x, float y, float z, float gooRelative = -30f)
-        {
-            int i = Entries.FindIndex(e => e.Computer == computer);
-            Entry e;
-            if (i >= 0) { e = Entries[i]; e.Amount = Math.Max(0, e.Amount + capacity); }
-            else { e = new Entry { Computer = computer ?? "", Amount = Math.Max(0, capacity) }; Entries.Add(e); }
-            e.Level = level; e.LevelName = levelName ?? ""; e.X = x; e.Y = y; e.Z = z; e.GooRelative = gooRelative;
-        }
-
-        public Entry MostRecent()
-        {
-            for (int i = Entries.Count - 1; i >= 0; i--) if (Entries[i].Amount > 0) return Entries[i];
-            return null;
-        }
-
-        public Entry Consume()
-        {
-            var e = MostRecent();
-            if (e == null) return null;
-            e.Amount--;
-            var copy = new Entry { Computer = e.Computer, Amount = e.Amount, Level = e.Level, LevelName = e.LevelName, X = e.X, Y = e.Y, Z = e.Z, GooRelative = e.GooRelative };
-            if (e.Amount <= 0) Entries.Remove(e);
-            return copy;
-        }
-
-        public void Write(BitWriter w)
-        {
-            w.WriteVarUInt((uint)Math.Min(Entries.Count, 64));
-            for (int i = 0; i < Entries.Count && i < 64; i++)
-            {
-                var e = Entries[i];
-                w.WriteString(e.Computer, 96); w.WriteVarInt(e.Amount); w.WriteUShort(e.Level); w.WriteString(e.LevelName, 128);
-                w.WriteFloat(e.X); w.WriteFloat(e.Y); w.WriteFloat(e.Z); w.WriteFloat(e.GooRelative);
-            }
-        }
-
-        public void Read(BitReader r)
-        {
-            Entries.Clear();
-            uint n = r.ReadVarUInt();
-            if (n > 64) return;
-            for (uint i = 0; i < n && !r.Overflow; i++)
-                Entries.Add(new Entry { Computer = r.ReadString(96), Amount = r.ReadVarInt(), Level = r.ReadUShort(), LevelName = r.ReadString(128), X = r.ReadFloat(), Y = r.ReadFloat(), Z = r.ReadFloat(), GooRelative = r.ReadFloat() });
         }
     }
 }

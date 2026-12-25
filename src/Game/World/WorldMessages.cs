@@ -137,10 +137,12 @@ namespace ClimbTogether.Game.World
         public bool PartialRoot;
         public string HostBranch;
         public List<BranchSnapshot> Branches;
+        public int Revives;
 
         public void Write(BitWriter w)
         {
             Config.Write(w);
+            w.WriteVarInt(Revives);
             w.WriteBool(AlreadyRunning);
             w.WriteBool(Initial != null);
             Initial?.Write(w);
@@ -155,6 +157,7 @@ namespace ClimbTogether.Game.World
         public void Read(BitReader r)
         {
             Config = SessionConfig.Read(r);
+            Revives = r.ReadVarInt();
             AlreadyRunning = r.ReadBool();
             Initial = r.ReadBool() ? ChainChunk.Read(r) : null;
             PartialRoot = r.ReadBool();

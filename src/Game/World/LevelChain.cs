@@ -395,6 +395,8 @@ namespace ClimbTogether.Game.World
             {
                 CtLog.Info("[World] host regenerated its world: rebuilding");
                 try { WorldAccess.WL_UnloadAllLevels?.Invoke(wl, null); } catch (Exception e) { CtLog.Error("[World] UnloadAllLevels", e); }
+                UnloadSkyboxes();
+                ReloadSpot.WorldReset();
                 branch = wl.currentBranch;
             }
             else
@@ -409,6 +411,14 @@ namespace ClimbTogether.Game.World
             }
             if (branch == null) { CtLog.Error("[World] no branch to generate into"); return; }
             wl.StartCoroutine(ForcedGenerate(wl, branch, chunk));
+        }
+
+        internal static void UnloadSkyboxes()
+        {
+            int n = WorldLoader.SkyboxManager.activeSkyboxes?.Count ?? 0;
+            try { WorldLoader.SkyboxManager.UnloadSkyboxes(); }
+            catch (Exception e) { CtLog.Error("[World] UnloadSkyboxes", e); return; }
+            if (n > 0) CtLog.Info($"[World] {n} skybox(es) of the previous world removed");
         }
 
         private static IEnumerator ForcedGenerate(WorldLoader wl, BranchInfo branch, ChainChunk chunk)

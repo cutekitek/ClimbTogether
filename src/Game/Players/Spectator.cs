@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ClimbTogether.Game.World;
 using UnityEngine;
 
 namespace ClimbTogether.Game.Players
@@ -105,10 +106,11 @@ namespace ClimbTogether.Game.Players
                 PickTarget(0);
             }
 
-            if (Killcam.Active) return;
-            if (DeathFlow.TryGetPendingWorld(out var pendingWorld))
+            if (!Killcam.Active && DeathFlow.TryGetPendingWorld(out var pendingWorld))
                 p.transform.position = pendingWorld;
-            else if (Target != null && Target.Resolved)
+            else if (ReloadSpot.TryGet(out var savedSpot))
+                p.transform.position = savedSpot;
+            else if (!Killcam.Active && Target != null && Target.Resolved)
                 p.transform.position = Target.WorldPos;
         }
 

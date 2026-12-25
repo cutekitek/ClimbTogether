@@ -30,6 +30,18 @@ namespace ClimbTogether.Game.Interact
         }
     }
 
+    [HarmonyPatch(typeof(M_Level), nameof(M_Level.Initialize))]
+    internal static class Patch_M_Level_Initialize_Vendors
+    {
+        private static void Postfix(M_Level __instance) => Devices.RollVendors(__instance.transform);
+    }
+
+    [HarmonyPatch(typeof(M_Level.SaveData), nameof(M_Level.SaveData.LoadDataIntoLevel))]
+    internal static class Patch_M_Level_SaveData_LoadDataIntoLevel_Vendors
+    {
+        private static void Prefix(M_Level.SaveData data, M_Level targetLevel) => Devices.RollWithSavedSeed(targetLevel, data.seed);
+    }
+
     [HarmonyPatch(typeof(ENV_VendingMachine), nameof(ENV_VendingMachine.Damage))]
     internal static class Patch_ENV_VendingMachine_Damage
     {

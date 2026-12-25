@@ -76,6 +76,7 @@ namespace ClimbTogether.Game.World
             _keepFrame = Time.frameCount;
             _keep.Clear();
             RebuildMaps(wl);
+            if (ReloadSpot.Rebuilding) return;
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -127,7 +128,7 @@ namespace ClimbTogether.Game.World
 
         public static void HostContinueForRemotes(WorldLoader wl)
         {
-            if (!Net.IsHost || wl == null || !WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl) || LevelChain.GenRunning > 0) return;
+            if (!Net.IsHost || wl == null || !WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl) || LevelChain.GenRunning > 0 || ReloadSpot.Rebuilding) return;
             RebuildMaps(wl);
             var all = PlayerRegistry.All;
             for (int i = 0; i < all.Count; i++)

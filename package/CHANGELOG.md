@@ -1,6 +1,9 @@
 # Changelog
 
 ## 1.3.0
+
+## ATTENTION! Saves from older version will not work. You should start new run
+
 ### Players
 - Up to **6 players** can play together (was 4).
 - New character: **Gordon Freeman**.
@@ -16,6 +19,7 @@
 - Less network traffic for creatures and objects that do not move.
 
 ### Fixes
+- Refactored disk save and load logic. Should work more stable now.
 - The Translocator and other charging items no longer stop recharging.
 - The mass no longer starts rising again after a death and revive if it was stopped.
 - The hallway to the artifacts in the Abyss interlude no longer turns into a void for clients after a disk revive.

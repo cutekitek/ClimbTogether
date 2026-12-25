@@ -79,23 +79,62 @@ namespace ClimbTogether.Game.Players
             get { foreach (var d in _dead.Values) if (d.TeamRevive) return true; return false; }
         }
 
-        internal static void AssignAllDead(ushort level, Vector3 local, float yaw, bool exact = false)
+        private const float MassBelowRespawn = 30f;
+        private const float MinMassBelowRespawn = 15f;
+
+        internal static void AssignAllDead(ushort level, Vector3 local, float yaw, bool exact = false, float massBelow = MassBelowRespawn)
         {
             _teamReviveUntil = Time.unscaledTime + 45f;
             int n = 0;
+            float lowest = float.MaxValue;
             foreach (var kv in new List<KeyValuePair<byte, DeadInfo>>(_dead))
             {
                 var d = kv.Value;
                 ushort lvl = level; Vector3 loc = local; float y = yaw;
                 if (lvl == 0 && !Breakrooms.TryFindAbove(d.Level, d.Local, out lvl, out loc, out y)) { lvl = d.Level; loc = d.Local; y = 0f; }
-                if (exact && lvl == level) loc += SpreadOffset(n++);
+                if (exact && lvl == level) loc = SpreadSpot(lvl, loc, n++);
+                if (!exact && TryRespawnHeight(lvl, loc, out float height)) lowest = Mathf.Min(lowest, height);
                 d.Assigned = true; d.TeamRevive = true; d.AssignedLevel = lvl; d.AdminUntil = 0f;
                 var msg = new RespawnAssignMsg { Level = lvl, LocalPos = loc, Yaw = y, Exact = exact && lvl == level };
                 if (kv.Key == Net.LocalPeer) ApplyAssignment(msg);
                 else Net.Send(in msg, Target.ToPeer(kv.Key), Delivery.Reliable);
                 CtLog.Info($"[Players] peer {kv.Key}: team revive, respawn in level {lvl}");
             }
+            if (lowest < float.MaxValue) LowerMass(lowest - Mathf.Max(massBelow, MinMassBelowRespawn));
             BroadcastRoster();
+        }
+
+        private static bool TryRespawnHeight(ushort level, Vector3 local, out float y)
+        {
+            y = 0f;
+            if (level != LevelSpace.NoLevel && LevelSpace.TryGetLevel(level, out var root))
+            {
+                var ml = root.GetComponent<M_Level>();
+                if (ml != null) { y = Breakrooms.SpawnPoint(ml, out _).y; return true; }
+            }
+            if (!LevelSpace.TryToWorld(level, local, out var world)) return false;
+            y = world.y;
+            return true;
+        }
+
+        private static void LowerMass(float worldY)
+        {
+            var f = DEN_DeathFloor.instance;
+            if (f == null || f.transform.position.y <= worldY) return;
+            CtLog.Info($"[Players] team revive: mass lowered from y {f.transform.position.y:0.0} to {worldY:0.0}, below the respawn spots");
+            try
+            {
+                f.StopAllCoroutines();
+                Entities.MassGate.Recentering(f) = false;
+                Entities.MassGate.Issue(Net.LocalPeer, Entities.MassCmd.SetHeight, worldY - LevelSpace.WorldOffset().y, true);
+            }
+            catch (Exception e) { CtLog.Warn("[Players] lowering the mass: " + e.Message); }
+        }
+
+        private static Vector3 SpreadSpot(ushort level, Vector3 local, int i)
+        {
+            var spot = local + SpreadOffset(i);
+            return LevelSpace.TryToWorld(level, spot, out var world) && SpawnPlacement.TryStandNear(world, out _, out _, 0.2f, 2f) ? spot : local;
         }
 
         private static Vector3 SpreadOffset(int i)
@@ -229,12 +268,14 @@ namespace ClimbTogether.Game.Players
             Net.Send(new RespawnedMsg { Level = lvl, LocalPos = local }, Target.All, Delivery.Reliable);
         }
 
-        private static void ResetTravelCheckpoint(ENT_Player p)
+        private static void ResetTravelCheckpoint(ENT_Player p) => SetTravel(p, TeamRevive.SavedTravel >= 0f ? TeamRevive.SavedTravel : CL_GameManager.GetPlayerLastTravelDistance());
+
+        internal static void SetTravel(ENT_Player p, float travel)
         {
             var gm = CL_GameManager.gMan;
             if (gm == null || p == null) return;
-            try { gm.ResetPlayerDistanceCheckPosition(p.transform.position, CL_GameManager.GetPlayerLastTravelDistance(), 0f, 1f, gm.GetPlayerBestTravelDistance()); }
-            catch (Exception e) { CtLog.Warn("[Players] travel checkpoint after the disk reload: " + e.Message); }
+            try { gm.ResetPlayerDistanceCheckPosition(p.transform.position, travel, 0f, 1f, gm.GetPlayerBestTravelDistance()); }
+            catch (Exception e) { CtLog.Warn("[Players] setting the climbed distance: " + e.Message); }
         }
 
         public static void OnSuppressedDie(string type)

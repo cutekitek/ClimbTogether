@@ -124,6 +124,8 @@ namespace ClimbTogether.Game.World
                 return false;
             }
             LevelChain.HostResetPending = true;
+            LevelChain.UnloadSkyboxes();
+            ReloadSpot.WorldReset();
             CtLog.Info("[World] host regenerates the world; clients will rebuild from the next chunk");
             return true;
         }
@@ -140,6 +142,7 @@ namespace ClimbTogether.Game.World
     {
         private static void Postfix()
         {
+            RunLifecycle.SeedPicked = WorldLoader.customSeed;
             if (Net.Active) WorldLoader.customSeed = true;
         }
     }

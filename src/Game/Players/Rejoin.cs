@@ -52,6 +52,7 @@ namespace ClimbTogether.Game.Players
     public static class Rejoin
     {
         public const byte KindReport = 0, KindRestore = 1;
+        private const float MaxStepDown = 2f;
         public const byte ModeFresh = 0, ModeRejoin = 1, ModeContinue = 2;
         private const int ChunkBytes = 12 * 1024;
 
@@ -64,6 +65,7 @@ namespace ClimbTogether.Game.Players
         private static uint _bookRun = uint.MaxValue;
         private static readonly Dictionary<byte, ChunkAssembler> _hostAsm = new Dictionary<byte, ChunkAssembler>();
         internal static List<PlayerRecord> PendingContinueRecords;
+        private static float _pendingTravel;
         public static int RestoresSent, ReportsAccepted, ReportsFrozen;
 
         private static uint _transfer, _reportSeq;
@@ -175,7 +177,11 @@ namespace ClimbTogether.Game.Players
             w.WriteByte(mode);
             w.WriteBool(StartGate.Holding);
             w.WriteBool(rec != null);
-            if (rec != null) rec.Write(w);
+            if (rec != null)
+            {
+                rec.Write(w);
+                w.WriteFloat(mode != ModeContinue ? -1f : CoopSaves.ContinueLoading ? CoopSaves.Travel() : CL_GameManager.GetPlayerLastTravelDistance());
+            }
             SendChunks(KindRestore, w.ToArray(), Target.ToPeer(ctx.Sender));
             RestoresSent++;
             CtLog.Info(rec != null
@@ -247,6 +253,20 @@ namespace ClimbTogether.Game.Players
             if (Book.TryGet(key, out var rec)) CtLog.Info($"[Rejoin] {p.Name} left; kept the record for a rejoin: {rec}");
             if (PauseOnDisconnect && p.InGame && RunLifecycle.HostRunActive && !CL_GameManager.runHasEnded && !string.IsNullOrEmpty(key))
                 SessionPause.HostAwait(key, p.Name);
+        }
+
+        internal static void ReviveAbsent()
+        {
+            if (!Net.IsHost) return;
+            HostCheckRun();
+            var present = new HashSet<string>();
+            foreach (var p in Net.Peers) if (p.IsLocal || p.InGame) present.Add(KeyOf(p));
+            foreach (var rec in Book.All)
+            {
+                if (present.Contains(rec.Key)) continue;
+                rec.ReviveByDisk();
+                CtLog.Info($"[Rejoin] {rec.Name} [{rec.Key}] is away during the team revive: it rejoins alive next to the team with a wiped inventory");
+            }
         }
 
         internal static void MarkLeftDead(string key, string name)
@@ -485,6 +505,7 @@ namespace ClimbTogether.Game.Players
             bool starting = r.ReadBool();
             bool has = r.ReadBool();
             var rec = has ? PlayerRecord.Read(r) : null;
+            float travel = has ? r.ReadFloat() : -1f;
             if (r.Overflow || (has && rec == null)) { CtLog.Warn("[Rejoin] bad restore from the host"); return; }
             if (RunLifecycle.ClientConfig == null || run != RunLifecycle.ClientConfig.RunId) { CtLog.Info($"[Rejoin] restore for run {run} ignored (following {RunLifecycle.ClientConfig?.RunId.ToString() ?? "none"})"); return; }
             if (rec == null)
@@ -498,6 +519,7 @@ namespace ClimbTogether.Game.Players
                 return;
             }
             _pending = rec; _pendingMode = mode; _pendingRun = run; _pendingSince = Time.unscaledTime;
+            _pendingTravel = Finite.Ok(travel) ? travel : -1f;
             CtLog.Info($"[Rejoin] host record received ({(mode == ModeRejoin ? "rejoin" : "continue")}): {rec}");
         }
 
@@ -529,7 +551,7 @@ namespace ClimbTogether.Game.Players
                 if (anchor != null)
                 {
                     branchLevel = PlayerRegistry.Get(anchor.Peer)?.Level ?? LevelSpace.NoLevel;
-                    spot = SpawnPlacement.TryStandNear(anchor.WorldPos + Quaternion.Euler(0f, anchor.Current.Yaw, 0f) * Vector3.forward * 1.2f, out var pivot, out _) ? pivot : anchor.WorldPos + Vector3.up * 0.3f;
+                    spot = SpawnPlacement.TryStandNear(anchor.WorldPos + Quaternion.Euler(0f, anchor.Current.Yaw, 0f) * Vector3.forward * 1.2f, out var pivot, out _, below: MaxStepDown) ? pivot : anchor.WorldPos + Vector3.up * 0.3f;
                     where = rec.Level == 0 ? $"next to {anchor.Name} (continued run: levels were rebuilt)" : rec.Level >= AreaRules.ChamberMin ? $"next to {anchor.Name} (left from a chamber)" : $"next to {anchor.Name} (level {rec.Level} never became active here)";
                 }
                 else if (waited > 40f) { spot = p.transform.position; where = "where it stands (no teammate placed)"; }
@@ -576,6 +598,8 @@ namespace ClimbTogether.Game.Players
             }
             catch (Exception e) { CtLog.Error("[Rejoin] applying the host's record", e); }
             finally { Restoring = false; }
+            if (rec.WipePending) TeamRevive.WipeLikeDiskRevive(p);
+            if (_pendingTravel >= 0f) DeathFlow.SetTravel(p, _pendingTravel);
             LocalPlayerSync.ForceResend();
             string after = Summarize(p);
             LastRestore = $"{(_pendingMode == ModeRejoin ? "rejoin" : "continue")}: {after}";
@@ -608,6 +632,7 @@ namespace ClimbTogether.Game.Players
             }
             catch (Exception e) { CtLog.Error("[Rejoin] applying the host's record", e); }
             finally { Restoring = false; }
+            if (rec.WipePending) TeamRevive.WipeLikeDiskRevive(p);
             string after = Summarize(p);
             string mode = _pendingMode == ModeRejoin ? "rejoin" : "continue";
             bool known = rec.Level != 0 && rec.Level < AreaRules.ChamberMin;

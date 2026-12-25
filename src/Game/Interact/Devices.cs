@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ClimbTogether.Game.World;
 using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -34,15 +35,30 @@ namespace ClimbTogether.Game.Interact
             _byLevel.Remove(level);
             if (Net.IsHost && root != null)
             {
-                foreach (var vm in root.GetComponentsInChildren<ENV_VendingMachine>(true))
-                {
-                    if (vm == null || Rolled(vm)) continue;
-                    try { vm.Start(); }
-                    catch (Exception e) { CtLog.Debug("[Devices] early vendor roll: " + e.Message); }
-                }
+                var ml = root.GetComponent<M_Level>();
+                if (ml == null || ml.GetLevelSeed() != 0) RollVendors(root);
                 _hostIndexed[level] = Time.time;
             }
             _pendingStates.ApplyResolvable();
+        }
+
+        internal static void RollVendors(Transform root, bool again = false)
+        {
+            if (!Net.IsHost || root == null) return;
+            foreach (var vm in root.GetComponentsInChildren<ENV_VendingMachine>(true))
+            {
+                if (!vm.randomGeneration || (HasGenerated(vm) && !again)) continue;
+                HasGenerated(vm) = false;
+                try { vm.Start(); }
+                catch (Exception e) { CtLog.Warn("[Devices] vendor roll: " + e.Message); }
+            }
+        }
+
+        internal static void RollWithSavedSeed(M_Level level, int seed)
+        {
+            if (!Net.IsHost || level == null || level.GetLevelSeed() == seed) return;
+            WorldAccess.ML_levelSeed(level) = seed;
+            RollVendors(level.transform, true);
         }
 
         internal static void QueueLevel(byte peer, ushort level)

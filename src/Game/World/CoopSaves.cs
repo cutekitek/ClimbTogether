@@ -17,6 +17,7 @@ namespace ClimbTogether.Game.World
         public static bool ContinueLoading { get; private set; }
         internal static bool Writing;
         private static CoopSaveData _staged;
+        private static CL_SaveManager.SessionSave _stagedSession;
         private static bool _sessionLoaded;
         private static float _loadedSince = -1f, _beganAt;
         public static string LastSave = "-", LastContinue = "-";
@@ -51,6 +52,7 @@ namespace ClimbTogether.Game.World
             else File.Move(tmp, path);
         }
 
+        private const string DiskBackup = "diskbackup";
         private const uint PouchMagic = 0x43545045;
         private const int MaxPouchItems = 64;
         private const int MaxPouchJson = 16 * 1024;
@@ -96,7 +98,7 @@ namespace ClimbTogether.Game.World
             return list;
         }
 
-        public static bool Exists(string modeName, bool hardmode) => File.Exists(PathFor(modeName, hardmode));
+        public static bool Exists(string modeName, bool hardmode) => Load(modeName, hardmode) != null;
 
 
         public static string SaveNow(string why)
@@ -105,17 +107,38 @@ namespace ClimbTogether.Game.World
             var gm = CL_GameManager.gMan;
             var p = ENT_Player.playerObject;
             if (gm == null || p == null || !RunLifecycle.HostRunActive || CL_GameManager.runHasEnded) return "no run to save";
+            if (ContinueLoading) return "refused: the saved run is still loading";
             if (Spectator.IsOutOfPlay(p)) { Notices.Toast("Can't save while you are dead"); return "refused: the host is dead"; }
             if (CL_SaveManager.instance == null) return "no CL_SaveManager";
             Rejoin.ReportNow();
-            SyncVanillaDiskLives();
-            CL_SaveManager.SessionSave ss;
-            Writing = true;
-            try { ss = CL_SaveManager.instance.SaveSession(false, false); }
-            catch (Exception e) { CtLog.Error("[Saves] vanilla SaveSession", e); ss = null; }
-            finally { Writing = false; }
+            var ss = VanillaSession("", false);
             if (ss == null) return "the vanilla session save failed";
 
+            var data = Describe(ss);
+            string path = PathFor(data.ModeName, data.Hardmode);
+            try
+            {
+                int size = Write(path, data);
+                var sb = new StringBuilder();
+                foreach (var r in data.Players) sb.Append("\n    ").Append(r);
+                LastSave = $"{Path.GetFileName(path)} {size} B, {data.Players.Count} players, area '{data.Area}'";
+                CtLog.Info($"[Saves] co-op save written ({why}): {path} ({size} B, mode {data.Gamemode}/{data.ModeName}, area '{data.Area}', roaches {ss.roaches}, {ss.saveStates?.Count ?? 0} save states, disk lives {TeamDisks.Total}, flags {ss.sessionFlags?.Count ?? 0}); players:{sb}");
+                Notices.Broadcast($"Run saved by {Net.GetPeer(Net.LocalPeer)?.Name ?? "the host"} ({data.Players.Count} players)");
+                return "saved: " + LastSave;
+            }
+            catch (Exception e) { CtLog.Error("[Saves] writing the co-op save", e); return "write failed: " + e.Message; }
+        }
+
+        private static CL_SaveManager.SessionSave VanillaSession(string nameAppend, bool resetRoom)
+        {
+            Writing = true;
+            try { return CL_SaveManager.instance.SaveSession(false, false, false, nameAppend, resetRoom); }
+            catch (Exception e) { CtLog.Error("[Saves] vanilla SaveSession", e); return null; }
+            finally { Writing = false; }
+        }
+
+        private static CoopSaveData Describe(CL_SaveManager.SessionSave ss)
+        {
             var data = new CoopSaveData
             {
                 Gamemode = BaseGamemodeAsset(),
@@ -124,26 +147,44 @@ namespace ClimbTogether.Game.World
                 SavedAtUtc = DateTime.UtcNow.ToString("o"),
                 HostKey = Rejoin.KeyOf(Net.LocalPeer),
                 Area = !string.IsNullOrEmpty(ss.saveName) ? ss.saveName
-                    : Rejoin.Book.TryGet(Rejoin.KeyOf(Net.LocalPeer), out var hostRec) ? hostRec.LevelName : "",
+                    : SavedLevel(ss),
                 SessionJson = JsonUtility.ToJson(ss),
             };
             foreach (var r in Rejoin.Book.All) data.Players.Add(r.Clone());
-            foreach (var e in TeamRevive.Lives.Entries) data.Disks.Entries.Add(e);
-            string path = PathFor(data.ModeName, data.Hardmode);
+            return data;
+        }
+
+        private static CL_SaveManager.SaveState StateToLoad(CL_SaveManager.SessionSave ss)
+        {
+            var states = ss?.saveStates;
+            return states != null && states.Count > 0 ? states[states.Count - 1] : ss?.playerSave;
+        }
+
+        private static CL_SaveManager.SessionSave Parse(CoopSaveData data)
+        {
+            if (string.IsNullOrEmpty(data?.SessionJson)) return null;
             try
             {
-                Directory.CreateDirectory(Dir);
-                var bytes = WithPouch(data.ToBytes(), EntangledStore.Export());
-                WriteFile(path, bytes);
-                Saves++;
-                var sb = new StringBuilder();
-                foreach (var r in data.Players) sb.Append("\n    ").Append(r);
-                LastSave = $"{Path.GetFileName(path)} {bytes.Length} B, {data.Players.Count} players, area '{data.Area}'";
-                CtLog.Info($"[Saves] co-op save written ({why}): {path} ({bytes.Length} B, mode {data.Gamemode}/{data.ModeName}, area '{data.Area}', roaches {ss.roaches}, {ss.saveStates?.Count ?? 0} save states, disk lives {data.Disks.Total}, flags {ss.sessionFlags?.Count ?? 0}); players:{sb}");
-                Notices.Broadcast($"Run saved by {Net.GetPeer(Net.LocalPeer)?.Name ?? "the host"} ({data.Players.Count} players)");
-                return "saved: " + LastSave;
+                var session = JsonUtility.FromJson<CL_SaveManager.SessionSave>(data.SessionJson);
+                session?.sessionStats?.InitializeDictionary();
+                return session;
             }
-            catch (Exception e) { CtLog.Error("[Saves] writing the co-op save", e); return "write failed: " + e.Message; }
+            catch (Exception e) { CtLog.Error("[Saves] co-op session data", e); return null; }
+        }
+
+        private static string SavedLevel(CL_SaveManager.SessionSave ss)
+        {
+            var state = StateToLoad(ss);
+            return DiskReload.HasWorld(state) ? state.levelData[0].levelName : "";
+        }
+
+        private static int Write(string path, CoopSaveData data)
+        {
+            Directory.CreateDirectory(Dir);
+            var bytes = WithPouch(data.ToBytes(), EntangledStore.Export());
+            WriteFile(path, bytes);
+            Saves++;
+            return bytes.Length;
         }
 
         private static string BaseGamemodeAsset()
@@ -158,15 +199,25 @@ namespace ClimbTogether.Game.World
         {
             string path = PathFor(modeName, hardmode);
             var data = Load(path, out var file);
-            if (data == null || string.IsNullOrEmpty(data.SessionJson)) { CtLog.Info($"[Saves] no co-op save for {modeName}{(hardmode ? " (hardmode)" : "")}"); return false; }
+            var session = Parse(data);
+            if (session == null) { CtLog.Info($"[Saves] no co-op save for {modeName}{(hardmode ? " (hardmode)" : "")}"); return false; }
             _staged = data;
+            _stagedSession = session;
             ContinueLoading = true;
+            PayWithDisk(data, session);
             _sessionLoaded = false; _loadedSince = -1f; _beganAt = Time.realtimeSinceStartup;
             Rejoin.PendingContinueRecords = new List<PlayerRecord>(data.Players);
-            TeamRevive.PendingLives = data.Disks;
             EntangledStore.RestoreOnNextRun(ReadPouch(file, path));
-            CtLog.Info($"[Saves] continuing the co-op save {path} (saved {data.SavedAtUtc}, area '{data.Area}', {data.Players.Count} players, disk lives {data.Disks.Total})");
+            CtLog.Info($"[Saves] continuing the co-op save {path} (saved {data.SavedAtUtc}, area '{data.Area}', {data.Players.Count} players, disk lives {TeamDisks.Count(session.saveStates)})");
             return true;
+        }
+
+        private static void PayWithDisk(CoopSaveData data, CL_SaveManager.SessionSave session)
+        {
+            var state = StateToLoad(session);
+            if (!TeamDisks.IsDisk(state)) return;
+            foreach (var r in data.Players) r.ReviveByDisk();
+            CtLog.Info($"[Saves] the run was left without saving: continuing at '{state.id}' uses one of {TeamDisks.Count(session.saveStates)} disk lives");
         }
 
         public static string ContinueFromMenu(string gamemodeAsset)
@@ -189,15 +240,18 @@ namespace ClimbTogether.Game.World
         {
             if (!ContinueLoading) return;
             CtLog.Info("[Saves] co-op continue cancelled: " + why);
-            ContinueLoading = false; _staged = null; Rejoin.PendingContinueRecords = null; TeamRevive.PendingLives = null; EntangledStore.RestoreOnNextRun(null);
+            ContinueLoading = false; _staged = null; _stagedSession = null; Rejoin.PendingContinueRecords = null; EntangledStore.RestoreOnNextRun(null);
         }
 
-        internal static CL_SaveManager.SessionSave StagedSession()
+        internal static CL_SaveManager.SessionSave SessionToLoad() => ContinueLoading ? Parse(_staged) : null;
+
+        internal static int StagedRevives()
         {
-            if (!ContinueLoading || _staged == null) return null;
-            try { return JsonUtility.FromJson<CL_SaveManager.SessionSave>(_staged.SessionJson); }
-            catch (Exception e) { CtLog.Error("[Saves] co-op session data", e); return null; }
+            var stats = _stagedSession?.sessionStats;
+            return stats != null ? StatManager.GetStatisticInt(stats, "revives") : 0;
         }
+
+        internal static float Travel() => StateToLoad(_stagedSession)?.playerTravelDistance ?? CL_GameManager.GetPlayerLastTravelDistance();
 
         internal static void OnSessionLoaded() { if (ContinueLoading) { _sessionLoaded = true; CtLog.Info("[Saves] vanilla LoadSession ran with the co-op save"); } }
 
@@ -226,55 +280,52 @@ namespace ClimbTogether.Game.World
             if (p != null && _staged != null && Rejoin.Book.TryGet(Rejoin.KeyOf(Net.LocalPeer), out var mine) && mine.Health > 0f)
                 p.health = Mathf.Min(mine.Health, p.maxHealth);
             Rejoin.ResendMass();
+            TeamRevive.SendLives(Target.Others);
             LastContinue = $"area '{_staged?.Area}', {_staged?.Players.Count ?? 0} records, roaches {CL_GameManager.GetRoaches()}";
             CtLog.Info($"[Saves] co-op continue loaded: {LastContinue}, {flags} flags re-sent, host {(p != null ? Rejoin.Summarize(p) : "-")}");
             _staged = null;
+            _stagedSession = null;
         }
 
 
         private static readonly AccessTools.FieldRef<CL_SaveManager, CL_SaveManager.SessionSave> LastSession =
             AccessTools.FieldRefAccess<CL_SaveManager, CL_SaveManager.SessionSave>("lastSessionSave");
 
-        internal static void SyncVanillaDiskLives()
+        internal static void RememberDiskSave(DiskSaveAddedMsg m, byte saver)
         {
-            if (!Net.IsHost) return;
-            var states = CL_SaveManager.saveStates;
-            if (states == null) return;
-            int changed = 0;
-            for (int i = states.Count - 1; i >= 0; i--)
+            if (!Net.IsHost || ContinueLoading || CL_SaveManager.instance == null || !RunLifecycle.HostRunActive) return;
+            var backup = VanillaSession(DiskBackup, true)?.saveStates.FindLast(s => s != null && s.flag == "session-" + DiskBackup);
+            if (backup == null) return;
+            try { DiskReload.Capture(backup, m, saver); }
+            catch (Exception e) { CtLog.Error("[Saves] saving the return point at the computer", e); }
+        }
+
+        private static void RefreshSession(CL_SaveManager.SessionSave last)
+        {
+            try
             {
-                var s = states[i];
-                if (s == null || s.type != CL_SaveManager.SaveState.SaveType.disk) continue;
-                int left = 0;
-                foreach (var e in TeamRevive.Lives.Entries) if (e.Computer == s.id) left += Math.Max(0, e.Amount);
-                if (left == s.amount) continue;
-                changed++;
-                if (left <= 0) states.RemoveAt(i); else s.amount = left;
+                last.playerSave = CL_SaveManager.CreateOrUpdateSaveState(CL_GameManager.gamemode.gamemodeName + "-session", "playerSave", CL_SaveManager.SaveState.SaveType.standard, 0, false);
+                var asset = CL_AssetManager.GetLevelAsset(SavedLevel(last));
+                if (asset != null) last.saveName = asset.GetLevel().saveName;
             }
-            if (changed > 0) CtLog.Info($"[Saves] vanilla disk saves matched to the team lives ({changed} changed, {TeamRevive.Lives.Total} left)");
+            catch (Exception e) { CtLog.Warn("[Saves] refreshing the host's part of the save: " + e.Message); }
         }
 
         internal static void WriteLastSession(bool removePosition)
         {
-            if (!Net.IsHost || ContinueLoading || CL_SaveManager.instance == null) return;
+            if (!Net.IsHost || ContinueLoading || CL_SaveManager.instance == null || !RunLifecycle.HostRunActive || CL_GameManager.runHasEnded) return;
             var last = LastSession(CL_SaveManager.instance);
             if (last == null) return;
-            string path = PathFor(CurrentModeName(), CL_GameManager.IsHardmode());
-            var data = Load(path, out var file);
-            if (data == null) return;
-            SyncVanillaDiskLives();
+            Rejoin.ReportNow();
             int removed = 0;
             if (removePosition && last.saveStates != null)
                 removed = last.saveStates.RemoveAll(s => s != null && s.type == CL_SaveManager.SaveState.SaveType.standard);
-            data.SessionJson = JsonUtility.ToJson(last);
-            data.Disks.Entries.Clear();
-            foreach (var e in TeamRevive.Lives.Entries) data.Disks.Entries.Add(e);
+            RefreshSession(last);
             try
             {
-                var bytes = WithPouch(data.ToBytes(), ReadPouch(file, path));
-                WriteFile(path, bytes);
-                Saves++;
-                CtLog.Info($"[Saves] co-op save updated ({(removePosition ? "left the run: position save used up" : "disk save")}): {removed} position save(s) removed, {last.saveStates?.Count ?? 0} save states, disk lives {data.Disks.Total}");
+                var data = Describe(last);
+                Write(PathFor(data.ModeName, data.Hardmode), data);
+                CtLog.Info($"[Saves] co-op save updated ({(removePosition ? "left the run: position save used up" : "disk save")}): {removed} position save(s) removed, {last.saveStates?.Count ?? 0} save states, disk lives {TeamDisks.Total}");
             }
             catch (Exception e) { CtLog.Warn("[Saves] updating the co-op save: " + e.Message); }
         }
@@ -348,7 +399,7 @@ namespace ClimbTogether.Game.World
         private static bool Prefix(ref CL_SaveManager.SessionSave __result)
         {
             if (!Net.Active) return true;
-            __result = CoopSaves.StagedSession();
+            __result = CoopSaves.SessionToLoad();
             return false;
         }
     }

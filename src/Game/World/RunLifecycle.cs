@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using ClimbTogether.Game.Players;
 using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -14,6 +15,7 @@ namespace ClimbTogether.Game.World
         public static bool HostRunActive { get; private set; }
         public static uint RunId { get; private set; }
         public static SessionConfig HostConfig { get; private set; }
+        internal static bool SeedPicked;
         internal static readonly HashSet<byte> Followers = new HashSet<byte>();
         internal static readonly HashSet<byte> Ready = new HashSet<byte>();
         private static SessionConfig _capturing;
@@ -26,6 +28,7 @@ namespace ClimbTogether.Game.World
         public static bool ClientWorldBuilt { get; private set; }
         public static bool ClientStarted { get; internal set; }
         private static bool _clientAlreadyRunning;
+        private static int _clientRevives;
         private static float _clientBuiltAt;
         private static bool _menuByHost;
         private static float _strayRunSince = -1f;
@@ -74,12 +77,14 @@ namespace ClimbTogether.Game.World
             if (!Net.IsHost || HostConfig == null) return;
             WorldModule.HostPublishNow();
             var wl = WorldLoader.instance;
+            if (wl != null) HostConfig.Seed = wl.seed;
             var top = LevelChain.HostTopBranch(wl);
             var initial = LevelChain.HostSnapshot(top);
             bool built = initial.Entries.Count > 0;
             var msg = new RunStartMsg
             {
                 Config = HostConfig,
+                Revives = CoopSaves.ContinueLoading ? CoopSaves.StagedRevives() : TeamRevive.ReviveCount,
                 AlreadyRunning = !StartGate.Holding,
                 Initial = built ? initial : null,
                 PartialRoot = built && top.parentLevel != null,
@@ -234,6 +239,7 @@ namespace ClimbTogether.Game.World
             ClientWorldBuilt = false;
             ClientStarted = false;
             _clientAlreadyRunning = m.AlreadyRunning;
+            _clientRevives = m.Revives;
             _menuByHost = false;
             _strayRunSince = -1f;
             _clientReleaseReceived = false;
@@ -435,6 +441,7 @@ namespace ClimbTogether.Game.World
             {
                 CL_GameManager.currentDifficulty = ClientConfig.Difficulty;
                 CL_GameManager.runRoaches = ClientConfig.RunRoaches;
+                TeamRevive.ReviveCount = _clientRevives;
                 if (WorldLoader.instance != null && WorldLoader.instance.seed != ClientConfig.Seed)
                     CtLog.Warn($"[World] run seed {WorldLoader.instance.seed} differs from host {ClientConfig.Seed}");
                 StartGate.Arm();

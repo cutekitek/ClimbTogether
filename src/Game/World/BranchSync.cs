@@ -293,6 +293,13 @@ namespace ClimbTogether.Game.World
             }
         }
 
+        internal static void ForgetGenerator(WorldLoader wl)
+        {
+            if (wl == null) return;
+            if (wl.currentBranch != null) _generatorOf.Remove(wl.currentBranch);
+            wl.ClearCurrentGenerator();
+        }
+
         public static void HostResolveGenerator(WorldLoader wl, BranchInfo branch, ref WorldLoader.GenerationParameters p)
         {
             if (!Net.IsHost || branch == null) return;
