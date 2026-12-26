@@ -52,6 +52,7 @@
 - Going through a rift now takes the whole team to the new area, no matter who uses it and even if the host is dead. Before, clients stayed behind and the mass disappeared.
 - The mass no longer jumps up for a moment when the last button of the Mother trial is pressed, which killed teammates waiting lower in the room. It is now pushed away at once.
 - Players who are using a computer when the team goes into the Bazaar no longer get stuck in place. They leave the computer automatically and go in with the team.
+- The Woolly Hopper no longer goes for items in the Entangled Pouch.
 - Toggle buttons no longer end up in opposite positions for different players.
 - Players standing on moving objects no longer jitter.
 - Rejoined players are no longer pulled back when they move right after joining.

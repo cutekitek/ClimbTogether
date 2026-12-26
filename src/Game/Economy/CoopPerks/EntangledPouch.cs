@@ -216,11 +216,18 @@ namespace ClimbTogether.Game.Economy.CoopPerks
                 if (pouched) continue;
                 if (CanAccept(it, out string why)) { StartPut(it); _refusedShown.Remove(it); continue; }
                 drop.transform.localPosition = _zone.PushOut(drop.transform.localPosition);
-                if (_refusedShown.Add(it)) Notices.Toast("Entangled Pouch: " + why + ".", NoticeKind.Error);
+                if (!IsLiveHopper(it) && _refusedShown.Add(it)) Notices.Toast("Entangled Pouch: " + why + ".", NoticeKind.Error);
             }
         }
 
         private readonly List<Item> _scan = new List<Item>();
+
+        private static bool IsLiveHopper(Item item)
+        {
+            if (item.executionModules == null || item.GetBoolDataString("dead")) return false;
+            foreach (var m in item.executionModules) if (m is ItemExecutionModule_Denizen_Eater) return true;
+            return false;
+        }
 
         private void HoldInPlace()
         {
@@ -791,6 +798,51 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             if (l == null || !l.IsMirror(item)) return true;
             __result = false;
             return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(ItemExecutionModule_Denizen_Eater), nameof(ItemExecutionModule_Denizen_Eater.Execute))]
+    internal static class Patch_Denizen_Eater_Execute_Entangled
+    {
+        private static readonly AccessTools.FieldRef<ItemExecutionModule_Denizen_Eater, Item_Object> FoodTarget = AccessTools.FieldRefAccess<ItemExecutionModule_Denizen_Eater, Item_Object>("currentFoodTarget");
+
+        internal static bool Running;
+
+        private static void Prefix(ItemExecutionModule_Denizen_Eater __instance)
+        {
+            Running = true;
+            var l = PerkModule_EntangledPouch.Local;
+            var food = FoodTarget(__instance);
+            if (l == null || food == null || !l.IsMirror(food.itemData)) return;
+            FoodTarget(__instance) = null;
+            __instance.eatTimer = 2f;
+        }
+
+        private static Exception Finalizer(Exception __exception) { Running = false; return __exception; }
+    }
+
+    [HarmonyPatch]
+    internal static class Patch_Inventory_FoodSearch_Entangled
+    {
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.GetItemByTag));
+            yield return AccessTools.Method(typeof(Inventory), nameof(Inventory.GetRandomItem));
+        }
+
+        private static void Prefix(Inventory __instance, out List<Item> __state)
+        {
+            __state = null;
+            var l = PerkModule_EntangledPouch.Local;
+            if (!Patch_Denizen_Eater_Execute_Entangled.Running || l == null || __instance.bagItems == null) return;
+            __state = __instance.bagItems;
+            __instance.bagItems = __state.FindAll(it => !l.IsMirror(it));
+        }
+
+        private static Exception Finalizer(Inventory __instance, List<Item> __state, Exception __exception)
+        {
+            if (__state != null) __instance.bagItems = __state;
+            return __exception;
         }
     }
 
