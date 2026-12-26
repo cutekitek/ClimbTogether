@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    internal enum MassCmd : byte { SetSpeed, SetSpeedMult, SetActive, SetRubberband, SetVisual, SetIncrease, AdjustSpeed, Raise, SetHeight, MoveToHeight, ResetAffectors, SetObjectActive }
+    internal enum MassCmd : byte { SetSpeed, SetSpeedMult, SetActive, SetRubberband, SetVisual, SetIncrease, AdjustSpeed, Raise, SetHeight, MoveToHeight, ResetAffectors, SetObjectActive, PushAway }
 
     public static class MassGate
     {
@@ -58,6 +58,7 @@ namespace ClimbTogether.Game.Entities
         {
             _loc.Clear(); _global.Active = _global.SpeedMult = _global.Rubber = _global.Object = default;
             _kept.Clear(); _lastChased = NetConst.InvalidPeer; SaveRestored = false;
+            _endedTakeovers.Clear();
             _refused.peer = NetConst.InvalidPeer;
             _seq = 0; _haveEff = false; ObjectActive = true;
             AppliedSession = AppliedLocal = Recorded = Ignored = ProxyIgnored = ClientDropped = 0;
@@ -111,6 +112,28 @@ namespace ClimbTogether.Game.Entities
             return true;
         }
 
+
+        private const float PushAwayMargin = 60f;
+        private static readonly HashSet<int> _endedTakeovers = new HashSet<int>();
+
+        internal static bool TakeoverEnded(UT_GooTakeover t) => _endedTakeovers.Contains(t.GetInstanceID());
+
+        internal static bool EndTakeovers(Component from)
+        {
+            var level = from != null ? from.GetComponentInParent<M_Level>(true) : null;
+            if (level == null) return false;
+            var takeovers = level.GetComponentsInChildren<UT_GooTakeover>(true);
+            foreach (var t in takeovers) _endedTakeovers.Add(t.GetInstanceID());
+            return takeovers.Length > 0;
+        }
+
+        private static void PushAway(DEN_DeathFloor f, float worldY)
+        {
+            foreach (var p in PlayerRegistry.All) if (p != null && p.Alive) worldY = Mathf.Min(worldY, p.Position.y - PushAwayMargin);
+            float from = f.transform.position.y;
+            if (worldY < from) f.SetHeight(worldY);
+            CtLog.Info($"[Entities] mass pushed away at once: y {from:0.0} -> {f.transform.position.y:0.0}");
+        }
 
         private const float RefusedSeconds = 5f;
         private static (byte peer, MassCmd cmd, float value, float at) _refused = (NetConst.InvalidPeer, default, 0f, 0f);
@@ -172,7 +195,7 @@ namespace ClimbTogether.Game.Entities
         internal static void Issue(byte peer, MassCmd cmd, float v, bool session)
         {
             var f = DEN_DeathFloor.instance;
-            if (f == null || float.IsNaN(v) || float.IsInfinity(v) || cmd > MassCmd.SetObjectActive || cmd == MassCmd.SetVisual) return;
+            if (f == null || float.IsNaN(v) || float.IsInfinity(v) || cmd > MassCmd.PushAway || cmd == MassCmd.SetVisual) return;
             if (!session)
             {
                 var issuer = PlayerRegistry.Get(peer);
@@ -199,7 +222,7 @@ namespace ClimbTogether.Game.Entities
                 }
                 return;
             }
-            if (!session && chased != null && chased.Peer != peer && !RaisesBehind(f, chased, cmd, v))
+            if (!session && chased != null && chased.Peer != peer && cmd != MassCmd.PushAway && !RaisesBehind(f, chased, cmd, v))
             {
                 Ignored++;
                 if (cmd == MassCmd.SetHeight) _refused = (peer, cmd, v, Time.time);
@@ -289,6 +312,7 @@ namespace ClimbTogether.Game.Entities
                         if (MoveSeq?.Invoke(f, new object[] { v + LevelSpace.WorldOffset().y }) is IEnumerator it) f.StartCoroutine(it);
                         break;
                     case MassCmd.ResetAffectors: f.StopAllCoroutines(); break;
+                    case MassCmd.PushAway: PushAway(f, v + LevelSpace.WorldOffset().y); break;
                 }
             }
             finally { _applying = false; }
@@ -361,6 +385,11 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.MoveToHeightOfTransform))]
         [HarmonyPrefix]
         private static bool MoveToP(Transform __0) => __0 == null || MassGate.Local(MassCmd.MoveToHeight, OffsetFree(__0.position.y));
+
+        [HarmonyPatch(typeof(UT_GooController), nameof(UT_GooController.MoveToTransformHeight))]
+        [HarmonyPrefix]
+        private static bool ControllerMoveToP(UT_GooController __instance, Transform __0) =>
+            !Net.Active || __0 == null || !MassGate.EndTakeovers(__instance) || MassGate.Local(MassCmd.PushAway, OffsetFree(__0.position.y));
 
         [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.SetHeightRelativeToTransform))]
         [HarmonyPrefix]
@@ -439,7 +468,9 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPrefix]
         private static bool TakeoverPrefix(UT_GooTakeover __instance)
         {
-            if (!Net.Active || __instance == null || !__instance.active) return true;
+            if (__instance == null || !__instance.active) return true;
+            if (MassGate.TakeoverEnded(__instance)) return false;
+            if (!Net.Active) return true;
             if (Net.IsClient) return false;
             var chased = MassControl.ChaseTarget();
             if (chased == null || chased.IsLocal) return true;
