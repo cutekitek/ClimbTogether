@@ -36,6 +36,7 @@ namespace ClimbTogether.Game.Interact
         private static readonly Dictionary<ushort, Rec> _byLevel = new Dictionary<ushort, Rec>();
         private static readonly Dictionary<UT_ChamberLoader, Rec> _byLoader = new Dictionary<UT_ChamberLoader, Rec>();
         private static Func<Vector3, ushort> _innerLocate, _myLocate;
+        private static UT_ChamberLoader _entering;
         public static int Registered, Requests, HostLoads;
 
         internal static void Init()
@@ -47,6 +48,7 @@ namespace ClimbTogether.Game.Interact
         {
             foreach (var r in new List<Rec>(_byLevel.Values)) Forget(r);
             _byLevel.Clear(); _byLoader.Clear();
+            _entering = null;
         }
 
         internal static bool IsNetworked(UT_ChamberLoader l)
@@ -95,6 +97,25 @@ namespace ClimbTogether.Game.Interact
             Net.Send(new ChamberLoadRequest { Loader = rec.LoaderId }, Target.Host);
         }
 
+        internal static bool BeforeEnter(UT_ChamberLoader l)
+        {
+            if (!Net.Active || !IsNetworked(l) || !Computers.AtComputer()) return true;
+            _entering = l;
+            return false;
+        }
+
+        private static void TickEntering()
+        {
+            if (_entering is null) return;
+            var l = _entering;
+            _entering = null;
+            var me = ENT_Player.GetPlayer();
+            if (l == null || me == null || me.dead) return;
+            Computers.Leave();
+            CtLog.Info($"[Chambers] the local player left the computer to enter the bazaar at {l.name}");
+            using (InteractScope.Apply()) l.EnterChamber();
+        }
+
         internal static void AfterEnter(UT_ChamberLoader l)
         {
             if (l != null && _byLoader.TryGetValue(l, out var r)) { r.LocalInside = true; CtLog.Info($"[Chambers] local player entered {r.Chamber?.name} (level {r.Level})"); }
@@ -102,6 +123,7 @@ namespace ClimbTogether.Game.Interact
 
         internal static bool BeforeLeave(UT_ChamberLoader l)
         {
+            if (l != null && _entering == l) _entering = null;
             if (!Net.Active || l == null || !_byLoader.TryGetValue(l, out var r)) return true;
             if (!r.LocalInside) return false;
             r.LocalInside = false;
@@ -178,6 +200,7 @@ namespace ClimbTogether.Game.Interact
         internal static void Tick()
         {
             if (_myLocate != null && LevelSpace.Locate != _myLocate) WrapLocate();
+            TickEntering();
             if (_byLevel.Count == 0) return;
             List<Rec> gone = null;
             foreach (var r in _byLevel.Values) if (r.Chamber == null) (gone ?? (gone = new List<Rec>())).Add(r);
@@ -232,7 +255,8 @@ namespace ClimbTogether.Game.Interact
     [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.EnterChamber))]
     internal static class Patch_UT_ChamberLoader_EnterChamber
     {
-        private static void Postfix(UT_ChamberLoader __instance) => Chambers.AfterEnter(__instance);
+        private static bool Prefix(UT_ChamberLoader __instance) => Chambers.BeforeEnter(__instance);
+        private static void Postfix(UT_ChamberLoader __instance, bool __runOriginal) { if (__runOriginal) Chambers.AfterEnter(__instance); }
     }
 
     [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.LeaveChamber))]
