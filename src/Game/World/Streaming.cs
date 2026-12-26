@@ -146,7 +146,7 @@ namespace ClimbTogether.Game.World
                 CtLog.Info($"[World] continuing generation for remote player {p.Peer} (last region {gp.lastRegion})");
                 if (br == wl.currentBranch) { try { wl.UnloadPreviousLevels(5); } catch (Exception e) { CtLog.Error("[World] UnloadPreviousLevels", e); } }
                 var it = WorldAccess.GenerateLevels(wl, br, gp);
-                if (it != null) wl.StartCoroutine(it);
+                HiddenWorld.Generate(wl, it);
                 return;
             }
         }

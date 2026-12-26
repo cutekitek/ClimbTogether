@@ -209,6 +209,11 @@ namespace ClimbTogether.Game.World
                 BranchSync.HostResolveGenerator(wl, branch, ref genParams);
                 if (branch == null || branch.parentLevel == null || genParams == null || _hostWatched.Contains(genParams)) return true;
                 result = HostWatchedGenerate(wl, branch, genParams);
+                if (HiddenWorld.Stepping)
+                {
+                    HiddenWorld.Generate(wl, result);
+                    result = Array.Empty<object>().GetEnumerator();
+                }
                 return false;
             }
             if (!Net.IsClient) return true;
@@ -369,7 +374,13 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.IsClient || !InitialGenDone || HoldForNewWorld || GenRunning > 0 || Pending.Count == 0) return;
             var wl = WorldLoader.instance;
-            if (wl == null || !WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl)) return;
+            if (wl == null) return;
+            if (!wl.gameObject.activeInHierarchy)
+            {
+                for (int i = 0; i < Pending.Count; i++) Pending[i] = (Pending[i].chunk, Time.realtimeSinceStartup);
+                return;
+            }
+            if (!WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl)) return;
 
             for (int i = Pending.Count - 1; i >= 0; i--)
                 if (Pending[i].chunk.ParentLevel != LevelSpace.NoLevel && Time.realtimeSinceStartup - Pending[i].time > 120f)

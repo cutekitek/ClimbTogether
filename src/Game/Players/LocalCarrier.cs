@@ -1,3 +1,4 @@
+using ClimbTogether.Game.World;
 using ClimbTogether.Networking;
 using UnityEngine;
 
@@ -17,7 +18,10 @@ namespace ClimbTogether.Game.Players
         public static bool TryGet(ENT_Player p, out NetId id, out Transform carrier)
         {
             id = NetId.None;
+            if (Spectator.IsOutOfPlay(p)) { _last = null; carrier = null; return false; }
             carrier = Find(p);
+            if (carrier == null) carrier = HadalDiverSync.NearestSegmentInDomain(p.transform.position);
+            if (HadalDiverSync.TryGetSegment(carrier, out id, out var segment)) { carrier = segment; return true; }
             if (carrier != null && StaticIds.TryGet(carrier, out id)) return true;
             carrier = null;
             return false;
@@ -25,7 +29,6 @@ namespace ClimbTogether.Game.Players
 
         private static Transform Find(ENT_Player p)
         {
-            if (Spectator.IsOutOfPlay(p)) return _last = null;
             var attached = p.GetSoftParent();
             if (attached != null && attached.IsParented())
             {
@@ -51,6 +54,7 @@ namespace ClimbTogether.Game.Players
             {
                 if (hand == null || hand.holdTarget == null) continue;
                 if (hand.interactState != ENT_Player.InteractType.hanging && hand.interactState != ENT_Player.InteractType.hold) continue;
+                if (HadalDiverSync.TryGetSegment(hand.holdTarget, out _, out var segment)) return segment;
                 for (var t = hand.holdTarget; t != null && !LevelSpace.TryGetId(t, out _); t = t.parent)
                     if (t.CompareTag(PlatformTag)) return t;
             }

@@ -171,6 +171,19 @@ namespace ClimbTogether.Game.Players
             Spectator.Begin(p, _localDeathType, killInfo);
             Net.Send(new DiedMsg { Type = _localDeathType, Level = lvl, LocalPos = local }, Target.All, Delivery.Reliable);
             if (dropped > 0) Rejoin.ReportNow();
+            LeaveChamber(p);
+        }
+
+        private static void LeaveChamber(ENT_Player p)
+        {
+            var wl = WorldLoader.instance;
+            if (wl == null || wl.gameObject.activeInHierarchy) return;
+            Vector3 spot = p.transform.position;
+            var facing = p.transform.rotation;
+            try { CL_GameManager._onPlayerDeath?.Invoke(); }
+            catch (Exception e) { CtLog.Error("[Players] leaving the chamber on death", e); }
+            p.Teleport(spot, facing);
+            CtLog.Info($"[Players] died in a chamber: world {(wl.gameObject.activeInHierarchy ? "shown again" : "still hidden")}");
         }
 
         public static void OnRespawnAssign(RespawnAssignMsg m, MessageContext ctx)

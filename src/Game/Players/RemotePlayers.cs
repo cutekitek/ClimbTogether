@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ClimbTogether.Game.World;
 using ClimbTogether.Networking;
 using UnityEngine;
 
@@ -205,7 +206,8 @@ namespace ClimbTogether.Game.Players
                     entry.Position = world;
                 }
 
-                bool show = inGame && rp.Resolved && !dead && Interact.Areas.SameAsLocal(s.Level);
+                bool onUnseenDiver = carrier == null && HadalDiverSync.IsSegment(s.Carrier);
+                bool show = inGame && rp.Resolved && !dead && !onUnseenDiver && Interact.Areas.SameAsLocal(s.Level);
                 entry.InWorld = show && !Interact.Areas.IsAway(entry);
                 if (dead && inGame && rp.Avatar != null && rp.Avatar.Visible) Ragdolls.OnRemoteDying(rp);
                 if (rp.Avatar != null)
@@ -262,9 +264,10 @@ namespace ClimbTogether.Game.Players
         {
             carrier = null;
             bool placed = LevelSpace.TryToWorld(s.Level, s.Pos, out world);
-            if (s.Carrier.IsNone || !StaticIds.TryResolve(s.Carrier, out var found)) return placed;
+            bool onDiver = HadalDiverSync.TryResolveSegment(s.Carrier, out var found);
+            if (s.Carrier.IsNone || !onDiver && !StaticIds.TryResolve(s.Carrier, out found)) return placed;
             Vector3 carried = found.position + found.rotation * s.CarrierPos + s.Lead;
-            if (placed && (carried - world).sqrMagnitude > MaxCarrierDrift * MaxCarrierDrift) return true;
+            if (!onDiver && placed && (carried - world).sqrMagnitude > MaxCarrierDrift * MaxCarrierDrift) return true;
             carrier = found;
             world = carried;
             return true;

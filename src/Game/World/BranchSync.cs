@@ -176,7 +176,8 @@ namespace ClimbTogether.Game.World
 
         private static void HostGenerate(UT_BranchGenerator g, NetId id, bool local)
         {
-            if (!WorldShown())
+            bool hidden = !WorldShown();
+            if (hidden && (local || !HiddenWorld.CanStep(WorldLoader.instance)))
             {
                 int i = _hostDeferred.FindIndex(x => x.g == g);
                 if (i >= 0) { if (local) _hostDeferred[i] = (g, id, true); }
@@ -197,7 +198,7 @@ namespace ClimbTogether.Game.World
                 foreach (var peer in RunLifecycle.Followers) Net.Send(msg, Target.ToPeer(peer));
             }
             Created++;
-            CtLog.Info($"[World] generated branch {sel.id} from {g.name} ({(local ? "host player" : "for a client")})");
+            CtLog.Info($"[World] generated branch {sel.id} from {g.name} ({(local ? "host player" : "for a client")}{(hidden ? ", world hidden here" : "")})");
             if (local) StartSwitch(g, sel.id);
         }
 
@@ -212,7 +213,7 @@ namespace ClimbTogether.Game.World
             try
             {
                 if (owner != null) wl.currentBranch = owner;
-                wl.GenerateBranchFromLevel(g.currentLevel, g.startTransform, sel, sel);
+                HiddenWorld.Step(wl, () => wl.GenerateBranchFromLevel(g.currentLevel, g.startTransform, sel, sel));
             }
             catch (Exception e) { CtLog.Error($"[World] GenerateBranchFromLevel {sel.id}", e); return false; }
             finally { wl.currentBranch = saved; }
