@@ -11,7 +11,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
     public static class SpookyAction
     {
         public const float Range = 30f;
-        public const float HoldTime = 1.0f;
+        public const float HoldTime = 0.3f;
         public const float Cooldown = 30f;
         public const float GripCost = 5f;
         public const float ArrivalRadius = 2f;

@@ -82,7 +82,7 @@ Co-op perks have been added to the game. They can be turned off with the **Multi
 | Perk | Cost | What it does |
 |---|---|---|
 | **Leg Up** | 5 | Teammates hanging from you drain grip half as fast and jump 50% higher off your hand. Their weight no longer drags you down, and you drain 20% less grip while carrying them. |
-| **Strength in Numbers** | 10, stacks up to 3 | You and everyone within 20 m (full effect within 8 m) get +10% speed, climb speed, jump height and stamina regen for each living teammate near you, up to 3. Several owners of the perk add up, up to +45%. |
+| **Strength in Numbers** | 10, stacks up to 3 | You and everyone within 40 m (full effect within 16 m) get +10% speed, climb speed, jump height and stamina regen for each living teammate near you, up to 3. Several owners of the perk add up, up to +45%. |
 | **Survivor's Guilt** | 5 | When every teammate is dead: +50% speed and climb speed, +30% jump height, +50% stamina regen and 33% less grip drain. Respawning your team costs half. |
 | **Spooky Action** | 10 | Hold drop with a free hand while aiming at a teammate within 30 m to teleport to them. Crouch while doing it to pull them to you instead. 30 s cooldown. |
 
@@ -218,9 +218,9 @@ ClimbTogether - это мультиплеерный мод для White Knuckle.
 | Перк | Цена | Что делает |
 |---|---|---|
 | **Leg Up** | 5 | Тиммейты, висящие на вас, тратят хват вдвое медленнее и прыгают с вашей руки на 50% выше. Их вес больше не тянет вас вниз, а ваш хват, пока вы их держите, тратится на 20% медленнее. |
-| **Strength in Numbers** | 10, до 3 стаков | Вы и все в радиусе 20 м (полный эффект в радиусе 8 м) получаете +10% к скорости, скорости лазания, высоте прыжка и восстановлению стамины за каждого живого тиммейта рядом, до 3. Несколько владельцев перка складываются, до +45%. |
+| **Strength in Numbers** | 10, до 3 стаков | Вы и все в радиусе 40 м (полный эффект в радиусе 16 м) получаете +10% к скорости, скорости лазания, высоте прыжка и восстановлению стамины за каждого живого тиммейта рядом, до 3. Несколько владельцев перка складываются, до +45%. |
 | **Survivor's Guilt** | 5 | Когда все тиммейты мертвы: +50% к скорости и скорости лазания, +30% к высоте прыжка, +50% к восстановлению стамины и на 33% меньше расход хвата. Возрождение команды стоит вдвое дешевле. |
-| **Spooky Action** | 10 | Удерживайте кнопку выброса свободной рукой, целясь в тиммейта в пределах 30 м чтобы телепортироваться к нему. Если при этом присесть, вы притянете его к себе. Перезарядка 30 с. |
+| **Spooky Action** | 10 | Удерживайте кнопку выброса свободной рукой, целясь в тиммейта в пределах 60 м чтобы телепортироваться к нему. Если при этом присесть, вы притянете его к себе. Перезарядка 30 с. |
 
 **Entangled Pouch** - новый тринкет. Он даёт подсумок, общий для всех, у кого он есть: предмет, положенный одним игроком, может достать другой. Вмещает 5 предметов, +2 за каждого другого владельца, может хранить разные предметы, кроме больших(по типу арматур) и тараканов
 

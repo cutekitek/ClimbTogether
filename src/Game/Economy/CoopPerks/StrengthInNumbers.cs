@@ -10,8 +10,8 @@ namespace ClimbTogether.Game.Economy.CoopPerks
     {
         public const float PerMate = 0.10f;
         public const float Cap = 0.45f;
-        public const float FullRange = 8f;
-        public const float Range = 20f;
+        public const float FullRange = 16f;
+        public const float Range = 40f;
         public const int MatesCounted = 3;
         public const float Interval = 0.25f;
         public const float Ease = 0.5f;

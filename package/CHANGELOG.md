@@ -20,6 +20,10 @@ This mostly bug fix release. I've tried to fix all the bugs you reported on GitH
 - **Multiplayer perks**, **Multiply roaches** and **Drop items on death** (on by default) are there too.
 - The proximity voice chat switch is now only in the multiplayer menu.
 
+### Multiplayer perks
+- **Strength in Numbers** reaches twice as far: full effect within 16 m, fading out at 40 m (was 8 m and 20 m).
+- **Spooky Action** charges in 0.3 s (was 1 s)
+
 ### Synchronization
 - Creatures choose their targets better: Teeth now hunts any player, not only the host, and creatures stop chasing players who are dead.
 - Players who join late see an angered Mother as angry, and teammates perk stacks with the right count.

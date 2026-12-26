@@ -11,7 +11,8 @@ namespace ClimbTogether.Game.Players
         public float ReplicatedVisibility = 1f;
 
         private CapsuleCollider _col;
-        private Vector3 _pendingForce, _forceBeforeBlock;
+        private Vector3 _pendingForce, _forceBeforeBlock, _carriedForce;
+        private bool _attacked;
         private string _pendingForceSource = "";
         private Vector3 _pendingTongue;
         private int _maxVelSendsThisFrame;
@@ -111,12 +112,15 @@ namespace ClimbTogether.Game.Players
         {
             _maxVelSendsThisFrame = 0;
             if (_blockedFrame == Time.frameCount) _pendingForce = _forceBeforeBlock;
+            if (_attacked) _pendingForce = Vector3.LerpUnclamped(_carriedForce, _pendingForce, Pvp.Knockback);
+            _attacked = false;
+            _carriedForce = _pendingForce;
             if (Time.unscaledTime < _nextForceSend) return;
             if (_pendingForce != Vector3.zero || _pendingTongue != Vector3.zero) _nextForceSend = Time.unscaledTime + ForceSendInterval;
             if (_pendingForce != Vector3.zero)
             {
                 if (MayForward()) Forward(new ProxyForceMsg { Kind = ProxyForceKind.AddForce, Force = _pendingForce, Source = _pendingForceSource ?? "" });
-                _pendingForce = Vector3.zero;
+                _pendingForce = _carriedForce = Vector3.zero;
             }
             if (_pendingTongue != Vector3.zero)
             {
@@ -161,7 +165,7 @@ namespace ClimbTogether.Game.Players
                 Pvp.Blocked++;
                 return false;
             }
-            if (attack) _ownHitFrame = Time.frameCount;
+            if (attack) { _ownHitFrame = Time.frameCount; _attacked = true; }
             if (!MayForward(info)) { _OnDamage?.Invoke(info); return false; }
             var m = new ProxyHitMsg
             {

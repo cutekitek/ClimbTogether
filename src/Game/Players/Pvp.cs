@@ -12,6 +12,7 @@ namespace ClimbTogether.Game.Players
     {
         private const string HitboxTag = "Hitbox", DamageableTag = "Damageable", PlayerTag = "player", HitLayer = "Creature", HiddenLayer = "Ignore Raycast";
         private const float Inset = 0.03f;
+        internal const float Knockback = 0.02f;
 
         public static readonly RunSetting Setting = new RunSetting("ct_pvp", "PVP",
             "Players can hurt each other with weapons, tools and explosives.",

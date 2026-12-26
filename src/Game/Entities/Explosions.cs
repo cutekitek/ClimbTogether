@@ -116,6 +116,7 @@ namespace ClimbTogether.Game.Entities
                             if (harmless) break;
                             ge.Damage(info);
                             float f = effect.forceCurve != null ? effect.forceCurve.Evaluate(dist / effect.distance) : 1f;
+                            if (victim) f *= Pvp.Knockback;
                             ge.AddForce((ge.transform.position - origin).normalized * (effect.force * f) + Vector3.up * effect.upwardsForce * f);
                             var rb = col.GetComponent<Rigidbody>();
                             if (rb != null) rb.AddTorque(UnityEngine.Random.insideUnitSphere * effect.torqueMultiplier * (effect.force * f));

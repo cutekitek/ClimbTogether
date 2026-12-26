@@ -126,7 +126,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
                 "Teammates hanging from you drain grip half as fast and jump 50% higher off your hand. Their weight no longer drags you down, and you drain 20% less grip while carrying them.",
                 "Give a teammate a leg up. They'll get the next one."));
             Add(Make(template, CoopPerkIds.StrengthInNumbers, "Strength in Numbers", 10, 3, true,
-                "You and everyone within 20 m (full effect within 8 m) gain +10% speed, climb speed, jump height and stamina regen for each living teammate near you (up to 3). Other carriers add to it, up to +45%.",
+                "You and everyone within 40 m (full effect within 16 m) gain +10% speed, climb speed, jump height and stamina regen for each living teammate near you (up to 3). Other carriers add to it, up to +45%.",
                 "Alone, a roach. Together, an infestation."));
             Add(Make(template, CoopPerkIds.SurvivorsGuilt, "Survivor's Guilt", 5, 1, false,
                 "When every teammate is dead: +50% speed and climb speed, +30% jump height, +50% stamina regen and 33% less grip drain. Respawning your team costs half.",

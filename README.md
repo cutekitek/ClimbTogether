@@ -83,7 +83,7 @@ Co-op perks have been added to the game. They can be turned off with the **Multi
 | Perk | Cost | What it does |
 |---|---|---|
 | **Leg Up** | 5 | Teammates hanging from you drain grip half as fast and jump 50% higher off your hand. Their weight no longer drags you down, and you drain 20% less grip while carrying them. |
-| **Strength in Numbers** | 10, stacks up to 3 | You and everyone within 20 m (full effect within 8 m) get +10% speed, climb speed, jump height and stamina regen for each living teammate near you, up to 3. Several owners of the perk add up, up to +45%. |
+| **Strength in Numbers** | 10, stacks up to 3 | You and everyone within 40 m (full effect within 16 m) get +10% speed, climb speed, jump height and stamina regen for each living teammate near you, up to 3. Several owners of the perk add up, up to +45%. |
 | **Survivor's Guilt** | 5 | When every teammate is dead: +50% speed and climb speed, +30% jump height, +50% stamina regen and 33% less grip drain. Respawning your team costs half. |
 | **Spooky Action** | 10 | Hold drop with a free hand while aiming at a teammate within 30 m to teleport to them. Crouch while doing it to pull them to you instead. 30 s cooldown. |
 
