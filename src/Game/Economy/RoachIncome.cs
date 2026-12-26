@@ -1,5 +1,6 @@
 using System;
 using BepInEx.Configuration;
+using ClimbTogether.Game.World;
 using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -22,7 +23,11 @@ namespace ClimbTogether.Game.Economy
 
     internal static class RoachIncome
     {
-        private static ConfigEntry<bool> _scale;
+        public static readonly RunSetting Setting = new RunSetting("ct_multiply_roaches", "Multiply roaches",
+            "Roach income is multiplied by the number of players.",
+            ConfigKeys.Economy, "RoachIncomeScalesWithPlayers",
+            "Host: every roach income (deposits, Roach Banker, recycler, win bank-out...) is multiplied by the number of players in the session. False = vanilla amounts. It can also be switched in the run settings before a run starts.");
+
         private static ConfigEntry<float> _factor;
         private static float _clientMult = 1f;
         private static byte _clientPlayers = 1;
@@ -31,13 +36,12 @@ namespace ClimbTogether.Game.Economy
 
         public static void Bind()
         {
-            _scale = ConfigKeys.Bind(ConfigKeys.Economy, "RoachIncomeScalesWithPlayers", true,
-                "Host: every roach income (deposits, Roach Banker, recycler, win bank-out...) is multiplied by the number of players in the session. False = vanilla amounts.");
+            Setting.Bind();
             _factor = ConfigKeys.Bind(ConfigKeys.Economy, "RoachIncomeFactor", 1f,
                 "Host: extra factor on roach income, applied on top of the player scaling (0.1 - 10). 1 = none.");
         }
 
-        public static bool ScalingOn => _scale == null || _scale.Value;
+        public static bool ScalingOn => Setting.Enabled;
         public static float Factor => _factor != null ? _factor.Value : 1f;
 
         public static float Multiplier => !Net.Active ? 1f : Net.IsHost ? EconomyMath.Multiplier(Net.PlayerCount, ScalingOn, Factor) : _clientMult;

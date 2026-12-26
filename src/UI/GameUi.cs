@@ -521,6 +521,52 @@ namespace ClimbTogether.UI
             return s;
         }
 
+        public static ScrollRect ScrollView(Transform parent, float sensitivity, float barWidth, float barGap, out RectTransform viewport)
+        {
+            var scroll = parent.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = sensitivity;
+            scroll.inertia = false;
+            var go = new GameObject("CT_Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
+            go.transform.SetParent(parent, false);
+            viewport = (RectTransform)go.transform;
+            Stretch(viewport);
+            viewport.offsetMax = new Vector2(-(barWidth + barGap), 0f);
+            go.GetComponent<Image>().color = Color.clear;
+            scroll.viewport = viewport;
+            scroll.verticalScrollbar = Scrollbar(parent, barWidth);
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            return scroll;
+        }
+
+        private static Scrollbar Scrollbar(Transform parent, float width)
+        {
+            var go = new GameObject("CT_Scrollbar", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = Vector2.one;
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.sizeDelta = new Vector2(width, 0f);
+            rt.anchoredPosition = Vector2.zero;
+            go.GetComponent<Image>().color = new Color(0.12f, 0.12f, 0.12f, 1f);
+            var area = new GameObject("Sliding Area", typeof(RectTransform));
+            area.transform.SetParent(go.transform, false);
+            Stretch((RectTransform)area.transform);
+            var handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handle.transform.SetParent(area.transform, false);
+            Stretch((RectTransform)handle.transform);
+            var img = handle.GetComponent<Image>();
+            img.color = SmallClosed;
+            var sb = go.AddComponent<Scrollbar>();
+            sb.handleRect = (RectTransform)handle.transform;
+            sb.targetGraphic = img;
+            sb.direction = UnityEngine.UI.Scrollbar.Direction.BottomToTop;
+            return sb;
+        }
+
         public static void Set(TMP_Text t, string s)
         {
             if (t != null && t.text != s) t.text = s;

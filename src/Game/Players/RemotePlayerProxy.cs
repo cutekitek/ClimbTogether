@@ -11,11 +11,11 @@ namespace ClimbTogether.Game.Players
         public float ReplicatedVisibility = 1f;
 
         private CapsuleCollider _col;
-        private Vector3 _pendingForce;
+        private Vector3 _pendingForce, _forceBeforeBlock;
         private string _pendingForceSource = "";
         private Vector3 _pendingTongue;
         private int _maxVelSendsThisFrame;
-        private int _ownHitFrame = -1;
+        private int _ownHitFrame = -1, _blockedFrame = -1;
         private float _nextForceSend;
         private const float ForceSendInterval = 1f / 60f;
 
@@ -60,6 +60,7 @@ namespace ClimbTogether.Game.Players
             canSave = false;
             damageable = true;
             canCatchFire = false;
+            skewerable = false;
             maxHealth = 100f; health = 100f;
             sightVisibility = 1f;
             hitParticle = "";
@@ -109,6 +110,7 @@ namespace ClimbTogether.Game.Players
         private void LateUpdate()
         {
             _maxVelSendsThisFrame = 0;
+            if (_blockedFrame == Time.frameCount) _pendingForce = _forceBeforeBlock;
             if (Time.unscaledTime < _nextForceSend) return;
             if (_pendingForce != Vector3.zero || _pendingTongue != Vector3.zero) _nextForceSend = Time.unscaledTime + ForceSendInterval;
             if (_pendingForce != Vector3.zero)
@@ -151,6 +153,15 @@ namespace ClimbTogether.Game.Players
         public override bool Damage(Damageable.DamageInfo info)
         {
             if (info == null || dead || !damageable || !isActiveAndEnabled) return false;
+            bool attack = Pvp.IsAttack(info);
+            if (attack && !Pvp.On)
+            {
+                if (_blockedFrame != Time.frameCount) _forceBeforeBlock = _pendingForce;
+                _blockedFrame = Time.frameCount;
+                Pvp.Blocked++;
+                return false;
+            }
+            if (attack) _ownHitFrame = Time.frameCount;
             if (!MayForward(info)) { _OnDamage?.Invoke(info); return false; }
             var m = new ProxyHitMsg
             {
@@ -167,6 +178,7 @@ namespace ClimbTogether.Game.Players
                 Shock = info.hitEffects?.shock ?? 0f,
                 Wet = info.hitEffects?.wet ?? 0f,
                 Source = NetId.None,
+                PlayerAttack = attack,
             };
             if (m.HasPosition) m.Position = LevelSpace.ToLocal(CurrentLevel, info.position);
             if (info.sourceEntity != null)
@@ -175,6 +187,11 @@ namespace ClimbTogether.Game.Players
                 if (no != null && no.IsRegistered) m.Source = no.Id;
             }
             Forward(m);
+            if (attack)
+            {
+                Pvp.Sent++;
+                CtLog.Info($"[Players] pvp: hit player {OwnerPeer} for {info.amount:0.##} ({info.type})");
+            }
             _OnDamage?.Invoke(info);
             return false;
         }
@@ -227,7 +244,7 @@ namespace ClimbTogether.Game.Players
 
         public override void AddEffect(string effect, float amount)
         {
-            if (string.IsNullOrEmpty(effect) || amount <= 0f || !MayForward()) return;
+            if (string.IsNullOrEmpty(effect) || amount <= 0f || _blockedFrame == Time.frameCount || !MayForward()) return;
             Forward(new ProxyEffectMsg { Effect = effect, Amount = amount });
         }
 

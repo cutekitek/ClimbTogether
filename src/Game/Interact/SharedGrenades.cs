@@ -14,6 +14,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var module in item.executionModules)
             {
                 if (!(module is ItemExecutionModule_Grenade grenade) || !grenade.active || grenade.timer > DetonateWindow) continue;
+                if (!GrenadeThrowers.FirstBurst(ni.Id)) return false;
                 Replicator.Unregister(ni);
                 using (Net.Suppress())
                 {

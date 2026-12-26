@@ -13,6 +13,7 @@ namespace ClimbTogether.Game.Interact
         public override void Init()
         {
             Items.Init();
+            GrenadeThrowers.Init();
             Props.Init();
             Handholds.Init();
             Lightning.Init();

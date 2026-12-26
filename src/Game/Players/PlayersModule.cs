@@ -23,7 +23,9 @@ namespace ClimbTogether.Game.Players
             Net.On<HandActionMsg>(HandActionSync.OnAction);
             CharacterChoice.Bind();
             DeathDrops.Setting.Bind();
+            Pvp.Setting.Bind();
             GrappleHooks.Init();
+            Diagnostics.Register("Pvp", Pvp.Describe);
             Diagnostics.Register("Hook", GrappleHooks.Describe);
             Interact.Items.RemoteItemUse += (peer, hand, kind, prefab) =>
             {

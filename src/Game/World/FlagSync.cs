@@ -141,8 +141,9 @@ namespace ClimbTogether.Game.World
     [HarmonyPatch(typeof(CL_GameManager), nameof(CL_GameManager.SetGameFlag))]
     internal static class Patch_CL_GameManager_SetGameFlag
     {
-        private static bool Prefix(string name, bool state, string data, ref bool save, bool presession, ref CL_GameManager.SessionFlag __result)
+        private static bool Prefix(string name, bool state, string data, ref bool save, bool presession, ref CL_GameManager.SessionFlag __result, out bool __state)
         {
+            __state = save && state && !presession;
             if (!Net.Active || CL_GameManager.gMan == null) return true;
             if (Net.Suppressed) { save = false; return true; }
             if (Net.IsClient)
@@ -157,8 +158,9 @@ namespace ClimbTogether.Game.World
             return true;
         }
 
-        private static void Postfix(string name, bool state, string data, bool presession)
+        private static void Postfix(string name, bool state, string data, bool presession, bool __state)
         {
+            if (__state && Net.Active && !Net.Suppressed) SharedUnlocks.FlagSaved(name, data);
             if (Net.IsHost && !Net.Suppressed && !string.IsNullOrEmpty(name) && !FlagSync.IsLocalOnly(name)) FlagSync.HostBroadcast(name, state, data, presession);
         }
     }

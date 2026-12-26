@@ -19,9 +19,11 @@ namespace ClimbTogether.Game.World
             LevelSpace.Locate = LevelChain.Locate;
             LevelSpace.WorldOffset = () => Vector3.up * WorldAccess.WorldOffset(CL_GameManager.gMan);
 
+            SharedUnlocks.Setting.Bind();
             RunLifecycle.Init();
             FlagSync.Init();
             HostProgression.Init();
+            SharedUnlocks.Init();
             BranchSync.Init();
             WorldJump.Init();
             SessionPause.Init();
@@ -35,6 +37,8 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.Active) return;
             SessionPause.Tick();
+            ProgressionGuards.EnsureSnapshot();
+            SharedUnlocks.Tick();
             var wl = WorldLoader.instance;
             if (Net.IsHost)
             {
@@ -58,6 +62,7 @@ namespace ClimbTogether.Game.World
         public override void OnSceneLoaded(string sceneName)
         {
             SessionPause.OnSceneLoaded();
+            SharedUnlocks.SceneLoaded();
             BranchSync.Reset();
             WorldJump.Reset();
             SceneWorld.SceneLoaded(sceneName);
@@ -70,7 +75,7 @@ namespace ClimbTogether.Game.World
         {
             WorldPause.AdoptVanilla();
             HashStatus.Clear();
-            ProgressionGuards.SnapshotProfile();
+            ProgressionGuards.SessionStarted();
             if (Net.IsHost) RunLifecycle.HostSessionStarted();
         }
 
@@ -87,6 +92,7 @@ namespace ClimbTogether.Game.World
             BranchSync.Reset();
             WorldJump.Reset();
             HashStatus.Clear();
+            SharedUnlocks.SessionEnded();
             ProgressionGuards.RestoreProfile();
         }
 

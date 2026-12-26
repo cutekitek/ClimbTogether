@@ -196,6 +196,7 @@ namespace ClimbTogether.Game.Players
         public static void OnProxyHit(ProxyHitMsg m, MessageContext ctx)
         {
             if (!CanApply(ctx, out var p)) return;
+            if (m.PlayerAttack && !Pvp.On) { Pvp.Refused++; return; }
             if (!Finite.Ok(m.Amount) || m.Amount < 0f || m.Amount > 10000f) return;
             if (!Finite.Ok(m.Force) || !Finite.Ok(m.Direction) || (m.HasPosition && !Finite.Ok(m.Position))) return;
             var info = Damageable.DamageInfo.CreateDamageInfo(m.Amount, string.IsNullOrEmpty(m.Type) ? "" : m.Type);
@@ -212,6 +213,13 @@ namespace ClimbTogether.Game.Players
             {
                 var ge = src.GetComponent<GameEntity>();
                 if (ge != null) { info.sourceEntity = ge; if (!m.HasPosition) info.position = ge.transform.position; }
+            }
+            if (m.PlayerAttack)
+            {
+                var attacker = PlayerRegistry.Get(ctx.Sender)?.Entity;
+                if (attacker != null) info.sourceEntity = attacker;
+                Pvp.Taken++;
+                CtLog.Info($"[Players] pvp: hit by player {ctx.Sender} for {m.Amount:0.##} ({m.Type}), health {p.health:0.##}");
             }
             bool fatal;
             using (Net.Suppress()) fatal = p.Damage(info);

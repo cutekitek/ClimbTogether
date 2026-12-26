@@ -24,8 +24,9 @@ namespace ClimbTogether.UI
         {
             if (!ctx.IsLocal) return;
             string killer = null;
-            try { killer = Killcam.KillerName; } catch { }
-            Net.Send(new DeathNoticeMsg { Type = UiStyle.Sanitize(m.Type, 32), Killer = UiStyle.Sanitize(killer, 48) }, Target.All, Delivery.Reliable);
+            string type = m.Type;
+            try { killer = Killcam.KillerName; if (Killcam.KilledByPlayer) type = ""; } catch { }
+            Net.Send(new DeathNoticeMsg { Type = UiStyle.Sanitize(type, 32), Killer = UiStyle.Sanitize(killer, 48) }, Target.All, Delivery.Reliable);
         }
 
         private static void OnNotice(DeathNoticeMsg m, MessageContext ctx)

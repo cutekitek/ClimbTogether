@@ -87,6 +87,7 @@ namespace ClimbTogether.Game.Interact
         public static void Reset()
         {
             _taken.Clear(); _takenOwner.Clear(); _pending.Clear(); _adopt.Clear(); SuppressedBirths.Clear();
+            GrenadeThrowers.Clear();
         }
 
         internal static bool IsTakenOnHost(NetId id) => _taken.ContainsKey(id);
@@ -270,7 +271,7 @@ namespace ClimbTogether.Game.Interact
         internal static void AfterDropIntoWorld(Inventory inv, Item item)
         {
             if (!Net.Active || Net.Suppressed || item == null || inv != Inventory.instance) return;
-            if (LocalHandMoveDepth > 0) return;
+            if (LocalHandMoveDepth > 0 || GrenadeThrowers.InFlight(item)) return;
             var drop = DropObject(item);
             if (drop == null) return;
             var held = drop.GetComponent<NetItem>();
@@ -320,7 +321,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active || go == null) return false;
             if ((go.GetComponent<Item_Object>() == null || Game.Entities.HopperThief.IsLiveThief(go)) && go.GetComponent<AIGameEntity>() != null) return false;
-            if (ArtifactAltar.IsLocalOnly(go)) return true;
+            if (ArtifactAltar.IsLocalOnly(go) || GrenadeThrowers.InFlight(go.GetComponent<Item_Object>()?.itemData)) return true;
             var nb = EnsureBody(go);
             if (nb.IsRegistered) return true;
             var vel = nb.Rigid != null ? nb.Rigid.linearVelocity : Vector3.zero;

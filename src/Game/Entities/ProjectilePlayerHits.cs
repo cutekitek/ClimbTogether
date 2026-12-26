@@ -47,6 +47,23 @@ namespace ClimbTogether.Game.Entities
             return attaches || p is Projectile_ReturnRebar || p is Projectile_Boomerang || HitItem(p) != null || !p.destroyOnHit || p.softParentProjectileOnHit;
         }
 
+        private static bool HitsProxies(Projectile p)
+        {
+            var player = ENT_Player.playerObject;
+            return player != null && (p.hitMask.value & (1 << player.gameObject.layer)) != 0;
+        }
+
+        private static Projectile _impact;
+        private static Vector3 _impactVelocity;
+
+        internal static bool TakeImpact(Projectile p, out Vector3 velocity)
+        {
+            velocity = _impactVelocity;
+            bool mine = _impact == p && _lastFrame == Time.frameCount;
+            _impact = null;
+            return mine;
+        }
+
         internal static byte PeerOf(GameObject root)
         {
             var proxy = root.GetComponent<RemotePlayerProxy>();
@@ -87,6 +104,7 @@ namespace ClimbTogether.Game.Entities
             if (!sticking)
             {
                 if (!IsGrabBody(hit.collider)) return true;
+                if (Pvp.Hits(p) && !HitsProxies(p)) { result = false; return false; }
                 IgnoreObjects(p)?.Add(hit.collider.gameObject);
                 GrabBodyPassThroughs++;
                 result = true;
@@ -105,6 +123,7 @@ namespace ClimbTogether.Game.Entities
             if (!returning)
             {
                 var v = GameFields.ProjectileVelocity(p);
+                _impact = p; _impactVelocity = v;
                 Vector3 n = hit.normal.sqrMagnitude > 0.5f ? hit.normal : -v.normalized;
                 if (Vector3.Dot(v, n) < 0f) v = Vector3.Reflect(v, n);
                 GameFields.ProjectileVelocity(p) = v * BounceKeep;
@@ -187,9 +206,9 @@ namespace ClimbTogether.Game.Entities
     internal static class ProjectileGrabBodyHitPatch
     {
         [HarmonyPriority(Priority.First)]
-        private static bool Prefix(ref RaycastHit __0, ref bool __3)
+        private static bool Prefix(Projectile __instance, ref RaycastHit __0, ref bool __3)
         {
-            if (!Net.Active || !Interact.Items.FixesOn || !ProjectilePlayerHits.IsGrabBody(__0.collider)) return true;
+            if (!Net.Active || !Interact.Items.FixesOn || !ProjectilePlayerHits.IsGrabBody(__0.collider) || Pvp.Hits(__instance)) return true;
             __3 = false;
             ProjectilePlayerHits.GrabBodyHitsSkipped++;
             return false;

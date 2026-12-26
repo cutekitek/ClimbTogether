@@ -69,6 +69,7 @@ namespace ClimbTogether.Game.World
             UpgradesApplied++;
             CtLog.Info($"[World] host facility upgrades updated ({m.Upgrades?.Count ?? 0} owned); rechecking breakroom modules");
             Recheck();
+            SharedUnlocks.RefreshCards();
         }
 
         internal static void Recheck()
@@ -113,17 +114,21 @@ namespace ClimbTogether.Game.World
     [HarmonyPatch(typeof(FacilityUpgrade), nameof(FacilityUpgrade.Purchase), new[] { typeof(StatManager.SaveData.Facility) })]
     internal static class Patch_FacilityUpgrade_Purchase_Host
     {
-        private static bool Prefix(FacilityUpgrade __instance, StatManager.SaveData.Facility facility)
+        private static bool Prefix(FacilityUpgrade __instance, StatManager.SaveData.Facility facility, out int __state)
         {
+            __state = CL_GameManager.globalRoaches;
             if (HostProgression.Client == null) return true;
+            if (SharedUnlocks.AskToBuy(__instance, facility?.id)) return false;
             HostProgression.PurchasesBlocked++;
             HostProgression.Note($"facility upgrade {__instance?.id} ({facility?.id}) not bought here: the host's upgrades shape the shared breakroom");
             return false;
         }
 
-        private static void Postfix(FacilityUpgrade __instance, StatManager.SaveData.Facility facility)
+        private static void Postfix(FacilityUpgrade __instance, StatManager.SaveData.Facility facility, int __state)
         {
-            if (Net.IsHost) HostProgression.HostPurchased(__instance, facility?.id);
+            if (!Net.IsHost) return;
+            HostProgression.HostPurchased(__instance, facility?.id);
+            SharedUnlocks.HostBought(__instance, facility?.id, __state - CL_GameManager.globalRoaches);
         }
     }
 

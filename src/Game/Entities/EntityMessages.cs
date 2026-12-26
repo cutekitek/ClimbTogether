@@ -79,7 +79,7 @@ namespace ClimbTogether.Game.Entities
     [NetMessage(MsgIds.EntitiesBase + 5, RateLimit = 120)]
     public struct ProjectileMsg : INetMessage
     {
-        public const byte KindInit = 0, KindVelMult = 1, KindTarget = 2;
+        public const byte KindInit = 0, KindVelMult = 1, KindTarget = 2, KindImpact = 3;
         public byte Kind;
         public uint Seq;
         public string Prefab;
@@ -102,6 +102,7 @@ namespace ClimbTogether.Game.Entities
                 w.WriteVector3(LocalVelocity); w.WriteHalf(VelMult); w.WriteNetId(Source); w.WriteByte(SourcePeer); w.WriteByte(TargetPeer);
             }
             else if (Kind == KindVelMult) { w.WriteHalf(VelMult); w.WriteVarUInt(Level); w.WritePos(LocalPos); }
+            else if (Kind == KindImpact) { w.WriteVarUInt(Level); w.WritePos(LocalPos); w.WriteRotation(LocalRot); }
             else { w.WriteNetId(TargetEntity); w.WriteByte(TargetPeer); }
         }
 
@@ -114,6 +115,7 @@ namespace ClimbTogether.Game.Entities
                 LocalVelocity = r.ReadVector3(); VelMult = r.ReadHalf(); Source = r.ReadNetId(); SourcePeer = r.ReadByte(); TargetPeer = r.ReadByte();
             }
             else if (Kind == KindVelMult) { VelMult = r.ReadHalf(); Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); }
+            else if (Kind == KindImpact) { Level = (ushort)r.ReadVarUInt(); LocalPos = r.ReadPos(); LocalRot = r.ReadRotation(); }
             else { TargetEntity = r.ReadNetId(); TargetPeer = r.ReadByte(); }
         }
     }

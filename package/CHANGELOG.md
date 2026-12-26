@@ -11,6 +11,13 @@
 - Teammates who get close to your camera fade out instead of just disappearing.
 - Hammer skins are visible to other players.
 
+### Run Config
+- The start run screen has a new **Run Config** tab with the multiplayer settings of the run. The host sets them and everyone sees them.
+- **PVP** (off by default). Players can hurt each other with hammers, rebar, guns, the flare gun, pitons, explosives and every other weapon.
+- **Unlocks & achievements** (off by default). Players earn achievements, and what one player buys in a hideout or discovers is saved for everyone. Leaderboards stay off.
+- **Multiplayer perks**, **Multiply roaches** and **Drop items on death** (on by default) are there too.
+- The proximity voice chat switch is now only in the multiplayer menu.
+
 ### Synchronization
 - Creatures choose their targets better: Teeth now hunts any player, not only the host, and creatures stop chasing players who are dead.
 - Players who join late see an angered Mother as angry, and teammates perk stacks with the right count.
@@ -33,6 +40,7 @@
 - Items put into a slot that another player has already used are returned to the bag.
 - Harvesting a creature with the cleaver now removes the carcass for everyone, and all players can see and pick up the meat.
 - Grenades that stick to a player stay on that player for everyone, and everyone sees the explosion.
+- Grenades that go off in the hand or in the air now explode for everyone, once and in the right place.
 - Rebar and other projectiles that bounce off a player now fly the same way for everyone.
 - Pitons and other items that drop when a handhold breaks are now shared between players.
 - Players who grab the Hadal Diver away from its tail now board it properly, and riding past the domain entrance no longer leaves them outside.
@@ -62,6 +70,13 @@ New perks that only appear in multiplayer runs with at least two players:
 - New character: **Miku**, with twin tails that swing with physics.
 - Players' characters fall as ragdolls when they die.
 - The game pauses for everyone when a player disconnects and waits for them to reconnect. The host can press P to continue; the absent player then rejoins dead and spectates.
+
+### Run Config
+- The start run screen has a new **Run Config** tab with the multiplayer settings of the run. The host sets them and everyone sees them.
+- **PVP** (off by default). Players can hurt each other with hammers, rebar, guns, the flare gun, pitons, explosives and every other weapon.
+- **Unlocks & achievements** (off by default). Players earn achievements, and what one player buys in a hideout or discovers is saved for everyone. Leaderboards stay off.
+- **Multiplayer perks**, **Multiply roaches** and **Drop items on death** (on by default) are there too.
+- The proximity voice chat switch is now only in the multiplayer menu.
 
 ### Synchronization
 - During a run every player uses the host's facility upgrades, item unlocks and experience, so everyone gets the same items, perks and breakroom modules.

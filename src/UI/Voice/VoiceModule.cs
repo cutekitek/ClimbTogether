@@ -23,7 +23,6 @@ namespace ClimbTogether.UI.Voice
             VoiceMixProbe.Update();
 #endif
             VoiceChat.Update();
-            VoiceLobbyRow.Update();
         }
 
         private static bool _hudFailed;
@@ -37,7 +36,7 @@ namespace ClimbTogether.UI.Voice
 
         public override void OnSceneLoaded(string sceneName) => VoiceSettingsPage.RequestScan(3);
         public override void OnSessionStarted() => VoiceChat.SessionStarted();
-        public override void OnSessionEnded(string reason) { VoiceChat.SessionEnded(); VoiceLobbyRow.Remove(); VoiceUi.ForceShow = false; }
+        public override void OnSessionEnded(string reason) { VoiceChat.SessionEnded(); VoiceUi.ForceShow = false; }
         public override void OnPeerJoined(NetPeerInfo peer) => VoiceChat.PeerJoined(peer);
         public override void OnPeerLeft(NetPeerInfo peer) => VoiceChat.PeerLeft(peer);
     }

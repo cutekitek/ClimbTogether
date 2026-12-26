@@ -85,6 +85,26 @@ namespace ClimbTogether.Game.Entities
             if (origin != null) SendInit(p, origin.Seq, NetId.None, Net.LocalPeer, hitPeer);
         }
 
+        private static readonly System.Reflection.MethodInfo CreateHitEffect = AccessTools.Method(typeof(Projectile), "CreateHitEffect");
+
+        internal static void OnPlayerImpact(Projectile p, RaycastHit hit)
+        {
+            if (Net.Suppressed || p == null) return;
+            var origin = p.GetComponent<ProjectileOrigin>();
+            if (origin == null) return;
+            ushort lvl = LevelSpace.ToLocal(hit.point, out var local);
+            Net.Send(new ProjectileMsg { Kind = ProjectileMsg.KindImpact, Seq = origin.Seq, Level = lvl, LocalPos = local, LocalRot = LevelSpace.RotToLocal(lvl, Quaternion.LookRotation(hit.normal)) },
+                Target.Others, Delivery.Reliable);
+        }
+
+        private static void ReplicaImpact(Projectile p, ProjectileMsg m)
+        {
+            if (p.HasHitSurface() || !LevelSpace.TryToWorld(m.Level, m.LocalPos, out var at)) return;
+            p.transform.position = at;
+            var hit = new RaycastHit { point = at, normal = LevelSpace.RotToWorld(m.Level, m.LocalRot) * Vector3.forward };
+            CreateHitEffect.Invoke(p, new object[] { hit, new Projectile.HitEffect { hitEffect = p.hitEffect, hitType = Projectile.HitType.none } });
+        }
+
         internal static void OnVelMult(Projectile p)
         {
             if (!Net.Active || Net.Suppressed || p == null) return;
@@ -129,6 +149,7 @@ namespace ClimbTogether.Game.Entities
                         if (LevelSpace.TryToWorld(m.Level, m.LocalPos, out var wp)) rp.transform.position = wp;
                         rp.SetVelocityMultiplier(m.VelMult);
                     }
+                    else if (m.Kind == ProjectileMsg.KindImpact) ReplicaImpact(rp, m);
                     else
                     {
                         Transform tgt = null;
@@ -279,10 +300,12 @@ namespace ClimbTogether.Game.Entities
         private static readonly AccessTools.FieldRef<Projectile, List<Transform>> HasHitList =
             AccessTools.FieldRefAccess<Projectile, List<Transform>>("hasHit");
 
+        internal struct HitState { public bool Touched, Knock, Impact; public float Stamina; public Vector3 Velocity; }
+
         [HarmonyPatch(typeof(Projectile), "HitInteractions")]
         [HarmonyPrefix]
         private static bool HitPrefix(Projectile __instance, ref RaycastHit __0, ref ObjectTagger __1, ref bool __2, ref bool __3,
-            out (bool knock, float stamina, bool touched) __state)
+            out HitState __state)
         {
             __state = default;
             if (!Net.Active) return true;
@@ -300,17 +323,19 @@ namespace ClimbTogether.Game.Entities
             if (ge == null || ge is ENT_Player || ge.GetComponent<ENT_Player>() != null) return true;
             var tagger = ge.GetTagger();
             if (tagger == null || !tagger.HasTag("Player")) return true;
-            __state = (__instance.knockHold, __instance.staminaDamage, true);
+            __state = new HitState { Touched = true, Knock = __instance.knockHold, Stamina = __instance.staminaDamage, Velocity = GameFields.ProjectileVelocity(__instance) };
+            if (ProjectilePlayerHits.TakeImpact(__instance, out var impact)) { __state.Impact = true; GameFields.ProjectileVelocity(__instance) = impact; }
             var proxy = GripForward.Proxy(ge);
-            if (proxy != null && (tagger.HasTag("Entity") || tagger.HasTag("Prop")) && (__instance.knockHold || __instance.staminaDamage > 0f))
+            var lp = ENT_Player.GetPlayer();
+            bool own = lp != null && GameFields.ProjectileSource(__instance) == (GameEntity)lp;
+            if (proxy != null && (!own || Players.Pvp.On) && (tagger.HasTag("Entity") || tagger.HasTag("Prop")) && (__instance.knockHold || __instance.staminaDamage > 0f))
             {
                 var hits = HasHitList(__instance);
                 if (hits == null || !hits.Contains(ge.transform))
                 {
                     var m = new GripHitMsg { Cooldown = 0.1f, Threshold = -1f, Stamina = __instance.staminaDamage > 0f ? __instance.staminaDamage : 0f };
                     if (__instance.knockHold) m.Flags = GripHitMsg.FlagDrop | GripHitMsg.FlagCanResist;
-                    var lp = ENT_Player.GetPlayer();
-                    GripForward.Send(proxy, m, lp != null && GameFields.ProjectileSource(__instance) == (GameEntity)lp);
+                    GripForward.Send(proxy, m, own);
                 }
             }
             __instance.knockHold = false;
@@ -333,11 +358,12 @@ namespace ClimbTogether.Game.Entities
 
         [HarmonyPatch(typeof(Projectile), "HitInteractions")]
         [HarmonyFinalizer]
-        private static void HitFinalizer(Projectile __instance, (bool knock, float stamina, bool touched) __state)
+        private static void HitFinalizer(Projectile __instance, HitState __state)
         {
-            if (!__state.touched || __instance == null) return;
-            __instance.knockHold = __state.knock;
-            __instance.staminaDamage = __state.stamina;
+            if (!__state.Touched || __instance == null) return;
+            __instance.knockHold = __state.Knock;
+            __instance.staminaDamage = __state.Stamina;
+            if (__state.Impact) GameFields.ProjectileVelocity(__instance) = __state.Velocity;
         }
     }
     [HarmonyPatch]

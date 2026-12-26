@@ -162,7 +162,7 @@ namespace ClimbTogether.Game.Players
                 foreach (var b in Bodies.Values) if (b != null) b.LastPos.y += shift;
             }
             if (_layerFor != p) { _layerFor = p; _layer = PickLayer(p); foreach (var b in Bodies.Values) if (b != null) Configure(b, p); }
-            bool on = Enabled;
+            bool on = Enabled || Pvp.On;
             float dt = Time.deltaTime;
             foreach (var rp in RemotePlayers.All.Values)
             {
@@ -202,6 +202,7 @@ namespace ClimbTogether.Game.Players
                 body.LastPos = pos; body.HasLast = true;
                 body.transform.SetPositionAndRotation(pos, Quaternion.identity);
                 FitCapsule(body, proxy);
+                Pvp.SetHittable(body, proxy);
                 if (!body.gameObject.activeSelf) { body.gameObject.SetActive(true); Configure(body, p); }
             }
         }

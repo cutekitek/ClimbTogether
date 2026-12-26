@@ -26,6 +26,7 @@ namespace ClimbTogether.Game.Players
         }
         private static bool _active;
         public static string KillerName { get; private set; }
+        public static bool KilledByPlayer { get; private set; }
         public static string DeathMessage { get; private set; }
         private static float _start;
         private static Vector3 _corpse;
@@ -91,7 +92,7 @@ namespace ClimbTogether.Game.Players
             if (_ragdoll != null) _ragdoll.Life = 0f;
             _ragdoll = null;
             _killerT = null; _killerEntity = null; _killerIsMass = false; _hasKillerPoint = false;
-            KillerName = null; DeathMessage = null;
+            KillerName = null; DeathMessage = null; KilledByPlayer = false;
         }
 
         private static void ResolveKiller(Damageable.DamageInfo info, string type)
@@ -100,9 +101,10 @@ namespace ClimbTogether.Game.Players
             GameEntity ent = info?.sourceEntity;
             GameObject obj = info?.sourceObject;
             if (ent == ENT_Player.playerObject) ent = null;
+            KilledByPlayer = ent is RemotePlayerProxy;
             bool recent = Time.unscaledTime - _lastTime <= LastHitWindow;
             if (ent == null && obj == null && recent) { ent = _lastEntity; obj = _lastObject; }
-            if (ent != null) { _killerEntity = ent; _killerT = ent.transform; KillerName = Pretty(ent.gameObject.name); return; }
+            if (ent != null) { _killerEntity = ent; _killerT = ent.transform; KillerName = NameOf(ent); return; }
             if (obj != null) { _killerT = obj.transform; KillerName = Pretty(obj.name); return; }
 
             try
@@ -119,6 +121,8 @@ namespace ClimbTogether.Game.Players
             if (info != null && info.position != Vector3.zero) { _hasKillerPoint = true; _killerPoint = info.position; }
             else if (recent) { _hasKillerPoint = true; _killerPoint = _lastPos; }
         }
+
+        private static string NameOf(GameEntity e) => e is RemotePlayerProxy proxy ? Net.GetPeer(proxy.OwnerPeer)?.Name ?? "Player " + proxy.OwnerPeer : Pretty(e.gameObject.name);
 
         private static string Pretty(string n)
         {

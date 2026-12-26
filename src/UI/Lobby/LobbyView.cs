@@ -13,8 +13,8 @@ namespace ClimbTogether.UI.Lobby
         private const string TagName = "ClimbTogether.HostTag";
         private static readonly List<GameObject> _tags = new List<GameObject>();
         private static TextMeshProUGUI _label;
-        private static TMP_Text _playText, _settingsTitle;
-        private static string _playOrig, _settingsOrig;
+        private static TMP_Text _playText;
+        private static string _playOrig;
         private static readonly List<CanvasGroup> _lockers = new List<CanvasGroup>();
         private static float _next;
         private const int NamesPerLine = 3;
@@ -55,13 +55,6 @@ namespace ClimbTogether.UI.Lobby
 
             if (Net.IsClient)
             {
-                var title = SettingsTitle(panel);
-                if (title != _settingsTitle) { RestoreTitle(); _settingsTitle = title; _settingsOrig = title != null ? title.text : null; }
-                if (_settingsTitle != null)
-                {
-                    string want = _settingsOrig + " <size=70%><color=#FF9E00>(SET BY THE HOST)</color></size>";
-                    if (_settingsTitle.text != want) _settingsTitle.text = want;
-                }
                 foreach (var c in panel.GetComponentsInChildren<UI_Competitive_Settings>(true))
                 {
                     var g = c.GetComponent<CanvasGroup>();
@@ -210,21 +203,6 @@ namespace ClimbTogether.UI.Lobby
             return play.GetComponentInChildren<TMP_Text>(true);
         }
 
-        private static TMP_Text SettingsTitle(UI_GamemodeScreen_Panel panel)
-        {
-            var tab = panel.settingRoot != null ? panel.settingRoot.parent : null;
-            if (tab == null) return null;
-            foreach (var t in tab.GetComponentsInChildren<TMP_Text>(true))
-                if (t.name == "Tab Title") return t;
-            return null;
-        }
-
-        private static void RestoreTitle()
-        {
-            if (_settingsTitle != null && _settingsOrig != null) _settingsTitle.text = _settingsOrig;
-            _settingsTitle = null; _settingsOrig = null;
-        }
-
         internal static void Restore()
         {
             if (_label != null && _label.gameObject.activeSelf) _label.gameObject.SetActive(false);
@@ -232,7 +210,6 @@ namespace ClimbTogether.UI.Lobby
             _tags.Clear();
             if (_playText != null && _playOrig != null) _playText.text = _playOrig;
             _playText = null; _playOrig = null;
-            RestoreTitle();
             foreach (var g in _lockers) if (g != null) g.interactable = true;
             _lockers.Clear();
         }

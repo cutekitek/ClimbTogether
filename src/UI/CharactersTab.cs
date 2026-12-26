@@ -38,20 +38,7 @@ namespace ClimbTogether.UI
             var le = scrollGo.AddComponent<LayoutElement>();
             le.flexibleHeight = 1f;
             le.flexibleWidth = 1f;
-            _scroll = scrollGo.AddComponent<ScrollRect>();
-            _scroll.horizontal = false;
-            _scroll.vertical = true;
-            _scroll.movementType = ScrollRect.MovementType.Clamped;
-            _scroll.scrollSensitivity = 40f;
-            _scroll.inertia = false;
-
-            var viewport = new GameObject("CT_Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
-            viewport.transform.SetParent(scrollGo.transform, false);
-            var vrt = (RectTransform)viewport.transform;
-            GameUi.Stretch(vrt);
-            vrt.offsetMax = new Vector2(-18f, 0f);
-            viewport.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
-            _scroll.viewport = vrt;
+            _scroll = GameUi.ScrollView(scrollGo.transform, 40f, 10f, 8f, out var vrt);
 
             var grid = new GameObject("CT_Grid", typeof(RectTransform));
             grid.transform.SetParent(vrt, false);
@@ -68,34 +55,6 @@ namespace ClimbTogether.UI
             var fit = grid.AddComponent<ContentSizeFitter>();
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             _scroll.content = _grid;
-            _scroll.verticalScrollbar = Scrollbar(scrollGo.transform);
-            _scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-        }
-
-        private static Scrollbar Scrollbar(Transform parent)
-        {
-            var go = new GameObject("CT_Scrollbar", typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(1f, 0f);
-            rt.anchorMax = Vector2.one;
-            rt.pivot = new Vector2(1f, 0.5f);
-            rt.sizeDelta = new Vector2(10f, 0f);
-            rt.anchoredPosition = Vector2.zero;
-            go.GetComponent<Image>().color = new Color(0.12f, 0.12f, 0.12f, 1f);
-            var area = new GameObject("Sliding Area", typeof(RectTransform));
-            area.transform.SetParent(go.transform, false);
-            GameUi.Stretch((RectTransform)area.transform);
-            var handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
-            handle.transform.SetParent(area.transform, false);
-            GameUi.Stretch((RectTransform)handle.transform);
-            var img = handle.GetComponent<Image>();
-            img.color = GameUi.SmallClosed;
-            var sb = go.AddComponent<Scrollbar>();
-            sb.handleRect = (RectTransform)handle.transform;
-            sb.targetGraphic = img;
-            sb.direction = UnityEngine.UI.Scrollbar.Direction.BottomToTop;
-            return sb;
         }
 
         private static IEnumerable<string> Choices() => new[] { "" }.Concat(CharacterLibrary.Ids.Where(i => !string.Equals(i, CharacterLibrary.DefaultId, System.StringComparison.OrdinalIgnoreCase)).OrderBy(i => i, System.StringComparer.OrdinalIgnoreCase));

@@ -17,7 +17,7 @@ At first we played with other mods, but we were not happy with their synchroniza
 - **Full world synchronization.** Levels, creatures, items, doors, devices, events, the economy and the death mass are the same for every player. Details are in [What is synchronized](#what-is-synchronized).
 - **Steam and local network.** Play through the Steam network or over a local network by IP.
 - **Shared lobby.** The host picks the mode and the world modifiers, each player picks their own trinkets and bindings. Bindings that affect the world globally can only be turned on by the host.
-- **Co-op perks.** Five perks and a trinket that only exist in multiplayer and are made for playing as a team. See [Co-op perks](#co-op-perks). They can be turned off before the run starts
+- **Co-op perks.** Five perks and a trinket that only exist in multiplayer and are made for playing as a team. See [Co-op perks](#co-op-perks). They can be turned off in the **Run Config** tab before the run starts
 - **Animated player characters.** Teammates are shown as 3D characters with properly worked out animations. Three characters come with the mod, and you can make your own. See [Character models](#character-models).
 - **Grabbing players.** You can grab a teammate's free hand and hang from them, with weight and stamina worked out.
 - **Death, spectating and respawn.** A killcam, then a camera that follows living teammates, and a RESPAWN button on every computer.
@@ -60,13 +60,24 @@ To update the mod, replace the files with the ones from the new archive. All pla
 - **Progression.** During a run everyone uses the host's breakroom upgrades, unlocked items and experience, so all players have the same items, perks and breakroom modules
 - **Events.** Game events are started by the host and play out the same for everyone. This includes the weather on levels and the loudspeaker
 - **Pause.** Pause stops the game for everyone
-- **Death and respawn.** A dead player's character falls as a ragdoll and drops the ordinary items they were carrying (rebar, food, pitons and so on), so teammates can pick them up. Artifacts, trinkets, the hammer and items in the Entangled Pouch stay with the player. The host can turn this off with the **Drop items on death** setting before the run starts. A dead player watches the killcam, then spectates living teammates. Every computer has a RESPAWN button that revives all dead players next to the one who pressed it (for roaches from the shared pool). The run ends only when everyone is dead
+- **Death and respawn.** A dead player's character falls as a ragdoll and drops the ordinary items they were carrying (rebar, food, pitons and so on), so teammates can pick them up. Artifacts, trinkets, the hammer and items in the Entangled Pouch stay with the player. The host can turn this off with the **Drop items on death** setting in the **Run Config** tab. A dead player watches the killcam, then spectates living teammates. Every computer has a RESPAWN button that revives all dead players next to the one who pressed it (for roaches from the shared pool). The run ends only when everyone is dead
 - **Reconnecting.** When a player disconnects, the game pauses for everyone until they reconnect, and they return to their place with the same health, items and perks. The host can press P to continue without them; they then rejoin dead and spectate until the normal respawn rules bring them back. New players appear next to a teammate
 - **Player characters.** Other players are shown as animated 3D characters. Each one has its own animations for walking, jumping, grabbing on and so on
 - **Grabbing players.** You can grab a teammate who holds out a free hand and hang from them. The physics of the interaction is properly worked out: a chain of players weighs more than one, so the stamina of a player holding another drains faster
 
+## Run Config
+The start run screen has a **Run Config** tab with the multiplayer settings of the run. The host changes them, everyone else sees them
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Multiplayer perks** | on | Adds the [co-op perks](#co-op-perks) and the Entangled Pouch |
+| **PVP** | off | Players can hurt each other with every item that hurts creatures: hammers, rebar, guns, the flare gun, pitons, explosives and so on |
+| **Unlocks & achievements** | off | Players earn achievements. Breakroom upgrades, unlocks and new places that one player buys or discovers are saved for everyone. Leaderboards are always off |
+| **Multiply roaches** | on | Roach income is multiplied by the number of players |
+| **Drop items on death** | on | Dead players drop their ordinary items |
+
 ## Co-op perks
-Co-op perks have been added to the game. They can be turned off before the run starts
+Co-op perks have been added to the game. They can be turned off with the **Multiplayer perks** setting in the **Run Config** tab before the run starts
 
 | Perk | Cost | What it does |
 |---|---|---|
@@ -185,13 +196,24 @@ ClimbTogether - это мультиплеерный мод для White Knuckle.
 - **Прогрессия.** Во время забега все используют улучшения комнат отдыха, открытые предметы и опыт хоста, поэтому у всех игроков одни и те же предметы, перки и модули комнат отдыха
 - **События.** Игровые события запускаются хостом и проходят одинаково у всех. Это касается погодных условий на уровнях и громкоговорителя
 - **Пауза.** Пауза останавливает игру у всех
-- **Смерть и возрождение.** Персонаж погибшего игрока падает рэгдоллом и роняет обычные предметы из инвентаря (арматуру, еду, крюки и т.д.), их могут подобрать тиммейты. Артефакты, тринкеты, молоток и предметы в Entangled Pouch остаются у игрока. Хост может отключить это настройкой **Drop items on death** перед началом забега. Мёртвый игрок смотрит killcam, затем наблюдает за живыми тиммейтами. На любом компьютере есть кнопка RESPAWN, которая возрождает всех мёртвых рядом с нажавшим (за тараканов из общего пула). Забег заканчивается, только когда мертвы все
+- **Смерть и возрождение.** Персонаж погибшего игрока падает рэгдоллом и роняет обычные предметы из инвентаря (арматуру, еду, крюки и т.д.), их могут подобрать тиммейты. Артефакты, тринкеты, молоток и предметы в Entangled Pouch остаются у игрока. Хост может отключить это настройкой **Drop items on death** на вкладке **Run Config**. Мёртвый игрок смотрит killcam, затем наблюдает за живыми тиммейтами. На любом компьютере есть кнопка RESPAWN, которая возрождает всех мёртвых рядом с нажавшим (за тараканов из общего пула). Забег заканчивается, только когда мертвы все
 - **Переподключение.** Когда игрок отключается, игра ставится на паузу для всех, пока он не переподключится, и он возвращается на своё место с тем же здоровьем, предметами и перками. Хост может нажать P, чтобы продолжить без него; тогда при повторном входе он считается погибшим и наблюдает за игрой, пока его не возродят по обычным правилам. Новые игроки появляются рядом с тиммейтом
 - **Персонажи игроков.** Другие игроки показываются анимированными 3D-персонажами. Для каждого есть свои анимации ходьбы, прыжка, зацепа и тд
 - **Захват игроков.** Можно схватиться за тиммейта, который протянул свободную руку, и висеть на нём. Корректно проработана физика взаимодействия: цепочка игроков весит больше одного, поэтому стамина у игрока который держит другого стамина тратится быстрее
 
+## Run Config
+На экране начала забега есть вкладка **Run Config** с мультиплеерными настройками забега. Меняет их хост, остальные их видят
+
+| Настройка | По умолчанию | Что делает |
+|---|---|---|
+| **Multiplayer perks** | вкл. | Добавляет [кооперативные перки](#кооперативные-перки) и Entangled Pouch |
+| **PVP** | выкл. | Игроки могут ранить друг друга всеми предметами, которые ранят существ: молотками, арматурой, оружием, ракетницей, крюками, взрывчаткой и т.д. |
+| **Unlocks & achievements** | выкл. | Игроки получают достижения. Улучшения комнат отдыха, открытия и новые места, которые купил или нашёл один игрок, сохраняются у всех. Таблицы лидеров всегда отключены |
+| **Multiply roaches** | вкл. | Доход тараканов умножается на число игроков |
+| **Drop items on death** | вкл. | Погибшие игроки роняют обычные предметы |
+
 ## Кооперативные перки
-В игру добавлены кооперативные перки. Их можно отключить перед началом забега
+В игру добавлены кооперативные перки. Их можно отключить настройкой **Multiplayer perks** на вкладке **Run Config** перед началом забега
 
 | Перк | Цена | Что делает |
 |---|---|---|

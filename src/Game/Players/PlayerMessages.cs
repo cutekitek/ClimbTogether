@@ -138,6 +138,7 @@ namespace ClimbTogether.Game.Players
         public bool IsLight;
         public float Fire, Shock, Wet;
         public NetId Source;
+        public bool PlayerAttack;
 
         public void Write(BitWriter w)
         {
@@ -155,6 +156,7 @@ namespace ClimbTogether.Game.Players
             w.WriteBool(IsLight);
             w.WriteHalf(Fire); w.WriteHalf(Shock); w.WriteHalf(Wet);
             w.WriteNetId(Source);
+            w.WriteBool(PlayerAttack);
         }
 
         public void Read(BitReader r)
@@ -173,6 +175,7 @@ namespace ClimbTogether.Game.Players
             IsLight = r.ReadBool();
             Fire = r.ReadHalf(); Shock = r.ReadHalf(); Wet = r.ReadHalf();
             Source = r.ReadNetId();
+            PlayerAttack = r.ReadBool();
         }
     }
 

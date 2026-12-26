@@ -15,10 +15,11 @@ namespace ClimbTogether.UI.Lobby
 
         public override void Update()
         {
-            if (!Net.Active) { LobbyView.Restore(); SettingRows.Unlock(); return; }
+            if (!Net.Active) { LobbyView.Restore(); SettingRows.Unlock(); RunConfigTab.Tick(); return; }
             LobbyHost.Update();
             LobbyClient.Update();
             LobbyView.Update();
+            RunConfigTab.Tick();
         }
 
         public override void OnSceneLoaded(string sceneName)
