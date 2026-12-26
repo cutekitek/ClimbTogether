@@ -408,6 +408,7 @@ namespace ClimbTogether.Game.World
                 try { WorldAccess.WL_UnloadAllLevels?.Invoke(wl, null); } catch (Exception e) { CtLog.Error("[World] UnloadAllLevels", e); }
                 UnloadSkyboxes();
                 ReloadSpot.WorldReset();
+                BranchSync.EndHold();
                 branch = wl.currentBranch;
             }
             else
@@ -451,7 +452,11 @@ namespace ClimbTogether.Game.World
                 Branch = branch, Chunk = chunk, Queue = new Queue<ChainEntry>(entries),
                 First = branch.levelTracker != null && branch.levelTracker.Count == 0,
             };
-            var p = new GenerationParameters { generationType = GenerationParameters.GenerationType.replace, preloadLevels = holders };
+            var p = new GenerationParameters
+            {
+                generationType = GenerationParameters.GenerationType.replace, preloadLevels = holders,
+                setPlayerPositionToStartLevel = chunk.MovePlayers && ENT_Player.playerObject != null && !ENT_Player.playerObject.dead,
+            };
             _passThrough.Add(p);
             _activeGens.Add(gen);
             GenRunning++;
@@ -634,6 +639,7 @@ namespace ClimbTogether.Game.World
         {
             var lvl = li.GetLevel();
             var id = WorldAccess.LI_levelID?.Invoke(li);
+            if (id != null && string.IsNullOrEmpty(id.level)) id.level = lvl.levelName ?? "";
             return new ChainEntry
             {
                 Id = id != null ? id.id : rec.GameId,
@@ -675,6 +681,7 @@ namespace ClimbTogether.Game.World
                         if (HostResetPending && b == wl.currentBranch && i == 0)
                         {
                             cur.Reset = true; HostResetPending = false;
+                            cur.MovePlayers = WorldJump.TakeMovesPlayers();
                             cur.HasAnchor = true;
                             cur.AnchorPos = lvl.transform.position - Vector3.up * WorldAccess.WorldOffset(CL_GameManager.gMan);
                             cur.AnchorRot = lvl.transform.rotation;

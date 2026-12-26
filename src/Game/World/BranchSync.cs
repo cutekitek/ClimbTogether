@@ -21,7 +21,7 @@ namespace ClimbTogether.Game.World
         private static readonly Dictionary<BranchInfo, WorldGenerator> _generatorOf = new Dictionary<BranchInfo, WorldGenerator>();
         private static readonly List<(UT_BranchGenerator g, NetId id, bool local)> _hostDeferred = new List<(UT_BranchGenerator, NetId, bool)>();
 
-        private static bool WorldShown() { var wl = WorldLoader.instance; return wl != null && wl.gameObject.activeInHierarchy; }
+        internal static bool WorldShown() { var wl = WorldLoader.instance; return wl != null && wl.gameObject.activeInHierarchy; }
         public static int Created, Requests;
 
         public static void Init()
@@ -46,12 +46,19 @@ namespace ClimbTogether.Game.World
         {
             var p = ENT_Player.playerObject;
             if (g == null || !g.teleportPlayerIntoBranch || p == null || p.dead) return;
-            _holdUntil = Time.realtimeSinceStartup + 90f;
+            Hold($"branch generator {g.name} switches them", 90f);
+        }
+
+        internal static void Hold(string until, float seconds)
+        {
+            var p = ENT_Player.playerObject;
+            if (p == null || p.dead) return;
+            _holdUntil = Time.realtimeSinceStartup + seconds;
             if (_holding) return;
             _holding = true;
             _holdPos = p.transform.position;
             p.Lock();
-            CtLog.Info($"[World] holding the local player at {_holdPos} until branch generator {g.name} switches them");
+            CtLog.Info($"[World] holding the local player at {_holdPos} until {until}");
         }
 
         private static void TickHold()
@@ -63,7 +70,7 @@ namespace ClimbTogether.Game.World
             if ((p.transform.position - _holdPos).sqrMagnitude > 1f) p.Teleport(_holdPos);
         }
 
-        private static void EndHold()
+        internal static void EndHold()
         {
             if (!_holding) return;
             _holding = false;

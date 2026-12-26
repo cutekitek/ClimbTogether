@@ -36,6 +36,7 @@
 - Rebar and other projectiles that bounce off a player now fly the same way for everyone.
 - Pitons and other items that drop when a handhold breaks are now shared between players.
 - Players who grab the Hadal Diver away from its tail now board it properly, and riding past the domain entrance no longer leaves them outside.
+- Going through a rift now takes the whole team to the new area, no matter who uses it and even if the host is dead. Before, clients stayed behind and the mass disappeared.
 - Toggle buttons no longer end up in opposite positions for different players.
 - Players standing on moving objects no longer jitter.
 - Rejoined players are no longer pulled back when they move right after joining.

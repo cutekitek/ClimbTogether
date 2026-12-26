@@ -23,6 +23,7 @@ namespace ClimbTogether.Game.World
             FlagSync.Init();
             HostProgression.Init();
             BranchSync.Init();
+            WorldJump.Init();
             SessionPause.Init();
             Net.On<ChainChunkMsg>(OnChainChunk);
             Net.On<LevelHashMsg>(OnLevelHash);
@@ -50,6 +51,7 @@ namespace ClimbTogether.Game.World
             }
             SceneWorld.Tick();
             BranchSync.Update();
+            WorldJump.Tick();
             Recenter(wl);
         }
 
@@ -57,6 +59,7 @@ namespace ClimbTogether.Game.World
         {
             SessionPause.OnSceneLoaded();
             BranchSync.Reset();
+            WorldJump.Reset();
             SceneWorld.SceneLoaded(sceneName);
             if (sceneName == NetScene.Menu && !RunLifecycle.ClientFollowing) LevelChain.ClearAll();
             if (Net.IsHost) RunLifecycle.HostSceneLoaded(sceneName);
@@ -82,6 +85,7 @@ namespace ClimbTogether.Game.World
             SceneWorld.Forget();
             Streaming.Reset();
             BranchSync.Reset();
+            WorldJump.Reset();
             HashStatus.Clear();
             ProgressionGuards.RestoreProfile();
         }

@@ -58,6 +58,7 @@ namespace ClimbTogether.Game.Entities
         {
             _loc.Clear(); _global.Active = _global.SpeedMult = _global.Rubber = _global.Object = default;
             _kept.Clear(); _lastChased = NetConst.InvalidPeer; SaveRestored = false;
+            _refused.peer = NetConst.InvalidPeer;
             _seq = 0; _haveEff = false; ObjectActive = true;
             AppliedSession = AppliedLocal = Recorded = Ignored = ProxyIgnored = ClientDropped = 0;
         }
@@ -108,6 +109,24 @@ namespace ClimbTogether.Game.Entities
             if (to == from || !_loc.TryGetValue(from, out var src)) return false;
             _loc[to] = new State { Active = src.Active, SpeedMult = src.SpeedMult, Rubber = src.Rubber, Object = src.Object };
             return true;
+        }
+
+
+        private const float RefusedSeconds = 5f;
+        private static (byte peer, MassCmd cmd, float value, float at) _refused = (NetConst.InvalidPeer, default, 0f, 0f);
+
+        internal static void AdoptForAll(byte from)
+        {
+            var f = DEN_DeathFloor.instance;
+            if (!Net.IsHost || f == null) return;
+            if (_refused.peer == from && Time.time - _refused.at < RefusedSeconds)
+            {
+                Apply(f, _refused.cmd, _refused.value);
+                CtLog.Info($"[Entities] mass {_refused.cmd}({_refused.value:0.##}) from #{from} applied after all: the whole team goes where they went");
+            }
+            _refused.peer = NetConst.InvalidPeer;
+            foreach (var p in PlayerRegistry.All) if (p != null && p.Alive) Inherit(p.Peer, from);
+            Enforce(f, MassControl.ChaseTarget(), $"world jump of #{from}");
         }
 
 
@@ -183,6 +202,7 @@ namespace ClimbTogether.Game.Entities
             if (!session && chased != null && chased.Peer != peer && !RaisesBehind(f, chased, cmd, v))
             {
                 Ignored++;
+                if (cmd == MassCmd.SetHeight) _refused = (peer, cmd, v, Time.time);
                 CtLog.Info($"[Entities] mass {cmd}({v:0.##}) from #{peer} ignored: mass chases {chased}");
                 return;
             }

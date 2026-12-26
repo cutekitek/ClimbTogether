@@ -78,6 +78,7 @@ namespace ClimbTogether.Game.World
         public int PrevId = -1;
         public ushort ParentLevel;
         public bool Reset;
+        public bool MovePlayers;
         public bool HasAnchor;
         public Vector3 AnchorPos;
         public Quaternion AnchorRot = Quaternion.identity;
@@ -88,6 +89,7 @@ namespace ClimbTogether.Game.World
             w.WriteVarInt(PrevId);
             w.WriteUShort(ParentLevel);
             w.WriteBool(Reset);
+            w.WriteBool(MovePlayers);
             w.WriteBool(HasAnchor);
             if (HasAnchor)
             {
@@ -99,7 +101,7 @@ namespace ClimbTogether.Game.World
 
         public static ChainChunk Read(BitReader r)
         {
-            var c = new ChainChunk { PrevId = r.ReadVarInt(), ParentLevel = r.ReadUShort(), Reset = r.ReadBool(), HasAnchor = r.ReadBool() };
+            var c = new ChainChunk { PrevId = r.ReadVarInt(), ParentLevel = r.ReadUShort(), Reset = r.ReadBool(), MovePlayers = r.ReadBool(), HasAnchor = r.ReadBool() };
             if (c.HasAnchor)
             {
                 c.AnchorPos = r.ReadVector3();
