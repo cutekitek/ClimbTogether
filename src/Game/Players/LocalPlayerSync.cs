@@ -52,7 +52,7 @@ namespace ClimbTogether.Game.Players
             e.Entity = p;
             e.Alive = !Spectator.IsOutOfPlay(p);
             e.Position = p.transform.position;
-            e.Level = LevelSpace.Locate(e.Position);
+            e.Level = World.ScriptedUnload.OwnLevel(LevelSpace.Locate(e.Position));
             e.InWorld = !Interact.Areas.IsAway(e);
             if (!p.dead)
             {
@@ -128,7 +128,8 @@ namespace ClimbTogether.Game.Players
         {
             var s = new PoseState();
             Vector3 pos = p.transform.position + PendingCarry(p);
-            s.Level = LevelSpace.ToLocal(pos, out s.Pos);
+            s.Level = World.ScriptedUnload.OwnLevel(LevelSpace.Locate(pos));
+            s.Pos = LevelSpace.ToLocal(s.Level, pos);
             if (LocalCarrier.TryGet(p, out s.Carrier, out var carrier))
                 s.CarrierPos = Quaternion.Inverse(carrier.rotation) * (pos - carrier.position);
             s.Yaw = p.transform.eulerAngles.y;

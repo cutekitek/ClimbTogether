@@ -56,6 +56,7 @@ namespace ClimbTogether.Game.World
             SceneWorld.Tick();
             BranchSync.Update();
             WorldJump.Tick();
+            try { ScriptedUnload.Tick(wl); } catch (Exception e) { CtLog.Error("[World] late level script unload", e); }
             Recenter(wl);
         }
 
@@ -65,6 +66,7 @@ namespace ClimbTogether.Game.World
             SharedUnlocks.SceneLoaded();
             BranchSync.Reset();
             WorldJump.Reset();
+            ScriptedUnload.Reset();
             SceneWorld.SceneLoaded(sceneName);
             if (sceneName == NetScene.Menu && !RunLifecycle.ClientFollowing) LevelChain.ClearAll();
             if (Net.IsHost) RunLifecycle.HostSceneLoaded(sceneName);
@@ -91,6 +93,7 @@ namespace ClimbTogether.Game.World
             Streaming.Reset();
             BranchSync.Reset();
             WorldJump.Reset();
+            ScriptedUnload.Reset();
             HashStatus.Clear();
             SharedUnlocks.SessionEnded();
             ProgressionGuards.RestoreProfile();

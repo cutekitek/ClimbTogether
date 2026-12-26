@@ -18,6 +18,7 @@ namespace ClimbTogether.Game.World
         private static readonly FieldInfo WL_safeAreaCount = GameReflection.Field(typeof(WorldLoader), "safeAreaCount");
         public static readonly MethodInfo WL_GenerateLevels = GameReflection.Method(typeof(WorldLoader), "GenerateLevels");
         public static readonly MethodInfo WL_UnloadAllLevels = GameReflection.Method(typeof(WorldLoader), "UnloadAllLevels");
+        public static readonly MethodInfo WL_UnloadLevelRange = GameReflection.Method(typeof(WorldLoader), "UnloadLevelRange");
 
         public static readonly AccessTools.FieldRef<M_Level, bool> ML_flipped = GameReflection.Ref<M_Level, bool>("flipped");
         public static readonly AccessTools.FieldRef<M_Level, bool> ML_isPausingGeneration = GameReflection.Ref<M_Level, bool>("isPausingGeneration");
