@@ -4,6 +4,8 @@
 
 ## ATTENTION! Saves from older version will not work. You should start new run
 
+This mostly bug fix release. I've tried to fix all the bugs you reported on GitHub and the Discord server, but there were so many that I might have missed some.
+
 ### Players
 - Up to **6 players** can play together (was 4).
 - New character: **Gordon Freeman**.
