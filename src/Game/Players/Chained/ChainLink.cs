@@ -1,0 +1,155 @@
+using System.Collections.Generic;
+using ClimbTogether.Networking;
+using UnityEngine;
+
+namespace ClimbTogether.Game.Players.Chained
+{
+    internal struct RopeEnd
+    {
+        public bool Valid;
+        public Vector3 Pos;
+        public ushort Level;
+        public RopeBody Body;
+    }
+
+    internal sealed class ChainLink
+    {
+        public const float JumpDistance = 4f;
+        public const float ReelSpeed = 2.5f;
+        public const float ReelLead = 0.5f;
+        public const float StuckOver = 2.5f;
+        public const float StuckSeconds = 3f;
+        public const float DisagreeSeconds = 0.4f;
+        public const float SendInterval = 0.1f;
+
+        public readonly byte A, B;
+        public readonly RopePath Path = new RopePath();
+        public bool Active;
+        public float Extra;
+        public RopeEnd EndA, EndB;
+        public Vector3 VelA, VelB;
+        public Vector3 PinchedAt;
+
+        private readonly List<Vector3> _world = new List<Vector3>();
+        private readonly List<Vector3> _lastSent = new List<Vector3>();
+        private List<RopeCorner> _hostCorners;
+        private float _agreedAt, _hostAt, _stuckSince = -1f, _sentAt = -100f;
+        private bool _sendAll = true;
+
+        public static int Resets, Adopted, Unstuck, Sent;
+
+        public ChainLink(byte a, byte b) { A = a; B = b; }
+
+        public bool Has(byte peer) => A == peer || B == peer;
+        public bool Is(byte a, byte b) => A == a && B == b;
+        public byte Other(byte peer) => A == peer ? B : A;
+        public float Over(float length) => Path.Length - length - Extra;
+        public void Resend() => _sendAll = true;
+
+        public void SetHost(List<RopeCorner> corners)
+        {
+            _hostCorners = corners;
+            _hostAt = Time.time;
+        }
+
+        public void Shift(Vector3 by)
+        {
+            Path.Shift(by);
+            EndA.Pos += by;
+            EndB.Pos += by;
+            for (int i = 0; i < _lastSent.Count; i++) _lastSent[i] += by;
+        }
+
+        public void Step(RopeEnd a, RopeEnd b, float length, float dt, bool simulate)
+        {
+            bool usable = a.Valid && b.Valid && AreaRules.SameArea(a.Level, b.Level);
+            if (!usable) { Active = false; return; }
+            bool jumped = Active && ((a.Pos - EndA.Pos).sqrMagnitude > JumpDistance * JumpDistance || (b.Pos - EndB.Pos).sqrMagnitude > JumpDistance * JumpDistance);
+            if (!Active || jumped)
+            {
+                Active = true;
+                Path.Reset(a.Pos, b.Pos);
+                Extra = Mathf.Max(0f, Path.Length - length);
+                VelA = VelB = Vector3.zero;
+                _stuckSince = -1f;
+                _agreedAt = Time.time;
+                _sendAll = true;
+                Resets++;
+                CtLog.Info($"[Chained] rope {A}-{B} {(jumped ? "restarted after a jump" : "tied")}: {Path.Length:0.0} m apart, {Extra:0.0} m to reel in");
+            }
+            else
+            {
+                float k = 1f - Mathf.Exp(-dt / 0.06f);
+                VelA = Vector3.Lerp(VelA, (a.Pos - EndA.Pos) / dt, k);
+                VelB = Vector3.Lerp(VelB, (b.Pos - EndB.Pos) / dt, k);
+                if (simulate) Path.Update(a.Pos, b.Pos, dt);
+                else Path.Follow(a.Pos, b.Pos);
+            }
+            EndA = a;
+            EndB = b;
+            if (!Net.IsHost) Reconcile(simulate);
+            Reel(length, dt);
+            Unstick(length);
+        }
+
+        private void Reel(float length, float dt)
+        {
+            if (Extra <= 0f) return;
+            float floor = Path.Length - length - ReelLead;
+            Extra = Mathf.Max(0f, Mathf.Min(Extra, Mathf.Max(Extra - ReelSpeed * dt, floor)));
+        }
+
+        private void Unstick(float length)
+        {
+            if (Over(length) < StuckOver) { _stuckSince = -1f; return; }
+            if (_stuckSince < 0f) { _stuckSince = Time.time; return; }
+            if (Time.time - _stuckSince < StuckSeconds) return;
+            _stuckSince = -1f;
+            Unstuck++;
+            CtLog.Info($"[Chained] rope {A}-{B} stuck {Over(length):0.0} m too long around {Path.Corners.Count} corner(s): straightened");
+            Path.Reset(EndA.Pos, EndB.Pos);
+            Extra = Mathf.Max(0f, Path.Length - length);
+        }
+
+        private void Reconcile(bool predicted)
+        {
+            if (_hostCorners == null) return;
+            _world.Clear();
+            foreach (var c in _hostCorners)
+            {
+                if (!LevelSpace.TryToWorld(c.Level, c.Local, out var w)) return;
+                _world.Add(w);
+            }
+            if (Alike(_world, Path.Corners, 0.5f)) { _agreedAt = Time.time; return; }
+            if (predicted && Time.time - Mathf.Max(_agreedAt, _hostAt) < DisagreeSeconds) return;
+            Path.Adopt(_world);
+            _agreedAt = Time.time;
+            if (predicted) Adopted++;
+        }
+
+        private static bool Alike(List<Vector3> a, List<Vector3> b, float tolerance)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++) if ((a[i] - b[i]).sqrMagnitude > tolerance * tolerance) return false;
+            return true;
+        }
+
+        public void HostSend()
+        {
+            if (!Active || Time.unscaledTime - _sentAt < SendInterval) return;
+            if (!_sendAll && Alike(_lastSent, Path.Corners, 0.15f)) return;
+            _sendAll = false;
+            _sentAt = Time.unscaledTime;
+            _lastSent.Clear();
+            _lastSent.AddRange(Path.Corners);
+            var list = new List<RopeCorner>(Path.Corners.Count);
+            foreach (var c in Path.Corners)
+            {
+                ushort level = LevelSpace.ToLocal(c, out var local);
+                list.Add(new RopeCorner { Level = level, Local = local });
+            }
+            Sent++;
+            Net.Send(new ChainPathMsg { A = A, B = B, Corners = list }, Target.Others, Delivery.Reliable);
+        }
+    }
+}

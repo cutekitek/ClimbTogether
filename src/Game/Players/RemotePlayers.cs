@@ -262,6 +262,12 @@ namespace ClimbTogether.Game.Players
             if (rp.Proxy != null && rp.Proxy.gameObject.activeSelf) rp.Proxy.transform.position = rp.WorldPos;
         }
 
+        public static bool TryAhead(RemotePlayer rp, out Vector3 world)
+        {
+            world = rp.WorldPos;
+            return rp.Resolved && rp.Buffer.Sample(Net.Time, out var s) && TryPlace(in s, out world, out _);
+        }
+
         private static bool TryPlace(in PoseState s, out Vector3 world, out Transform carrier)
         {
             carrier = null;

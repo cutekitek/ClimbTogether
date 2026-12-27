@@ -141,6 +141,7 @@ namespace ClimbTogether.Networking
             { "explosive", "was blown up" },
             { "rebarexplosion", "was blown up" },
             { "engraveddoor", "was crushed by a door" },
+            { "ropebreak", "was cut loose from the rope" },
         };
 
         private static readonly Dictionary<string, string> Enemies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

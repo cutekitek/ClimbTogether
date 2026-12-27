@@ -51,6 +51,7 @@ namespace ClimbTogether.UI.Lobby
                 case "blockperks": return "perk computers refuse everyone (flag blockperks)";
                 case "blockshops": return "vending machines and disk vendors are blocked for everyone (flag blockshops)";
                 case "pitonandbeans_only": return "session flag pitonandbeans_only";
+                case Game.Economy.CoopPerks.CoopPerkIds.ChainedFlag: return "all players are tied to one rope";
                 case "roachmode": return "roach trader prices drop 20% for everyone (flag roachmode)";
                 case "pacifyroaches": return "roaches, hoppers and tick egg sacks ignore every player (flag pacifyroaches)";
                 default: return $"session flag {flag} (read by level generation, spawns and machines)";

@@ -16,6 +16,9 @@ namespace ClimbTogether.Game.Economy.CoopPerks
         public const string SpookyAction = "Perk_CT_SpookyAction";
         public const string EntangledPouchPerk = "Perk_CT_EntangledPouch";
         public const string EntangledPouchTrinket = "Trinket_CT_EntangledPouch";
+        public const string ChainedPerk = "Perk_CT_ChainedTogether";
+        public const string ChainedBinding = "Binding_CT_ChainedTogether";
+        public const string ChainedFlag = "ct_chainedtogether";
 
         public static bool IsOurs(string id) => id != null && id.StartsWith(Prefix, StringComparison.Ordinal);
     }
@@ -25,7 +28,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
         private const string DatabaseId = "ClimbTogether";
 
         private static readonly Dictionary<string, Perk> _assets = new Dictionary<string, Perk>(StringComparer.Ordinal);
-        private static Trinket _trinket;
+        private static Trinket _trinket, _chained;
         private static bool _registered;
         private static float _nextTry;
         private static float _nextListSync;
@@ -87,11 +90,11 @@ namespace ClimbTogether.Game.Economy.CoopPerks
                 db.id = DatabaseId;
                 FillLists(db);
                 db.perkAssets = new List<Perk>(_assets.Values);
-                db.trinketAssets = new List<Trinket> { _trinket };
+                db.trinketAssets = new List<Trinket> { _trinket, _chained };
                 UnityEngine.Object.DontDestroyOnLoad(db);
                 CL_AssetManager.AddNewDatabase(DatabaseId, db);
                 _registered = true;
-                CtLog.Info($"[CoopPerks] registered {_assets.Count} perks and {_trinket.name} (art from {ArtDir})");
+                CtLog.Info($"[CoopPerks] registered {_assets.Count} perks, {_trinket.name} and {_chained.name} (art from {ArtDir})");
             }
             catch (Exception e) { CtLog.Error("[CoopPerks] registering perks", e); _nextTry = Time.unscaledTime + 30f; }
         }
@@ -164,6 +167,36 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             _trinket.activateOrder = 0;
             UnityEngine.Object.DontDestroyOnLoad(_trinket);
             pouchPerk.icon = _trinket.icon ?? pouchPerk.icon;
+            BuildChained(template);
+        }
+
+        private static void BuildChained(Perk template)
+        {
+            var perk = Make(template, CoopPerkIds.ChainedPerk, "Chained Together", 0, 1, false, ChainedText.Description, ChainedText.Flavor);
+            perk.spawnPool = Perk.PerkPool.never;
+            perk.perkType = Perk.PerkType.binding;
+            perk.removeOnCleanse = false;
+            perk.tags = new List<string> { "binding" };
+            perk.flags = new List<string> { CoopPerkIds.ChainedFlag };
+            Add(perk);
+
+            Trinket like = null;
+            foreach (var t in GameAssets.Trinkets()) if (t != null && t.isBinding && !t.comingSoon) { like = t; break; }
+            _chained = ScriptableObject.CreateInstance<Trinket>();
+            _chained.name = CoopPerkIds.ChainedBinding;
+            _chained.title = "Chained Together";
+            _chained.description = ChainedText.Description;
+            _chained.flavorText = ChainedText.Flavor;
+            _chained.isBinding = true;
+            _chained.cost = like != null ? like.cost : 1;
+            _chained.lockIcon = like != null ? like.lockIcon : null;
+            _chained.icon = LoadSprite(Path.Combine(ArtDir, "trinkets", CoopPerkIds.ChainedBinding + ".png"), like != null ? like.icon : null, FilterMode.Point) ?? like?.icon;
+            _chained.itemsToGrant = new List<Item_Object>();
+            _chained.perksToGrant = new List<Perk> { perk };
+            _chained.scoreMultiplierBonus = like != null ? like.scoreMultiplierBonus : 0.1f;
+            _chained.settingBlacklist = new List<string>();
+            UnityEngine.Object.DontDestroyOnLoad(_chained);
+            perk.icon = _chained.icon ?? perk.icon;
         }
 
         private static void Add(Perk p) => _assets[p.id] = p;
@@ -242,14 +275,20 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             bool want = CoopPerkConfig.Enabled, changed = false;
             foreach (var mode in GameAssets.Gamemodes())
             {
-                var list = mode?.availableTrinkets?.trinkets;
-                if (list == null) continue;
-                bool has = list.Contains(_trinket);
-                if (want && !has && list.Count > 0) { list.Add(_trinket); changed = true; }
-                else if (!want && has) { list.Remove(_trinket); changed = true; }
+                changed |= Offer(mode?.availableTrinkets?.trinkets, _trinket, want);
+                changed |= Offer(mode?.availableTrinkets?.bindings, _chained, Net.Active);
             }
             if (changed && !_reloading) ReloadPickers();
             return changed;
+        }
+
+        private static bool Offer(List<Trinket> list, Trinket t, bool want)
+        {
+            if (list == null || t == null) return false;
+            bool has = list.Contains(t);
+            if (want == has || want && list.Count == 0) return false;
+            if (want) list.Add(t); else list.Remove(t);
+            return true;
         }
 
         internal static void SyncBeforePickerReload()
@@ -311,6 +350,12 @@ namespace ClimbTogether.Game.Economy.CoopPerks
     {
         public const string Description = "A pouch shared by everyone who carries one. Holds 5 items, +2 for each other carrier. Items of any kind can mix.";
         public const string Flavor = "Whatever goes in, goes in everywhere. Don't ask where \"everywhere\" is.";
+    }
+
+    internal static class ChainedText
+    {
+        public const string Description = "All players are tied together by a rope. It snags on corners, and whoever hangs from it weighs on everyone holding on. A closing door cuts it, and a player it leaves tied to nobody dies.";
+        public const string Flavor = "Your problems are now everyone's problems.";
     }
 
     public sealed class CoopPerksModule : CtModule
@@ -384,6 +429,18 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             if (__result == null || CoopPerkConfig.Enabled || !__result.Contains(CoopPerkIds.EntangledPouchTrinket)) return;
             __result = new List<string>(__result);
             __result.RemoveAll(n => n == CoopPerkIds.EntangledPouchTrinket);
+        }
+    }
+
+    [HarmonyPatch(typeof(StatManager.SaveData), nameof(StatManager.SaveData.GetGamemodeTrinkets))]
+    internal static class Patch_SaveData_GetGamemodeTrinkets_Chained
+    {
+        [HarmonyPriority(Priority.Low)]
+        private static void Postfix(ref List<string> __result)
+        {
+            if (__result == null || Net.Active || !__result.Contains(CoopPerkIds.ChainedBinding)) return;
+            __result = new List<string>(__result);
+            __result.RemoveAll(n => n == CoopPerkIds.ChainedBinding);
         }
     }
 }
