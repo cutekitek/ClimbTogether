@@ -110,7 +110,7 @@ namespace ClimbTogether.Game.Players
         public static Vector3 LastSupport, LastFrame;
 
         public static bool Enabled => GrabConfig.Local && _hostEnabled && Net.Active;
-        public static float LocalLoad => _load;
+        public static float LocalLoad => _load + Chained.RopeWeight.Carried;
         public static GrabLinks LocalLinks => _local;
         public static IReadOnlyList<GrabLinks> Table => _table;
 

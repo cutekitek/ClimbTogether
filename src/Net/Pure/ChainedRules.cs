@@ -27,6 +27,8 @@ namespace ClimbTogether.Networking
             return a <= 0f ? 0f : a / (a + b);
         }
 
+        public static float WeightShare(float weight, int holders) => holders > 0 && weight > 0f ? weight / holders : 0f;
+
         public static void Arrange(List<byte> order, IReadOnlyList<byte> known, HashSet<byte> cuts)
         {
             for (int i = order.Count - 1; i >= 0; i--)

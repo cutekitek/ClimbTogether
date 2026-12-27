@@ -72,6 +72,7 @@ namespace ClimbTogether.Game.Players.Chained
             _cuts.Clear();
             _cutMask = 0;
             DoorPinch.Reset();
+            RopeWeight.Reset();
             _hostDirty = true;
             _steppedAt = -1f;
             RopeSolids.Reset();
@@ -145,6 +146,7 @@ namespace ClimbTogether.Game.Players.Chained
             if (on != Enabled || cutMask != _cutMask || !ChainedRules.Same(order, _tied))
                 CtLog.Info($"[Chained] {(on ? $"on, {length:0.0} m, order {Show(order, cutMask)}" : "off")}");
             _cutMask = cutMask;
+            if (!on) RopeWeight.Reset();
             Enabled = on;
             Length = length;
             if (!ReferenceEquals(order, _tied)) { _tied.Clear(); _tied.AddRange(order); }
@@ -234,6 +236,7 @@ namespace ClimbTogether.Game.Players.Chained
                 l.Step(EndOf(l.A, p), EndOf(l.B, p), Length, Time.fixedDeltaTime, Net.IsHost || l.Has(me));
                 if (Net.IsHost) l.HostSend();
             }
+            RopeWeight.Step(_links, Length, Time.fixedDeltaTime);
         }
 
         private static RopeEnd EndOf(byte peer, ENT_Player p)
@@ -264,7 +267,11 @@ namespace ClimbTogether.Game.Players.Chained
             if (!PlayerGrabPatches.IsLocalLive(p) || p.IsMoveLocked()) return;
             byte me = Net.LocalPeer;
             foreach (var l in _links)
-                if (l.Active && l.Has(me)) RopePull.Apply(p, l, l.A == me, Length);
+            {
+                if (!l.Active || !l.Has(me)) continue;
+                RopeWeight.Yank(p, l, l.A == me, Length, Time.fixedDeltaTime);
+                RopePull.Apply(p, l, l.A == me, Length);
+            }
         }
 
         public static string Describe()
@@ -273,8 +280,8 @@ namespace ClimbTogether.Game.Players.Chained
             var sb = new StringBuilder();
             sb.Append($"on {Length:0.0} m order={Show(_tied, _cutMask)}");
             foreach (var l in _links)
-                sb.Append($" [{l.A}-{l.B} {(l.Active ? "" : "suspended ")}path={l.Path.Length:0.00} over={l.Over(Length):0.00} extra={l.Extra:0.00} corners={l.Path.Corners.Count} {l.EndA.Body}/{l.EndB.Body}]");
-            sb.Append($" wraps={RopePath.Wraps}/{RopePath.Unwraps} slides={RopePath.Slides} failed={RopePath.Failures} resets={ChainLink.Resets} adopted={ChainLink.Adopted} unstuck={ChainLink.Unstuck} sent={ChainLink.Sent} casts={RopeSolids.Casts} ignored={RopeSolids.Ignored} maxOver={RopePull.MaxOver:0.00} doors={DoorPinch.Watched}/{DoorPinch.Tested} pinches={DoorPinch.Pinches} breaks={Breaks}");
+                sb.Append($" [{l.A}-{l.B} {(l.Active ? "" : "suspended ")}path={l.Path.Length:0.00} over={l.Over(Length):0.00} extra={l.Extra:0.00} corners={l.Path.Corners.Count} {l.EndA.Body}/{l.EndB.Body} {RopeView.Describe(l)}]");
+            sb.Append($" wraps={RopePath.Wraps}/{RopePath.Unwraps} slides={RopePath.Slides} failed={RopePath.Failures} resets={ChainLink.Resets} adopted={ChainLink.Adopted} unstuck={ChainLink.Unstuck} sent={ChainLink.Sent} casts={RopeSolids.Casts} ignored={RopeSolids.Ignored} maxOver={RopePull.MaxOver:0.00} doors={DoorPinch.Watched}/{DoorPinch.Tested} pinches={DoorPinch.Pinches} breaks={Breaks} {RopeWeight.Describe()}");
             return sb.ToString();
         }
     }

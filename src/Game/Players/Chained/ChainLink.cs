@@ -29,6 +29,8 @@ namespace ClimbTogether.Game.Players.Chained
         public RopeEnd EndA, EndB;
         public Vector3 VelA, VelB;
         public Vector3 PinchedAt;
+        public float StretchPeak;
+        public bool Taut;
 
         private readonly List<Vector3> _world = new List<Vector3>();
         private readonly List<Vector3> _lastSent = new List<Vector3>();
@@ -71,6 +73,8 @@ namespace ClimbTogether.Game.Players.Chained
                 Path.Reset(a.Pos, b.Pos);
                 Extra = Mathf.Max(0f, Path.Length - length);
                 VelA = VelB = Vector3.zero;
+                StretchPeak = 0f;
+                Taut = Extra > 0f;
                 _stuckSince = -1f;
                 _agreedAt = Time.time;
                 _sendAll = true;
