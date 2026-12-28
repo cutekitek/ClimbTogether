@@ -108,7 +108,7 @@ namespace ClimbTogether.Game.Entities
 
             NetPlayer best = null; Transform bestT = null; float bestHand = float.MaxValue;
             NetPlayer fallback = null; Transform fallbackT = null; float fallbackBody = float.MaxValue;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
@@ -167,7 +167,7 @@ namespace ClimbTogether.Game.Entities
             var v = _current;
             if (v == null || hand == null) return cam != null && cam.CanSeeTarget(hand, maxAngle);
             Vector3 body = v.transform.position;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];

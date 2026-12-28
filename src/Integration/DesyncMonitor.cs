@@ -47,7 +47,7 @@ namespace ClimbTogether.Integration
             foreach (var id in LevelSpace.Levels.Keys) if (id > max && !Game.Interact.Chambers.IsChamberLevel(id)) max = id;
             p.ChainHead = max;
             uint alive = 0;
-            foreach (var pl in PlayerRegistry.All) if (pl.Alive && pl.Peer < 32) alive |= 1u << pl.Peer;
+            foreach (var pl in PlayerRegistry.InRun) if (pl.Alive && pl.Peer < 32) alive |= 1u << pl.Peer;
             p.AliveMask = alive;
             p.Roaches = CL_GameManager.runRoaches;
             uint h = 2166136261;

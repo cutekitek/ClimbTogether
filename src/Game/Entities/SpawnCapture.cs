@@ -192,7 +192,7 @@ namespace ClimbTogether.Game.Entities
         private static bool InZonePrefix(ENV_DenizenWaveZone __instance, ref bool __result)
         {
             if (!Net.Active) return true;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             bool any = false;
             for (int i = 0; i < all.Count && !any; i++)
                 if (AIPlayer.Placed(all[i])) any = __instance.waveZoneBounds.Contains(__instance.transform.InverseTransformPoint(all[i].Position));
@@ -206,7 +206,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.Active) return true;
             float best = float.PositiveInfinity;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 if (!AIPlayer.Placed(all[i])) continue;
@@ -246,7 +246,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.Active) return true;
             if (CL_GameManager.HasActiveFlag("pacifyroaches")) { __result = false; return false; }
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             bool near = false;
             for (int i = 0; i < all.Count && !near; i++)
                 near = AIPlayer.Placed(all[i]) && (__instance.needLineOfSight ? Sees(__instance, all[i])
@@ -270,7 +270,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (!Net.Active) return true;
             float best = float.PositiveInfinity;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
                 if (AIPlayer.Placed(all[i])) best = Mathf.Min(best, Vector3.Distance(all[i].Position, __0));
             if (float.IsPositiveInfinity(best)) return true;

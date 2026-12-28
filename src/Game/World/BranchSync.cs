@@ -136,7 +136,7 @@ namespace ClimbTogether.Game.World
             var me = ENT_Player.GetPlayer();
             if (me == null) return false;
             float mine = (me.transform.position - pos).sqrMagnitude;
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
             {
                 if (p == null || p.IsLocal) continue;
                 if ((p.Position - pos).sqrMagnitude < mine - 0.25f) return false;
@@ -390,7 +390,7 @@ namespace ClimbTogether.Game.World
             var cur = wl.currentBranch;
             if (b == cur) return true;
             Streaming.RebuildMaps(wl);
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
             {
                 if (p == null) continue;
                 var li = p.Alive ? Streaming.LevelInfoOf(p) : DeathLevelInfo(p);

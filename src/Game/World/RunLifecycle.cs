@@ -28,6 +28,7 @@ namespace ClimbTogether.Game.World
         public static bool ClientWorldBuilt { get; private set; }
         public static bool ClientStarted { get; internal set; }
         private static bool _clientAlreadyRunning;
+        internal static bool JoinedStartedRun => Net.IsClient && (_clientAlreadyRunning || ClientConfig?.Continued == true);
         private static int _clientRevives;
         private static float _clientBuiltAt;
         private static bool _menuByHost;
@@ -58,12 +59,13 @@ namespace ClimbTogether.Game.World
         {
             RunId++;
             cfg.RunId = RunId;
+            cfg.Continued = CoopSaves.ContinueLoading;
             HostConfig = cfg;
             HostRunActive = true;
             _hostSelfInGame = false;
             Followers.Clear();
             Ready.Clear();
-            SetInGame(Net.LocalPeer, false);
+            SetStatus(Net.LocalPeer, true, false);
             SessionPause.HostRunStarted();
             int n = 0;
             foreach (var p in Net.Peers) if (!p.IsLocal) n++;
@@ -95,7 +97,7 @@ namespace ClimbTogether.Game.World
             Followers.Add(peer);
             Ready.Remove(peer);
             Replicator.ForgetSynced(peer);
-            SetInGame(peer, false);
+            SetStatus(peer, true, false);
             CtLog.Info($"[World] RunStart -> peer {peer} (run {RunId}, {(msg.Initial?.Entries.Count ?? 0)} levels, {(msg.Branches?.Count ?? 0)} side branches, running={msg.AlreadyRunning})");
         }
 
@@ -103,7 +105,7 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.IsHost || !HostRunActive || m.RunId != RunId || !Followers.Contains(ctx.Sender)) return;
             if (!Ready.Add(ctx.Sender)) return;
-            SetInGame(ctx.Sender, true);
+            SetStatus(ctx.Sender, true, true);
             CtLog.Info($"[World] peer {ctx.Sender} world ready; sending join sync");
             JoinSync.SendTo(ctx.Sender);
         }
@@ -119,7 +121,8 @@ namespace ClimbTogether.Game.World
             if (!Net.IsHost || (m.RunId != 0 && m.RunId != RunId)) return;
             Followers.Remove(ctx.Sender);
             Ready.Remove(ctx.Sender);
-            SetInGame(ctx.Sender, false);
+            CtLog.Info($"[World] peer {ctx.Sender} left the run and stays in the session");
+            SetStatus(ctx.Sender, false, false);
         }
 
         private static void OnWinRequest(WinRequestMsg m, MessageContext ctx)
@@ -137,7 +140,7 @@ namespace ClimbTogether.Game.World
             if (HostRunActive && !_hostSelfInGame && LocalWorldReady)
             {
                 _hostSelfInGame = true;
-                SetInGame(Net.LocalPeer, true);
+                SetStatus(Net.LocalPeer, true, true);
             }
             if (StartGate.Holding)
             {
@@ -156,9 +159,9 @@ namespace ClimbTogether.Game.World
             if (!Net.IsHost || scene != NetScene.Menu || !HostRunActive) return;
             HostRunActive = false;
             Net.Send(new ReturnToMenuMsg { RunId = RunId }, Target.Others);
-            foreach (var p in Followers) { SetInGame(p, false); Replicator.ForgetSynced(p); }
+            foreach (var p in Followers) { SetStatus(p, false, false); Replicator.ForgetSynced(p); }
             Followers.Clear(); Ready.Clear();
-            SetInGame(Net.LocalPeer, false);
+            SetStatus(Net.LocalPeer, false, false);
             StartGate.Reset();
             CtLog.Info("[World] host returned to the menu");
         }
@@ -174,7 +177,10 @@ namespace ClimbTogether.Game.World
 
         internal static void PeerJoined(NetPeerInfo p)
         {
-            if (Net.IsHost && HostRunActive && !p.IsLocal) SendRunStart(p.Id);
+            if (!Net.IsHost || p.IsLocal) return;
+            foreach (var other in Net.Peers)
+                if (other.Id != p.Id && (other.InRun || other.InGame)) Net.Send(Status(other), Target.ToPeer(p.Id));
+            if (HostRunActive) SendRunStart(p.Id);
         }
 
         internal static void PeerLeft(NetPeerInfo p)
@@ -183,18 +189,35 @@ namespace ClimbTogether.Game.World
             Ready.Remove(p.Id);
         }
 
-        private static void SetInGame(byte peer, bool inGame)
+        private static PeerStatusMsg Status(NetPeerInfo p) => new PeerStatusMsg { Peer = p.Id, InRun = p.InRun, InGame = p.InGame };
+
+        private static void SetStatus(byte peer, bool inRun, bool inGame)
         {
             var info = Net.GetPeer(peer);
-            if (info != null) info.InGame = inGame;
-            if (Net.IsHost) Net.Send(new PeerStatusMsg { Peer = peer, InGame = inGame }, Target.Others);
+            if (!Net.IsHost || info == null) return;
+            bool left = info.InRun && !inRun && HostRunActive;
+            ApplyStatus(info, inRun, inGame);
+            Net.Send(Status(info), Target.Others);
+            if (left) Net.RaisePeerLeftRun(info);
         }
 
         private static void OnPeerStatus(PeerStatusMsg m, MessageContext ctx)
         {
-            if (!ctx.FromHost) return;
+            if (!ctx.FromHost || Net.IsHost) return;
             var info = Net.GetPeer(m.Peer);
-            if (info != null) info.InGame = m.InGame;
+            if (info == null) return;
+            bool left = info.InRun && !m.InRun && ClientFollowing && !info.IsLocal;
+            ApplyStatus(info, m.InRun, m.InGame);
+            if (left) Net.RaisePeerLeftRun(info);
+        }
+
+        private static void ApplyStatus(NetPeerInfo info, bool inRun, bool inGame)
+        {
+            bool joined = inRun && !info.InRun;
+            info.InRun = inRun;
+            info.InGame = inGame;
+            if (joined && !info.IsLocal) RemotePlayers.GetOrAdd(info.Id);
+            PlayerRegistry.RefreshRun();
         }
 
 
@@ -211,7 +234,7 @@ namespace ClimbTogether.Game.World
         internal static void RetryDeferredRunStart()
         {
             if (_deferredRunStart == null || !Net.IsClient) { _deferredRunStart = null; return; }
-            if (!GameAssets.Ready) { if (Time.realtimeSinceStartup - _deferredSince > 120f) { CtLog.Error("[World] gave up waiting for game assets to follow the host run"); _deferredRunStart = null; } return; }
+            if (!GameAssets.Ready) { if (Time.realtimeSinceStartup - _deferredSince > 120f) { CtLog.Error("[World] gave up waiting for game assets to follow the host run"); Net.Send(new ClientLeftRunMsg { RunId = _deferredRunStart.Value.Config.RunId }, Target.Host); _deferredRunStart = null; } return; }
             var m = _deferredRunStart.Value; _deferredRunStart = null;
             OnRunStart(m, new MessageContext(NetConst.HostPeer, Net.Time, Delivery.Reliable));
         }
@@ -227,6 +250,7 @@ namespace ClimbTogether.Game.World
             if (gm == null)
             {
                 CtLog.Error($"[World] host gamemode '{cfg.GamemodeName}' ({cfg.GamemodeAsset}) is not available here (content mismatch)");
+                Net.Send(new ClientLeftRunMsg { RunId = cfg.RunId }, Target.Host);
                 return;
             }
             JoinSync.ResetRun();
@@ -454,6 +478,7 @@ namespace ClimbTogether.Game.World
     public static class StartGate
     {
         private static bool _armed, _released;
+        internal static bool LoadingIn { get; private set; }
         private static float _armedAt;
 
         public static bool Holding => Net.Active && _armed && !_released;
@@ -476,9 +501,12 @@ namespace ClimbTogether.Game.World
             while (true)
             {
                 while (Holding && WorldLoader.isLoaded) yield return null;
-                bool more;
+                bool more, joined = RunLifecycle.JoinedStartedRun;
+                LoadingIn = true;
+                if (joined) CL_SaveManager.isSavedRun = true;
                 try { more = inner.MoveNext(); }
                 catch (Exception e) { CtLog.Error("[World] LoadIn", e); yield break; }
+                finally { LoadingIn = false; if (joined) CL_SaveManager.isSavedRun = false; }
                 if (!more) yield break;
                 yield return inner.Current;
             }

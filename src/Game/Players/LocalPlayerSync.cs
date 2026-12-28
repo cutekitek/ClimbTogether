@@ -222,8 +222,7 @@ namespace ClimbTogether.Game.Players
                 Pvp.Taken++;
                 CtLog.Info($"[Players] pvp: hit by player {ctx.Sender} for {m.Amount:0.##} ({m.Type}), health {p.health:0.##}");
             }
-            bool fatal;
-            using (Net.Suppress()) fatal = p.Damage(info);
+            bool fatal = p.Damage(info);
             if (!fatal || p.dead || !KilledByCutscene(info.type)) return;
             CtLog.Info($"[Players] killed remotely ({info.type}) by a hit from peer {ctx.Sender}");
             p.Kill(info.type, info);

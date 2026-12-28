@@ -27,7 +27,7 @@ namespace ClimbTogether.Game.Entities
 
         private static void Prefix(AIGameEntity __instance)
         {
-            if (!Net.Active || __instance == null || __instance.dead || PlayerRegistry.All.Count < 2) return;
+            if (!Net.Active || __instance == null || __instance.dead || PlayerRegistry.InRun.Count < 2) return;
             var net = EntityNet.Of(__instance);
             if (net != null ? !net.HasAuthority : !Net.IsHost) return;
             try { Retarget(__instance); } catch (Exception e) { CtLog.Debug("[Entities] one-shot retarget: " + e.Message); }

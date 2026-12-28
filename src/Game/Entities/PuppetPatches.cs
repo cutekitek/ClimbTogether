@@ -18,7 +18,9 @@ namespace ClimbTogether.Game.Entities
             "AttackAnimationEvent", "AttackCheck", "MassDrownCheck", "OnLeapHit", "BarkCheck", "TargetCheck",
         };
 
-        private static IEnumerable<MethodBase> TargetMethods()
+        private static IEnumerable<MethodBase> TargetMethods() => Targets();
+
+        internal static IEnumerable<MethodBase> Targets()
         {
             const BindingFlags F = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             int n = 0;
@@ -73,7 +75,6 @@ namespace ClimbTogether.Game.Entities
         internal static readonly Type AttackClassT = typeof(DenizenAttackModule_Basic.AttackClass);
         private static readonly FieldInfo AttackModuleF = AccessTools.Field(AttackClassT, "attackModule");
         internal static readonly FieldInfo AnimTriggerF = AccessTools.Field(AttackClassT, "attackAnimationTrigger");
-        internal static readonly FieldInfo AttackSoundF = AccessTools.Field(AttackClassT, "attackSound");
 
         private static IEnumerable<MethodBase> TargetMethods()
         {
@@ -86,7 +87,16 @@ namespace ClimbTogether.Game.Entities
 
         private static GameEntity Owner(object attack) => AIPlayer.SelfComponent(attack) as GameEntity;
 
-        private static bool Prefix(object __instance) => !EntityNet.IsPuppet(Owner(__instance));
+        private static bool Prefix(object __instance, out GameEntity __state)
+        {
+            __state = EntitySounds.Simulated;
+            var owner = Owner(__instance);
+            if (EntityNet.IsPuppet(owner)) return false;
+            if (owner != null) EntitySounds.Simulated = owner;
+            return true;
+        }
+
+        private static void Finalizer(GameEntity __state) => EntitySounds.Simulated = __state;
 
         private static void Postfix(object __instance, MethodBase __originalMethod)
         {
@@ -109,8 +119,6 @@ namespace ClimbTogether.Game.Entities
             string trig = AnimTriggerF?.GetValue(a) as string;
             var anim = module.animator != null ? module.animator : basic.animator;
             if (anim != null && !string.IsNullOrEmpty(trig)) anim.SetTrigger(trig);
-            string snd = AttackSoundF?.GetValue(a) as string;
-            if (!string.IsNullOrEmpty(snd) && basic.clipHandler != null) basic.clipHandler.PlaySound(snd);
         }
     }
 

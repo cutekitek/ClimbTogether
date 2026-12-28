@@ -30,8 +30,39 @@ namespace ClimbTogether.Game.Economy
         {
             if (!Net.IsClient || pc == null || string.IsNullOrEmpty(pc.computerID) || pc.computerID.Contains("~ct")) return null;
             string orig = pc.computerID;
-            pc.computerID = orig + "~ct" + Net.LocalPeer;
+            pc.computerID = orig + LocalSuffix;
             return orig;
+        }
+
+        private const string ReceiptPrefix = "recieved-", ReceiptSuffix = "-perk";
+
+        private static string LocalSuffix => "~ct" + Net.LocalPeer;
+
+        internal static bool TryPortableReceipt(string flag, out string receipt)
+        {
+            receipt = null;
+            if (!flag.StartsWith(ReceiptPrefix, StringComparison.Ordinal)) return false;
+            string ending = LocalSuffix + ReceiptSuffix;
+            if (!flag.EndsWith(ending, StringComparison.Ordinal)) return false;
+            receipt = flag.Substring(0, flag.Length - ending.Length) + ReceiptSuffix;
+            return true;
+        }
+
+        internal static bool TryLocalReceipt(string receipt, out string flag)
+        {
+            bool valid = receipt != null && receipt.StartsWith(ReceiptPrefix, StringComparison.Ordinal) && receipt.EndsWith(ReceiptSuffix, StringComparison.Ordinal);
+            flag = valid ? receipt.Substring(0, receipt.Length - ReceiptSuffix.Length) + LocalSuffix + ReceiptSuffix : null;
+            return valid;
+        }
+
+        internal static void ShowReceipts()
+        {
+            foreach (var pc in UnityEngine.Object.FindObjectsByType<OS_Computer_Interface>(UnityEngine.FindObjectsSortMode.None))
+            {
+                if (string.IsNullOrEmpty(pc.computerID) || pc.GetEventController() == null) continue;
+                var receipt = CL_GameManager.GetGameFlag(ReceiptPrefix + pc.computerID + LocalSuffix + ReceiptSuffix);
+                if (receipt != null && receipt.state) pc.GetEventController().PlayEvent("injector-plunge");
+            }
         }
 
         internal static void SwapOut(OS_Computer_Interface pc, string orig)

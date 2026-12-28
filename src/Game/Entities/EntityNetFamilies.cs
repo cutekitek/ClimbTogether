@@ -117,10 +117,6 @@ namespace ClimbTogether.Game.Entities
         {
             if (_turret != null && _hasAim && _turret.turretGun != null)
                 _turret.turretGun.localRotation = Quaternion.Slerp(_turret.turretGun.localRotation, _aim, Mathf.Clamp01(Time.deltaTime * 15f));
-            if (Entity is DEN_GantryTurret g && g.eyes != null && AI != null && AI.target != null && !g.dead)
-                foreach (var eye in g.eyes)
-                    if (eye != null && !DG.Tweening.DOTween.IsTweening(eye))
-                        DG.Tweening.ShortcutExtensions.DOLocalRotate(eye, new Vector3(0f, 0f, UnityEngine.Random.Range(-90, 90)), UnityEngine.Random.Range(0.5f, 1.5f));
         }
 
         private static readonly MethodInfo PlayTracerM = AccessTools.Method(typeof(DEN_Turret), "PlayTracer");
@@ -175,17 +171,41 @@ namespace ClimbTogether.Game.Entities
             if (_hunter != null && !HasAuthority) Frozen(_hunter) = f;
         }
 
+        internal override void OnRelayedSound(string sound, float volume)
+        {
+            if (_hunter == null) return;
+            var at = _hunter.transform.position;
+            if (sound == _hunter.barkClipID) CL_CameraControl.ShakeAtPosition(at, _hunter.barkShakeMult, _hunter.barkShakeDistance);
+            else if (sound == "hunter:collision" && _hunter.slamVolumeMult > 0f) CL_CameraControl.ShakeAtPosition(at, _hunter.slamShakeMult * volume / _hunter.slamVolumeMult, 15f);
+        }
+
         protected override void PuppetUpdate()
         {
             if (_hunter == null) return;
             AnimateTendrils?.Invoke(_hunter);
             AnimateMaterials?.Invoke(_hunter);
+            ShowNear(_hunter);
+        }
+
+        internal static void ShowNear(DEN_Hunter hunter)
+        {
             var lp = ENT_Player.GetPlayer();
-            if (lp != null && SetScreenEffect != null)
-            {
-                float d = Vector3.Distance(lp.transform.position, _hunter.transform.position);
-                if (d < _hunter.screenEffectDistance) SetScreenEffect(1f - d / _hunter.screenEffectDistance);
-            }
+            if (lp == null || SetScreenEffect == null) return;
+            float d = Vector3.Distance(lp.transform.position, hunter.transform.position);
+            if (d < hunter.screenEffectDistance) SetScreenEffect(1f - d / hunter.screenEffectDistance);
+        }
+    }
+
+    [HarmonyPatch(typeof(DEN_Hunter), "Movement")]
+    internal static class HunterScreenEffectPatch
+    {
+        private static void Prefix(out float __state) => __state = DEN_Hunter.screenEffectAmount;
+
+        private static void Postfix(DEN_Hunter __instance, float __state)
+        {
+            if (!Net.Active) return;
+            DEN_Hunter.screenEffectAmount = __state;
+            SegmentedNet.ShowNear(__instance);
         }
     }
 
@@ -201,6 +221,17 @@ namespace ClimbTogether.Game.Entities
         protected override void OnBind() { _tick = Entity as DEN_Hopper_Tick; }
 
         public override bool CanTransferAuthority(byte requester) => false;
+
+        internal static void DetachFromLocal()
+        {
+            var lp = ENT_Player.GetPlayer();
+            foreach (var tick in FindObjectsByType<DEN_Hopper_Tick>(FindObjectsSortMode.None))
+            {
+                if (!IsAttached(tick) || AttachTarget(tick) != lp) continue;
+                try { tick.Detach(); }
+                catch (Exception e) { CtLog.Warn("[Entities] tick detach failed: " + e.Message); }
+            }
+        }
 
         protected override void Update()
         {

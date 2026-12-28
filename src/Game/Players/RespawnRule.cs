@@ -48,7 +48,7 @@ namespace ClimbTogether.Game.Players
         {
             var roomLevel = GameLevels.ById(room);
             if (roomLevel == null) return null;
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
             {
                 if (p == null || !p.Alive || p.Peer == deadPeer || p.Level == LevelSpace.NoLevel) continue;
                 if (!p.IsLocal && (p.TargetObject == null || !LevelSpace.TryGetLevel(p.Level, out _))) continue;

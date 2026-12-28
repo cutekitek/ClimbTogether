@@ -252,7 +252,7 @@ namespace ClimbTogether.Game.Interact
         {
             var list = new List<DoorwayPlayer>();
             names = new Dictionary<byte, string>();
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
             {
                 if (p == null) continue;
                 names[p.Peer] = p.Name;
@@ -432,7 +432,7 @@ namespace ClimbTogether.Game.Interact
 
         private static bool AnyoneNear(Vector3 pos, float r)
         {
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
                 if (p != null && p.Alive && (p.IsLocal || p.TargetObject != null) && (p.Position - pos).sqrMagnitude <= r * r) return true;
             return false;
         }

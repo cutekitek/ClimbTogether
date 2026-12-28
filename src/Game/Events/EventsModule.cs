@@ -107,7 +107,7 @@ namespace ClimbTogether.Game.Events
             if (Net.IsHost && peer != null && !peer.IsLocal) Net.Send(EventsConsole.CurrentPolicy(), Target.ToPeer(peer.Id));
         }
 
-        public override void OnPeerLeft(NetPeerInfo peer)
+        public override void OnPeerLeftRun(NetPeerInfo peer)
         {
             if (peer != null) EventsHost.ForgetPeer(peer.Id);
         }

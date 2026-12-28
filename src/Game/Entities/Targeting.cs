@@ -110,7 +110,7 @@ namespace ClimbTogether.Game.Entities
             Vector3 pos = ai.transform.position;
             float curD = curP.Targetable ? Vector3.Distance(pos, cur.position) : float.MaxValue;
             NetPlayer best = null; float bestD = curD * SwitchRatio;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
@@ -133,7 +133,7 @@ namespace ClimbTogether.Game.Entities
     {
         private static bool Prefix(AITargetComponent __instance, Vector3 __0, float __1, AISightComponent __2, Transform __3)
         {
-            if (!Net.Active || PlayerRegistry.All.Count < 2) return true;
+            if (!Net.Active || PlayerRegistry.InRun.Count < 2) return true;
             try { Targeting.CheckForNearest(__instance, __0, __1, __2, __3); return false; }
             catch (Exception e) { CtLog.Debug("[Entities] CheckForTarget: " + e.Message); return true; }
         }
@@ -151,7 +151,7 @@ namespace ClimbTogether.Game.Entities
 
         private static void Postfix(AIGameEntity __instance)
         {
-            if (!Net.Active || PlayerRegistry.All.Count < 2) return;
+            if (!Net.Active || PlayerRegistry.InRun.Count < 2) return;
             var net = EntityNet.Of(__instance);
             if (net != null && !net.HasAuthority) return;
             if (net == null && !Net.IsHost) return;

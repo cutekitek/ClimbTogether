@@ -115,10 +115,18 @@ namespace ClimbTogether.Game.Economy.CoopPerks
 
         public static bool Eligible(NetPlayer np, RemotePlayer rp)
         {
-            if (np == null || np.IsLocal || !np.Alive) return false;
+            if (np == null || np.IsLocal || !np.InRun || !np.Alive) return false;
             if (rp != null && rp.HasState && (rp.Current.Has(PoseFlags.Dead) || rp.Current.Has(PoseFlags.Spectating))) return false;
             return true;
         }
+
+        public static bool Busy(byte peer)
+        {
+            if (peer == Net.LocalPeer) return Busy(ENT_Player.GetPlayer());
+            return RemotePlayers.All.TryGetValue(peer, out var rp) && rp.HasState && rp.Current.Has(PoseFlags.Locked);
+        }
+
+        public static bool Busy(ENT_Player p) => p != null && (p.IsLocked() || Interact.Computers.AtComputer());
 
         public static bool SameSpace(ushort a, ushort b) => Game.World.SceneWorld.Indexed || (a != LevelSpace.NoLevel && a == b);
 

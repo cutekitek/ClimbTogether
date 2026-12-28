@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.3.1
+
+All players in the lobby need this version. Saves from 1.3.0 still work.
+
+### Fixes
+- Pitons, rebar and items that the host places or drops after visiting the Bazaar are no longer invisible to other players.
+- The returning spear artifact is now visible to other players when it is thrown, and they can grab it.
+- Thrown scissors, grapple pitons and homing rockets are no longer shown at a quarter of their size to other players.
+- Clients now hear the enemy sounds that were missing: barnacles, the Hunter's bark, drones and bloodbugs winding up a charge, and turrets spotting a target.
+- Hits and explosions from clients now push creatures back, and their fire sets creatures ablaze.
+- Players 5 and 6 now see the right roach count.
+- A player who quits to the menu but stays in the lobby is no longer chased by the mass, no longer holds up doors, lifts and rides, and no longer affects Survivor's Guilt, Strength in Numbers and paid respawns.
+- Items dropped by a player killed by a hit from another player's game are now visible to everyone.
+- Every player's starting roaches now go to the team's shared roaches. Before, only the host's did.
+- Roaches that clients carry when the run is won are no longer lost.
+- Clients keep what they stored in equipment lockers after Continue or a rejoin, and no longer get copies of the host's locker items.
+- Perk terminals that a client has already used stay used after Continue or a rejoin.
+- The host's perks that constantly change the mass speed or spawn a hunter now stop working while the host is dead, as they already did for other players.
+- Spooky Action can no longer pull a teammate who is using a computer or waiting for a perk injection, which left them stuck.
+- Clients now see and hear the gantry turret charging and warning before its shock.
+- Glass broken by a player running into it now breaks for everyone, and players who join late see glass that is already broken.
+- The Face now obeys the slow zones and level speed of the player it is chasing.
+- The Mother now counts grubs from the whole team. Before, each player had to bring all of them alone to get the reward.
+- The first Flashgun shot after equipping it no longer fails to hurt enemies when a client fires it.
+- Woolly hoppers bursting from an egg sack near a client no longer fly toward the host.
+- A tick now always bites the player it is attached to, and lets go when that player dies.
+- The Mass Damper trinket and Rho's Protection blessing now slow the Face when a client has them.
+- The host no longer gets the Hunter's screen effect when it is only close to a teammate.
+
 ## 1.3.0
 
 ## ATTENTION! Saves from older version will not work. You should start new run

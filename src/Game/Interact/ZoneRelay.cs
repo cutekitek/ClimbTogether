@@ -220,7 +220,7 @@ namespace ClimbTogether.Game.Interact
         {
             who = NetConst.InvalidPeer;
             b.Expand(0.5f);
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];

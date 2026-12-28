@@ -66,7 +66,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             if (mine != null) myEval = Mathf.Max(1f, mine.GetStackEvaluationMultiplier());
             Vector3 myPos = p.transform.position;
             _members.Add(new Member { Peer = me, Pos = myPos, Eval = myEval });
-            foreach (var np in PlayerRegistry.All)
+            foreach (var np in PlayerRegistry.InRun)
             {
                 if (np == null || np.IsLocal || np.Peer == me || !np.Alive) continue;
                 if (RemotePlayers.All.TryGetValue(np.Peer, out var rp) && rp.HasState && (rp.Current.Has(PoseFlags.Dead) || rp.Current.Has(PoseFlags.Spectating))) continue;

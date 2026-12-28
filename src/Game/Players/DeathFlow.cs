@@ -168,6 +168,7 @@ namespace ClimbTogether.Game.Players
             try { p.KillEffects(type ?? ""); } catch { }
             _hasPending = false;
             _deadSince = Time.unscaledTime;
+            Entities.TickNet.DetachFromLocal();
             Spectator.Begin(p, _localDeathType, killInfo);
             Net.Send(new DiedMsg { Type = _localDeathType, Level = lvl, LocalPos = local }, Target.All, Delivery.Reliable);
             if (dropped > 0) Rejoin.ReportNow();
@@ -375,6 +376,7 @@ namespace ClimbTogether.Game.Players
             foreach (var p in Net.Peers)
             {
                 if (list.Count >= NetConst.MaxPlayers) break;
+                if (!p.IsLocal && !p.InRun) continue;
                 list.Add(new RosterEntry { Peer = p.Id, Alive = !_dead.ContainsKey(p.Id), RespawnAssigned = IsHostAssigned(p.Id) });
             }
             return list;

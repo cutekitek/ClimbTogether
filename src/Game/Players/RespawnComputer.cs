@@ -133,7 +133,7 @@ namespace ClimbTogether.Game.Players
         }
 
         internal static List<NetPlayer> DeadTeammates()
-            => PlayerRegistry.All.Where(p => p != null && !p.IsLocal && !p.Alive && Net.GetPeer(p.Peer) != null).OrderBy(p => p.Peer).ToList();
+            => PlayerRegistry.InRun.Where(p => p != null && !p.IsLocal && !p.Alive).OrderBy(p => p.Peer).ToList();
 
         private static string NameOf(byte peer) => AdminMoves.NameOf(peer);
         private static string DisplayName(NetPlayer p) => p == null ? "?" : p.Name ?? NameOf(p.Peer);
@@ -232,7 +232,7 @@ namespace ClimbTogether.Game.Players
             var dead = new List<RespawnButtonMath.DeadMate>();
             foreach (var peer in Net.Peers)
             {
-                if (peer.Id == sender || !DeathFlow.IsHostDead(peer.Id)) continue;
+                if (peer.Id == sender || !peer.InRun || !DeathFlow.IsHostDead(peer.Id)) continue;
                 bool busy = _busy.TryGetValue(peer.Id, out float since) && Time.unscaledTime - since < BusySeconds;
                 dead.Add(new RespawnButtonMath.DeadMate(peer.Id, DeathFlow.HostDeadSeconds(peer.Id), busy));
             }

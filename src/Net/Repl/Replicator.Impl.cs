@@ -233,9 +233,10 @@ namespace ClimbTogether.Networking
             _dynHighWater = counter;
         }
 
-        internal static void OnPeerLeft(byte peer)
+        internal static void OnPeerLeft(byte peer) => _channels.Remove(peer);
+
+        internal static void OnPeerLeftRun(byte peer)
         {
-            _channels.Remove(peer);
             _syncedPeers.Remove(peer);
             if (!Net.IsHost) return;
             foreach (var id in _auth.OwnedBy(peer)) SetAuthorityImpl(id, NetConst.HostPeer);

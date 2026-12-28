@@ -47,6 +47,11 @@ namespace ClimbTogether.Networking
             JoinSync.ResetSession();
         }
 
+        public override void OnPeerLeftRun(NetPeerInfo peer)
+        {
+            if (peer != null) Replicator.OnPeerLeftRun(peer.Id);
+        }
+
         public override void OnPeerLeft(NetPeerInfo peer)
         {
             if (peer != null) Replicator.OnPeerLeft(peer.Id);

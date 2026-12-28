@@ -96,9 +96,15 @@ namespace ClimbTogether.Game.Entities
             float v = lvl.massSpeedMult;
             if (!Net.IsHost || (_over.Count == 0 && _kept.Count == 0)) return v;
             var p = MassControl.ChaseTarget();
-            ushort id = LevelSpace.LevelOf(lvl.transform);
-            if (p == null) return _kept.TryGetValue((MassGate.KeptChased, id), out var k) ? k : v;
-            return _over.TryGetValue((p.Peer, id), out var o) ? o : v;
+            if (p != null) return ForPlayer(lvl, p);
+            return _kept.TryGetValue((MassGate.KeptChased, LevelSpace.LevelOf(lvl.transform)), out var k) ? k : v;
+        }
+
+        internal static float ForPlayer(M_Level lvl, NetPlayer p)
+        {
+            if (lvl == null) return 1f;
+            if (!Net.IsHost || p == null || _over.Count == 0) return lvl.massSpeedMult;
+            return _over.TryGetValue((p.Peer, LevelSpace.LevelOf(lvl.transform)), out var o) ? o : lvl.massSpeedMult;
         }
 
         public static string Describe() => $"levelMult local {Local} session {Session} forwarded {Forwarded} overrides {_over.Count}";

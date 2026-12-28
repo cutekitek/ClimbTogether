@@ -17,7 +17,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             int others = 0;
             foreach (var peer in Net.Peers)
             {
-                if (peer.Id == Net.LocalPeer) continue;
+                if (peer.Id == Net.LocalPeer || !peer.InRun) continue;
                 var np = PlayerRegistry.Get(peer.Id);
                 if (np == null || np.Alive) return false;
                 others++;
@@ -33,7 +33,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             int others = 0;
             foreach (var p in Net.Peers)
             {
-                if (p.Id == peer) continue;
+                if (p.Id == peer || !p.InRun) continue;
                 others++;
                 if (!DeathFlow.IsHostDead(p.Id)) return false;
             }

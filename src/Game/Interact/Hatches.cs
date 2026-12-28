@@ -73,7 +73,7 @@ namespace ClimbTogether.Game.Interact
         {
             var list = new List<string>();
             float pass = PassY(s);
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
             {
                 if (p == null || !p.Alive) continue;
                 if (!p.IsLocal && p.TargetObject == null) { list.Add(p.Name); continue; }

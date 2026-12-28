@@ -17,6 +17,7 @@ namespace ClimbTogether.Game.World
         public bool Hardmode, IronKnuckle, Competitive, UnlockAll;
         public float Difficulty;
         public int RunRoaches;
+        public bool Continued;
         public List<string> LockerItems = new List<string>();
         public List<string> Progression = new List<string>();
         public List<string> FacilityUpgrades = new List<string>();
@@ -71,6 +72,7 @@ namespace ClimbTogether.Game.World
             w.WriteBool(Hardmode); w.WriteBool(IronKnuckle); w.WriteBool(Competitive); w.WriteBool(UnlockAll);
             w.WriteFloat(Difficulty);
             w.WriteVarInt(RunRoaches);
+            w.WriteBool(Continued);
             WriteStrings(w, LockerItems);
             WriteStrings(w, Progression);
             WriteStrings(w, FacilityUpgrades);
@@ -100,6 +102,7 @@ namespace ClimbTogether.Game.World
             c.Hardmode = r.ReadBool(); c.IronKnuckle = r.ReadBool(); c.Competitive = r.ReadBool(); c.UnlockAll = r.ReadBool();
             c.Difficulty = r.ReadFloat();
             c.RunRoaches = r.ReadVarInt();
+            c.Continued = r.ReadBool();
             c.LockerItems = ReadStrings(r);
             c.Progression = ReadStrings(r);
             c.FacilityUpgrades = ReadStrings(r);

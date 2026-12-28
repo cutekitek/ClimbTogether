@@ -34,7 +34,7 @@ namespace ClimbTogether.Game.Interact
             PerPlayerItems.RequestTopUp();
             PerPlayerReserve.OnPeerJoined(peer.Id);
         }
-        public override void OnPeerLeft(NetPeerInfo peer) { if (Net.IsHost) PerPlayerReserve.OnPeerLeft(peer.Id); }
+        public override void OnPeerLeftRun(NetPeerInfo peer) { if (Net.IsHost) PerPlayerReserve.OnPeerLeft(peer.Id); }
     }
 
     public static class PerPlayerItems
@@ -446,7 +446,7 @@ namespace ClimbTogether.Game.Interact
 
         private static bool IsAhead(Cluster c)
         {
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             if (all.Count == 0) return true;
             float y = c.Parent.position.y;
             for (int i = 0; i < all.Count; i++)

@@ -147,7 +147,7 @@ namespace ClimbTogether.Game.Entities
             if (info == null || net == null || !net.IsWired) return false;
             var lp = ENT_Player.GetPlayer();
             bool own = lp != null && info.sourceEntity != null && info.sourceEntity == (GameEntity)lp;
-            if (!own && !Explosions.ForwardingOwned) return false;
+            if (!own && !EntityForce.Attacking) return false;
             var msg = DamageWire.From(net.WireId, hitbox, info);
             Net.Send(msg, Target.ToPeer(net.WireAuthority), Delivery.Reliable);
             RequestsSent++;

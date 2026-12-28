@@ -19,6 +19,9 @@ namespace ClimbTogether.Game.Entities
         {
             Net.On<EntityKilledMsg>(EntityKills.OnKilledMsg);
             Net.On<DamageRequestMsg>(EntityKills.OnDamageRequest);
+            Net.On<EntityForceMsg>(EntityForce.OnMessage);
+            Net.On<EntitySoundMsg>(EntitySounds.OnMessage);
+            Net.On<EntityFireMsg>(EntityFire.OnMessage);
             Net.On<EntityAttackMsg>(OnAttack);
             Net.On<EntityHurtMsg>(OnHurt);
             Net.On<TurretShotMsg>(OnTurretShot);
@@ -94,6 +97,7 @@ namespace ClimbTogether.Game.Entities
             ProjectileSync.Clear();
             Targeting.Clear();
             Explosions.Clear();
+            EntitySounds.Clear();
             RoachSync.Clear();
             MotherSync.Clear();
             RoachCounter.Clear();
@@ -131,7 +135,7 @@ namespace ClimbTogether.Game.Entities
             MassRun.Reset();
         }
 
-        public override void OnPeerLeft(NetPeerInfo peer)
+        public override void OnPeerLeftRun(NetPeerInfo peer)
         {
             MassControl.ForgetPeer(peer.Id);
         }
@@ -178,7 +182,6 @@ namespace ClimbTogether.Game.Entities
             try
             {
                 if (net.Basic.animator != null && !string.IsNullOrEmpty(net.Basic.animHurtTrigger)) net.Basic.animator.SetTrigger(net.Basic.animHurtTrigger);
-                if (net.Basic.clipHandler != null) net.Basic.clipHandler.PlaySound(net.Basic.hurtSoundID);
             }
             catch { }
         }
@@ -214,6 +217,8 @@ namespace ClimbTogether.Game.Entities
               .Append(" rejected ").Append(EntityKills.RequestsRejected).Append(" kills sent ").Append(EntityKills.KillsSent)
               .Append(" applied ").Append(EntityKills.KillsApplied).Append(" ledger ").Append(EntityKills.StaticKillLedger.Count)
               .Append(" pendingLedger ").Append(EntityKills.PendingLedger.Count);
+            sb.Append(" | pushes sent ").Append(EntityForce.Sent).Append(" applied ").Append(EntityForce.Applied).Append(" rejected ").Append(EntityForce.Rejected);
+            sb.Append(" | ").Append(EntitySounds.Describe());
             sb.Append(" | proj sent ").Append(ProjectileSync.Sent).Append(" recv ").Append(ProjectileSync.Received)
               .Append(" replicas ").Append(ProjectileSync.ReplicaCount).Append(" unknown ").Append(ProjectileSync.Unknown);
             sb.Append(" replicaHitsSkipped ").Append(ProjectileSync.ReplicaHitsSkipped).Append(" | ").Append(ProjectileHolds.Describe());

@@ -232,7 +232,7 @@ namespace ClimbTogether.Game.Interact
         private static List<string> Missing(Ride r)
         {
             var list = new List<RideMath.Rider>();
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
                 if (p != null) list.Add(new RideMath.Rider(p.Name, p.Alive, p.IsLocal || p.TargetObject != null, Inside(r, p.Position)));
             return RideMath.Missing(list);
         }
@@ -577,7 +577,7 @@ namespace ClimbTogether.Game.Interact
                 if (cab != null) sb.Append($" cab y {cab.position.y:0.00}");
                 foreach (var t in r.Timers) if (t != null) sb.Append($"\n    timer '{t.name}' running {TimerRunning(t)} cur {TimerCur(t):0.0}/{t.time:0.0}");
                 foreach (var bt in r.Buttons) if (bt != null) sb.Append($"\n    button '{bt.name}' active {bt.active} canInteract {SafeCan(bt)} pos {bt.transform.position}");
-                foreach (var p in PlayerRegistry.All) if (p != null) sb.Append($"\n    player {p} pos {p.Position} inside={Inside(r, p.Position)}");
+                foreach (var p in PlayerRegistry.InRun) if (p != null) sb.Append($"\n    player {p} pos {p.Position} inside={Inside(r, p.Position)}");
             }
             if (ZoneRides.AnyRides) sb.Append('\n').Append(ZoneRides.DevInfo());
             return sb.ToString();

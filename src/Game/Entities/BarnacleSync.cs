@@ -21,6 +21,8 @@ namespace ClimbTogether.Game.Entities
         private static readonly AccessTools.FieldRef<Barnacle_Tongue_Basic, float> SlackF = AccessTools.FieldRefAccess<Barnacle_Tongue_Basic, float>("tongueSlack");
         private static readonly AccessTools.FieldRef<Barnacle_Tongue_Basic, CL_Handhold> HandholdF = AccessTools.FieldRefAccess<Barnacle_Tongue_Basic, CL_Handhold>("tongueHandhold");
 
+        private static readonly AccessTools.FieldRef<DEN_Barnacle, bool> Eating = AccessTools.FieldRefAccess<DEN_Barnacle, bool>("eating");
+
         private static readonly int WiggleId = Shader.PropertyToID("_Wiggle");
         private static readonly int LengthId = Shader.PropertyToID("_Length");
         private static readonly int SlackId = Shader.PropertyToID("_Slack");
@@ -44,7 +46,8 @@ namespace ClimbTogether.Game.Entities
         private readonly Rep[] _rep = new Rep[MaxTongues];
         private readonly bool[] _drawn = new bool[MaxTongues];
         private int _repCount;
-        private bool _hasRep;
+        private bool _hasRep, _repEating;
+        private string _loop;
 
         internal bool GrabbingLocal { get; private set; }
         private float _releaseRequestedUntil;
@@ -135,6 +138,7 @@ namespace ClimbTogether.Game.Entities
                 if (mat != null) { try { wiggle = mat.GetFloat(WiggleId); } catch { } }
                 w.WriteHalf(Mathf.Round(wiggle * 100f) / 100f);
             }
+            w.WriteBool(_barnacle != null && Eating(_barnacle));
         }
 
 
@@ -154,13 +158,67 @@ namespace ClimbTogether.Game.Entities
                 _rep[i].Slack = r.ReadHalf();
                 _rep[i].Wiggle = r.ReadHalf();
             }
+            bool eating = r.ReadBool();
             if (r.Overflow) return;
+            _repEating = eating;
             _repCount = n;
             _hasRep = true;
         }
 
+        private const string IdleLoop = "barnacle:loop-idle", PullLoop = "barnacle:pull-target", BiteLoop = "barnacle:bite";
+
+        internal override void OnRelayedSound(string sound, float volume)
+        {
+            if (_barnacle == null) return;
+            if (sound == "barnacle:burp") { if (_barnacle.vomitSystem != null) _barnacle.vomitSystem.Play(); return; }
+            if (!_barnacle.usePrepareTongueAnimation || _barnacle.animator == null) return;
+            if (sound == "barnacle:prime") _barnacle.animator.SetTrigger("prime");
+            else if (sound == "barnacle:reach") _barnacle.animator.SetTrigger("fire");
+        }
+
+        private bool Pulling()
+        {
+            for (int i = 0; i < _repCount; i++) if (_rep[i].State == TongueState.grabbing) return true;
+            return false;
+        }
+
+        private static void Stop(UT_AudioClipHandler clips, string loop) { if (clips.HasSound(loop)) clips.StopSound(loop); }
+
+        private void PlayLoops()
+        {
+            var clips = _barnacle != null ? _barnacle.clipHandler : null;
+            if (clips == null || !_hasRep) return;
+            var spikes = _barnacle.spikeSystem;
+            if (_barnacle.dead)
+            {
+                if (_loop == null) return;
+                _loop = null;
+                Stop(clips, PullLoop);
+                Stop(clips, BiteLoop);
+                return;
+            }
+            string loop = _repEating ? BiteLoop : Pulling() ? PullLoop : IdleLoop;
+            float rate = Time.deltaTime * 15f;
+            if (loop != _loop && loop != IdleLoop)
+            {
+                Stop(clips, IdleLoop);
+                Stop(clips, loop == BiteLoop ? PullLoop : BiteLoop);
+            }
+            _loop = loop;
+            clips.FadeIn(loop, rate);
+            if (loop == IdleLoop)
+            {
+                clips.FadeSound(BiteLoop, 0f, rate);
+                clips.FadeSound(PullLoop, 0f, rate);
+            }
+            if (spikes == null) return;
+            if (loop == BiteLoop && !spikes.isPlaying) spikes.Play();
+            else if (loop == IdleLoop && spikes.isPlaying) spikes.Stop();
+        }
+
         protected override void PuppetUpdate()
         {
+            PlayLoops();
             if (_tongues == null || Entity == null) return;
             var lp = ENT_Player.GetPlayer();
             bool localUsable = lp != null && !lp.dead && lp.cCon != null && !Spectator.Active;

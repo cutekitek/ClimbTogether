@@ -130,6 +130,7 @@ namespace ClimbTogether.Game.Interact
             if (Net.IsHost)
             {
                 AccessTools.Method(typeof(WorldLoader), "ShowWorld")?.Invoke(null, null);
+                WorldLoader.SetCurrentNonLevelParent(null);
                 ENT_Player.playerObject?.Teleport(ExitPos(l), ExitRot(l));
                 l.leaveEvent?.Invoke();
                 CtLog.Info($"[Chambers] local player left {r.Chamber?.name}; kept live for the others");

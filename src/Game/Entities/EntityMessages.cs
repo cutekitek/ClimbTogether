@@ -351,6 +351,15 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Id = r.ReadNetId(); Crush = r.ReadBool(); Offender = r.ReadByte(); }
     }
 
+    [NetMessage(MsgIds.EntitiesBase + 55, RateLimit = 10)]
+    public struct MotherTradeMsg : INetMessage
+    {
+        public NetId Id;
+        public byte Trade;
+        public void Write(BitWriter w) { w.WriteNetId(Id); w.WriteByte(Trade); }
+        public void Read(BitReader r) { Id = r.ReadNetId(); Trade = r.ReadByte(); }
+    }
+
     [NetMessage(MsgIds.EntitiesBase + 45, RateLimit = 30)]
     public struct ItemDropLayerMsg : INetMessage
     {

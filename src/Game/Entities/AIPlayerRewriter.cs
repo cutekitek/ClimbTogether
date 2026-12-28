@@ -31,6 +31,9 @@ namespace ClimbTogether.Game.Entities
 
         private static readonly HashSet<string> SkipNames = new HashSet<string> { "IsPlayerInWaveZone", "GetManhattenDistanceFromPlayer", "CheckForPlayer" };
 
+        private static bool BitesItsCarrier(MethodBase m) =>
+            m.DeclaringType == typeof(DEN_Hopper_Tick) && (m.Name == nameof(DEN_Hopper_Tick.LateUpdate) || m.Name == nameof(DEN_Hopper_Tick.DrainBite));
+
         public static bool IsPlayerRead(CodeInstruction ci) =>
             (ci.opcode == OpCodes.Call && ci.operand is MethodInfo m && m == GetPlayerM) ||
             (ci.opcode == OpCodes.Ldsfld && ci.operand is FieldInfo f && f == PlayerObjectF) ||
@@ -41,7 +44,7 @@ namespace ClimbTogether.Game.Entities
             try
             {
                 if (m == null || m.IsStatic || m.IsAbstract || m.IsGenericMethodDefinition || m.DeclaringType == null || m.DeclaringType.IsValueType) return false;
-                if (SkipNames.Contains(m.Name)) return false;
+                if (SkipNames.Contains(m.Name) || BitesItsCarrier(m)) return false;
                 if (m.GetMethodBody() == null) return false;
                 var ins = OriginalInstructions(m);
                 return ins.Any(IsPlayerRead);
@@ -241,6 +244,7 @@ namespace ClimbTogether.Game.Entities
             {
                 if (typeof(DenizenMovementModule).IsAssignableFrom(t) || typeof(DenizenAttackModule).IsAssignableFrom(t)) types.Add(t);
                 if (t.DeclaringType != null && typeof(DenizenAttackModule).IsAssignableFrom(t.DeclaringType)) types.Add(t);
+                if (typeof(System.Collections.IEnumerator).IsAssignableFrom(t) && (t.DeclaringType == typeof(ENV_TickEggSack) || t.DeclaringType?.DeclaringType == typeof(ENV_TickEggSack))) types.Add(t);
             }
             var list = AIPlayerRewriter.CandidateMethods(types).ToList();
             CtLog.Info($"[Entities] AIPlayer redirect: {list.Count} AI methods read the local player");

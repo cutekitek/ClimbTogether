@@ -154,7 +154,7 @@ namespace ClimbTogether.Game.Interact
             if (nb != null && nb.IsRegistered && !nb.HasAuthority) return false;
             float best = float.PositiveInfinity;
             Vector3 p = prop.transform.position;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var pl = all[i];

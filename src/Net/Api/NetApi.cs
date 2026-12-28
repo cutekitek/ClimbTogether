@@ -55,7 +55,7 @@ namespace ClimbTogether.Networking
         public const byte HostPeer = 0;
         public const byte InvalidPeer = 255;
         public const int MaxPlayers = 6;
-        public const byte ProtocolVersion = 8;
+        public const byte ProtocolVersion = 9;
         public const ushort Magic = 0xC17B;
         public const int TickRate = 30;
         public const int MaxUnreliablePayload = 1100;
@@ -71,6 +71,7 @@ namespace ClimbTogether.Networking
         public bool IsLocal;
         public bool IsHost => Id == NetConst.HostPeer;
         public bool InGame;
+        public bool InRun;
         public override string ToString() => $"#{Id} {Name}";
     }
 
@@ -127,11 +128,13 @@ namespace ClimbTogether.Networking
         public static event Action<string> SessionEnded;
         public static event Action<NetPeerInfo> PeerJoined;
         public static event Action<NetPeerInfo> PeerLeft;
+        public static event Action<NetPeerInfo> PeerLeftRun;
 
         public static void RaiseSessionStarted() => SafeInvoke(SessionStarted, "SessionStarted");
         public static void RaiseSessionEnded(string reason) { try { SessionEnded?.Invoke(reason); } catch (Exception e) { CtLog.Error("SessionEnded handler", e); } }
         public static void RaisePeerJoined(NetPeerInfo p) { try { PeerJoined?.Invoke(p); } catch (Exception e) { CtLog.Error("PeerJoined handler", e); } }
         public static void RaisePeerLeft(NetPeerInfo p) { try { PeerLeft?.Invoke(p); } catch (Exception e) { CtLog.Error("PeerLeft handler", e); } }
+        public static void RaisePeerLeftRun(NetPeerInfo p) { try { PeerLeftRun?.Invoke(p); } catch (Exception e) { CtLog.Error("PeerLeftRun handler", e); } }
 
         private static void SafeInvoke(Action a, string name) { try { a?.Invoke(); } catch (Exception e) { CtLog.Error(name + " handler", e); } }
 

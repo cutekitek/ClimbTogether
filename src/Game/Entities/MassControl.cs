@@ -21,6 +21,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (Net.IsClient) { _clientFrameAcc *= mult; return; }
             if (DEN_DeathFloor.instance != null) DEN_DeathFloor.instance.SetUpdateSpeedMultiplier(mult);
+            FaceSpeed.Multiply(mult);
         }
 
         public static NetPlayer ChasedPlayer => ChaseTarget();
@@ -32,7 +33,7 @@ namespace ClimbTogether.Game.Entities
             _chaseFrame = frame;
             var announced = MassAbyss.HostTarget();
             if (announced != null) { _chase = announced; return _chase; }
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             var best = PlayerRegistry.Lowest(Trusted);
             var cur = _chase;
             bool curOk = cur != null && Trusted(cur) && PlayerRegistry.Get(cur.Peer) == cur;
@@ -61,10 +62,13 @@ namespace ClimbTogether.Game.Entities
 
         public static M_Level LevelForMass(WorldLoader.LevelInfo li)
         {
+            return LevelFor(li, Net.IsHost ? ChaseTarget() : null);
+        }
+
+        internal static M_Level LevelFor(WorldLoader.LevelInfo li, NetPlayer p)
+        {
             var vanilla = li?.GetLevel();
-            if (!Net.IsHost) return vanilla;
-            var p = ChaseTarget();
-            if (p == null || p.IsLocal) return vanilla;
+            if (!Net.IsHost || p == null || p.IsLocal) return vanilla;
             var lvl = LevelOf(p);
             return lvl != null ? lvl : vanilla;
         }
@@ -81,13 +85,22 @@ namespace ClimbTogether.Game.Entities
 
         public static float Height => DEN_DeathFloor.GetHeight();
 
-        public static float CombinedEffectMult
+        private static float PerkEffectMult
         {
             get
             {
                 float m = 1f, now = Time.time;
                 foreach (var kv in _reports)
                     if (now - kv.Value.Time < ReportTtl && IsAlive(kv.Key)) m *= Mathf.Clamp(kv.Value.Msg.FrameMult, 0f, 10f);
+                return m;
+            }
+        }
+
+        public static float CombinedEffectMult
+        {
+            get
+            {
+                float m = PerkEffectMult, now = Time.time;
                 var chased = ChaseTarget();
                 if (chased != null && !chased.IsLocal && _reports.TryGetValue(chased.Peer, out var cr) && now - cr.Time < ReportTtl)
                     m *= Mathf.Clamp(cr.Msg.ZoneMult, 0f, 10f);
@@ -158,6 +171,7 @@ namespace ClimbTogether.Game.Entities
             MassRun.HostTick();
             float m = CombinedEffectMult;
             if (!Mathf.Approximately(m, 1f)) f.SetUpdateSpeedMultiplier(m);
+            FaceSpeed.Multiply(PerkEffectMult);
 
             var chased = ChaseTarget();
             byte peer = chased != null ? chased.Peer : NetConst.InvalidPeer;

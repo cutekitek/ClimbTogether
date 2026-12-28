@@ -128,9 +128,11 @@ namespace ClimbTogether.Game.Players
         }
 
 
+        private static bool LeftRun(byte peer) => !All.ContainsKey(peer) && Net.GetPeer(peer) is NetPeerInfo info && !info.InRun;
+
         public static void OnPose(PoseMsg m, MessageContext ctx)
         {
-            if (ctx.IsLocal) return;
+            if (ctx.IsLocal || LeftRun(ctx.Sender)) return;
             var rp = GetOrAdd(ctx.Sender);
             if (rp == null) return;
             rp.Buffer.Push(ctx.SentTime, in m.State);
@@ -139,7 +141,7 @@ namespace ClimbTogether.Game.Players
 
         public static void OnTeleported(TeleportedMsg m, MessageContext ctx)
         {
-            if (ctx.IsLocal) return;
+            if (ctx.IsLocal || LeftRun(ctx.Sender)) return;
             var rp = GetOrAdd(ctx.Sender);
             if (rp == null) return;
             var s = rp.HasState ? rp.Current : default;

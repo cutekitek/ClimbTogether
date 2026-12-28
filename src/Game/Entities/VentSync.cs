@@ -196,6 +196,9 @@ namespace ClimbTogether.Game.Entities
                 _shownGrab = _repGrab;
             }
 
+            FadeHandLoop(v, "fatigue", v.dead ? 0f : 1f - _repStamina, 3f);
+            FadeHandLoop(v, "tension", !v.dead && _repGrab != NetConst.InvalidPeer ? 1f : 0f, 1f);
+
             if (onLocal) VictimUpdate(v, lp, dt);
             else EndVictim(true);
             if (!_victim)
@@ -204,6 +207,13 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
+
+        private void FadeHandLoop(DEN_VentThing v, string name, float target, float rate)
+        {
+            var set = v.clipHandler?.GetGroup("hand")?.GetSet(name);
+            if (set?.aud == null || !_hasRep) return;
+            set.SetVolume(Mathf.Lerp(set.GetCurrentVolume(), target * (name == "tension" ? set.maxVolume : 1f), CL_GameManager.GetPlayerPerceivedDeltaTime() * rate));
+        }
 
         private void VictimUpdate(DEN_VentThing v, ENT_Player lp, float dt)
         {

@@ -129,7 +129,7 @@ namespace ClimbTogether.Game.Entities
 
         private static void PushAway(DEN_DeathFloor f, float worldY)
         {
-            foreach (var p in PlayerRegistry.All) if (p != null && p.Alive) worldY = Mathf.Min(worldY, p.Position.y - PushAwayMargin);
+            foreach (var p in PlayerRegistry.InRun) if (p != null && p.Alive) worldY = Mathf.Min(worldY, p.Position.y - PushAwayMargin);
             float from = f.transform.position.y;
             if (worldY < from) f.SetHeight(worldY);
             CtLog.Info($"[Entities] mass pushed away at once: y {from:0.0} -> {f.transform.position.y:0.0}");
@@ -148,7 +148,7 @@ namespace ClimbTogether.Game.Entities
                 CtLog.Info($"[Entities] mass {_refused.cmd}({_refused.value:0.##}) from #{from} applied after all: the whole team goes where they went");
             }
             _refused.peer = NetConst.InvalidPeer;
-            foreach (var p in PlayerRegistry.All) if (p != null && p.Alive) Inherit(p.Peer, from);
+            foreach (var p in PlayerRegistry.InRun) if (p != null && p.Alive) Inherit(p.Peer, from);
             Enforce(f, MassControl.ChaseTarget(), $"world jump of #{from}");
         }
 

@@ -70,7 +70,7 @@ namespace ClimbTogether.Game.Players
         public override void OnSessionStarted() => PlayerGrab.OnSessionStarted();
         public override void OnSessionEnded(string reason) => PlayerGrab.Reset(true);
         public override void OnPeerJoined(NetPeerInfo peer) => PlayerGrab.OnPeerJoined(peer);
-        public override void OnPeerLeft(NetPeerInfo peer) => PlayerGrab.OnPeerLeft(peer);
+        public override void OnPeerLeftRun(NetPeerInfo peer) => PlayerGrab.OnPeerLeft(peer);
     }
 
     internal static class PlayerGrab

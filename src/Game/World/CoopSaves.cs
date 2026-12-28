@@ -275,7 +275,7 @@ namespace ClimbTogether.Game.World
             int flags = 0;
             if (gm?.sessionFlags != null)
                 foreach (var f in gm.sessionFlags)
-                    if (f != null && !string.IsNullOrEmpty(f.name)) { FlagSync.HostBroadcast(f.name, f.state, f.data, false); flags++; }
+                    if (f != null) { FlagSync.HostBroadcast(f.name, f.state, f.data, false); flags++; }
             var p = ENT_Player.playerObject;
             if (p != null && _staged != null && Rejoin.Book.TryGet(Rejoin.KeyOf(Net.LocalPeer), out var mine) && mine.Health > 0f)
                 p.health = Mathf.Min(mine.Health, p.maxHealth);

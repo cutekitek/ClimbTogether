@@ -19,12 +19,70 @@ namespace ClimbTogether.Game.Entities
         public static void Init()
         {
             Net.On<MotherAngerMsg>(OnAnger);
+            Net.On<MotherTradeMsg>(OnTrade);
             if (CommandLine.Has("-ct-no-mothersync")) Disabled = true;
         }
 
         private static readonly HashSet<uint> _pending = new HashSet<uint>();
 
-        internal static void Clear() { _offender = NetConst.InvalidPeer; _pending.Clear(); }
+        private static readonly Dictionary<(uint mother, byte trade), int> _pendingTrades = new Dictionary<(uint mother, byte trade), int>();
+
+        internal static void Clear() { _offender = NetConst.InvalidPeer; _pending.Clear(); _pendingTrades.Clear(); }
+
+        internal static void OnTraded(DEN_Mother mother, DEN_Mother.TradeReward trade)
+        {
+            int index = mother != null && mother.trades != null ? mother.trades.IndexOf(trade) : -1;
+            if (!Net.Active || Disabled || index < 0 || index > byte.MaxValue) return;
+            if (!StaticIds.TryGet(mother.transform, out var id) || !id.IsStatic)
+            {
+                CtLog.Warn("[Entities] mother traded but has no static id: not shared");
+                return;
+            }
+            Net.Send(new MotherTradeMsg { Id = id, Trade = (byte)index }, Target.Others, Delivery.Reliable);
+            CtLog.Info($"[Entities] mother took an item here ({trade.tradeCount}/{trade.tradeTarget}): shared");
+        }
+
+        private static void OnTrade(MotherTradeMsg m, MessageContext ctx)
+        {
+            if (ctx.IsLocal || Disabled || !m.Id.IsStatic) return;
+            if (TradeOf(m.Id.Value, m.Trade, out var trade))
+            {
+                if (trade.HasMetRequirements()) trade.tradeCount = 0;
+                SetTradeCount(trade, trade.tradeCount + 1);
+                return;
+            }
+            _pendingTrades.TryGetValue((m.Id.Value, m.Trade), out int waiting);
+            _pendingTrades[(m.Id.Value, m.Trade)] = waiting + 1;
+        }
+
+        private static bool TradeOf(uint id, byte index, out DEN_Mother.TradeReward trade)
+        {
+            trade = null;
+            if (!StaticIds.TryResolve(new NetId(id), out var t) || t == null) return false;
+            var mother = t.GetComponent<DEN_Mother>();
+            if (mother == null || mother.trades == null || index >= mother.trades.Count) return false;
+            trade = mother.trades[index];
+            return true;
+        }
+
+        private static void SetTradeCount(DEN_Mother.TradeReward trade, int count)
+        {
+            if (trade.locked || count <= trade.tradeCount) return;
+            trade.tradeCount = count;
+            foreach (var partial in trade.partialRewards) if (count >= partial.partialRewardTradeCount) partial.hasRecieved = true;
+            if (count >= trade.tradeTarget && trade.lockAfterFinish) trade.locked = true;
+            CtLog.Info($"[Entities] mother took an item from a teammate: {count}/{trade.tradeTarget}");
+        }
+
+        private static void ApplyPendingTrades()
+        {
+            foreach (var kv in new List<KeyValuePair<(uint mother, byte trade), int>>(_pendingTrades))
+            {
+                if (!TradeOf(kv.Key.mother, kv.Key.trade, out var trade)) continue;
+                _pendingTrades.Remove(kv.Key);
+                SetTradeCount(trade, kv.Value);
+            }
+        }
 
         internal static void WriteJoin(BitWriter w)
         {
@@ -34,6 +92,33 @@ namespace ClimbTogether.Game.Entities
                     if (m != null && m.angry && StaticIds.TryGet(m.transform, out var id) && id.IsStatic) angry.Add(id.Value);
             w.WriteVarUInt((uint)angry.Count);
             foreach (var v in angry) w.WriteVarUInt(v);
+            WriteTrades(w);
+        }
+
+        private static void WriteTrades(BitWriter w)
+        {
+            var counts = new Dictionary<(uint mother, byte trade), int>(_pendingTrades);
+            if (!Disabled)
+                foreach (var m in UnityEngine.Object.FindObjectsByType<DEN_Mother>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (m == null || m.trades == null || !StaticIds.TryGet(m.transform, out var id) || !id.IsStatic) continue;
+                    for (int i = 0; i < m.trades.Count && i <= byte.MaxValue; i++)
+                        if (m.trades[i].tradeCount > 0) counts[(id.Value, (byte)i)] = m.trades[i].tradeCount;
+                }
+            w.WriteVarUInt((uint)counts.Count);
+            foreach (var kv in counts) { w.WriteVarUInt(kv.Key.mother); w.WriteByte(kv.Key.trade); w.WriteVarUInt((uint)kv.Value); }
+        }
+
+        private static void ReadTrades(BitReader r)
+        {
+            uint n = r.ReadVarUInt();
+            if (n > 100000) { r.MarkOverflow(); return; }
+            for (uint i = 0; i < n && !r.Overflow; i++)
+            {
+                uint mother = r.ReadVarUInt(); byte trade = r.ReadByte(); int count = (int)Math.Min(r.ReadVarUInt(), 1000u);
+                if (!r.Overflow) _pendingTrades[(mother, trade)] = count;
+            }
+            if (!r.Overflow) ApplyPendingTrades();
         }
 
         internal static void ReadJoin(BitReader r)
@@ -42,9 +127,14 @@ namespace ClimbTogether.Game.Entities
             if (n > 100000) { r.MarkOverflow(); return; }
             for (uint i = 0; i < n && !r.Overflow; i++) _pending.Add(r.ReadVarUInt());
             if (!r.Overflow) ApplyPending();
+            ReadTrades(r);
         }
 
-        internal static void OnLevelIndexed(ushort level, Transform root) { if (_pending.Count > 0) ApplyPending(); }
+        internal static void OnLevelIndexed(ushort level, Transform root)
+        {
+            if (_pending.Count > 0) ApplyPending();
+            if (_pendingTrades.Count > 0) ApplyPendingTrades();
+        }
 
         private static void ApplyPending()
         {
@@ -164,6 +254,19 @@ namespace ClimbTogether.Game.Entities
             if (__instance == null || __state || !__instance.angry) return;
             try { MotherSync.OnEnraged(__instance, __0); }
             catch (Exception e) { CtLog.Warn("[Entities] mother enrage: " + e.Message); }
+        }
+
+        [HarmonyPatch(typeof(DEN_Mother.TradeReward), nameof(DEN_Mother.TradeReward.Trade))]
+        [HarmonyPrefix]
+        private static void TradePrefix(DEN_Mother.TradeReward __instance, out bool __state) => __state = !__instance.locked;
+
+        [HarmonyPatch(typeof(DEN_Mother.TradeReward), nameof(DEN_Mother.TradeReward.Trade))]
+        [HarmonyPostfix]
+        private static void TradePostfix(DEN_Mother.TradeReward __instance, DEN_Mother __1, bool __state)
+        {
+            if (!__state) return;
+            try { MotherSync.OnTraded(__1, __instance); }
+            catch (Exception e) { CtLog.Warn("[Entities] mother trade: " + e.Message); }
         }
 
         [HarmonyPatch(typeof(DEN_Mother), nameof(DEN_Mother.Start))]

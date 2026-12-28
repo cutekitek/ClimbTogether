@@ -24,7 +24,7 @@ namespace ClimbTogether.Game.Entities
                 ScanLayers();
             }
             if (_entityMask == 0) return;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 if (!(all[i].Entity is RemotePlayerProxy proxy) || proxy == null) continue;

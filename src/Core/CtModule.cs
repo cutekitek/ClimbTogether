@@ -20,6 +20,7 @@ namespace ClimbTogether
         public virtual void OnSessionEnded(string reason) { }
         public virtual void OnPeerJoined(NetPeerInfo peer) { }
         public virtual void OnPeerLeft(NetPeerInfo peer) { }
+        public virtual void OnPeerLeftRun(NetPeerInfo peer) { }
     }
 
     public static class ModuleHost
@@ -41,7 +42,12 @@ namespace ClimbTogether
             Net.SessionStarted += () => Each(m => m.OnSessionStarted(), "OnSessionStarted");
             Net.SessionEnded += r => Each(m => m.OnSessionEnded(r), "OnSessionEnded");
             Net.PeerJoined += p => Each(m => m.OnPeerJoined(p), "OnPeerJoined");
-            Net.PeerLeft += p => Each(m => m.OnPeerLeft(p), "OnPeerLeft");
+            Net.PeerLeftRun += p => Each(m => m.OnPeerLeftRun(p), "OnPeerLeftRun");
+            Net.PeerLeft += p =>
+            {
+                Each(m => m.OnPeerLeftRun(p), "OnPeerLeftRun");
+                Each(m => m.OnPeerLeft(p), "OnPeerLeft");
+            };
         }
 
         internal static void InitAll() => Each(m => m.Init(), "Init");

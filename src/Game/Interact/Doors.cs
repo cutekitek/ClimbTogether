@@ -367,7 +367,7 @@ namespace ClimbTogether.Game.Interact
 
         private static void TrackArrivals()
         {
-            var players = PlayerRegistry.All;
+            var players = PlayerRegistry.InRun;
             for (int i = 0; i < players.Count; i++)
             {
                 var p = players[i];
@@ -412,7 +412,7 @@ namespace ClimbTogether.Game.Interact
             if (!Net.IsHost) return;
             var c = (Component)z.Trigger ?? z.Radius;
             if (c == null) return;
-            var players = PlayerRegistry.All;
+            var players = PlayerRegistry.InRun;
 
             if (z.GateEnter && !(z.RunOnce && z.FiredEnter))
             {
@@ -482,7 +482,7 @@ namespace ClimbTogether.Game.Interact
         private static void FireEnter(Zone z)
         {
             var why = new System.Text.StringBuilder();
-            AllLivingPassed(z, PlayerRegistry.All, why);
+            AllLivingPassed(z, PlayerRegistry.InRun, why);
             z.Entered.Clear();
             if (z.RunOnce) z.FiredEnter = true;
             Fired++;

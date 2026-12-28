@@ -194,7 +194,7 @@ namespace ClimbTogether.Game.Interact
         {
             var list = new List<string>();
             PruneRiders(l);
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
             {
                 if (p == null || !p.Alive) continue;
                 if (l.Departed && !l.Riders.Contains(p.Peer)) continue;
@@ -224,7 +224,7 @@ namespace ClimbTogether.Game.Interact
         private static void TakeRiders(Lift l)
         {
             l.Riders.Clear();
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
                 if (p != null && p.Alive && (p.IsLocal || p.TargetObject != null) && InCabin(l, p.Position)) l.Riders.Add(p.Peer);
             l.Departed = true;
             CtLog.Info($"[Lifts] lift '{l.Name}' riders: [{string.Join(",", l.Riders)}]");
@@ -487,7 +487,7 @@ namespace ClimbTogether.Game.Interact
                 sb.Append($" pending={l.Pending} departed={l.Departed} riders=[{string.Join(",", l.Riders)}]");
                 foreach (var b in l.Buttons)
                     if (b != null) sb.Append($"\n    button '{b.name}' path {PathOf(b.transform)} go={b.gameObject.activeInHierarchy} active={b.active} canInteract={SafeCan(b)} pos {b.transform.position}");
-                foreach (var p in PlayerRegistry.All)
+                foreach (var p in PlayerRegistry.InRun)
                     if (p != null) sb.Append($"\n    player {p} pos {p.Position} target={(p.TargetObject != null)} inside={InCabin(l, p.Position)}");
             }
             return sb.ToString();

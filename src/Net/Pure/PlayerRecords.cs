@@ -6,9 +6,23 @@ using System.Text;
 
 namespace ClimbTogether.Networking
 {
+    public struct RecordFlag
+    {
+        public const int MaxName = 128, MaxData = 64 * 1024;
+        public string Name, Data;
+        public bool State;
+
+        public bool Fits => Encoding.UTF8.GetByteCount(Name ?? "") <= MaxName && Encoding.UTF8.GetByteCount(Data ?? "") <= MaxData;
+
+        public void Write(BitWriter w) { w.WriteString(Name, MaxName); w.WriteBool(State); w.WriteString(Data, MaxData); }
+        public static RecordFlag Read(BitReader r) => new RecordFlag { Name = r.ReadString(MaxName), State = r.ReadBool(), Data = r.ReadString(MaxData) };
+    }
+
     public sealed class PlayerRecord
     {
-        public const int Version = 2;
+        public const int Version = 3;
+        private const int VersionWithoutFlags = 2;
+        public const int MaxFlags = 64;
         public string Key = "";
         public string Name = "";
         public uint Seq;
@@ -21,6 +35,7 @@ namespace ClimbTogether.Networking
         public string StateJson = "";
         public string Summary = "";
         public bool WipePending;
+        public List<RecordFlag> Flags = new List<RecordFlag>();
 
         public void ReviveByDisk() { Alive = true; Health = -1f; Level = 0; WipePending = true; }
 
@@ -40,13 +55,16 @@ namespace ClimbTogether.Networking
             w.WriteBlob(RecordCodec.Pack(StateJson));
             w.WriteString(Summary, 512);
             w.WriteBool(WipePending);
+            int flags = Math.Min(Flags.Count, MaxFlags);
+            w.WriteVarUInt((uint)flags);
+            for (int i = 0; i < flags; i++) Flags[i].Write(w);
         }
 
         public static PlayerRecord Read(BitReader r)
         {
             var p = new PlayerRecord();
             int v = r.ReadByte();
-            if (v != Version) { r.ReadBytes(int.MaxValue / 16); return null; }
+            if (v != Version && v != VersionWithoutFlags) { r.ReadBytes(int.MaxValue / 16); return null; }
             p.Key = r.ReadString(96); p.Name = r.ReadString(64);
             p.Seq = r.ReadVarUInt(); p.RunId = r.ReadVarUInt();
             p.Alive = r.ReadBool(); p.Level = r.ReadUShort(); p.LevelName = r.ReadString(128);
@@ -55,6 +73,10 @@ namespace ClimbTogether.Networking
             p.StateJson = RecordCodec.Unpack(r.ReadBlob(RecordCodec.MaxPacked));
             p.Summary = r.ReadString(512);
             p.WipePending = r.ReadBool();
+            if (v == VersionWithoutFlags) return r.Overflow ? null : p;
+            uint flags = r.ReadVarUInt();
+            if (flags > MaxFlags) { r.MarkOverflow(); return null; }
+            for (uint i = 0; i < flags && !r.Overflow; i++) p.Flags.Add(RecordFlag.Read(r));
             return r.Overflow ? null : p;
         }
 
@@ -147,7 +169,7 @@ namespace ClimbTogether.Networking
             if (old != null)
             {
                 rec.Seq = old.Seq + 1;
-                if (string.IsNullOrEmpty(rec.StateJson)) { rec.StateJson = old.StateJson; rec.WipePending = old.WipePending; if (string.IsNullOrEmpty(rec.Summary)) rec.Summary = old.Summary; }
+                if (string.IsNullOrEmpty(rec.StateJson)) { rec.StateJson = old.StateJson; rec.Flags = old.Flags; rec.WipePending = old.WipePending; if (string.IsNullOrEmpty(rec.Summary)) rec.Summary = old.Summary; }
                 if (!rec.Alive && !old.Alive)
                 {
                     rec.Level = old.Level; rec.LevelName = old.LevelName; rec.X = old.X; rec.Y = old.Y; rec.Z = old.Z;

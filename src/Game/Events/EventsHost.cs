@@ -136,7 +136,7 @@ namespace ClimbTogether.Game.Events
         {
             if (!Net.IsHost || !EventsRuntime.GameReady) return;
 
-            var players = PlayerRegistry.All;
+            var players = PlayerRegistry.InRun;
             for (int i = 0; i < players.Count; i++)
             {
                 var p = players[i];

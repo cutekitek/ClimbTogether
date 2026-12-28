@@ -54,7 +54,7 @@ namespace ClimbTogether.Game.World
             if (Spectator.IsOutOfPlay(ENT_Player.playerObject)) { _aliveSince = _allAliveSince = -1f; return; }
             if (_aliveSince < 0f) _aliveSince = now;
             bool all = true;
-            foreach (var p in PlayerRegistry.All) if (p != null && !p.IsLocal && !p.Alive) { all = false; break; }
+            foreach (var p in PlayerRegistry.InRun) if (p != null && !p.IsLocal && !p.Alive) { all = false; break; }
             if (!all) _allAliveSince = -1f;
             else if (_allAliveSince < 0f) _allAliveSince = now;
             if (now - _aliveSince > MaxWaitForOthers || (all && now - _allAliveSince > SettleSeconds)) End();

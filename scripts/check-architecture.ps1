@@ -27,6 +27,7 @@ $layerRules = @(
 )
 
 $pureFolders = '^src/(Net/(Api|Wire|Pure|Session)/|Net/Transport/(?!Steam/)|Core/(CtLog|LoadableTypes)\.cs$)'
+$wholeRegistryUsers = '^src/Game/Players/(DeathFlow|PlayersModule)\.cs$'
 $unityTokens = '\b(UnityEngine|BepInEx|HarmonyLib|Steamworks)\b'
 
 $registry = [IO.File]::ReadAllText((Join-Path $src 'Net\Api\MessageRegistry.cs'))
@@ -65,6 +66,8 @@ foreach ($f in $csFiles) {
     if ($f.Rel -match $pureFolders -and $code -cmatch $unityTokens) { Add-Failure 'pure-net' "$($f.Rel) references $($Matches[0])" }
 
     if ($f.Text -match '"\d+\.\d+\.\d+"' -and $f.Rel -match '^src/Core/') { Add-Failure 'single-version' "$($f.Rel) hard-codes a version string" }
+
+    if ($f.Rel -match '^src/(Game|Integration)/' -and $f.Rel -notmatch $wholeRegistryUsers -and $code -cmatch 'PlayerRegistry\.All\b') { Add-Failure 'players-in-run' "$($f.Rel) loops over PlayerRegistry.All, which includes players who left to the menu; use PlayerRegistry.InRun" }
 
     if ($f.Rel -ne 'src/Net/Unity/NetScene.cs' -and $f.Text -match '"(Main-Menu|Game-Main|GM_MainMenu)"') { Add-Failure 'single-scene-name' "$($f.Rel) spells scene name $($Matches[0]); use NetScene" }
 

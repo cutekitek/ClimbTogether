@@ -270,6 +270,8 @@ namespace ClimbTogether.Game.Entities
             foreach (var pr in Resources.FindObjectsOfTypeAll<Projectile>())
             {
                 if (pr == null || pr.gameObject.scene.IsValid()) continue;
+                bool nested = pr.transform.parent != null;
+                if (nested && _prefabs.TryGetValue(pr.gameObject.name, out var known) && known != null) continue;
                 _prefabs[pr.gameObject.name] = pr;
             }
             return _prefabs.TryGetValue(name, out p) ? p : null;

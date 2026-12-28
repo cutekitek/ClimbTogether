@@ -124,7 +124,7 @@ namespace ClimbTogether.Game.Players
 
         public override void OnSessionStarted() { _sent = null; _host = RespawnMethod.ComputerButtonOnly; RespawnComputer.Reset(); }
         public override void OnSessionEnded(string reason) { _sent = null; _host = RespawnMethod.ComputerButtonOnly; RespawnComputer.Reset(); }
-        public override void OnPeerLeft(NetPeerInfo peer) => RespawnComputer.OnPeerLeft(peer.Id);
+        public override void OnPeerLeftRun(NetPeerInfo peer) => RespawnComputer.OnPeerLeft(peer.Id);
         public override void OnPeerJoined(NetPeerInfo peer) { if (Net.IsHost) _sent = null; }
 
         public override void Update()

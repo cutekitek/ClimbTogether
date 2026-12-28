@@ -122,7 +122,7 @@ namespace ClimbTogether.Game.Entities
             var cur = AIPlayer.ForTransform(face.target);
             bool curOk = Usable(cur);
             NetPlayer best = null; float bestD = float.PositiveInfinity;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];

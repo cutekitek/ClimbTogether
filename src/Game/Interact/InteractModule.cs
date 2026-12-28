@@ -55,6 +55,7 @@ namespace ClimbTogether.Game.Interact
                 Computers.OnLevelIndexed(level, root);
                 Machines.OnLevelIndexed(level, root);
                 Bazaar.OnLevelIndexed(level, root);
+                GlassHits.OnLevelIndexed();
             }
             catch (Exception e) { CtLog.Error("[Interact] level indexed", e); }
         }
@@ -69,6 +70,7 @@ namespace ClimbTogether.Game.Interact
             Hatches.OnLevelForgotten(level);
             Lifts.OnLevelForgotten(level);
             Bazaar.OnLevelForgotten(level);
+            GlassHits.OnLevelForgotten(level);
             Ledger.ForgetLevel(level);
             Machines.PruneHooked();
             WorldFxSpawns.PruneMarked();
@@ -121,7 +123,7 @@ namespace ClimbTogether.Game.Interact
             }
         }
 
-        public override void OnPeerLeft(NetPeerInfo peer)
+        public override void OnPeerLeftRun(NetPeerInfo peer)
         {
             Clickables.OnPeerLeft(peer.Id);
             Vehicles.OnPeerLeft(peer.Id);

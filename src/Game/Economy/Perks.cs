@@ -251,6 +251,8 @@ namespace ClimbTogether.Game.Economy
             _remote.Remove(peer);
         }
 
+        internal static bool LocalWorldPerksRun => !Net.Active || Net.IsHost && PlayerRegistry.Local != null && PlayerRegistry.Local.Alive;
+
         private static void TickHostProxies()
         {
             foreach (var kv in _remote)
@@ -287,20 +289,7 @@ namespace ClimbTogether.Game.Economy
 
     public static class MassSpeed
     {
-        private static readonly Action<float> FaceGlobal = FaceDelegate();
-
-        private static Action<float> FaceDelegate()
-        {
-            var m = AccessTools.Method(typeof(DEN_Face), "SetGlobalUpdateSpeedMultiplier");
-            if (m == null || !m.IsStatic) return null;
-            try { return AccessTools.MethodDelegate<Action<float>>(m); } catch { return null; }
-        }
-
-        public static Action<float> Apply = mult =>
-        {
-            if (DEN_DeathFloor.instance != null) DEN_DeathFloor.instance.SetUpdateSpeedMultiplier(mult);
-            try { FaceGlobal?.Invoke(mult); } catch { }
-        };
+        public static Action<float> Apply = _ => { };
     }
 
 
@@ -320,7 +309,7 @@ namespace ClimbTogether.Game.Economy
     [HarmonyPatch(typeof(PerkModule_MassController), nameof(PerkModule_MassController.Update))]
     internal static class Patch_PerkModule_MassController_Update
     {
-        private static bool Prefix() => !Net.IsClient;
+        private static bool Prefix() => Perks.LocalWorldPerksRun;
     }
 
     [HarmonyPatch(typeof(PerkModule_WorldEntityReplacer), nameof(PerkModule_WorldEntityReplacer.Initialize))]
@@ -343,6 +332,6 @@ namespace ClimbTogether.Game.Economy
     [HarmonyPatch(typeof(PerkModule_Hunted), nameof(PerkModule_Hunted.Update))]
     internal static class Patch_PerkModule_Hunted_Update
     {
-        private static bool Prefix() => !Net.IsClient;
+        private static bool Prefix() => Perks.LocalWorldPerksRun;
     }
 }

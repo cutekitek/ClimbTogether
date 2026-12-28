@@ -76,6 +76,7 @@ namespace ClimbTogether.Game.Players
         private static readonly ChunkAssembler _clientAsm = new ChunkAssembler { MaxChunkSize = Chunker.DefaultChunkSize };
         private static PlayerRecord _pending;
         private static byte _pendingMode;
+        private static bool _flagsRestored;
         private static uint _pendingRun;
         private static float _pendingSince;
         public static string LastRestore = "-";
@@ -406,6 +407,7 @@ namespace ClimbTogether.Game.Players
                     sd.SaveDataIntoClass(p);
                     rec.StateJson = JsonUtility.ToJson(sd);
                     rec.Summary = Summarize(p);
+                    rec.Flags = PersonalFlags.Capture();
                 }
                 catch (Exception e) { CtLog.Warn("[Rejoin] capture: " + e.Message); rec.StateJson = ""; }
                 finally { Capturing = false; }
@@ -426,6 +428,7 @@ namespace ClimbTogether.Game.Players
                     sb.Append("|p").Append(inv.extraPouches != null ? inv.extraPouches.Count : 0);
                 }
                 if (p.perks != null) foreach (var k in p.perks) if (k != null) sb.Append('|').Append(k.id).Append('x').Append(k.stackAmount);
+                PersonalFlags.AppendSignature(sb);
             }
             catch (Exception e) { sb.Append("err ").Append(e.GetType().Name); }
             sb.Append(Spectator.IsOutOfPlay(p) ? "|dead" : "|alive");
@@ -518,6 +521,7 @@ namespace ClimbTogether.Game.Players
                 _reporting = true; _nextCheck = Time.unscaledTime + 1f;
                 return;
             }
+            _flagsRestored = false;
             _pending = rec; _pendingMode = mode; _pendingRun = run; _pendingSince = Time.unscaledTime;
             _pendingTravel = Finite.Ok(travel) ? travel : -1f;
             CtLog.Info($"[Rejoin] host record received ({(mode == ModeRejoin ? "rejoin" : "continue")}): {rec}");
@@ -531,6 +535,7 @@ namespace ClimbTogether.Game.Players
             if (p == null || CL_GameManager.gMan == null || !RunLifecycle.ClientWorldBuilt || !RunLifecycle.ClientStarted || !JoinSync.IsSynced || !WorldLoader.isLoaded) return;
             float waited = Time.unscaledTime - _pendingSince;
             var rec = _pending;
+            if (!_flagsRestored) { _flagsRestored = true; PersonalFlags.Restore(rec.Flags); }
             if (!rec.Alive)
             {
                 _pending = null;
@@ -598,6 +603,7 @@ namespace ClimbTogether.Game.Players
             }
             catch (Exception e) { CtLog.Error("[Rejoin] applying the host's record", e); }
             finally { Restoring = false; }
+            PersonalFlags.ReloadLockers();
             if (rec.WipePending) TeamRevive.WipeLikeDiskRevive(p);
             if (_pendingTravel >= 0f) DeathFlow.SetTravel(p, _pendingTravel);
             LocalPlayerSync.ForceResend();
@@ -632,6 +638,7 @@ namespace ClimbTogether.Game.Players
             }
             catch (Exception e) { CtLog.Error("[Rejoin] applying the host's record", e); }
             finally { Restoring = false; }
+            PersonalFlags.ReloadLockers();
             if (rec.WipePending) TeamRevive.WipeLikeDiskRevive(p);
             string after = Summarize(p);
             string mode = _pendingMode == ModeRejoin ? "rejoin" : "continue";

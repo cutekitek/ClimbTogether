@@ -77,7 +77,7 @@ namespace ClimbTogether.Game.World
             _keep.Clear();
             RebuildMaps(wl);
             if (ReloadSpot.Rebuilding) return;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
@@ -104,7 +104,7 @@ namespace ClimbTogether.Game.World
             if (branch?.levelTracker == null) return -1;
             RebuildMaps(wl);
             int min = branch.currentLevel != null ? branch.levelTracker.IndexOf(branch.currentLevel) : -1;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
@@ -130,7 +130,7 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.IsHost || wl == null || !WorldLoader.isLoaded || WorldAccess.WorldLoaderLoading(wl) || LevelChain.GenRunning > 0 || ReloadSpot.Rebuilding) return;
             RebuildMaps(wl);
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];

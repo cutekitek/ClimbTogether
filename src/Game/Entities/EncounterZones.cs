@@ -30,7 +30,7 @@ namespace ClimbTogether.Game.Entities
             if (now >= _nextScan) { _nextScan = now + 3f; Rescan(); }
             if (now < _nextTick || _zones.Count == 0) return;
             _nextTick = now + 0.2f;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < _zones.Count; i++)
             {
                 var z = _zones[i];

@@ -338,7 +338,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
         public override void OnSessionStarted() { SpookyNet.Reset(); EntangledStore.Reset(); }
         public override void OnSessionEnded(string reason) { SpookyNet.Reset(); EntangledStore.Reset(); LegUp.Reset(); StrengthInNumbers.Reset(); SpookyAction.ResetGlobal(); }
         public override void OnPeerJoined(NetPeerInfo peer) => EntangledStore.OnPeerJoined(peer.Id);
-        public override void OnPeerLeft(NetPeerInfo peer) { SpookyNet.OnPeerLeft(peer.Id); EntangledStore.OnPeerLeft(peer.Id); }
+        public override void OnPeerLeftRun(NetPeerInfo peer) { SpookyNet.OnPeerLeft(peer.Id); EntangledStore.OnPeerLeft(peer.Id); }
     }
 
 

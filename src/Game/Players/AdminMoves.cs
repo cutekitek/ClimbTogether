@@ -27,7 +27,7 @@ namespace ClimbTogether.Game.Players
         {
             var me = PlayerRegistry.Local;
             if (me != null && me.Alive) return me.Peer;
-            foreach (var p in PlayerRegistry.All.OrderBy(x => x.Peer)) if (p != null && p.Alive) return p.Peer;
+            foreach (var p in PlayerRegistry.InRun.OrderBy(x => x.Peer)) if (p != null && p.Alive) return p.Peer;
             return NetConst.InvalidPeer;
         }
 

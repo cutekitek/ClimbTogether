@@ -35,7 +35,7 @@ namespace ClimbTogether.Game.Entities
         internal static void HostTick()
         {
             _buf.Clear();
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++) _buf.Add(new KeyValuePair<byte, bool>(all[i].Peer, all[i].Alive));
             var died = _deaths.Update(_buf);
             for (int i = 0; i < died.Count; i++)
@@ -63,7 +63,7 @@ namespace ClimbTogether.Game.Entities
         private static void InheritFromNearest(NetPlayer p)
         {
             NetPlayer src = null; float best = float.MaxValue;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var o = all[i];
@@ -93,7 +93,7 @@ namespace ClimbTogether.Game.Entities
             bool hold = false;
             if (chased == null)
             {
-                var all = PlayerRegistry.All;
+                var all = PlayerRegistry.InRun;
                 for (int i = 0; i < all.Count; i++) if (all[i] != null && all[i].Alive) { hold = true; break; }
             }
             if (hold != Holding)

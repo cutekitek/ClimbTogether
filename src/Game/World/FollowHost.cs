@@ -162,6 +162,6 @@ namespace ClimbTogether.Game.World
         public override void Update() => FollowHost.Update();
         public override void OnSceneLoaded(string sceneName) => FollowHost.Reset();
         public override void OnSessionEnded(string reason) => FollowHost.Reset();
-        public override void OnPeerLeft(NetPeerInfo peer) => FollowHost.OnPeerLeft(peer.Id);
+        public override void OnPeerLeftRun(NetPeerInfo peer) => FollowHost.OnPeerLeft(peer.Id);
     }
 }

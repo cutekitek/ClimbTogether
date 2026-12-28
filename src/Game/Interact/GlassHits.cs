@@ -12,10 +12,53 @@ namespace ClimbTogether.Game.Interact
         public const float MaxHitDistance = 60f;
 
         private static readonly Dictionary<int, NetId> _ids = new Dictionary<int, NetId>();
-        public static int Sent, Applied, Rejected;
+        private static readonly PendingStates<GlassStateMsg> _pending = new PendingStates<GlassStateMsg>("GlassHits", ApplyState);
+        private static readonly AccessTools.FieldRef<FX_Glass, bool> HasShattered = AccessTools.FieldRefAccess<FX_Glass, bool>("hasShattered");
+        private static readonly AccessTools.FieldRef<FX_Glass, uint[]> Regions = AccessTools.FieldRefAccess<FX_Glass, uint[]>("shatteredRegionsStaging");
+        private static FX_Glass _runInto;
+        public static int Sent, Applied, Rejected, StatesSent, StatesApplied;
 
-        public static void Init() => Net.On<GlassHitMsg>(OnMsg);
-        public static void Reset() => _ids.Clear();
+        public static void Init()
+        {
+            Net.On<GlassHitMsg>(OnMsg);
+            Net.On<GlassStateMsg>(OnState);
+        }
+
+        public static void Reset() { _ids.Clear(); _pending.Clear(); _runInto = null; }
+
+        internal static void OnLevelIndexed() => _pending.ApplyResolvable();
+        internal static void OnLevelForgotten(ushort level) => _pending.ForgetLevel(level);
+
+        internal static void SendLevel(byte peer, ushort level)
+        {
+            if (!LevelSpace.TryGetLevel(level, out var root)) return;
+            foreach (var g in root.GetComponentsInChildren<FX_Glass>(true))
+            {
+                var regions = Regions(g);
+                if (regions == null || (g.health >= g.maxHealth && Array.TrueForAll(regions, r => r == 0u)) || !TryGetId(g, out var id)) continue;
+                Net.Send(new GlassStateMsg { Id = id, Health = g.health, Regions = (uint[])regions.Clone() }, Target.ToPeer(peer));
+                StatesSent++;
+            }
+        }
+
+        private static void OnState(GlassStateMsg m, MessageContext ctx)
+        {
+            if (Net.IsHost || !ctx.FromHost) return;
+            _pending.Receive(m.Id, m);
+        }
+
+        private static void ApplyState(NetId id, GlassStateMsg m, Transform t)
+        {
+            var g = t.GetComponent<FX_Glass>();
+            if (g == null) return;
+            var bytes = new byte[m.Regions.Length * sizeof(uint)];
+            Buffer.BlockCopy(m.Regions, 0, bytes, 0, bytes.Length);
+            string state = m.Health + ":" + Convert.ToBase64String(bytes);
+            if (Regions(g) == null) g.startingState = state;
+            else g.SetState(state);
+            if (m.Health <= 0f) g.gameObject.layer = DarkMachineFunctions.FirstOneBit((uint)(int)g.noHealthLayer);
+            StatesApplied++;
+        }
 
         private static bool TryGetId(FX_Glass g, out NetId id)
         {
@@ -35,6 +78,20 @@ namespace ClimbTogether.Game.Interact
             var lp = ENT_Player.GetPlayer();
             bool own = lp != null && info.sourceEntity != null && info.sourceEntity == (GameEntity)lp;
             if (!own && !Explosions.ForwardingOwned) return;
+            Send(g, info);
+        }
+
+        internal static void BeginUpdate(FX_Glass g) => _runInto = Net.Active && !HasShattered(g) ? g : null;
+        internal static void EndUpdate() => _runInto = null;
+
+        internal static void AfterDamage(FX_Glass g, Damageable.DamageInfo info, float healthBefore)
+        {
+            if (_runInto == null || _runInto != g || Breakables.Disabled || Net.Suppressed || g.health >= healthBefore) return;
+            Send(g, info);
+        }
+
+        private static void Send(FX_Glass g, Damageable.DamageInfo info)
+        {
             if (!TryGetId(g, out var id)) return;
             var msg = new GlassHitMsg { Hit = DamageWire.From(id, -1, info), Peer = Net.LocalPeer };
             Net.Send(msg, Net.IsHost ? Target.Others : Target.Host, Delivery.Reliable);
@@ -65,7 +122,7 @@ namespace ClimbTogether.Game.Interact
             catch (Exception e) { CtLog.Debug("[GlassHits] apply: " + e.Message); }
         }
 
-        public static string Describe() => $"glass hits sent={Sent} applied={Applied} rejected={Rejected}";
+        public static string Describe() => $"glass hits sent={Sent} applied={Applied} rejected={Rejected} states sent={StatesSent} applied={StatesApplied}";
     }
 
     [NetMessage(MsgIds.InteractBase + 7, RateLimit = 40)]
@@ -76,13 +133,43 @@ namespace ClimbTogether.Game.Interact
         public void Read(BitReader r) { Hit = default; Hit.Read(r); Peer = r.ReadByte(); }
     }
 
+    [NetMessage(MsgIds.InteractBase + 8, HostOnly = true)]
+    public struct GlassStateMsg : INetMessage
+    {
+        public const int RegionWords = 16;
+        public NetId Id; public float Health; public uint[] Regions;
+
+        public void Write(BitWriter w)
+        {
+            w.WriteNetId(Id); w.WriteFloat(Health);
+            for (int i = 0; i < RegionWords; i++) w.WriteUInt(i < Regions.Length ? Regions[i] : 0u);
+        }
+
+        public void Read(BitReader r)
+        {
+            Id = r.ReadNetId(); Health = r.ReadFloat();
+            Regions = new uint[RegionWords];
+            for (int i = 0; i < RegionWords; i++) Regions[i] = r.ReadUInt();
+        }
+    }
+
     [HarmonyPatch(typeof(FX_Glass), nameof(FX_Glass.Damage), new[] { typeof(Damageable.DamageInfo) })]
     internal static class Patch_FX_Glass_Damage
     {
-        private static void Prefix(FX_Glass __instance, Damageable.DamageInfo __0)
+        private static void Prefix(FX_Glass __instance, Damageable.DamageInfo __0, out float __state)
         {
+            __state = __instance.health;
             try { GlassHits.BeforeDamage(__instance, __0); }
             catch (Exception e) { CtLog.Debug("[GlassHits] damage prefix: " + e.Message); }
         }
+
+        private static void Postfix(FX_Glass __instance, Damageable.DamageInfo __0, float __state) => GlassHits.AfterDamage(__instance, __0, __state);
+    }
+
+    [HarmonyPatch(typeof(FX_Glass), "Update")]
+    internal static class Patch_FX_Glass_Update
+    {
+        private static void Prefix(FX_Glass __instance) => GlassHits.BeginUpdate(__instance);
+        private static void Finalizer() => GlassHits.EndUpdate();
     }
 }

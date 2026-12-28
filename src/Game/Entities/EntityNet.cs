@@ -84,7 +84,7 @@ namespace ClimbTogether.Game.Entities
             switch (fam)
             {
                 case EntityFamily.Flier: n = go.AddComponent<FlierNet>(); break;
-                case EntityFamily.Turret: n = go.AddComponent<TurretNet>(); break;
+                case EntityFamily.Turret: n = e is DEN_GantryTurret ? go.AddComponent<GantryNet>() : go.AddComponent<TurretNet>(); break;
                 case EntityFamily.Barnacle: n = go.AddComponent<BarnacleNet>(); break;
                 case EntityFamily.Segmented: n = go.AddComponent<SegmentedNet>(); break;
                 case EntityFamily.Swarm: n = go.AddComponent<SwarmNet>(); break;
@@ -287,6 +287,9 @@ namespace ClimbTogether.Game.Entities
         }
 
         protected Vector3 PuppetVelocity { get; private set; }
+        internal float PuppetSpeed => PuppetVelocity.magnitude;
+
+        internal virtual void OnRelayedSound(string sound, float volume) { }
 
 
         private Interact.NetItem _item;

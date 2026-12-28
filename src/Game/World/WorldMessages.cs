@@ -191,9 +191,9 @@ namespace ClimbTogether.Game.World
     [NetMessage(MsgIds.WorldBase + 3, HostOnly = true)]
     public struct PeerStatusMsg : INetMessage
     {
-        public byte Peer; public bool InGame;
-        public void Write(BitWriter w) { w.WriteByte(Peer); w.WriteBool(InGame); }
-        public void Read(BitReader r) { Peer = r.ReadByte(); InGame = r.ReadBool(); }
+        public byte Peer; public bool InRun, InGame;
+        public void Write(BitWriter w) { w.WriteByte(Peer); w.WriteBool(InRun); w.WriteBool(InGame); }
+        public void Read(BitReader r) { Peer = r.ReadByte(); InRun = r.ReadBool(); InGame = r.ReadBool(); }
     }
 
     [NetMessage(MsgIds.WorldBase + 4, HostOnly = true)]

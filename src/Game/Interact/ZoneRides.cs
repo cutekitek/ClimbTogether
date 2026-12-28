@@ -218,7 +218,7 @@ namespace ClimbTogether.Game.Interact
             if (r.Departed || r.Braked) return true;
             float deck = b.transform.position.y - BrakeDeck;
             var riders = new List<RideMath.Rider>();
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
                 if (p != null) riders.Add(new RideMath.Rider(p.Name, p.Alive, p.IsLocal || p.TargetObject != null, p.Position.y >= deck || Meets(r, p.Position)));
             var missing = RideMath.Missing(riders);
             if (missing.Count == 0)
@@ -309,7 +309,7 @@ namespace ClimbTogether.Game.Interact
                 bool armed = false;
                 var riders = new List<RideMath.Rider>();
                 var waiting = new List<NetPlayer>();
-                foreach (var p in PlayerRegistry.All)
+                foreach (var p in PlayerRegistry.InRun)
                 {
                     if (p == null) continue;
                     bool known = p.IsLocal || p.TargetObject != null;
@@ -420,7 +420,7 @@ namespace ClimbTogether.Game.Interact
                 if (r.Anim != null) sb.Append($" anim '{r.Anim.name}' at {r.Anim.transform.position}");
                 if (r.Door != null) sb.Append($" door '{r.Door.name}' at {r.Door.transform.position} open={r.Door.IsOpen()}");
                 foreach (var (c, at) in r.Counters) if (c != null) sb.Append($" counter '{c.name}' {CountOf(c):0}/{at:0}");
-                foreach (var p in PlayerRegistry.All)
+                foreach (var p in PlayerRegistry.InRun)
                     if (p != null) sb.Append($"\n    player {p.Name}#{p.Peer}{(p.IsLocal ? "(local)" : "")}{(p.Alive ? "" : "(dead)")} pos {p.Position} {(r.Rule == Rule.Aboard ? "aboard" : "past")}={Meets(r, p.Position)} arms={Arms(r, p.Position)}");
             }
             return sb.ToString();

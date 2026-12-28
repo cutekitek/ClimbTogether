@@ -108,9 +108,26 @@ namespace ClimbTogether.Game.Entities
         private float _lastPose, _born;
         private int _poses;
         private float _closestLocal = float.MaxValue;
-        private const float Timeout = 3f;
+        private const float Timeout = 3f, GrowRate = 8f;
+        private Projectile _projectile;
+        private Projectile_ReturnRebar _spear;
 
-        private void Awake() { _lastPose = _born = Time.time; }
+        private void Awake()
+        {
+            _lastPose = _born = Time.time;
+            _projectile = GetComponent<Projectile>();
+            _spear = _projectile as Projectile_ReturnRebar;
+            if (_spear != null && _spear.recoveryRootObject != null) _spear.recoveryRootObject.SetActive(false);
+        }
+
+        private void UpdateScale()
+        {
+            if (_projectile == null) return;
+            var full = GameFields.ProjectileFullScale(_projectile);
+            if (full == Vector3.zero) return;
+            bool stuck = _spear != null && _spear.hitRootObject != null && _spear.hitRootObject.activeSelf;
+            transform.localScale = stuck ? Vector3.one : Vector3.Lerp(full * _projectile.startScaleMult, full, (Time.time - _born) * GrowRate);
+        }
 
         internal void Push(in ProjectilePoseMsg m)
         {
@@ -128,6 +145,7 @@ namespace ClimbTogether.Game.Entities
                 Destroy(gameObject);
                 return;
             }
+            UpdateScale();
             if (!_buf.SampleNow(out var s) || !LevelSpace.TryToWorld(s.Level, s.Pos, out var world)) return;
             transform.SetPositionAndRotation(world, LevelSpace.RotToWorld(s.Level, s.Rot));
             var lp = ENT_Player.GetPlayer();

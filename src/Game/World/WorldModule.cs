@@ -227,7 +227,7 @@ namespace ClimbTogether.Game.World
                 sb.Append($" gen={(WorldAccess.WorldLoaderLoading(wl) ? "busy" : "idle")}");
             }
             sb.Append(" players=[");
-            foreach (var p in PlayerRegistry.All) sb.Append($"{p.Peer}:L{p.Level} ");
+            foreach (var p in PlayerRegistry.InRun) sb.Append($"{p.Peer}:L{p.Level} ");
             sb.Append("]");
             if (Net.IsHost && WorldModule.HashStatus.Count > 0)
             {

@@ -140,7 +140,7 @@ namespace ClimbTogether.Game.Interact
             foreach (var r in _byLevel.Values) if (r.Chamber == null) (gone ?? (gone = new List<Rec>())).Add(r);
             if (gone != null) foreach (var r in gone) { CtLog.Info($"[Areas] chamber level {r.Level} destroyed"); Forget(r); }
 
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
@@ -173,7 +173,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (!Net.Active) return "-";
             var sb = new StringBuilder();
-            foreach (var p in PlayerRegistry.All)
+            foreach (var p in PlayerRegistry.InRun)
             {
                 if (p == null) continue;
                 sb.Append(p.Name).Append(p.IsLocal ? "(you)" : "").Append(": ")
@@ -191,7 +191,7 @@ namespace ClimbTogether.Game.Interact
         public override void Update() { if (Net.Active) PrivateChambers.Tick(); }
         public override void OnSessionEnded(string reason) => PrivateChambers.Reset();
         public override void OnSceneLoaded(string sceneName) => PrivateChambers.Reset();
-        public override void OnPeerLeft(NetPeerInfo peer) => PrivateChambers.OnPeerLeft(peer.Id);
+        public override void OnPeerLeftRun(NetPeerInfo peer) => PrivateChambers.OnPeerLeft(peer.Id);
     }
 
     [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.LoadChamber))]

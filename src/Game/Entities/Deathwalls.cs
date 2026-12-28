@@ -133,7 +133,7 @@ namespace ClimbTogether.Game.Entities
             if (!Net.IsHost) return vanilla;
             var me = PlayerRegistry.Local;
             var best = me == null || me.Alive ? vanilla : (vanilla.Item1, float.NaN);
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 if (!AIPlayer.Placed(all[i]) || MassRun.Away(all[i])) continue;

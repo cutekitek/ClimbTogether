@@ -55,7 +55,7 @@ namespace ClimbTogether.Game.World
 
         internal static void HostBroadcast(string name, bool state, string data, bool presession)
         {
-            if (!Fits(name, data)) return;
+            if (string.IsNullOrEmpty(name) || IsLocalOnly(name) || !Fits(name, data)) return;
             Broadcast++;
             Net.Send(new FlagSetMsg { Name = name, State = state, Data = data ?? "", Presession = presession }, Target.Others);
         }
@@ -161,7 +161,7 @@ namespace ClimbTogether.Game.World
         private static void Postfix(string name, bool state, string data, bool presession, bool __state)
         {
             if (__state && Net.Active && !Net.Suppressed) SharedUnlocks.FlagSaved(name, data);
-            if (Net.IsHost && !Net.Suppressed && !string.IsNullOrEmpty(name) && !FlagSync.IsLocalOnly(name)) FlagSync.HostBroadcast(name, state, data, presession);
+            if (Net.IsHost && !Net.Suppressed) FlagSync.HostBroadcast(name, state, data, presession);
         }
     }
 

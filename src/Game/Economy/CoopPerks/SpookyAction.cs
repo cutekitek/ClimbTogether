@@ -265,7 +265,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
         private static bool CanStart(ENT_Player p)
         {
             if (!CoopPerkConfig.Enabled || Spectator.IsOutOfPlay(p) || SpookyTargets.Riding(Net.LocalPeer)) return false;
-            foreach (var np in PlayerRegistry.All) if (np != null && !np.IsLocal && np.Alive) return true;
+            foreach (var np in PlayerRegistry.InRun) if (np != null && !np.IsLocal && np.Alive) return true;
             return false;
         }
 

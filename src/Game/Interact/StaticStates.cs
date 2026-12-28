@@ -98,6 +98,7 @@ namespace ClimbTogether.Game.Interact
             Devices.QueueLevel(ctx.Sender, m.Level);
             WorldStates.SendLevel(ctx.Sender, m.Level);
             Bazaar.SendLevel(ctx.Sender, m.Level);
+            GlassHits.SendLevel(ctx.Sender, m.Level);
         }
 
         private static void WriteJoin(BitWriter w)

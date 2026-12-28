@@ -34,21 +34,18 @@ namespace ClimbTogether.Game.Entities
             bool canResist = (m.Flags & GripHitMsg.FlagCanResist) != 0;
             try
             {
-                using (Net.Suppress())
+                if ((m.Flags & GripHitMsg.FlagDrop) != 0)
                 {
-                    if ((m.Flags & GripHitMsg.FlagDrop) != 0)
+                    bool pass = (m.Flags & GripHitMsg.FlagGate) == 0 || threshold < 0f || p.GetAverageGripStrength(true) < threshold;
+                    if (pass)
                     {
-                        bool pass = (m.Flags & GripHitMsg.FlagGate) == 0 || threshold < 0f || p.GetAverageGripStrength(true) < threshold;
-                        if (pass)
-                        {
-                            if ((m.Flags & GripHitMsg.FlagWithThreshold) != 0)
-                                p.DropHangWithThreshold(threshold, 1f, false, "drop", canResist);
-                            else
-                                p.DropHang(cooldown, 1f, false, "drop", canResist);
-                        }
+                        if ((m.Flags & GripHitMsg.FlagWithThreshold) != 0)
+                            p.DropHangWithThreshold(threshold, 1f, false, "drop", canResist);
+                        else
+                            p.DropHang(cooldown, 1f, false, "drop", canResist);
                     }
-                    if (stamina > 0f) p.DamageGripStrength(stamina, (m.Flags & GripHitMsg.FlagOnlyHanging) != 0);
                 }
+                if (stamina > 0f) p.DamageGripStrength(stamina, (m.Flags & GripHitMsg.FlagOnlyHanging) != 0);
                 Applied++;
             }
             catch (Exception e) { CtLog.Debug("[Entities] grip hit: " + e.Message); }

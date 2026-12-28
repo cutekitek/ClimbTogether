@@ -82,7 +82,7 @@ namespace ClimbTogether.Game.Entities
         public static NetPlayer ForTransform(Transform t)
         {
             if (t == null) return null;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
@@ -95,7 +95,7 @@ namespace ClimbTogether.Game.Entities
         public static NetPlayer ForEntity(GameEntity e)
         {
             if (e == null) return null;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
                 if (all[i].Entity == e || (all[i].TargetObject != null && all[i].TargetObject == e.gameObject)) return all[i];
             return null;
@@ -129,6 +129,13 @@ namespace ClimbTogether.Game.Entities
         {
             if (typeof(Barnacle_Tongue_Core).IsAssignableFrom(t) && TongueInterface != null)
                 return o => TongueInterface((Barnacle_Tongue_Core)o)?.GetBarnacle();
+            if (typeof(System.Collections.IEnumerator).IsAssignableFrom(t))
+            {
+                var outer = AccessTools.Field(t, "<>4__this");
+                var tick = outer != null ? AccessTools.Field(outer.FieldType, "tick") : null;
+                if (tick == null) return null;
+                return o => { var c = outer.GetValue(o); return c != null ? tick.GetValue(c) as Component : null; };
+            }
             string[] names = { "denizen", "ent", "entity", "owner", "attackModule" };
             foreach (var n in names)
             {
@@ -145,7 +152,7 @@ namespace ClimbTogether.Game.Entities
         internal static void Tick(float dt)
         {
             if (dt <= 0f) return;
-            var all = PlayerRegistry.All;
+            var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];

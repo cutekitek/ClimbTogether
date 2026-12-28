@@ -78,10 +78,10 @@ namespace ClimbTogether.Game.Players
             LocalPlayerSync.ForceResend();
         }
 
-        public override void OnPeerLeft(NetPeerInfo peer)
+        public override void OnPeerLeftRun(NetPeerInfo peer)
         {
             if (peer == null) return;
-            CtLog.Info($"[Players] {peer.Name} left");
+            CtLog.Info($"[Players] {peer.Name} left the run");
             RemotePlayers.Remove(peer.Id);
             GrappleHooks.OnPeerLeft(peer.Id);
             DeathFlow.OnPeerLeft(peer.Id);
@@ -136,6 +136,7 @@ namespace ClimbTogether.Game.Players
             {
                 sb.Append(" [").Append(e.Peer).Append(':').Append(e.Name);
                 if (e.IsLocal) sb.Append("(me)");
+                if (!e.InRun) sb.Append(" not-in-run");
                 sb.Append(e.Alive ? " alive" : " DEAD");
                 sb.Append(" lvl=").Append(e.Level);
                 sb.Append(" y=").Append(e.Position.y.ToString("0.0"));
