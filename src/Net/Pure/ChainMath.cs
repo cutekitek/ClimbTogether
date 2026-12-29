@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace ClimbTogether.Networking
 {
-    public enum GrabTarget : byte { None = 0, World = 1, Player = 2 }
+    public enum GrabTarget : byte { None = 0, World = 1, Player = 2, Rope = 3 }
 
     public struct GrabHand
     {
@@ -12,6 +12,7 @@ namespace ClimbTogether.Networking
 
         public static GrabHand None => default;
         public static GrabHand World => new GrabHand { Kind = GrabTarget.World };
+        public static GrabHand Rope => new GrabHand { Kind = GrabTarget.Rope };
         public static GrabHand OnPlayer(byte peer) => new GrabHand { Kind = GrabTarget.Player, Peer = peer };
         public bool IsPlayer => Kind == GrabTarget.Player;
         public bool Equals(GrabHand o) => Kind == o.Kind && (Kind != GrabTarget.Player || Peer == o.Peer);
@@ -58,6 +59,7 @@ namespace ClimbTogether.Networking
     public static class ChainMath
     {
         public const float GroundSupport = 2f;
+        public const float BodyHoldDrain = 0.5f;
         public const int MaxDepth = 8;
 
         public static bool TryGet(IReadOnlyList<GrabLinks> all, byte peer, out GrabLinks links)

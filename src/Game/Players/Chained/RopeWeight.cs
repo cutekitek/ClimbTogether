@@ -35,7 +35,7 @@ namespace ClimbTogether.Game.Players.Chained
             System.Array.Clear(_hangsUntil, 0, _hangsUntil.Length);
         }
 
-        public static void Step(IReadOnlyList<ChainLink> links, float length, float dt)
+        public static void Step(List<ChainLink> links, float length, float dt)
         {
             foreach (var l in links)
             {
@@ -73,7 +73,7 @@ namespace ClimbTogether.Game.Players.Chained
             var body = (atA ? l.EndA : l.EndB).Body;
             if (body == RopeBody.Gripping || body == RopeBody.Fixed) _hangsUntil[peer] = 0f;
             if (body != RopeBody.Loose) return;
-            if (l.Over(length) > -TautWithin && l.Path.Next(atA).y > l.Path.End(atA).y + AboveBy) _hangsUntil[peer] = Time.time + HangGrace;
+            if (RopeClimb.RopeOnly(peer) || l.Over(length) > -TautWithin && l.Path.Next(atA).y > l.Path.End(atA).y + AboveBy) _hangsUntil[peer] = Time.time + HangGrace;
         }
 
         private static void Count(byte peer, RopeBody body, List<GrabLinks> table, ref float weight, ref bool mine)

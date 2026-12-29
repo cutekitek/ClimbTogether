@@ -41,7 +41,10 @@ namespace ClimbTogether.Game.Players.Chained
         private static uint _cutMask;
         private static bool _hostDirty;
         private static float _offset;
+        private const float TableSeconds = 0.1f;
+        private const int MaxCatchUp = 4;
         private static float _steppedAt = -1f;
+        private static float _tableAt;
 
         internal static bool? DevForce;
         internal static float DevLength;
@@ -50,7 +53,7 @@ namespace ClimbTogether.Game.Players.Chained
 
         public static bool Enabled { get; private set; }
         public static float Length { get; private set; } = ChainedRules.DefaultLength;
-        public static IReadOnlyList<ChainLink> Links => _links;
+        public static List<ChainLink> Links => _links;
 
         public static void Init()
         {
@@ -60,6 +63,7 @@ namespace ClimbTogether.Game.Players.Chained
             Net.On<ChainTableMsg>(OnTable);
             Net.On<ChainPathMsg>(OnPath);
             Net.On<ChainBreakMsg>(OnBreak);
+            Net.On<ChainHoldMsg>(RopeClimb.OnHold);
             Diagnostics.Register("Chained", Describe);
         }
 
@@ -73,6 +77,7 @@ namespace ClimbTogether.Game.Players.Chained
             _cutMask = 0;
             DoorPinch.Reset();
             RopeWeight.Reset();
+            RopeClimb.Reset();
             _hostDirty = true;
             _steppedAt = -1f;
             RopeSolids.Reset();
@@ -87,7 +92,9 @@ namespace ClimbTogether.Game.Players.Chained
 
         public static void Update()
         {
-            if (Net.IsHost) HostTable();
+            if (!Net.IsHost || !_hostDirty && Time.unscaledTime < _tableAt) return;
+            _tableAt = Time.unscaledTime + TableSeconds;
+            HostTable();
         }
 
         public static void LateUpdate()
@@ -109,7 +116,8 @@ namespace ClimbTogether.Game.Players.Chained
             bool on = HostWants();
             float length = HostLength();
             _known.Clear();
-            foreach (var p in Net.Peers) _known.Add(p.Id);
+            var peers = Net.Peers;
+            for (int i = 0; i < peers.Count; i++) _known.Add(peers[i].Id);
             ChainedRules.Arrange(_order, _known, _cuts);
             _present.Clear();
             if (on)
@@ -131,7 +139,8 @@ namespace ClimbTogether.Game.Players.Chained
         {
             var e = PlayerRegistry.Get(peer);
             if (e == null || !e.Alive) return false;
-            return peer == Net.LocalPeer || RemotePlayers.All.TryGetValue(peer, out var rp) && rp.HasState && !rp.PoseDead;
+            if (peer == Net.LocalPeer) return true;
+            return Net.GetPeer(peer) is NetPeerInfo info && info.InGame && RemotePlayers.All.TryGetValue(peer, out var rp) && rp.HasState && !rp.PoseDead;
         }
 
         private static void OnTable(ChainTableMsg m, MessageContext ctx)
@@ -146,7 +155,7 @@ namespace ClimbTogether.Game.Players.Chained
             if (on != Enabled || cutMask != _cutMask || !ChainedRules.Same(order, _tied))
                 CtLog.Info($"[Chained] {(on ? $"on, {length:0.0} m, order {Show(order, cutMask)}" : "off")}");
             _cutMask = cutMask;
-            if (!on) RopeWeight.Reset();
+            if (!on) { RopeWeight.Reset(); RopeClimb.Reset(); }
             Enabled = on;
             Length = length;
             if (!ReferenceEquals(order, _tied)) { _tied.Clear(); _tied.AddRange(order); }
@@ -210,7 +219,7 @@ namespace ClimbTogether.Game.Players.Chained
         private static void OnPath(ChainPathMsg m, MessageContext ctx)
         {
             if (Net.IsHost || !ctx.FromHost || m.Corners == null) return;
-            foreach (var l in _links) if (l.Is(m.A, m.B)) { l.SetHost(m.Corners); return; }
+            foreach (var l in _links) if (l.Is(m.A, m.B)) { l.SetHost(m.Corners, m.Freed); return; }
         }
 
         public static void FixedUpdate()
@@ -222,7 +231,9 @@ namespace ClimbTogether.Game.Players.Chained
 
         private static void Step(ENT_Player p)
         {
+            float dt = Mathf.Clamp(_steppedAt < 0f ? 0f : Time.fixedTime - _steppedAt, Time.fixedDeltaTime, Time.fixedDeltaTime * MaxCatchUp);
             _steppedAt = Time.fixedTime;
+            RopePath.NewStep();
             float offset = LevelSpace.WorldOffset().y;
             if (offset != _offset)
             {
@@ -233,10 +244,10 @@ namespace ClimbTogether.Game.Players.Chained
             byte me = Net.LocalPeer;
             foreach (var l in _links)
             {
-                l.Step(EndOf(l.A, p), EndOf(l.B, p), Length, Time.fixedDeltaTime, Net.IsHost || l.Has(me));
+                l.Step(EndOf(l.A, p), EndOf(l.B, p), Length, dt, Net.IsHost || l.Has(me));
                 if (Net.IsHost) l.HostSend();
             }
-            RopeWeight.Step(_links, Length, Time.fixedDeltaTime);
+            RopeWeight.Step(_links, Length, dt);
         }
 
         private static RopeEnd EndOf(byte peer, ENT_Player p)
@@ -250,13 +261,13 @@ namespace ClimbTogether.Game.Players.Chained
                 if (Spectator.IsOutOfPlay(p) || p.noclip) return end;
                 end.Valid = true;
                 end.Pos = p.transform.position;
-                end.Body = p.IsMoveLocked() ? RopeBody.Fixed : p.IsHanging() ? RopeBody.Gripping : p.IsGrounded(false) || p.IsSwimming() ? RopeBody.Standing : RopeBody.Loose;
+                end.Body = p.IsMoveLocked() ? RopeBody.Fixed : p.IsHanging() && !RopeClimb.RopeOnly(p) ? RopeBody.Gripping : p.IsGrounded(false) || p.IsSwimming() ? RopeBody.Standing : RopeBody.Loose;
                 return end;
             }
             if (!e.Alive || !RemotePlayers.All.TryGetValue(peer, out var rp) || rp.PoseDead || !RemotePlayers.TryAhead(rp, out end.Pos)) return end;
             end.Valid = true;
             var s = rp.Current;
-            end.Body = s.Has(PoseFlags.Locked) ? RopeBody.Fixed : s.Has(PoseFlags.Hanging) ? RopeBody.Gripping : s.Has(PoseFlags.Grounded) || s.Has(PoseFlags.Swim) ? RopeBody.Standing : RopeBody.Loose;
+            end.Body = s.Has(PoseFlags.Locked) ? RopeBody.Fixed : s.Has(PoseFlags.Hanging) && !RopeClimb.RopeOnly(peer) ? RopeBody.Gripping : s.Has(PoseFlags.Grounded) || s.Has(PoseFlags.Swim) ? RopeBody.Standing : RopeBody.Loose;
             return end;
         }
 
@@ -266,6 +277,7 @@ namespace ClimbTogether.Game.Players.Chained
             Step(p);
             if (!PlayerGrabPatches.IsLocalLive(p) || p.IsMoveLocked()) return;
             byte me = Net.LocalPeer;
+            RopeClimb.Step(p, _links, Time.fixedDeltaTime);
             foreach (var l in _links)
             {
                 if (!l.Active || !l.Has(me)) continue;
@@ -281,7 +293,7 @@ namespace ClimbTogether.Game.Players.Chained
             sb.Append($"on {Length:0.0} m order={Show(_tied, _cutMask)}");
             foreach (var l in _links)
                 sb.Append($" [{l.A}-{l.B} {(l.Active ? "" : "suspended ")}path={l.Path.Length:0.00} over={l.Over(Length):0.00} extra={l.Extra:0.00} corners={l.Path.Corners.Count} {l.EndA.Body}/{l.EndB.Body} {RopeView.Describe(l)}]");
-            sb.Append($" wraps={RopePath.Wraps}/{RopePath.Unwraps} slides={RopePath.Slides} failed={RopePath.Failures} resets={ChainLink.Resets} adopted={ChainLink.Adopted} unstuck={ChainLink.Unstuck} sent={ChainLink.Sent} casts={RopeSolids.Casts} ignored={RopeSolids.Ignored} maxOver={RopePull.MaxOver:0.00} doors={DoorPinch.Watched}/{DoorPinch.Tested} pinches={DoorPinch.Pinches} breaks={Breaks} {RopeWeight.Describe()}");
+            sb.Append($" wraps={RopePath.Wraps}/{RopePath.Unwraps} slides={RopePath.Slides} failed={RopePath.Failures} repaired={RopePath.Repairs} untangled={RopePath.Untangles} resets={ChainLink.Resets} adopted={ChainLink.Adopted} unstuck={ChainLink.Unstuck} sent={ChainLink.Sent} casts={RopeSolids.Casts} ignored={RopeSolids.Ignored} simSteps={RopeBodySim.Steps} slept={RopeBodySim.Slept} wakes={RopeBodySim.Wakes} maxOver={RopePull.MaxOver:0.00} doors={DoorPinch.Watched}/{DoorPinch.Tested} pinches={DoorPinch.Pinches} breaks={Breaks} {RopeWeight.Describe()} {RopeClimb.Describe()}");
             return sb.ToString();
         }
     }

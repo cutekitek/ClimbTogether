@@ -8,7 +8,7 @@ namespace ClimbTogether.Networking
     {
         public const float MinLength = 3f;
         public const float MaxLength = 20f;
-        public const float DefaultLength = 8f;
+        public const float DefaultLength = 12f;
 
         public static float Yield(RopeBody body)
         {

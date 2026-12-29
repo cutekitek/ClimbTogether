@@ -39,7 +39,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
                     _tuned[hold] = new Defaults { Jump = hold.jumpMult, Strain = hold.jumpStrainMult, Rate = hold.strainRate };
                     hold.jumpMult = JumpMult;
                     hold.jumpStrainMult = JumpStrainMult;
-                    hold.strainRate = StrainRate;
+                    hold.strainRate *= StrainRate;
                     CtLog.Info($"[CoopPerks] Leg Up: {PlayerGrab.NameOf(kv.Key)}'s hand is a leg up (jump x{JumpMult}, jump grip x{JumpStrainMult}, hang drain x{StrainRate})");
                 }
                 else if (!want && tuned) Restore(hold);

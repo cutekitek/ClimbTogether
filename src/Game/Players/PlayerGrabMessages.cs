@@ -16,7 +16,6 @@ namespace ClimbTogether.Game.Players
         {
             var h = new GrabHand { Kind = (GrabTarget)r.ReadBits(2) };
             if (h.Kind == GrabTarget.Player) h.Peer = (byte)r.ReadBits(4);
-            else if (h.Kind != GrabTarget.World) h.Kind = GrabTarget.None;
             return h;
         }
 

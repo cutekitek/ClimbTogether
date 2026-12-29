@@ -3,6 +3,12 @@ using UnityEngine;
 
 namespace ClimbTogether.Game.Players.Chained
 {
+    internal struct RopePin
+    {
+        public float Along;
+        public Vector3 Pos;
+    }
+
     internal sealed class RopeBodySim
     {
         public const float Radius = 0.045f;
@@ -17,25 +23,49 @@ namespace ClimbTogether.Game.Players.Chained
         private const float MaxMove = 0.5f;
         private const float JumpDistance = 3f;
         private const int BlockedLimit = 4;
+        private const float SlipSeconds = 0.35f;
+        private const float SlipPull = 0.18f;
+        private const float CalmMove = 0.0015f;
+        private const float CalmSeconds = 0.5f;
+        private const float SleepSeconds = 2f;
+        private const float WakeMove = 0.004f;
 
-        private Vector3[] _pos = new Vector3[0], _prev, _before, _shown;
+        private Vector3[] _pos = new Vector3[0], _prev, _before, _shown, _swept, _mark;
         private int[] _blocked;
-        private float _time;
-        private int _probe;
+        private float _time, _slip, _calm, _sleep, _restLength;
+        private int _probe, _tick;
+        private readonly List<Vector3> _seen = new List<Vector3>();
         private Vector3 _lastA, _lastB;
 
         public int Count => _pos.Length;
         public Vector3[] Shown => _shown;
         public float Lowest { get; private set; }
+        private int _stride = 1;
+        public int Stride
+        {
+            get => _stride;
+            set { if (value < _stride) Wake(); _stride = value; }
+        }
+        public static int Steps, Slept, Wakes;
+        public float Motion { get; private set; }
+
+        public void SlipFree()
+        {
+            _slip = SlipSeconds;
+            Wake();
+        }
+
+        private void Wake() => _sleep = _calm = 0f;
 
         public void Shift(Vector3 by)
         {
-            for (int i = 0; i < _pos.Length; i++) { _pos[i] += by; _prev[i] += by; _before[i] += by; _shown[i] += by; }
+            for (int i = 0; i < _pos.Length; i++) { _pos[i] += by; _prev[i] += by; _before[i] += by; _shown[i] += by; _swept[i] += by; _mark[i] += by; }
+            for (int i = 0; i < _seen.Count; i++) _seen[i] += by;
             _lastA += by;
             _lastB += by;
         }
 
-        public void Update(List<Vector3> line, float slackLength, float baseLength, float dt)
+        public void Update(List<Vector3> line, List<RopePin> pins, float slackLength, float baseLength, float dt)
         {
             Vector3 a = line[0], b = line[line.Count - 1];
             float taut = 0f;
@@ -45,12 +75,23 @@ namespace ClimbTogether.Game.Players.Chained
             _lastA = a;
             _lastB = b;
             float rest = Mathf.Max(slackLength, taut) / (count - 1);
+            if (Disturbed(line, pins, rest)) { Wake(); Wakes++; }
+            if (_sleep > 0f)
+            {
+                _sleep -= dt;
+                Slept++;
+                _shown[0] = a;
+                _shown[count - 1] = b;
+                return;
+            }
             _time = Mathf.Min(_time + dt, StepSeconds * MaxStepsPerFrame);
             while (_time >= StepSeconds)
             {
                 _time -= StepSeconds;
                 System.Array.Copy(_pos, _before, count);
-                Step(line, taut, rest);
+                Step(line, pins, taut, rest);
+                Steps++;
+                Settle(count);
             }
             float k = _time / StepSeconds;
             Lowest = float.MaxValue;
@@ -63,6 +104,33 @@ namespace ClimbTogether.Game.Players.Chained
             _shown[count - 1] = b;
         }
 
+        private bool Disturbed(List<Vector3> line, List<RopePin> pins, float rest)
+        {
+            int count = line.Count + pins.Count;
+            bool moved = _seen.Count != count || Mathf.Abs(rest - _restLength) > 1e-4f;
+            for (int i = 0; !moved && i < count; i++) moved = (Seen(line, pins, i) - _seen[i]).sqrMagnitude > WakeMove * WakeMove;
+            if (!moved) return false;
+            _restLength = rest;
+            _seen.Clear();
+            for (int i = 0; i < count; i++) _seen.Add(Seen(line, pins, i));
+            return true;
+        }
+
+        private static Vector3 Seen(List<Vector3> line, List<RopePin> pins, int i) => i < line.Count ? line[i] : pins[i - line.Count].Pos;
+
+        private void Settle(int count)
+        {
+            if (_tick != 0) return;
+            float most = 0f, calm = CalmMove * _stride;
+            for (int i = 1; i < count - 1; i++) most = Mathf.Max(most, (_pos[i] - _mark[i]).sqrMagnitude);
+            System.Array.Copy(_pos, _mark, count);
+            Motion = Mathf.Sqrt(most);
+            _calm = most < calm * calm ? _calm + StepSeconds * _stride : 0f;
+            if (_calm < CalmSeconds) return;
+            _calm = CalmSeconds * 0.5f;
+            _sleep = SleepSeconds;
+        }
+
         private static bool Far(Vector3 p, Vector3 q) => (p - q).sqrMagnitude > JumpDistance * JumpDistance;
 
         private void Restart(List<Vector3> line, float taut, int count)
@@ -73,7 +141,10 @@ namespace ClimbTogether.Game.Players.Chained
             _prev = (Vector3[])_pos.Clone();
             _before = (Vector3[])_pos.Clone();
             _shown = (Vector3[])_pos.Clone();
+            _swept = (Vector3[])_pos.Clone();
+            _mark = (Vector3[])_pos.Clone();
             _time = 0f;
+            Wake();
         }
 
         private static Vector3 At(List<Vector3> line, float along)
@@ -87,9 +158,15 @@ namespace ClimbTogether.Game.Players.Chained
             return line[line.Count - 1];
         }
 
-        private void Step(List<Vector3> line, float taut, float rest)
+        private void Step(List<Vector3> line, List<RopePin> pins, float taut, float rest)
         {
             int last = _pos.Length - 1;
+            if (_slip > 0f)
+            {
+                _slip -= StepSeconds;
+                for (int i = 0; i <= last; i++) _swept[i] = _prev[i] = _pos[i] = Vector3.Lerp(_pos[i], At(line, taut * i / last), i == 0 || i == last ? 1f : SlipPull);
+                return;
+            }
             Vector3 fall = Vector3.down * (Gravity * StepSeconds * StepSeconds);
             for (int i = 1; i < last; i++)
             {
@@ -103,12 +180,13 @@ namespace ClimbTogether.Game.Players.Chained
                 _pos[last] = line[line.Count - 1];
                 if ((pass & 1) == 0) for (int i = 0; i < last; i++) Hold(i, rest, last);
                 else for (int i = last - 1; i >= 0; i--) Hold(i, rest, last);
-                HoldCorners(line, taut);
+                HoldPins(pins);
             }
             _pos[0] = line[0];
             _pos[last] = line[line.Count - 1];
-            for (int i = 1; i < last; i++) Collide(i);
-            for (int n = 0; n < 2; n++) Free(line, taut);
+            _tick = (_tick + 1) % _stride;
+            for (int i = 1 + _tick; i < last; i += _stride) Collide(i);
+            if (_tick == 0) for (int n = 0; n < 2; n++) Free(line, taut);
         }
 
         private void Hold(int i, float rest, int last)
@@ -123,18 +201,15 @@ namespace ClimbTogether.Game.Players.Chained
             _pos[i + 1] -= fix * wb;
         }
 
-        private void HoldCorners(List<Vector3> line, float taut)
+        private void HoldPins(List<RopePin> pins)
         {
-            if (line.Count < 3 || taut < 1e-3f) return;
-            float along = 0f;
             int last = _pos.Length - 1;
-            for (int c = 1; c < line.Count - 1; c++)
+            foreach (var pin in pins)
             {
-                along += (line[c] - line[c - 1]).magnitude;
-                float at = Mathf.Clamp(along / taut * last, 1f, last - 1.001f);
+                float at = Mathf.Clamp(pin.Along * last, 1f, last - 1.001f);
                 int i = (int)at;
                 float w = at - i, u = 1f - w;
-                Vector3 off = (line[c] - (_pos[i] * u + _pos[i + 1] * w)) / (u * u + w * w);
+                Vector3 off = (pin.Pos - (_pos[i] * u + _pos[i + 1] * w)) / (u * u + w * w);
                 _pos[i] += off * u;
                 _pos[i + 1] += off * w;
             }
@@ -142,15 +217,16 @@ namespace ClimbTogether.Game.Players.Chained
 
         private void Collide(int i)
         {
-            Vector3 from = _prev[i], to = _pos[i], move = to - from;
+            Vector3 from = _swept[i], to = _pos[i], move = to - from;
             float len = move.magnitude;
             bool touched = false;
             Vector3 normal = Vector3.up;
             if (len > 1e-5f && RopeSolids.Hit(from, to + move * (Radius / len), out var hit)) touched = Push(ref to, hit, ref normal);
-            if (RopeSolids.Hit(to, to + Vector3.down * Radius, out hit)) touched |= Push(ref to, hit, ref normal);
+            if (!touched && RopeSolids.Hit(to, to + Vector3.down * Radius, out hit)) touched = Push(ref to, hit, ref normal);
+            _swept[i] = to;
             if (!touched) return;
             _pos[i] = to;
-            _prev[i] = to - Vector3.ProjectOnPlane(to - from, normal) * Friction;
+            _prev[i] = to - Vector3.ProjectOnPlane(to - _prev[i], normal) * Friction;
         }
 
         private static bool Push(ref Vector3 p, RaycastHit hit, ref Vector3 normal)
@@ -170,7 +246,7 @@ namespace ClimbTogether.Game.Players.Chained
             if (!RopeSolids.Hit(safe, _pos[_probe], out var hit)) { _blocked[_probe] = 0; return; }
             if (++_blocked[_probe] < BlockedLimit) return;
             _blocked[_probe] = 0;
-            _pos[_probe] = _prev[_probe] = hit.point + hit.normal * Radius;
+            _pos[_probe] = _prev[_probe] = _swept[_probe] = hit.point + hit.normal * Radius;
         }
     }
 }

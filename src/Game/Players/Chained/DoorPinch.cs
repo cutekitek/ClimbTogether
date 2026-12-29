@@ -41,7 +41,7 @@ namespace ClimbTogether.Game.Players.Chained
             _closing.Add(new Closing { Door = door, Sliding = door as UT_Door, Animated = door is UT_Door ? null : door.GetComponent<Animator>(), Since = Time.time });
         }
 
-        public static void Tick(IReadOnlyList<ChainLink> links, List<ChainLink> pinched)
+        public static void Tick(List<ChainLink> links, List<ChainLink> pinched)
         {
             for (int i = _closing.Count - 1; i >= 0; i--)
             {

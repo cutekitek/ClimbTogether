@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ClimbTogether.Game.Players;
+using ClimbTogether.Game.Players.Chained;
 using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
@@ -166,11 +167,26 @@ namespace ClimbTogether.Game.Entities
             if (nearest < float.MaxValue) p.lastPos += dir * Mathf.Max(0f, nearest - 0.01f);
         }
 
+        public static int RopePasses;
+
+        internal static bool PassRope(Projectile p)
+        {
+            if (!ChainHold.Any) return false;
+            Vector3 step = p.transform.position - p.lastPos;
+            float length = step.magnitude;
+            if (length < 1e-4f || !Physics.SphereCast(p.lastPos, p.hitRadius, step / length, out var first, length, p.hitMask) || !IsRope(first.collider)) return false;
+            RopePasses++;
+            ChainHold.Hide();
+            return true;
+        }
+
+        private static bool IsRope(Collider c) => c.TryGetComponent<ChainHold>(out _);
+
         public static int GrabBodyPassThroughs, GrabBodyHitsSkipped;
 
         internal static bool IsGrabBody(Collider c) => c != null && c.GetComponentInParent<PlayerGrabBody>() != null;
 
-        public static string Describe() => $"projectile player bounces {Bounces} (replicas {ReplicaBounces}), grab-body pass-throughs {GrabBodyPassThroughs}, grab-body hit interactions skipped {GrabBodyHitsSkipped}";
+        public static string Describe() => $"projectile player bounces {Bounces} (replicas {ReplicaBounces}), grab-body pass-throughs {GrabBodyPassThroughs}, grab-body hit interactions skipped {GrabBodyHitsSkipped}, rope passes {RopePasses}";
     }
 
     [HarmonyPatch]
@@ -195,10 +211,21 @@ namespace ClimbTogether.Game.Entities
     [HarmonyPatch(typeof(Projectile), "CollisionCheck")]
     internal static class ProjectileIgnoredBodyPatch
     {
-        private static void Prefix(Projectile __instance)
+        private static void Prefix(Projectile __instance, out bool __state)
         {
-            try { ProjectilePlayerHits.SkipIgnoredBodies(__instance); }
+            __state = false;
+            try
+            {
+                ProjectilePlayerHits.SkipIgnoredBodies(__instance);
+                __state = ProjectilePlayerHits.PassRope(__instance);
+            }
             catch (Exception e) { CtLog.Debug("[Entities] projectile ignored body: " + e.Message); }
+        }
+
+        private static Exception Finalizer(Exception __exception, bool __state)
+        {
+            if (__state) ChainHold.Show();
+            return __exception;
         }
     }
 

@@ -22,7 +22,7 @@ namespace ClimbTogether.Game.Players.Chained
             _maskFor = null;
         }
 
-        private static int Mask()
+        public static int Mask()
         {
             var p = ENT_Player.playerObject;
             if (p != null && p != _maskFor) { _maskFor = p; _mask = SpawnPlacement.WorldMask(p); }
@@ -47,7 +47,8 @@ namespace ClimbTogether.Game.Players.Chained
                     && c.GetComponentInParent<GameEntity>() == null
                     && door == null
                     && c.GetComponentInParent<RemotePlayerProxy>() == null
-                    && c.GetComponentInParent<PlayerGrabBody>() == null;
+                    && c.GetComponentInParent<PlayerGrabBody>() == null
+                    && c.GetComponentInParent<ChainHold>() == null;
             _static[id] = solid;
             return solid;
         }
@@ -72,15 +73,13 @@ namespace ClimbTogether.Game.Players.Chained
             return best < float.MaxValue;
         }
 
-        public static bool Clear(Vector3 a, Vector3 b) => !Hit(a, b, out _);
+        public static bool Clear(Vector3 a, Vector3 b) => !Hit(a, b, out _) || !Hit(b, a, out _);
 
         public static bool ClearBesides(Vector3 a, Vector3 b, Transform door)
         {
             _besides = door;
-            try { return ClearBothWays(a, b); }
+            try { return Clear(a, b); }
             finally { _besides = null; }
         }
-
-        public static bool ClearBothWays(Vector3 a, Vector3 b) => Clear(a, b) && Clear(b, a);
     }
 }

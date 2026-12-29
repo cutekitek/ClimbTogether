@@ -72,6 +72,7 @@ namespace ClimbTogether.Game.Players.Chained
     {
         public byte A, B;
         public List<RopeCorner> Corners;
+        public bool Freed;
 
         public void Write(BitWriter w)
         {
@@ -80,6 +81,7 @@ namespace ClimbTogether.Game.Players.Chained
             int n = Corners == null ? 0 : Mathf.Min(Corners.Count, RopePath.MaxCorners);
             w.WriteBits((uint)n, 4);
             for (int i = 0; i < n; i++) { w.WriteVarUInt(Corners[i].Level); w.WritePos(Corners[i].Local); }
+            w.WriteBool(Freed);
         }
 
         public void Read(BitReader r)
@@ -90,6 +92,7 @@ namespace ClimbTogether.Game.Players.Chained
             if (n > RopePath.MaxCorners) { n = 0; r.MarkOverflow(); }
             Corners = new List<RopeCorner>(n);
             for (int i = 0; i < n && !r.Overflow; i++) Corners.Add(new RopeCorner { Level = (ushort)r.ReadVarUInt(), Local = r.ReadPos() });
+            Freed = r.ReadBool();
         }
     }
 }

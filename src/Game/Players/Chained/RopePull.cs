@@ -10,6 +10,8 @@ namespace ClimbTogether.Game.Players.Chained
         private const float PullRate = 4f;
         private const float DragRate = 6f;
         private const float DragSpeed = 8f;
+        private const float HeldRate = 12f;
+        private const float MaxHeldPullSpeed = 4f;
         private const float FirmAt = 1f;
         private const float FirmRate = 4f;
         private const float MaxPullSpeed = 8f;
@@ -20,15 +22,17 @@ namespace ClimbTogether.Game.Players.Chained
 
         public static void Apply(ENT_Player p, ChainLink link, bool atA, float length)
         {
-            float over = link.Over(length);
+            bool held = RopeClimb.On(link);
+            float over = held ? RopeClimb.Over() : link.Over(length);
             if (over <= 0f) return;
             if (over > MaxOver) MaxOver = over;
             Vector3 me = link.Path.End(atA), other = link.Path.End(!atA);
             Vector3 inward = link.Path.Next(atA) - me;
             if (inward.sqrMagnitude < 1e-4f) return;
-            inward.Normalize();
+            inward = held ? RopeClimb.Heading(p, link, atA, inward.normalized) : inward.normalized;
             Vector3 otherInward = (link.Path.Next(!atA) - other).normalized;
             RopeBody mine = atA ? link.EndA.Body : link.EndB.Body, theirs = atA ? link.EndB.Body : link.EndA.Body;
+            if (held) mine = RopeBody.Loose;
             float share = ChainedRules.Share(mine, theirs);
 
             ref Vector3 vel = ref PlayerGrabPatches.Vel(p);
@@ -44,8 +48,9 @@ namespace ClimbTogether.Game.Players.Chained
                 vel += inward * (cancel / PlayerGrab.VelScale);
                 outSpeed -= cancel;
             }
-            float rate = over * (mine == RopeBody.Standing ? DragRate : PullRate) + Mathf.Max(0f, over - FirmAt) * FirmRate;
-            float want = Mathf.Min(rate * share, mine == RopeBody.Gripping ? MaxGrippingPullSpeed : MaxPullSpeed);
+            if (held && RopeClimb.Slipping) return;
+            float rate = over * (held ? HeldRate : mine == RopeBody.Standing ? DragRate : PullRate) + Mathf.Max(0f, over - FirmAt) * FirmRate;
+            float want = Mathf.Min(rate * share, mine == RopeBody.Gripping ? MaxGrippingPullSpeed : held ? MaxHeldPullSpeed : MaxPullSpeed);
             if (-outSpeed < want && (outSpeed <= 0f || mine == RopeBody.Loose)) vel += inward * ((want + outSpeed) / PlayerGrab.VelScale);
         }
     }

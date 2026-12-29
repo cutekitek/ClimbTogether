@@ -20,7 +20,10 @@ namespace ClimbTogether.Game.Players.Chained
         public const float StuckOver = 2.5f;
         public const float StuckSeconds = 3f;
         public const float DisagreeSeconds = 0.4f;
+        public const float DisagreeLimit = 1f;
         public const float SendInterval = 0.1f;
+        public const float UntangleInterval = 0.25f;
+        public const float WeightGrace = 0.6f;
 
         public readonly byte A, B;
         public readonly RopePath Path = new RopePath();
@@ -31,25 +34,37 @@ namespace ClimbTogether.Game.Players.Chained
         public Vector3 PinchedAt;
         public float StretchPeak;
         public bool Taut;
+        public int Loosened;
+        public bool LeadsUp;
+        private readonly RopeGrip[] _gripsA = new RopeGrip[2], _gripsB = new RopeGrip[2];
 
         private readonly List<Vector3> _world = new List<Vector3>();
         private readonly List<Vector3> _lastSent = new List<Vector3>();
         private List<RopeCorner> _hostCorners;
-        private float _agreedAt, _hostAt, _stuckSince = -1f, _sentAt = -100f;
+        private float _agreedAt, _hostAt, _stuckSince = -1f, _sentAt = -100f, _untangleAt, _weightedUntil;
+        private bool _adoptNow, _freed;
         private bool _sendAll = true;
 
+        public static bool DevTangle;
         public static int Resets, Adopted, Unstuck, Sent;
 
-        public ChainLink(byte a, byte b) { A = a; B = b; }
+        public ChainLink(byte a, byte b)
+        {
+            A = a;
+            B = b;
+            _untangleAt = Time.time + UntangleInterval * (1f + (a * 3 + b) % 8 / 8f);
+        }
 
         public bool Has(byte peer) => A == peer || B == peer;
         public bool Is(byte a, byte b) => A == a && B == b;
+        public RopeGrip[] Grips(bool atA) => atA ? _gripsA : _gripsB;
         public byte Other(byte peer) => A == peer ? B : A;
         public float Over(float length) => Path.Length - length - Extra;
         public void Resend() => _sendAll = true;
 
-        public void SetHost(List<RopeCorner> corners)
+        public void SetHost(List<RopeCorner> corners, bool freed)
         {
+            _adoptNow |= freed;
             _hostCorners = corners;
             _hostAt = Time.time;
         }
@@ -91,9 +106,22 @@ namespace ClimbTogether.Game.Players.Chained
             }
             EndA = a;
             EndB = b;
-            if (!Net.IsHost) Reconcile(simulate);
+            if (Net.IsHost) Untangle();
+            else Reconcile(simulate);
             Reel(length, dt);
             Unstick(length);
+        }
+
+        private void Untangle()
+        {
+            if (EndA.Body == RopeBody.Loose || EndB.Body == RopeBody.Loose) _weightedUntil = Time.time + WeightGrace;
+            if (DevTangle) return;
+            bool weighted = Time.time < _weightedUntil;
+            if (Time.time < _untangleAt) { Path.SearchDetour(weighted); return; }
+            _untangleAt = Time.time + UntangleInterval;
+            if (!Path.Untangle(weighted)) return;
+            Loosened++;
+            _freed = _sendAll = true;
         }
 
         private void Reel(float length, float dt)
@@ -124,9 +152,12 @@ namespace ClimbTogether.Game.Players.Chained
                 if (!LevelSpace.TryToWorld(c.Level, c.Local, out var w)) return;
                 _world.Add(w);
             }
-            if (Alike(_world, Path.Corners, 0.5f)) { _agreedAt = Time.time; return; }
-            if (predicted && Time.time - Mathf.Max(_agreedAt, _hostAt) < DisagreeSeconds) return;
+            if (Alike(_world, Path.Corners, 0.5f)) { _agreedAt = Time.time; _adoptNow = false; return; }
+            float apart = Time.time - _agreedAt;
+            if (predicted && !_adoptNow && (apart < DisagreeSeconds || apart < DisagreeLimit && Time.time - _hostAt < DisagreeSeconds)) return;
             Path.Adopt(_world);
+            if (_adoptNow) Loosened++;
+            _adoptNow = false;
             _agreedAt = Time.time;
             if (predicted) Adopted++;
         }
@@ -153,7 +184,8 @@ namespace ClimbTogether.Game.Players.Chained
                 list.Add(new RopeCorner { Level = level, Local = local });
             }
             Sent++;
-            Net.Send(new ChainPathMsg { A = A, B = B, Corners = list }, Target.Others, Delivery.Reliable);
+            Net.Send(new ChainPathMsg { A = A, B = B, Corners = list, Freed = _freed }, Target.Others, Delivery.Reliable);
+            _freed = false;
         }
     }
 }

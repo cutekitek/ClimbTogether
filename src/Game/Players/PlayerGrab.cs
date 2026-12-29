@@ -233,6 +233,7 @@ namespace ClimbTogether.Game.Players
                 hold.useSharedHandholdMaterial = false;
                 hold.velocityMult = 0f;
                 hold.climbMult = 0.8f;
+                hold.strainRate = ChainMath.BodyHoldDrain;
                 hold.dropOnJump = true;
                 hold.allowAirbornJump = true;
                 hold.modules = new List<HandholdModule> { new PlayerHoldRule { Peer = peer, id = "ct_player" } };
@@ -276,7 +277,7 @@ namespace ClimbTogether.Game.Players
             int seen = 0;
             foreach (var hh in UnityEngine.Object.FindObjectsByType<CL_Handhold>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
-                if (hh == null || hh.GetComponent<PlayerGrabBody>() != null) continue;
+                if (hh == null || hh.GetComponent<PlayerGrabBody>() != null || hh.GetComponent<Chained.ChainHold>() != null) continue;
                 int l = hh.gameObject.layer;
                 if ((mask & (1 << l)) == 0) continue;
                 counts.TryGetValue(l, out int n); counts[l] = n + 1;
@@ -322,7 +323,7 @@ namespace ClimbTogether.Game.Players
                 {
                     var h = p.hands[i];
                     byte peer = HeldPeer(h);
-                    var g = peer != NetConst.InvalidPeer ? GrabHand.OnPlayer(peer) : Holding(h) ? GrabHand.World : GrabHand.None;
+                    var g = peer != NetConst.InvalidPeer ? GrabHand.OnPlayer(peer) : Chained.ChainHold.Of(h) != null ? GrabHand.Rope : Holding(h) ? GrabHand.World : GrabHand.None;
                     if (i == 0) l.H0 = g; else l.H1 = g;
                 }
                 if (l.HoldsAnyPlayer) { try { l.Grounded = p.IsGrounded(false); } catch { } }

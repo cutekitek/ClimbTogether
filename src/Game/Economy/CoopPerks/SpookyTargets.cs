@@ -267,7 +267,7 @@ namespace ClimbTogether.Game.Economy.CoopPerks
             {
                 if (col == null) continue;
                 var h = col.GetComponentInParent<CL_Handhold>();
-                if (h == null || !h.active || !h.isActiveAndEnabled || h.GetComponent<PlayerGrabBody>() != null) continue;
+                if (h == null || !h.active || !h.isActiveAndEnabled || h.GetComponent<PlayerGrabBody>() != null || h.GetComponent<Players.Chained.ChainHold>() != null) continue;
                 float d = Vector3.Distance(h.transform.position, target);
                 if (d < bestD) { bestD = d; hold = h; }
             }
