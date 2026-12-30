@@ -28,6 +28,7 @@ All players in the lobby need this version. Saves from 1.3.0 still work.
 - A tick now always bites the player it is attached to, and lets go when that player dies.
 - The Mass Damper trinket and Rho's Protection blessing now slow the Face when a client has them.
 - The host no longer gets the Hunter's screen effect when it is only close to a teammate.
+- Rooms no longer disappear under players who are still walking from one area into the next, such as at the entrance to the Infested Labs.
 
 ## 1.3.0
 

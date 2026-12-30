@@ -19,6 +19,7 @@ namespace ClimbTogether.Game.World
         private static readonly HashSet<NetId> _pendingSwitch = new HashSet<NetId>();
         private static readonly List<(BranchCreatedMsg msg, float time)> _stash = new List<(BranchCreatedMsg, float)>();
         private static readonly Dictionary<BranchInfo, WorldGenerator> _generatorOf = new Dictionary<BranchInfo, WorldGenerator>();
+        private static readonly HashSet<string> _walkIn = new HashSet<string>();
         private static readonly List<(UT_BranchGenerator g, NetId id, bool local)> _hostDeferred = new List<(UT_BranchGenerator, NetId, bool)>();
 
         internal static bool WorldShown() { var wl = WorldLoader.instance; return wl != null && wl.gameObject.activeInHierarchy; }
@@ -32,7 +33,7 @@ namespace ClimbTogether.Game.World
 
         public static void Reset()
         {
-            _branchOf.Clear(); _createdMsg.Clear(); _pendingSwitch.Clear(); _generatorOf.Clear(); _hostDeferred.Clear();
+            _branchOf.Clear(); _createdMsg.Clear(); _pendingSwitch.Clear(); _generatorOf.Clear(); _hostDeferred.Clear(); _walkIn.Clear();
             _stash.RemoveAll(x => x.msg.RunId != RunLifecycle.FollowedRunId);
             EndHold();
         }
@@ -226,6 +227,7 @@ namespace ClimbTogether.Game.World
             finally { wl.currentBranch = saved; }
             var bi = FindBranch(wl, sel.id);
             if (bi != null) _generatorOf[bi] = sel;
+            if (!g.teleportPlayerIntoBranch) _walkIn.Add(sel.id);
             if (g.deleteRootBranch || g.deleteRootLevelAfterTeleporting) FollowHost.MarkPrune(sel.id);
             return true;
         }
@@ -405,6 +407,22 @@ namespace ClimbTogether.Game.World
             return Streaming.LevelInfoOf(lvl);
         }
 
+        internal static void OldPathCleared(BranchInfo b) { if (b != null) _walkIn.Remove(b.id); }
+
+        internal static bool NeedsOldPath(WorldLoader wl, BranchInfo b)
+        {
+            if (b?.levelTracker == null || !_walkIn.Contains(b.id)) return false;
+            Streaming.RebuildMaps(wl);
+            foreach (var p in PlayerRegistry.InRun)
+            {
+                if (p == null || !p.Alive) continue;
+                var li = Streaming.LevelInfoOf(p);
+                for (int depth = 0; li != null && li.branch != b && depth < 16; depth++) li = li.branch?.parentLevel;
+                if (li == null || b.levelTracker.IndexOf(li) < 1) return true;
+            }
+            return false;
+        }
+
         public static void SafeDeleteOthers(WorldLoader wl, Func<BranchInfo, bool> keep, bool ignoreCurrentLevel)
         {
             var list = WorldAccess.WL_branches != null ? WorldAccess.WL_branches(wl) : null;
@@ -433,6 +451,7 @@ namespace ClimbTogether.Game.World
         {
             if (!Net.Active) return true;
             var cur = __instance.currentBranch;
+            BranchSync.OldPathCleared(cur);
             BranchSync.SafeDeleteOthers(__instance, b => b == cur, ignoreCurrentLevel: false);
             return false;
         }
@@ -444,6 +463,7 @@ namespace ClimbTogether.Game.World
         private static bool Prefix(WorldLoader __instance, string id)
         {
             if (!Net.Active) return true;
+            if (BranchSync.NeedsOldPath(__instance, BranchSync.FindBranch(__instance, id))) return false;
             BranchSync.SafeDeleteOthers(__instance, b => b.id == id, ignoreCurrentLevel: true);
             return false;
         }

@@ -131,6 +131,7 @@ namespace ClimbTogether.Game.World
             if (wl == null || !wl.gameObject.activeInHierarchy || !WorldLoader.isLoaded || CL_GameManager.IsLoading()) return;
             var cur = wl.currentBranch;
             if (cur == null || !_prune.TryGetValue(cur.id, out var left) || left.Count == 0) return;
+            if (BranchSync.NeedsOldPath(wl, cur)) return;
             Streaming.RebuildMaps(wl);
             var me = PlayerRegistry.Local;
             if (me != null && me.Alive && Streaming.LevelInfoOf(me)?.branch != cur) return;
