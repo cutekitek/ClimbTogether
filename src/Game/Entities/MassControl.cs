@@ -16,6 +16,7 @@ namespace ClimbTogether.Game.Entities
 
         private static readonly Dictionary<byte, Report> _reports = new Dictionary<byte, Report>();
         private const float ReportTtl = 2f;
+        private const float SwitchMeters = 3f;
 
         public static void ApplyFrameMultiplier(float mult)
         {
@@ -39,7 +40,7 @@ namespace ClimbTogether.Game.Entities
             bool curOk = cur != null && Trusted(cur) && PlayerRegistry.Get(cur.Peer) == cur;
             var nearest = Net.IsClient ? null : MassAbyss.Pick(all, Trusted, best, curOk ? cur : null);
             if (nearest != null) best = nearest;
-            else if (best != null && curOk && cur != best && best.Position.y > cur.Position.y - 1.5f)
+            else if (best != null && curOk && cur != best && best.Position.y > cur.Position.y - SwitchMeters)
                 best = cur;
             _chase = best ?? MassRun.LowestPresent();
             return _chase;
@@ -49,7 +50,7 @@ namespace ClimbTogether.Game.Entities
         private static int _chaseFrame = -1;
 
         private static bool Trusted(NetPlayer p) =>
-            p != null && p.Alive && !MassRun.Away(p) &&
+            p != null && p.Alive && !MassRun.Away(p) && !MassTeam.Sheltered(p.Peer) &&
             (p.IsLocal || (p.TargetObject != null && (p.Level == LevelSpace.NoLevel || LevelSpace.TryGetLevel(p.Level, out _))));
 
         internal static M_Level LevelOf(NetPlayer p)
@@ -79,6 +80,7 @@ namespace ClimbTogether.Game.Entities
         {
             if (player == null) return;
             if (Net.Active && (ClimbTogether.Game.Players.Spectator.Active || (PlayerRegistry.Local != null && !PlayerRegistry.Local.Alive))) return;
+            if (MassTeam.LocalSheltered) return;
             if (Net.Active) CtLog.Info($"[Entities] mass killed the local player (mass y {Height:0.0}, player y {player.transform.position.y:0.0})");
             player.Kill(type, info);
         }
@@ -96,16 +98,26 @@ namespace ClimbTogether.Game.Entities
             }
         }
 
-        public static float CombinedEffectMult
+        public static float CombinedEffectMult => PerkEffectMult * ZoneEffectMult;
+
+        private static float ZoneEffectMult
         {
             get
             {
-                float m = PerkEffectMult, now = Time.time;
+                float slow = 1f, now = Time.time;
                 var chased = ChaseTarget();
-                if (chased != null && !chased.IsLocal && _reports.TryGetValue(chased.Peer, out var cr) && now - cr.Time < ReportTtl)
-                    m *= Mathf.Clamp(cr.Msg.ZoneMult, 0f, 10f);
-                return m;
+                var local = PlayerRegistry.Local;
+                if (local != null && local.Alive) slow = Slower(slow, _hostZoneLast, local, chased);
+                foreach (var kv in _reports)
+                    if (now - kv.Value.Time < ReportTtl && IsAlive(kv.Key)) slow = Slower(slow, Mathf.Clamp(kv.Value.Msg.ZoneMult, 0f, 10f), PlayerRegistry.Get(kv.Key), chased);
+                return slow;
             }
+        }
+
+        private static float Slower(float now, float zone, NetPlayer inside, NetPlayer chased)
+        {
+            if (zone > 1f) return inside == chased && now >= 1f ? Mathf.Max(now, zone) : now;
+            return MassRun.Away(inside) || MassTeam.Sheltered(inside.Peer) ? now : Mathf.Min(now, zone);
         }
 
         private static bool IsAlive(byte peer) { var p = PlayerRegistry.Get(peer); return p != null && p.Alive; }
@@ -122,20 +134,21 @@ namespace ClimbTogether.Game.Entities
 
         private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
-        internal static void ForgetPeer(byte peer) { _reports.Remove(peer); MassGate.ForgetPeer(peer); MassLevels.ForgetPeer(peer); }
+        internal static void ForgetPeer(byte peer) { _reports.Remove(peer); MassGate.ForgetPeer(peer); }
 
         internal static void Clear()
         {
-            _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; _clientZoneAcc = 1f; _clientZoneLast = 1f;
+            _reports.Clear(); _clientFrameAcc = 1f; _clientFrameLast = 1f; _clientZoneAcc = 1f; _clientZoneLast = 1f; _hostZoneAcc = 1f; _hostZoneLast = 1f;
             _chasedPeer = NetConst.InvalidPeer; _stuckSince = -1f; _chase = null; _chaseFrame = -1;
-            MassGate.Clear(); MassLevels.Clear(); MassScopes.Clear(); MassAbyss.Clear(); MassNet.ResetVisualGate();
+            MassGate.Clear(); MassCatchUp.Clear(); MassScopes.Clear(); MassAbyss.Clear(); MassNet.ResetVisualGate();
         }
 
 
-        private static float _clientFrameAcc = 1f, _clientFrameLast = 1f, _clientZoneAcc = 1f, _clientZoneLast = 1f, _nextReport;
+        private static float _clientFrameAcc = 1f, _clientFrameLast = 1f, _clientZoneAcc = 1f, _clientZoneLast = 1f, _hostZoneAcc = 1f, _hostZoneLast = 1f, _nextReport;
 
         internal static void CaptureClientFrameMult(float s) { _clientFrameAcc *= s; }
         internal static void CaptureClientZoneMult(float s) { _clientZoneAcc *= s; }
+        internal static void CaptureHostZoneMult(float s) { _hostZoneAcc *= s; }
 
         internal static void ClientLateUpdate()
         {
@@ -169,6 +182,8 @@ namespace ClimbTogether.Game.Entities
             var f = DEN_DeathFloor.instance;
             if (f == null) return;
             MassRun.HostTick();
+            _hostZoneLast = _hostZoneAcc;
+            _hostZoneAcc = 1f;
             float m = CombinedEffectMult;
             if (!Mathf.Approximately(m, 1f)) f.SetUpdateSpeedMultiplier(m);
             FaceSpeed.Multiply(PerkEffectMult);
@@ -184,7 +199,7 @@ namespace ClimbTogether.Game.Entities
                            $"; mass y {f.transform.position.y:0.0} active {MassNet.Active(f)}");
                 _stuckSince = -1f;
             }
-            MassGate.OnChasedChanged(chased);
+            MassTeam.HostTick(f);
             MassAbyss.HostAnnounce(chased);
             MassRun.HoldIfAllAway(f, chased);
             Watchdog(f, chased, m);
@@ -457,11 +472,19 @@ namespace ClimbTogether.Game.Entities
 
         [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.Update))]
         [HarmonyPrefix]
-        private static void UpdatePrefix() { if (MassNet.IsClientPuppet) MassNet.Instance.ApplyHeight(); }
+        private static void UpdatePrefix(DEN_DeathFloor __instance)
+        {
+            if (MassNet.IsClientPuppet) MassNet.Instance.ApplyHeight();
+            else if (Net.IsHost) MassCatchUp.BeforeUpdate(__instance);
+        }
 
         [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.Update))]
         [HarmonyPostfix]
-        private static void UpdatePostfix() { if (MassNet.IsClientPuppet) MassNet.Instance.ApplyHeight(); }
+        private static void UpdatePostfix(DEN_DeathFloor __instance)
+        {
+            if (MassNet.IsClientPuppet) MassNet.Instance.ApplyHeight();
+            else if (Net.IsHost) MassCatchUp.AfterUpdate(__instance);
+        }
 
         [HarmonyPatch(typeof(DEN_DeathFloor), "LateUpdate")]
         [HarmonyPostfix]

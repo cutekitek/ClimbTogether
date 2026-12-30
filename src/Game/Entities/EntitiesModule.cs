@@ -29,7 +29,7 @@ namespace ClimbTogether.Game.Entities
             Net.On<MassReportMsg>(MassControl.OnReport);
             Net.On<MassChaseMsg>(MassAbyss.OnChaseMsg);
             Net.On<MassCommandMsg>(MassGate.OnCommand);
-            MassLevels.Init();
+            Net.On<MassEventMsg>(MassGate.OnEventMsg);
             Net.On<TickAttachMsg>(OnTickAttach);
             HopperThief.Init();
             Net.On<GripHitMsg>(GripForward.OnMessage);
@@ -69,6 +69,7 @@ namespace ClimbTogether.Game.Entities
             HookEntityStart();
             MassNet.Ensure();
             if (Net.IsHost) MassControl.HostUpdate();
+            else if (Net.IsClient) MassRun.ClientTick();
             BarnacleSync.Tick();
             ProxyContact.Tick();
             EncounterZones.Tick();

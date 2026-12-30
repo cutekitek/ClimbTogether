@@ -11,7 +11,7 @@ namespace ClimbTogether.Game.Entities
         private static float _teamBest;
         private static readonly MassMath.DeathWatch _deaths = new MassMath.DeathWatch();
         private static readonly List<KeyValuePair<byte, bool>> _buf = new List<KeyValuePair<byte, bool>>();
-        private static readonly HashSet<byte> _forgotten = new HashSet<byte>();
+        private static readonly HashSet<byte> _settled = new HashSet<byte>();
         public static int Resets { get; private set; }
         public static int Forgotten { get; private set; }
 
@@ -19,7 +19,7 @@ namespace ClimbTogether.Game.Entities
         {
             _teamBest = 0f;
             _deaths.Reset();
-            _forgotten.Clear();
+            _settled.Clear();
             Holding = false;
         }
 
@@ -37,54 +37,53 @@ namespace ClimbTogether.Game.Entities
             _buf.Clear();
             var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++) _buf.Add(new KeyValuePair<byte, bool>(all[i].Peer, all[i].Alive));
-            var died = _deaths.Update(_buf);
-            for (int i = 0; i < died.Count; i++)
+            foreach (byte peer in _deaths.Update(_buf))
             {
+                _settled.Remove(peer);
+                MassScopes.StopTimersOf(peer);
+                if (PlayerRegistry.Get(peer) != null) continue;
                 Forgotten++;
-                var gone = PlayerRegistry.Get(died[i]);
-                if (gone == null) MassControl.ForgetPeer(died[i]);
-                else
-                {
-                    MassGate.KeepPeer(died[i], Away(gone));
-                    MassLevels.KeepPeer(died[i]);
-                }
-                _forgotten.Add(died[i]);
-                CtLog.Info($"[Entities] mass: {(gone == null ? "forgot the location state of" : "set aside the location state of dead")} #{died[i]}");
+                MassControl.ForgetPeer(peer);
             }
-            if (_forgotten.Count == 0) return;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i];
-                if (!AIPlayer.Placed(p) || !_forgotten.Remove(p.Peer)) continue;
-                InheritFromNearest(p);
+                if (_settled.Contains(p.Peer) || !AIPlayer.Placed(p) || Away(p)) continue;
+                JoinNearest(p);
+                _settled.Add(p.Peer);
             }
         }
 
-        private static void InheritFromNearest(NetPlayer p)
+        private static bool _localAlive = true;
+
+        internal static void ClientTick()
+        {
+            var local = PlayerRegistry.Local;
+            bool alive = local == null || local.Alive;
+            if (_localAlive && !alive) MassScopes.StopTimersOf(Net.LocalPeer);
+            _localAlive = alive;
+        }
+
+        private static void JoinNearest(NetPlayer p)
         {
             NetPlayer src = null; float best = float.MaxValue;
             var all = PlayerRegistry.InRun;
             for (int i = 0; i < all.Count; i++)
             {
                 var o = all[i];
-                if (o == p || !AIPlayer.Placed(o) || _forgotten.Contains(o.Peer)) continue;
+                if (o == p || !_settled.Contains(o.Peer) || !AIPlayer.Placed(o) || Away(o)) continue;
                 float d = (o.Position - p.Position).sqrMagnitude;
                 if (d < best) { best = d; src = o; }
             }
-            bool copied = src != null && MassGate.Inherit(p.Peer, src.Peer);
-            if (src != null) MassLevels.Inherit(p.Peer, src.Peer);
-            bool restored = false;
-            if (copied) { MassGate.DropKept(p.Peer); MassLevels.DropKept(p.Peer); }
-            else { restored = MassGate.RestoreKept(p.Peer); MassLevels.RestoreKept(p.Peer); }
-            CtLog.Info($"[Entities] mass: {p} is alive again and takes " +
-                       (copied ? $"the mass state of {src} ({UnityEngine.Mathf.Sqrt(best):0} m away)" : restored ? "its own mass state from before the death" : "the session state (nothing else recorded)"));
-            if (copied || restored) MassGate.Enforce(DEN_DeathFloor.instance, MassControl.ChaseTarget(), "revive of " + p);
+            if (src == null) return;
+            MassTeam.Plan.TakePlaceOf(p.Peer, src.Peer);
+            CtLog.Info($"[Entities] mass: {p} is in the world and counts as past the same triggers as {src} ({UnityEngine.Mathf.Sqrt(best):0} m away)");
         }
 
 
         internal static bool Away(NetPlayer p) => p != null && MassMath.IsAwayLevel(p.Level);
 
-        internal static NetPlayer LowestPresent() => PlayerRegistry.Lowest(p => AIPlayer.Placed(p) && !Away(p));
+        internal static NetPlayer LowestPresent() => PlayerRegistry.Lowest(p => AIPlayer.Placed(p) && !Away(p) && !MassTeam.Sheltered(p.Peer));
 
         public static bool Holding { get; private set; }
 

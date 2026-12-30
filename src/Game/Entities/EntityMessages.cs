@@ -147,6 +147,34 @@ namespace ClimbTogether.Game.Entities
         public void Read(BitReader r) { Cmd = r.ReadByte(); Value = r.ReadFloat(); }
     }
 
+    [NetMessage(MsgIds.EntitiesBase + 12, RateLimit = 40)]
+    public struct MassEventMsg : INetMessage
+    {
+        private const int MaxCalls = 24;
+
+        public MassSource Source;
+        public byte Flags;
+        public bool Chamber;
+        public MassCall[] Calls;
+
+        public void Write(BitWriter w)
+        {
+            w.WriteVarUInt(Source.Id); w.WriteVarUInt(Source.Level); w.WriteByte(Flags); w.WriteBool(Chamber);
+            int n = System.Math.Min(Calls?.Length ?? 0, MaxCalls);
+            w.WriteVarUInt((uint)n);
+            for (int i = 0; i < n; i++) { w.WriteByte((byte)Calls[i].Cmd); w.WriteFloat(Calls[i].Value); w.WriteVarUInt(Calls[i].Level); }
+        }
+
+        public void Read(BitReader r)
+        {
+            Source.Id = r.ReadVarUInt(); Source.Level = (ushort)r.ReadVarUInt(); Flags = r.ReadByte(); Chamber = r.ReadBool();
+            uint n = r.ReadVarUInt();
+            if (n > MaxCalls) { r.MarkOverflow(); n = 0; }
+            Calls = new MassCall[n];
+            for (int i = 0; i < n; i++) Calls[i] = new MassCall((MassCmd)r.ReadByte(), r.ReadFloat(), (ushort)r.ReadVarUInt());
+        }
+    }
+
     [NetMessage(MsgIds.EntitiesBase + 9, HostOnly = true)]
     public struct TickAttachMsg : INetMessage
     {

@@ -29,6 +29,13 @@ All players in the lobby need this version. Saves from 1.3.0 still work.
 - The Mass Damper trinket and Rho's Protection blessing now slow the Face when a client has them.
 - The host no longer gets the Hunter's screen effect when it is only close to a teammate.
 - Rooms no longer disappear under players who are still walking from one area into the next, such as at the entrance to the Infested Labs.
+- The mass is now shared by the whole team instead of following the triggers of the player it chases:
+  - A trigger that lowers, slows or stops the mass works as soon as the first player passes it.
+  - A trigger that starts, speeds up or raises the mass waits until every living player has passed it. Players who die or leave are no longer waited for.
+  - A slow zone slows the mass for everyone while at least one living player is inside.
+  - A player who takes a shortcut into another area is safe from the mass, and it keeps chasing the others.
+- The mass no longer turns itself back on after a player dies in the locked toilet of Habitation.
+- A mass that wakes up far below the team now catches up at a limited speed.
 
 ## 1.3.0
 

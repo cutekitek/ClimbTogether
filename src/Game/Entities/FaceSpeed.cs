@@ -15,7 +15,7 @@ namespace ClimbTogether.Game.Entities
 
         private static M_Level Level(WorldLoader.LevelInfo current, DEN_Face face) => MassControl.LevelFor(current, AIPlayer.ForTransform(face.target));
 
-        private static float Multiplier(M_Level level, DEN_Face face) => MassLevels.ForPlayer(level, AIPlayer.ForTransform(face.target));
+        private static float Multiplier(M_Level level, DEN_Face face) => MassLevels.For(level);
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {

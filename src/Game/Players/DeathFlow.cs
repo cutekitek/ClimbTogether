@@ -126,7 +126,7 @@ namespace ClimbTogether.Game.Players
             {
                 f.StopAllCoroutines();
                 Entities.MassGate.Recentering(f) = false;
-                Entities.MassGate.Issue(Net.LocalPeer, Entities.MassCmd.SetHeight, worldY - LevelSpace.WorldOffset().y, true);
+                Entities.MassGate.Session(MassCmd.SetHeight, worldY - LevelSpace.WorldOffset().y);
             }
             catch (Exception e) { CtLog.Warn("[Players] lowering the mass: " + e.Message); }
         }

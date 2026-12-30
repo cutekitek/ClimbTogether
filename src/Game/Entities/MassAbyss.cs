@@ -20,6 +20,7 @@ namespace ClimbTogether.Game.Entities
         private static float _nextResend;
         private static byte _sentPeer = NetConst.InvalidPeer;
         private static bool _sentAbyss;
+        private static byte[] _sentSheltered = new byte[0];
 
         public static bool IsAbyss(M_Level l)
         {
@@ -68,10 +69,12 @@ namespace ClimbTogether.Game.Entities
             if (!Net.IsHost) return;
             byte peer = chased != null ? chased.Peer : NetConst.InvalidPeer;
             float now = Time.unscaledTime;
-            if (peer == _sentPeer && InAbyss == _sentAbyss && now < _nextResend) return;
-            bool changed = peer != _sentPeer || InAbyss != _sentAbyss;
+            var sheltered = System.Linq.Enumerable.ToArray(MassTeam.Plan.Sheltered);
+            bool changed = peer != _sentPeer || InAbyss != _sentAbyss || !System.Linq.Enumerable.SequenceEqual(sheltered, _sentSheltered);
+            if (!changed && now < _nextResend) return;
+            _sentSheltered = sheltered;
             _sentPeer = peer; _sentAbyss = InAbyss; _nextResend = now + 2f;
-            Net.Send(new MassChaseMsg { Peer = peer, Abyss = InAbyss }, Target.Others, changed ? Delivery.Reliable : Delivery.Unreliable);
+            Net.Send(new MassChaseMsg { Peer = peer, Abyss = InAbyss, Sheltered = sheltered }, Target.Others, changed ? Delivery.Reliable : Delivery.Unreliable);
         }
 
         internal static void OnChaseMsg(MassChaseMsg m, MessageContext ctx)
@@ -84,6 +87,7 @@ namespace ClimbTogether.Game.Entities
             }
             _hostPeer = m.Peer; _hostAbyss = m.Abyss;
             InAbyss = m.Abyss;
+            MassTeam.TakeSheltered(m.Sheltered);
         }
 
         internal static void Clear()
@@ -91,7 +95,7 @@ namespace ClimbTogether.Game.Entities
             FaceChase.Clear();
             InAbyss = false; Switches = 0; _lastSwitch = -100f;
             _hostPeer = NetConst.InvalidPeer; _hostAbyss = false;
-            _sentPeer = NetConst.InvalidPeer; _sentAbyss = false; _nextResend = 0f;
+            _sentPeer = NetConst.InvalidPeer; _sentAbyss = false; _nextResend = 0f; _sentSheltered = new byte[0];
         }
 
         public static string Describe() => $"{(InAbyss ? "abyss: nearest" : "lowest")} switches {Switches} faceSwitches {FaceChase.Switches}";
@@ -153,7 +157,8 @@ namespace ClimbTogether.Game.Entities
     {
         public byte Peer;
         public bool Abyss;
-        public void Write(BitWriter w) { w.WriteByte(Peer); w.WriteBool(Abyss); }
-        public void Read(BitReader r) { Peer = r.ReadByte(); Abyss = r.ReadBool(); }
+        public byte[] Sheltered;
+        public void Write(BitWriter w) { w.WriteByte(Peer); w.WriteBool(Abyss); w.WriteBlob(Sheltered); }
+        public void Read(BitReader r) { Peer = r.ReadByte(); Abyss = r.ReadBool(); Sheltered = r.ReadBlob(256); }
     }
 }

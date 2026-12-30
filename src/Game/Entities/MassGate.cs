@@ -1,115 +1,147 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using ClimbTogether.Networking;
 using HarmonyLib;
 using UnityEngine;
 
 namespace ClimbTogether.Game.Entities
 {
-    internal enum MassCmd : byte { SetSpeed, SetSpeedMult, SetActive, SetRubberband, SetVisual, SetIncrease, AdjustSpeed, Raise, SetHeight, MoveToHeight, ResetAffectors, SetObjectActive, PushAway }
-
     public static class MassGate
     {
-        private struct Slot { public bool Set; public long Seq; public float Value; }
-        private sealed class State { public Slot Active, SpeedMult, Rubber, Object; }
+        private sealed class Scope
+        {
+            public byte Peer;
+            public MassSource Source;
+            public MassEventFlags Flags;
+            public bool Chamber;
+            public MassScopes.TimerOwner Timer;
+            public readonly List<MassCall> Calls = new List<MassCall>();
+        }
 
-        private static readonly State _global = new State();
-        private static readonly Dictionary<byte, State> _loc = new Dictionary<byte, State>();
-        private static readonly Dictionary<byte, State> _kept = new Dictionary<byte, State>();
-        private static byte _lastChased = NetConst.InvalidPeer;
-        private static long _seq;
-        private static readonly MethodInfo MoveSeq = AccessTools.Method(typeof(DEN_DeathFloor), "MoveToHeightSequence");
+        internal struct ApplyScope : IDisposable
+        {
+            private readonly bool _before;
+            internal ApplyScope(bool before) { _before = before; }
+            public void Dispose() => _applying = _before;
+        }
+
         internal static readonly AccessTools.FieldRef<DEN_DeathFloor, bool> Recentering = AccessTools.FieldRefAccess<DEN_DeathFloor, bool>("isRecentering");
 
-        public static int AppliedSession, AppliedLocal, Recorded, Ignored, ProxyIgnored, ClientDropped;
-        internal static int GooTriggerDepth;
+        public static int Events, Sessions, ProxyIgnored, ClientDropped;
+        internal static int GooTriggerDepth, TimerDepth;
         [ThreadStatic] internal static bool InZone;
         [ThreadStatic] private static bool _applying;
 
-        public static bool ObjectActive { get; private set; } = true;
-        internal static bool SaveRestored { get; private set; }
-        private static bool _effActive = true, _effRubber = true, _effObject = true;
-        private static float _effSpeedMult = 1f;
-        private static bool _haveEff;
+        private static readonly List<Scope> _scopes = new List<Scope>();
+        private static int _depth;
+        private static string _state;
 
+        public static bool ObjectActive => Net.IsHost ? MassTeam.Plan.Object : true;
 
-        private static readonly byte[] _scope = new byte[16];
-        private static int _scopeDepth;
+        internal static ApplyScope Applying()
+        {
+            var s = new ApplyScope(_applying);
+            _applying = true;
+            return s;
+        }
 
-        public static bool EnterLocation(byte peer)
+        public static bool EnterLocation(byte peer) => EnterLocation(peer, null, MassEventFlags.None);
+
+        internal static bool EnterLocation(byte peer, Component source, MassEventFlags flags, bool chamber = false)
+        {
+            var from = default(MassSource);
+            if (source != null)
+            {
+                from.Level = LevelSpace.LevelOf(source.transform);
+                if (StaticIds.TryGet(source.transform, out var id)) from.Id = id.Value;
+            }
+            return Enter(peer, from, flags, chamber, null);
+        }
+
+        internal static bool EnterTimer(MassScopes.TimerOwner owner) =>
+            Enter(owner.Peer, owner.Source, owner.Flags & ~(MassEventFlags.Enter | MassEventFlags.Exit), false, owner);
+
+        internal static bool ReenterLocation(byte peer, MassSource source, MassEventFlags flags) =>
+            Enter(peer, source, flags & ~(MassEventFlags.Enter | MassEventFlags.Exit), false, null);
+
+        private static bool Enter(byte peer, MassSource source, MassEventFlags flags, bool chamber, MassScopes.TimerOwner timer)
         {
             if (!Net.Active || peer == NetConst.InvalidPeer) return false;
-            if (_scopeDepth < _scope.Length) _scope[_scopeDepth] = peer;
-            _scopeDepth++;
+            while (_scopes.Count <= _depth) _scopes.Add(new Scope());
+            var s = _scopes[_depth++];
+            s.Peer = peer; s.Source = source; s.Flags = flags; s.Chamber = chamber; s.Timer = timer;
+            s.Calls.Clear();
             return true;
         }
 
-        public static void ExitLocation() { if (_scopeDepth > 0) _scopeDepth--; }
+        public static void ExitLocation()
+        {
+            if (_depth <= 0) return;
+            var s = _scopes[--_depth];
+            bool presence = (s.Flags & MassEventFlags.Trap) != 0 && (s.Flags & (MassEventFlags.Enter | MassEventFlags.Exit)) != 0;
+            if (s.Calls.Count == 0 && !presence) return;
+            var calls = s.Calls.ToArray();
+            s.Calls.Clear();
+            if (s.Timer != null)
+            {
+                if (s.Timer.Repeats && s.Timer.Sent) return;
+                s.Timer.Sent = true;
+            }
+            Report(s, calls);
+        }
 
-        public static bool InLocation => _scopeDepth > 0;
-        public static byte LocationPeer => _scopeDepth > 0 ? _scope[Math.Min(_scopeDepth, _scope.Length) - 1] : NetConst.InvalidPeer;
+        private static void Report(Scope s, MassCall[] calls)
+        {
+            if (!Net.Active) return;
+            Events++;
+            if (Net.IsHost)
+            {
+                if (s.Chamber) Chamber(s.Peer, calls);
+                else MassTeam.OnEvent(s.Peer, s.Source, s.Flags, calls);
+                return;
+            }
+            if (s.Peer != Net.LocalPeer) return;
+            Net.Send(new MassEventMsg { Source = s.Source, Flags = (byte)s.Flags, Chamber = s.Chamber, Calls = calls }, Target.Host, Delivery.Reliable);
+        }
+
+        internal static void OnEventMsg(MassEventMsg m, MessageContext ctx)
+        {
+            if (!Net.IsHost || ctx.IsLocal || m.Calls == null) return;
+            if (m.Chamber) Chamber(ctx.Sender, m.Calls);
+            else MassTeam.OnEvent(ctx.Sender, m.Source, (MassEventFlags)m.Flags, m.Calls);
+        }
+
+        private static void Chamber(byte peer, MassCall[] calls)
+        {
+            var p = PlayerRegistry.Get(peer);
+            if (p == null || !p.Alive || DEN_DeathFloor.instance == null) return;
+            foreach (var c in calls)
+                if (c.IsHeight && !float.IsNaN(c.Value) && !float.IsInfinity(c.Value) && c.Value < MassTeam.World.Height) MassTeam.Plan.Session(c);
+        }
+
+        public static bool InLocation => _depth > 0;
+        public static byte LocationPeer => _depth > 0 ? _scopes[_depth - 1].Peer : NetConst.InvalidPeer;
+        internal static MassScopes.TimerOwner LocationTimer => _depth > 0 ? _scopes[_depth - 1].Timer : null;
+        internal static MassSource LocationSource => _depth > 0 ? _scopes[_depth - 1].Source : default;
+        internal static MassEventFlags LocationFlags => _depth > 0 ? _scopes[_depth - 1].Flags : MassEventFlags.None;
 
         public static byte PeerOf(Collider other) => Interact.TriggerActor.PeerOf(other);
 
 
         internal static void Clear()
         {
-            _loc.Clear(); _global.Active = _global.SpeedMult = _global.Rubber = _global.Object = default;
-            _kept.Clear(); _lastChased = NetConst.InvalidPeer; SaveRestored = false;
+            MassTeam.Clear();
             _endedTakeovers.Clear();
-            _refused.peer = NetConst.InvalidPeer;
-            _seq = 0; _haveEff = false; ObjectActive = true;
-            AppliedSession = AppliedLocal = Recorded = Ignored = ProxyIgnored = ClientDropped = 0;
+            _state = null;
+            Events = Sessions = ProxyIgnored = ClientDropped = 0;
         }
 
-        internal static void ForgetPeer(byte peer) { _loc.Remove(peer); _kept.Remove(peer); }
-
-        internal static void KeepPeer(byte peer, bool dropObject)
-        {
-            if (!_loc.TryGetValue(peer, out var s)) return;
-            _loc.Remove(peer);
-            if (dropObject) s.Object = default;
-            _kept[peer] = s;
-        }
-
-        internal static void DropKept(byte peer) => _kept.Remove(peer);
-
-        internal static bool RestoreKept(byte peer)
-        {
-            if (!_kept.TryGetValue(peer, out var k)) return false;
-            _kept.Remove(peer);
-            var s = Loc(peer);
-            s.Active = Newer(s.Active, k.Active);
-            s.SpeedMult = Newer(s.SpeedMult, k.SpeedMult);
-            s.Rubber = Newer(s.Rubber, k.Rubber);
-            s.Object = Newer(s.Object, k.Object);
-            return true;
-        }
-
-        private static Slot Newer(Slot a, Slot b) => b.Set && (!a.Set || b.Seq > a.Seq) ? b : a;
-
-        internal static byte KeptChased => _kept.ContainsKey(_lastChased) ? _lastChased : NetConst.InvalidPeer;
-
-        private static State StateFor(NetPlayer chased)
-        {
-            if (chased == null) return _kept.TryGetValue(_lastChased, out var k) ? k : null;
-            _lastChased = chased.Peer;
-            return _loc.TryGetValue(chased.Peer, out var s) ? s : null;
-        }
+        internal static void ForgetPeer(byte peer) => MassTeam.Plan.Forget(peer);
 
         internal static void AfterConsoleActive(DEN_DeathFloor f)
         {
             if (!Net.IsHost || f == null) return;
-            Issue(Net.LocalPeer, MassCmd.SetActive, MassNet.Active(f) ? 1f : 0f, true);
-        }
-
-        internal static bool Inherit(byte to, byte from)
-        {
-            if (to == from || !_loc.TryGetValue(from, out var src)) return false;
-            _loc[to] = new State { Active = src.Active, SpeedMult = src.SpeedMult, Rubber = src.Rubber, Object = src.Object };
-            return true;
+            Session(MassCmd.SetActive, MassNet.Active(f) ? 1f : 0f);
         }
 
 
@@ -127,7 +159,7 @@ namespace ClimbTogether.Game.Entities
             return takeovers.Length > 0;
         }
 
-        private static void PushAway(DEN_DeathFloor f, float worldY)
+        internal static void PushAway(DEN_DeathFloor f, float worldY)
         {
             foreach (var p in PlayerRegistry.InRun) if (p != null && p.Alive) worldY = Mathf.Min(worldY, p.Position.y - PushAwayMargin);
             float from = f.transform.position.y;
@@ -135,229 +167,159 @@ namespace ClimbTogether.Game.Entities
             CtLog.Info($"[Entities] mass pushed away at once: y {from:0.0} -> {f.transform.position.y:0.0}");
         }
 
-        private const float RefusedSeconds = 5f;
-        private static (byte peer, MassCmd cmd, float value, float at) _refused = (NetConst.InvalidPeer, default, 0f, 0f);
-
         internal static void AdoptForAll(byte from)
         {
-            var f = DEN_DeathFloor.instance;
-            if (!Net.IsHost || f == null) return;
-            if (_refused.peer == from && Time.time - _refused.at < RefusedSeconds)
+            if (!Net.IsHost) return;
+            for (int i = 0; i < _depth; i++)
             {
-                Apply(f, _refused.cmd, _refused.value);
-                CtLog.Info($"[Entities] mass {_refused.cmd}({_refused.value:0.##}) from #{from} applied after all: the whole team goes where they went");
+                var s = _scopes[i];
+                if (s.Peer != from || s.Calls.Count == 0) continue;
+                var calls = s.Calls.ToArray();
+                s.Calls.Clear();
+                Report(s, calls);
             }
-            _refused.peer = NetConst.InvalidPeer;
-            foreach (var p in PlayerRegistry.InRun) if (p != null && p.Alive) Inherit(p.Peer, from);
-            Enforce(f, MassControl.ChaseTarget(), $"world jump of #{from}");
+            MassTeam.TakeAll(from);
         }
 
 
-        internal static bool Local(MassCmd cmd, float v)
+        internal static bool Local(MassCmd cmd, float v, ushort level = 0)
         {
             if (!Net.Active || _applying) return true;
             bool objectCmd = cmd == MassCmd.SetObjectActive;
             if (Net.IsClient)
             {
                 if (Net.Suppressed) return !objectCmd;
-                if (InLocation ? LocationPeer != Net.LocalPeer
-                               : ClimbTogether.Game.Interact.InteractScope.Mirroring || GooTriggerDepth > 0)
+                if (InLocation)
+                {
+                    if (LocationPeer == Net.LocalPeer) Collect(cmd, v, level); else ClientDropped++;
+                    return false;
+                }
+                if (ClimbTogether.Game.Interact.InteractScope.Mirroring || GooTriggerDepth > 0 || TimerDepth > 0)
                 {
                     ClientDropped++;
                     return false;
                 }
-                Net.Send(new MassCommandMsg { Cmd = (byte)cmd, Value = v }, Target.Host, Delivery.Reliable);
+                if (cmd != MassCmd.SetLevelMult) Net.Send(new MassCommandMsg { Cmd = (byte)cmd, Value = v }, Target.Host, Delivery.Reliable);
                 return false;
             }
             if (InLocation && !ClimbTogether.Game.Interact.Doors.InGatedChain)
             {
-                if (LocationPeer != Net.LocalPeer)
-                {
-                    ProxyIgnored++;
-                    CtLog.Debug($"[Entities] mass {cmd}({v:0.##}) from a proxy trigger of #{LocationPeer} ignored (owner reports it)");
-                    return false;
-                }
-                Issue(Net.LocalPeer, cmd, v, false);
+                var s = _scopes[_depth - 1];
+                if (s.Peer == Net.LocalPeer || s.Timer != null) Collect(cmd, v, level); else ProxyIgnored++;
                 return false;
             }
-            Issue(Net.LocalPeer, cmd, v, true);
+            Session(cmd, v, level);
             return false;
+        }
+
+        private static void Collect(MassCmd cmd, float v, ushort level)
+        {
+            var s = _scopes[_depth - 1];
+            if (s.Chamber && cmd == MassCmd.SetObjectActive) return;
+            s.Calls.Add(new MassCall(cmd, v, level));
         }
 
         internal static void OnCommand(MassCommandMsg m, MessageContext ctx)
         {
-            if (!Net.IsHost || ctx.IsLocal) return;
-            Issue(ctx.Sender, (MassCmd)m.Cmd, m.Value, false);
+            if (!Net.IsHost || ctx.IsLocal || DEN_DeathFloor.instance == null) return;
+            var p = PlayerRegistry.Get(ctx.Sender);
+            if (p != null && !p.Alive) return;
+            var cmd = (MassCmd)m.Cmd;
+            if (cmd != MassCmd.Raise && !MassTeam.Plan.Relieves(new[] { new MassCall(cmd, m.Value) }))
+            {
+                CtLog.Info($"[Entities] mass {cmd}({m.Value:0.##}) from #{ctx.Sender} ignored: it comes from no trigger and would help the mass");
+                return;
+            }
+            Session(cmd, m.Value);
         }
 
-        private static bool Stateful(MassCmd c) => c == MassCmd.SetActive || c == MassCmd.SetSpeedMult || c == MassCmd.SetRubberband || c == MassCmd.SetObjectActive;
-
-        internal static void Issue(byte peer, MassCmd cmd, float v, bool session)
+        internal static void Session(MassCmd cmd, float v, ushort level = 0)
         {
             var f = DEN_DeathFloor.instance;
-            if (f == null || float.IsNaN(v) || float.IsInfinity(v) || cmd > MassCmd.PushAway || cmd == MassCmd.SetVisual) return;
-            if (!session)
-            {
-                var issuer = PlayerRegistry.Get(peer);
-                if (issuer != null && !issuer.Alive)
-                {
-                    Ignored++;
-                    CtLog.Debug($"[Entities] mass {cmd}({v:0.##}) from #{peer} ignored: issuer is not alive");
-                    return;
-                }
-            }
-            var chased = MassControl.ChaseTarget();
-            if (Stateful(cmd))
-            {
-                Write(session ? _global : Loc(peer), cmd, v);
-                if (session || chased == null || chased.Peer == peer)
-                {
-                    if (session) AppliedSession++; else AppliedLocal++;
-                    Enforce(f, chased, $"{cmd}({v:0.##}) {(session ? "session" : "from #" + peer)}");
-                }
-                else
-                {
-                    Recorded++;
-                    CtLog.Info($"[Entities] mass {cmd}({v:0.##}) from #{peer} recorded: mass chases {chased}");
-                }
-                return;
-            }
-            if (!session && chased != null && chased.Peer != peer && cmd != MassCmd.PushAway && !RaisesBehind(f, chased, cmd, v))
-            {
-                Ignored++;
-                if (cmd == MassCmd.SetHeight) _refused = (peer, cmd, v, Time.time);
-                CtLog.Info($"[Entities] mass {cmd}({v:0.##}) from #{peer} ignored: mass chases {chased}");
-                return;
-            }
-            Apply(f, cmd, v);
-            if (session) AppliedSession++; else AppliedLocal++;
-            CtLog.Info($"[Entities] mass {cmd}({v:0.##}) {(session ? "session-wide" : "from #" + peer)} applied (chased {(chased != null ? chased.ToString() : "-")})");
+            if (!Net.IsHost || f == null || float.IsNaN(v) || float.IsInfinity(v) || cmd > MassCmd.SetLevelMult || cmd == MassCmd.SetVisual) return;
+            Sessions++;
+            var call = new MassCall(cmd, v, level);
+            CtLog.Info($"[Entities] mass {call} session-wide");
+            MassTeam.Plan.Session(call);
+            Enforce(f);
         }
 
-        private static State Loc(byte peer)
-        {
-            if (!_loc.TryGetValue(peer, out var s)) _loc[peer] = s = new State();
-            return s;
-        }
+        internal static void ResolveFor(byte peer, out bool active, out bool obj, out float speedMult) => MassTeam.Plan.Project(peer, out active, out obj, out speedMult);
 
-        private static void Write(State s, MassCmd cmd, float v)
-        {
-            var slot = new Slot { Set = true, Seq = ++_seq, Value = v };
-            switch (cmd)
-            {
-                case MassCmd.SetActive: s.Active = slot; break;
-                case MassCmd.SetSpeedMult: slot.Value = Mathf.Clamp(v, 0f, 100f); s.SpeedMult = slot; break;
-                case MassCmd.SetRubberband: s.Rubber = slot; break;
-                case MassCmd.SetObjectActive: s.Object = slot; break;
-            }
-        }
-
-        private static float Pick(Slot g, Slot l, float def)
-        {
-            if (l.Set && (!g.Set || l.Seq > g.Seq)) return l.Value;
-            return g.Set ? g.Value : def;
-        }
-
-        internal static void ResolveFor(byte peer, out bool active, out bool obj, out float speedMult)
-        {
-            State l = _loc.TryGetValue(peer, out var s) ? s : null;
-            var empty = default(Slot);
-            active = Pick(_global.Active, l?.Active ?? empty, 1f) > 0.5f;
-            obj = Pick(_global.Object, l?.Object ?? empty, 1f) > 0.5f;
-            speedMult = Pick(_global.SpeedMult, l?.SpeedMult ?? empty, 1f);
-        }
-
-        internal static void Enforce(DEN_DeathFloor f, NetPlayer chased, string why)
+        internal static void Enforce(DEN_DeathFloor f)
         {
             if (f == null) return;
-            State l = StateFor(chased);
-            var empty = default(Slot);
-            bool active = Pick(_global.Active, l?.Active ?? empty, 1f) > 0.5f;
-            float smult = Pick(_global.SpeedMult, l?.SpeedMult ?? empty, 1f);
-            bool rubber = Pick(_global.Rubber, l?.Rubber ?? empty, 1f) > 0.5f;
-            bool obj = Pick(_global.Object, l?.Object ?? empty, 1f) > 0.5f;
-            ObjectActive = obj;
-            bool flag = active && obj;
-            _applying = true;
-            try
+            var plan = MassTeam.Plan;
+            bool flag = plan.Active && plan.Object;
+            float mult = plan.SpeedMult;
+            bool wakes = flag && mult > 0.01f && (!MassNet.Active(f) || MassNet.SpeedMult(f) <= 0.01f);
+            using (Applying())
             {
                 if (MassNet.Active(f) != flag && !Recentering(f)) f.SetActive(flag);
-                if (!Mathf.Approximately(MassNet.SpeedMult(f), smult)) f.SetSpeedMultiplier(smult);
-                if (MassNet.Rubberband(f) != rubber) f.SetRubberbandActive(rubber);
+                if (!Mathf.Approximately(MassNet.SpeedMult(f), mult)) f.SetSpeedMultiplier(mult);
+                if (MassNet.Rubberband(f) != plan.Rubberband) f.SetRubberbandActive(plan.Rubberband);
             }
-            finally { _applying = false; }
-            MassNet.ApplyObjectVisual(f, obj);
-            if (!_haveEff || active != _effActive || obj != _effObject || rubber != _effRubber || !Mathf.Approximately(smult, _effSpeedMult))
-            {
-                if (why != null || _haveEff)
-                    CtLog.Info($"[Entities] mass state for {(chased != null ? chased.ToString() : "nobody")}: active={active} object={obj} speedMult={smult:0.##} rubberband={rubber}" +
-                               (why != null ? $" after {why}" : " (chased player changed)"));
-                _haveEff = true; _effActive = active; _effObject = obj; _effRubber = rubber; _effSpeedMult = smult;
-            }
+            MassNet.ApplyObjectVisual(f, plan.Object);
+            if (wakes && !Recentering(f)) MassCatchUp.Begin(f);
+            string state = $"active {plan.Active} object {plan.Object} speedMult {mult:0.##} rubberband {plan.Rubberband}";
+            if (state == _state) return;
+            if (_state != null) CtLog.Info($"[Entities] mass state: {state}");
+            _state = state;
         }
-
-        private static void Apply(DEN_DeathFloor f, MassCmd cmd, float v)
-        {
-            _applying = true;
-            try
-            {
-                switch (cmd)
-                {
-                    case MassCmd.SetSpeed: f.SetSpeed(Mathf.Clamp(v, 0f, 1000f)); break;
-                    case MassCmd.SetIncrease: f.SetSpeedIncreaseMultiplier(Mathf.Clamp(v, 0f, 100f)); break;
-                    case MassCmd.AdjustSpeed: f.AdjustSpeed(Mathf.Clamp(v, -100f, 100f)); break;
-                    case MassCmd.Raise: f.RaiseOverTime(Mathf.Clamp(v, -1000f, 1000f)); break;
-                    case MassCmd.SetHeight: f.SetHeight(v + LevelSpace.WorldOffset().y); break;
-                    case MassCmd.MoveToHeight:
-                        if (MoveSeq?.Invoke(f, new object[] { v + LevelSpace.WorldOffset().y }) is IEnumerator it) f.StartCoroutine(it);
-                        break;
-                    case MassCmd.ResetAffectors: f.StopAllCoroutines(); break;
-                    case MassCmd.PushAway: PushAway(f, v + LevelSpace.WorldOffset().y); break;
-                }
-            }
-            finally { _applying = false; }
-        }
-
-        private static bool RaisesBehind(DEN_DeathFloor f, NetPlayer chased, MassCmd cmd, float v)
-        {
-            if (cmd != MassCmd.SetHeight && cmd != MassCmd.MoveToHeight) return false;
-            float worldY = v + LevelSpace.WorldOffset().y;
-            return worldY > f.transform.position.y && worldY <= chased.Position.y - RaiseMargin;
-        }
-
-        public const float RaiseMargin = 3f;
-
-        internal static void OnChasedChanged(NetPlayer chased) => Enforce(DEN_DeathFloor.instance, chased, null);
 
         internal static void AfterSaveLoad(DEN_DeathFloor f, DEN_DeathFloor.SaveData data)
         {
             if (!Net.IsHost || f == null || data == null) return;
             CtLog.Info($"[Entities] mass restored from the save: active={data.active} speedMult={data.speedMult:0.##}; the gate takes it as the session state");
-            Issue(Net.LocalPeer, MassCmd.SetSpeedMult, data.speedMult, true);
-            Issue(Net.LocalPeer, MassCmd.SetActive, data.active ? 1f : 0f, true);
-            SaveRestored = true;
+            MassTeam.Plan.ForgetWorld();
+            Session(MassCmd.SetSpeedMult, data.speedMult);
+            Session(MassCmd.SetActive, data.active ? 1f : 0f);
         }
 
-        public static string Describe() => $"gate session {AppliedSession} local {AppliedLocal} recorded {Recorded} ignored {Ignored} proxyIgnored {ProxyIgnored} clientDropped {ClientDropped} peers {_loc.Count} {MassScopes.Describe()}";
+        public static string Describe() => $"gate events {Events} session {Sessions} waiting {MassTeam.Plan.Pendings} proxyIgnored {ProxyIgnored} clientDropped {ClientDropped} {MassScopes.Describe()}";
 
         public static string DescribeState()
         {
             var f = DEN_DeathFloor.instance;
             if (f == null) return "no mass";
-            var sb = new System.Text.StringBuilder();
-            sb.Append($"y {f.transform.position.y:0.0} active {MassNet.Active(f)} object {ObjectActive} canKill {MassNet.CanKill(f)} started {MassNet.HasStarted(f)} speed {f.speed:0.###} speedMult {MassNet.SpeedMult(f):0.##} rubber {MassNet.Rubberband(f)}");
-            sb.Append(" | session ").Append(Fmt(_global));
-            foreach (var kv in _loc) sb.Append(" | #").Append(kv.Key).Append(' ').Append(Fmt(kv.Value));
             var chased = MassControl.ChaseTarget();
-            sb.Append(" | chases ").Append(chased != null ? chased.ToString() : "-").Append(" | ").Append(Describe());
-            return sb.ToString();
+            return $"y {f.transform.position.y:0.0} active {MassNet.Active(f)} object {ObjectActive} canKill {MassNet.CanKill(f)} started {MassNet.HasStarted(f)} speed {f.speed:0.###} speedMult {MassNet.SpeedMult(f):0.##} rubber {MassNet.Rubberband(f)}" +
+                   $" | plan {MassTeam.Plan.Describe()} | chases {(chased != null ? chased.ToString() : "-")} | {Describe()}";
+        }
+    }
+
+    internal static class MassCatchUp
+    {
+        private const float FarMeters = 60f, MaxMetersPerSecond = 25f;
+        private static bool _running;
+        private static float _before;
+
+        internal static void Begin(DEN_DeathFloor f)
+        {
+            _running = Gap(f) > FarMeters;
+            if (_running) CtLog.Info($"[Entities] mass wakes up {Gap(f):0} m below: it catches up at {MaxMetersPerSecond:0} m/s at most");
         }
 
-        private static string Fmt(State s)
+        private static float Gap(DEN_DeathFloor f)
         {
-            string F(string n, Slot x) => x.Set ? $"{n}={x.Value:0.##}@{x.Seq} " : "";
-            return "{" + F("active", s.Active) + F("speedMult", s.SpeedMult) + F("rubber", s.Rubber) + F("object", s.Object) + "}";
+            var p = MassControl.ChaseTarget();
+            return p != null ? p.Position.y - f.transform.position.y : 0f;
         }
+
+        internal static void BeforeUpdate(DEN_DeathFloor f) => _before = f.transform.position.y;
+
+        internal static void AfterUpdate(DEN_DeathFloor f)
+        {
+            if (!_running) return;
+            if (Gap(f) <= FarMeters || CL_GameManager.HasActiveFlag("masshuntplayer") || MassControl.BuffFor(0f, "limitMassDistance") > 0f) { _running = false; return; }
+            var pos = f.transform.position;
+            float limit = _before + MaxMetersPerSecond * Time.deltaTime;
+            if (pos.y <= limit) return;
+            pos.y = limit;
+            f.transform.position = pos;
+        }
+
+        internal static void Clear() => _running = false;
     }
 
     [HarmonyPatch]
@@ -410,11 +372,11 @@ namespace ClimbTogether.Game.Entities
 
 
         [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.EnterChamber))]
-        [HarmonyPrefix] private static void ChamberEnterP(out bool __state) => __state = MassGate.EnterLocation(Net.LocalPeer);
+        [HarmonyPrefix] private static void ChamberEnterP(out bool __state) => __state = MassGate.EnterLocation(Net.LocalPeer, null, MassEventFlags.None, chamber: true);
         [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.EnterChamber))]
         [HarmonyFinalizer] private static Exception ChamberEnterF(bool __state, Exception __exception) { if (__state) MassGate.ExitLocation(); return __exception; }
         [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.LeaveChamber))]
-        [HarmonyPrefix] private static void ChamberLeaveP(out bool __state) => __state = MassGate.EnterLocation(Net.LocalPeer);
+        [HarmonyPrefix] private static void ChamberLeaveP(out bool __state) => __state = MassGate.EnterLocation(Net.LocalPeer, null, MassEventFlags.None, chamber: true);
         [HarmonyPatch(typeof(UT_ChamberLoader), nameof(UT_ChamberLoader.LeaveChamber))]
         [HarmonyFinalizer] private static Exception ChamberLeaveF(bool __state, Exception __exception) { if (__state) MassGate.ExitLocation(); return __exception; }
 
@@ -441,8 +403,8 @@ namespace ClimbTogether.Game.Entities
             if (MassGate.InZone)
             {
                 if (Net.IsClient) { if (__instance.gameObject.activeInHierarchy) MassControl.CaptureClientZoneMult(__0); return true; }
-                var chased = MassControl.ChaseTarget();
-                return chased == null || chased.IsLocal;
+                MassControl.CaptureHostZoneMult(__0);
+                return false;
             }
             if (Net.IsClient && __instance.gameObject.activeInHierarchy) MassControl.CaptureClientFrameMult(__0);
             return true;
@@ -463,6 +425,23 @@ namespace ClimbTogether.Game.Entities
         [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.DeathGooGoAway))]
         [HarmonyPostfix]
         private static void ConsoleGoAwayPostfix(DEN_DeathFloor __instance) => MassGate.AfterConsoleActive(__instance);
+
+        [HarmonyPatch(typeof(DEN_DeathFloor), nameof(DEN_DeathFloor.GetSaveData))]
+        [HarmonyPostfix]
+        private static void SaveDataPostfix(DEN_DeathFloor.SaveData __result)
+        {
+            if (!Net.IsHost || __result == null) return;
+            MassGate.ResolveFor(Net.LocalPeer, out bool active, out bool obj, out __result.speedMult);
+            __result.active = active && obj;
+        }
+
+        [HarmonyPatch(typeof(ENV_WarpFissure), nameof(ENV_WarpFissure.OnBlinkTeleport))]
+        [HarmonyPrefix]
+        private static void FissureP(ENV_WarpFissure __instance, out bool __state) =>
+            __state = Net.Active && MassGate.EnterLocation(MassGate.InLocation ? MassGate.LocationPeer : Net.LocalPeer, __instance, MassEventFlags.Shortcut);
+        [HarmonyPatch(typeof(ENV_WarpFissure), nameof(ENV_WarpFissure.OnBlinkTeleport))]
+        [HarmonyFinalizer]
+        private static Exception FissureF(bool __state, Exception __exception) { if (__state) MassGate.ExitLocation(); return __exception; }
 
         [HarmonyPatch(typeof(UT_GooTakeover), "Update")]
         [HarmonyPrefix]

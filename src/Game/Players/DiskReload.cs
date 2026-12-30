@@ -250,7 +250,7 @@ namespace ClimbTogether.Game.Players
             {
                 f.StopAllCoroutines();
                 MassControl.Clear();
-                MassGate.Issue(Net.LocalPeer, MassCmd.SetActive, 0f, true);
+                MassGate.Session(MassCmd.SetActive, 0f);
             }
             catch (Exception e) { CtLog.Warn("[Saves] parking the mass: " + e.Message); }
         }
@@ -271,9 +271,9 @@ namespace ClimbTogether.Game.Players
             if (DEN_DeathFloor.instance == null || s.gooData == null) return;
             try
             {
-                MassGate.Issue(Net.LocalPeer, MassCmd.SetObjectActive, ShowsMass(s) ? 1f : 0f, true);
-                MassGate.Issue(Net.LocalPeer, MassCmd.SetSpeedMult, s.gooData.speedMult, true);
-                MassGate.Issue(Net.LocalPeer, MassCmd.SetActive, s.gooData.active ? 1f : 0f, true);
+                MassGate.Session(MassCmd.SetObjectActive, ShowsMass(s) ? 1f : 0f);
+                MassGate.Session(MassCmd.SetSpeedMult, s.gooData.speedMult);
+                MassGate.Session(MassCmd.SetActive, s.gooData.active ? 1f : 0f);
                 CtLog.Info($"[Saves] mass released after the reload (active {s.gooData.active}, object {ShowsMass(s)}, y {DEN_DeathFloor.instance.transform.position.y:0.0}, still dead {DeathFlow.HostDeadCount})");
             }
             catch (Exception e) { CtLog.Warn("[Saves] releasing the mass: " + e.Message); }

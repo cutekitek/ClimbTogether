@@ -55,7 +55,7 @@ namespace ClimbTogether.Networking
         public const byte HostPeer = 0;
         public const byte InvalidPeer = 255;
         public const int MaxPlayers = 6;
-        public const byte ProtocolVersion = 9;
+        public const byte ProtocolVersion = 10;
         public const ushort Magic = 0xC17B;
         public const int TickRate = 30;
         public const int MaxUnreliablePayload = 1100;

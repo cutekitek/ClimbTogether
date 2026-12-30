@@ -205,6 +205,7 @@ namespace ClimbTogether.Game.Interact
             }
             var body = sender.TargetObject != null ? sender.TargetObject.transform : tz.transform;
             bool pushed = TriggerActor.Push(ctx.Sender, tz.transform);
+            bool scoped = MassGate.EnterLocation(ctx.Sender, tz, MassScopes.FlagsOf(tz) | (m.Exit ? MassEventFlags.Exit : MassEventFlags.Enter));
             try
             {
                 if (m.Exit) { HasRunExit(tz) = true; tz.onExit?.Invoke(body); }
@@ -213,7 +214,7 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Info($"[ZoneRelay] ran zone '{tz.name}' ({m.Id}) {(m.Exit ? "exit" : "enter")} for #{ctx.Sender}");
             }
             catch (Exception e) { CtLog.Warn($"[ZoneRelay] zone '{tz.name}' chain: {e.Message}"); }
-            finally { if (pushed) TriggerActor.Pop(); }
+            finally { if (scoped) MassGate.ExitLocation(); if (pushed) TriggerActor.Pop(); }
         }
 
         private static bool OtherLivingInside(Bounds b, byte except, out byte who)
