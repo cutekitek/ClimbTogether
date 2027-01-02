@@ -65,6 +65,14 @@ namespace ClimbTogether.UI.Lobby
             CheckRefused();
         }
 
+        internal static void OnRefused(LobbyRefusedMsg m, MessageContext ctx)
+        {
+            if (!Net.IsClient || !ctx.FromHost || !Ready) return;
+            Unready();
+            CtLog.Info("[Lobby] the host refused this loadout: " + m.Reason);
+            Toasts.Error("The host refused your loadout: " + m.Reason);
+        }
+
         private static void CheckRefused()
         {
             var me = Remote?.Member(Net.LocalPeer);

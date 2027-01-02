@@ -11,6 +11,7 @@ namespace ClimbTogether.UI.Lobby
         {
             Net.On<LobbyStateMsg>(LobbyClient.OnState);
             Net.On<LobbyReadyMsg>(LobbyHost.OnReady);
+            Net.On<LobbyRefusedMsg>(LobbyClient.OnRefused);
         }
 
         public override void Update()

@@ -26,6 +26,7 @@ namespace ClimbTogether.Game.Players
         private bool _handInit;
         private float _flashUntil;
 
+        private readonly byte _peer;
         private readonly HeldItemVisual[] _held = new HeldItemVisual[HeldItems.Slots];
         private readonly float[] _useKickUntil = new float[2];
 
@@ -62,6 +63,7 @@ namespace ClimbTogether.Game.Players
 
         public RemoteAvatar(byte peer, string name)
         {
+            _peer = peer;
             _color = PeerPalette.Of(peer);
             Root = new GameObject("CT_RemoteAvatar_" + peer + "_" + name);
 
@@ -356,15 +358,16 @@ namespace ClimbTogether.Game.Players
         private void UpdateHeld(HeldSlot[] held, Quaternion aim, bool hideModels)
         {
             _heldHide = hideModels;
+            bool enthusiast = Economy.Perks.HasPitonEnthusiast(_peer);
             for (int i = 0; i < _held.Length; i++)
             {
                 var want = held != null && i < held.Length ? held[i] : default;
                 string prefab = want.Prefab ?? "", skin = want.Skin ?? "";
                 var v = _held[i];
-                if (v != null && (v.Root == null || v.Prefab != prefab || v.Skin != skin)) { v.Destroy(); v = _held[i] = null; }
+                if (v != null && (v.Root == null || v.Prefab != prefab || v.Skin != skin || v.Enthusiast != enthusiast)) { v.Destroy(); v = _held[i] = null; }
                 if (v == null && prefab.Length > 0)
                 {
-                    v = _held[i] = HeldItemVisual.Create(prefab, Root.transform, i < 2, i == 0, skin);
+                    v = _held[i] = HeldItemVisual.Create(prefab, Root.transform, i < 2, i == 0, skin, enthusiast);
                     if (v == null) continue;
                 }
                 if (v == null) continue;

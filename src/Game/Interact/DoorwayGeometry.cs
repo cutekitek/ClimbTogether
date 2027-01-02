@@ -82,6 +82,12 @@ namespace ClimbTogether.Game.Interact
             return Matrix4x4.TRS(pos, rot, t.lossyScale);
         }
 
+        private static Matrix4x4 ClosedPose(CL_HoldLever hinge)
+        {
+            var t = hinge.transform;
+            return Matrix4x4.TRS(t.position, t.parent != null ? t.parent.rotation : Quaternion.identity, t.lossyScale);
+        }
+
         public static bool TryGet(Component door, out Doorway d)
         {
             d = default;
@@ -90,7 +96,7 @@ namespace ClimbTogether.Game.Interact
             var local = LocalCorners(t);
             if (local == null) return false;
             var cur = t.localToWorldMatrix;
-            var closedM = door is UT_Door ud ? ClosedPose(ud) ?? cur : cur;
+            var closedM = door is UT_Door ud ? ClosedPose(ud) ?? cur : door is CL_HoldLever hinge ? ClosedPose(hinge) : cur;
             var closed = new List<Vec3>(local.Count);
             var swept = new List<Vec3>(local.Count * 2);
             foreach (var p in local)

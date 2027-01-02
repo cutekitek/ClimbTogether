@@ -91,6 +91,28 @@ namespace ClimbTogether.Game.Economy
             CL_GameManager.runRoaches = share;
         }
 
+        private static bool _keepSavedBank;
+
+        internal static void LeavingRun(World.SessionConfig config)
+        {
+            var mode = CL_GameManager.GetBaseGamemode();
+            _keepSavedBank = config == null || mode == null || !mode.saveRoaches || config.IronKnuckle || config.Competitive || config.ActiveSettings.Contains("unlimited");
+            if (_keepSavedBank) return;
+            int run = CL_GameManager.runRoaches, share = EconomyMath.BankShare(run, _clientMult);
+            CL_GameManager.runRoaches = share;
+            CtLog.Info($"[Economy] left the run: {share} of the shared {run} run roaches are this player's");
+        }
+
+        internal static void LeftRun()
+        {
+            if (!_keepSavedBank) return;
+            _keepSavedBank = false;
+            var mode = CL_GameManager.GetBaseGamemode();
+            CL_GameManager.runRoaches = 0;
+            if (mode != null) CL_GameManager.globalRoaches = StatManager.saveData.GetRoachBankByID(mode.GetRoachBankID()).value;
+            CtLog.Info($"[Economy] left a run that does not bank roaches: the bank stays at {CL_GameManager.globalRoaches}");
+        }
+
         public static string Describe()
             => $"income x{CurrentMultiplierText} ({Players} players{(Net.IsHost ? $", scaling {(ScalingOn ? "on" : "off")}, factor {Factor:0.##}" : "")}) scaled={Scaled} ({ScaledFrom}->{ScaledTo})";
     }

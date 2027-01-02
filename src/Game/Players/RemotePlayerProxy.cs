@@ -11,7 +11,7 @@ namespace ClimbTogether.Game.Players
         public float ReplicatedVisibility = 1f;
 
         private CapsuleCollider _col;
-        private Vector3 _pendingForce, _forceBeforeBlock, _carriedForce;
+        private Vector3 _pendingForce, _carriedForce;
         private bool _attacked;
         private string _pendingForceSource = "";
         private Vector3 _pendingTongue;
@@ -111,7 +111,7 @@ namespace ClimbTogether.Game.Players
         private void LateUpdate()
         {
             _maxVelSendsThisFrame = 0;
-            if (_blockedFrame == Time.frameCount) _pendingForce = _forceBeforeBlock;
+            if (_blockedFrame == Time.frameCount) _pendingForce = _carriedForce;
             if (_attacked) _pendingForce = Vector3.LerpUnclamped(_carriedForce, _pendingForce, Pvp.Knockback);
             _attacked = false;
             _carriedForce = _pendingForce;
@@ -160,7 +160,6 @@ namespace ClimbTogether.Game.Players
             bool attack = Pvp.IsAttack(info);
             if (attack && !Pvp.On)
             {
-                if (_blockedFrame != Time.frameCount) _forceBeforeBlock = _pendingForce;
                 _blockedFrame = Time.frameCount;
                 Pvp.Blocked++;
                 return false;

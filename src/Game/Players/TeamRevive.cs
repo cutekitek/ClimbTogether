@@ -238,6 +238,20 @@ namespace ClimbTogether.Game.Players
 
         internal static void OnGameOver() => _wipeOnRespawn = false;
 
+        private static void RemovePerksLostOnDeath(ENT_Player p)
+        {
+            foreach (var perk in new List<Perk>(p.perks))
+            {
+                if (perk == null || perk.modules == null || !perk.modules.Exists(m => m is PerkModule_RemoveOnDeath)) continue;
+                try
+                {
+                    perk.RemoveFromPlayer();
+                    CtLog.Info($"[Saves] disk revive: perk {perk.id} removed like vanilla");
+                }
+                catch (Exception e) { CtLog.Warn($"[Saves] disk revive: removing perk {perk.id}: {e.Message}"); }
+            }
+        }
+
         internal static void WipeLikeDiskRevive(ENT_Player p)
         {
             var inv = Inventory.instance;
@@ -305,6 +319,7 @@ namespace ClimbTogether.Game.Players
                 inv.RescanInventory();
             }
             catch (Exception e) { CtLog.Warn("[Saves] disk revive inventory wipe: " + e.Message); }
+            RemovePerksLostOnDeath(p);
             CtLog.Info($"[Saves] disk revive: inventory wiped like vanilla | before: {before} | after: {Rejoin.Summarize(p)}");
         }
 

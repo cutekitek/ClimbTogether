@@ -18,6 +18,8 @@ namespace ClimbTogether.Game.Events
 
         internal static readonly Dictionary<NetId, bool> LocatorLedger = new Dictionary<NetId, bool>();
         internal static readonly Dictionary<string, bool> LocatorGroupLedger = new Dictionary<string, bool>();
+        internal static readonly List<(NetId locator, string prefab, uint seq)> DoorLedger = new List<(NetId, string, uint)>();
+        internal static uint DoorSeq;
 
         internal static void ResetRunState()
         {
@@ -28,14 +30,16 @@ namespace ClimbTogether.Game.Events
             ContextPeer = NetConst.HostPeer;
             LocatorLedger.Clear();
             LocatorGroupLedger.Clear();
+            DoorLedger.Clear();
         }
 
         internal static void ForgetPeer(byte peer) => _remote.Remove(peer);
 
         internal static void ForgetLevel(ushort level)
         {
-            if (LocatorLedger.Count == 0) return;
             ushort key = NetId.LevelInstanceKey(level);
+            DoorLedger.RemoveAll(d => d.locator.LevelInstance == key);
+            if (LocatorLedger.Count == 0) return;
             List<NetId> rm = null;
             foreach (var id in LocatorLedger.Keys) if (id.LevelInstance == key) (rm ?? (rm = new List<NetId>())).Add(id);
             if (rm != null) foreach (var id in rm) LocatorLedger.Remove(id);

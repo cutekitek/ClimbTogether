@@ -165,6 +165,7 @@ namespace ClimbTogether.UI.Lobby
                 {
                     c.Ready = false;
                     CtLog.Warn($"[Lobby] READY from peer {ctx.Sender} refused: {why}");
+                    Net.Send(new LobbyRefusedMsg { Reason = why }, Target.ToPeer(ctx.Sender));
                 }
             }
             if (c.Ready != wasReady)

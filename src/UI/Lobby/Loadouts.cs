@@ -47,7 +47,7 @@ namespace ClimbTogether.UI.Lobby
             foreach (var n in names)
             {
                 var t = GmScreen.FindTrinket(n);
-                if (t == null) { why = $"unknown trinket '{n}'"; return false; }
+                if (t == null) { why = $"the host does not have the trinket '{n}' (is it from a mod?)"; return false; }
                 why = Problem(mode, t, ironKnuckle, mode.HasActiveSetting);
                 if (why != null) return false;
                 if (picks.Contains(t)) continue;
@@ -57,17 +57,17 @@ namespace ClimbTogether.UI.Lobby
             var all = new List<Trinket>(picks);
             foreach (var h in Resolve(hostOnly)) if (!all.Contains(h)) all.Add(h);
             if (!LobbyRules.BudgetOk(all.Select(t => (t.isBinding, t.cost)), out int used, out int avail))
-            { why = $"too expensive ({used}/{avail})"; return false; }
+            { why = $"the trinkets cost too much ({used} of {avail})"; return false; }
             mult = GmScreen.Multiplier(all);
             return true;
         }
 
         private static string Problem(M_Gamemode mode, Trinket t, bool ironKnuckle, System.Func<string, bool> active)
         {
-            if (!GmScreen.Offered(mode, t)) return $"{t.name} is not offered by {mode.name}";
-            if (LoadoutRules.IsHostOnly(t)) return $"{t.name} is host-only";
-            if (!t.isBinding && ironKnuckle) return "no trinkets in Iron Knuckle";
-            if (t.settingBlacklist != null && t.settingBlacklist.Any(active)) return $"{t.name} is not available with the current settings";
+            if (!GmScreen.Offered(mode, t)) return $"the trinket '{t.name}' can't be used in this mode on the host";
+            if (LoadoutRules.IsHostOnly(t)) return $"only the host can take '{t.name}'";
+            if (!t.isBinding && ironKnuckle) return "trinkets are not allowed in Iron Knuckle";
+            if (t.settingBlacklist != null && t.settingBlacklist.Any(active)) return $"'{t.name}' is not available with the current run settings";
             return null;
         }
 

@@ -105,7 +105,7 @@ namespace ClimbTogether.Game.Events
                     var prefab = m.spawnList[rng.NextRange(0, m.spawnList.Count)];
                     if (prefab == null) continue;
                     var go = Object.Instantiate(prefab, loc.transform.position, loc.transform.rotation, loc.transform);
-                    SpawnRouting.Announce(go);
+                    if (!SpawnRouting.Announce(go)) EventsWorld.BroadcastDoor(go, loc);
                 }
                 if (m.invokeLocators) loc.RunEvent();
             }

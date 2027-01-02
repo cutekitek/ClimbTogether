@@ -9,6 +9,7 @@ namespace ClimbTogether.Game.Players
 
         public string Prefab { get; }
         public string Skin { get; }
+        public bool Enthusiast { get; }
         public GameObject Root { get; private set; }
 
         private readonly Transform _model;
@@ -23,10 +24,11 @@ namespace ClimbTogether.Game.Players
         private bool _renderersOn = true;
         private bool _sized;
 
-        private HeldItemVisual(string prefab, string skin, GameObject root, Transform model, Quaternion modelRot, CL_Lamp primary)
+        private HeldItemVisual(string prefab, string skin, bool enthusiast, GameObject root, Transform model, Quaternion modelRot, CL_Lamp primary)
         {
             Prefab = prefab;
             Skin = skin;
+            Enthusiast = enthusiast;
             Root = root;
             _model = model;
             _modelRot = modelRot;
@@ -36,7 +38,7 @@ namespace ClimbTogether.Game.Players
             root.GetComponentsInChildren(true, _lamps);
         }
 
-        public static HeldItemVisual Create(string prefab, Transform parent, bool withModel, bool left = false, string skin = "")
+        public static HeldItemVisual Create(string prefab, Transform parent, bool withModel, bool left = false, string skin = "", bool enthusiast = false)
         {
             if (string.IsNullOrEmpty(prefab) || _unknown.Contains(prefab)) return null;
             Item_Object asset = null;
@@ -60,6 +62,7 @@ namespace ClimbTogether.Game.Players
                 var inst = Object.Instantiate(asset.gameObject, root.transform, false);
                 inst.name = prefab;
                 inst.transform.localPosition = Vector3.zero;
+                KeepOneMesh(inst, enthusiast);
                 ItemSkins.SwapModel(inst, cosmetic);
                 var pose = default(HeldItemPoses.Pose);
                 bool posed = withModel && HeldItemPoses.TryGet(modelName, left, out pose);
@@ -93,7 +96,7 @@ namespace ClimbTogether.Game.Players
                     if (primary == null) primary = BorrowHandLamp(asset, root.transform);
                 }
 
-                var v = new HeldItemVisual(prefab, skin ?? "", root, withModel ? inst.transform : null, modelRot, primary);
+                var v = new HeldItemVisual(prefab, skin ?? "", enthusiast, root, withModel ? inst.transform : null, modelRot, primary);
                 v._sized = posed;
                 foreach (var l in v._lamps) if (l != null) l.enabled = false;
                 root.SetActive(true);
@@ -142,6 +145,19 @@ namespace ClimbTogether.Game.Players
             foreach (var p in UpsideDown)
                 if (prefab.StartsWith(p, System.StringComparison.Ordinal)) return Quaternion.AngleAxis(180f, Vector3.forward);
             return Quaternion.identity;
+        }
+
+        private static void KeepOneMesh(GameObject model, bool enthusiast)
+        {
+            Transform standard = null, big = null;
+            foreach (var t in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name.EndsWith("_Mesh_Standard", System.StringComparison.Ordinal)) standard = t;
+                else if (t.name.EndsWith("_Mesh_Enthusiast", System.StringComparison.Ordinal)) big = t;
+            }
+            if (standard == null || big == null) return;
+            Object.DestroyImmediate((enthusiast ? standard : big).gameObject);
+            (enthusiast ? big : standard).gameObject.SetActive(true);
         }
 
         private static bool Keep(Component c, bool withModel)

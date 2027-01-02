@@ -29,6 +29,7 @@ namespace ClimbTogether.Game.Events
             Net.On<EvColdStateMsg>(EventsWorld.OnColdState);
             Net.On<EvColdForceRequestMsg>(EventsWorld.OnColdForceRequest);
             Net.On<EvHerDomainMsg>(EventsWorld.OnHerDomain);
+            Net.On<EvDoorMsg>(EventsWorld.OnDoor);
             Net.On<EvConsoleForwardMsg>(EventsConsole.OnForward);
             Net.On<EvConsoleReplyMsg>(EventsConsole.OnReply);
             Net.On<EvCheatPolicyMsg>(EventsConsole.OnPolicy);
@@ -37,6 +38,7 @@ namespace ClimbTogether.Game.Events
             JoinSync.Completed += EventsJoinSync.TryApply;
             StaticIds.LevelIndexed += (lvl, root) => { if (Net.IsClient) EventsWorld.RetryPending(); };
             StaticIds.LevelForgotten += EventsHost.ForgetLevel;
+            StaticIds.LevelForgotten += EventsWorld.ForgetLevel;
             RunLifecycle.ClientRunChanged += () => ResetRun(clientQueuesOnly: true);
 
             EventsConsole.EnsureRegistered();

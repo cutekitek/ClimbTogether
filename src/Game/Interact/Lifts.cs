@@ -13,12 +13,13 @@ namespace ClimbTogether.Game.Interact
         private sealed class Lift
         {
             public NetId Id;
+            public ushort Level;
             public UT_PathMover Mover;
             public Animator Anim;
             public Collider Zone;
             public readonly List<CL_Button> Buttons = new List<CL_Button>();
             public bool Pending;
-            public float NextWaitMsg, NextSync;
+            public float DeferredAt, NextWaitMsg, NextSync;
             public int LastValue = int.MinValue;
             public bool HasZoneBox;
             public Vector3 ZoneCenter, ZoneHalf;
@@ -67,7 +68,7 @@ namespace ClimbTogether.Game.Interact
                 if (!StaticIds.TryGet(key.transform, out var id) || !id.IsStatic) continue;
                 if (!_byId.TryGetValue(id, out var lift))
                 {
-                    lift = new Lift { Id = id, Mover = mover, Anim = mover == null ? anim : null };
+                    lift = new Lift { Id = id, Level = level, Mover = mover, Anim = mover == null ? anim : null };
                     _byId[id] = lift;
                     if (mover != null) _byMover[mover.GetInstanceID()] = lift;
                 }
@@ -190,7 +191,27 @@ namespace ClimbTogether.Game.Interact
             return b;
         }
 
-        private static List<string> Outside(Lift l)
+        private const float CountdownGrace = 10f;
+        private const float PresserReach = 5f;
+
+        private static bool AtButton(CL_Button b, NetPlayer p) => (p.Position - b.transform.position).sqrMagnitude <= PresserReach * PresserReach;
+
+        private static bool Ahead(Lift l, NetPlayer p, bool countdown)
+        {
+            var cabin = Bounds(l);
+            if (countdown && p.Position.y > cabin.max.y) return true;
+            if (p.Level == LevelSpace.NoLevel || (p.Level == l.Level && !countdown)) return false;
+            return ZoneProgress.Passed(l.Level, cabin, p) == ZoneProgress.Verdict.Passed;
+        }
+
+        private static bool AnyoneAboardOrAhead(Lift l)
+        {
+            foreach (var p in PlayerRegistry.InRun)
+                if (p != null && p.Alive && (p.IsLocal || p.TargetObject != null) && (InCabin(l, p.Position) || Ahead(l, p, true))) return true;
+            return false;
+        }
+
+        private static List<string> Outside(Lift l, CL_Button pressed = null, byte presser = NetConst.InvalidPeer, bool countdown = false)
         {
             var list = new List<string>();
             PruneRiders(l);
@@ -199,7 +220,9 @@ namespace ClimbTogether.Game.Interact
                 if (p == null || !p.Alive) continue;
                 if (l.Departed && !l.Riders.Contains(p.Peer)) continue;
                 if (!p.IsLocal && p.TargetObject == null) { list.Add(p.Name); continue; }
-                if (!InCabin(l, p.Position)) list.Add(p.Name);
+                if (InCabin(l, p.Position) || Ahead(l, p, countdown)) continue;
+                if (pressed != null && p.Peer == presser && AtButton(pressed, p)) continue;
+                list.Add(p.Name);
             }
             return list;
         }
@@ -246,7 +269,7 @@ namespace ClimbTogether.Game.Interact
                 Net.Send(new ButtonPress { Id = IdOf(b) }, Target.Host);
                 return false;
             }
-            var outside = Outside(l);
+            var outside = Outside(l, b, Net.LocalPeer);
             if (outside.Count > 0)
             {
                 PressesDenied++;
@@ -265,7 +288,7 @@ namespace ClimbTogether.Game.Interact
         {
             if (b == null) return true;
             if (!_byButton.TryGetValue(b.GetInstanceID(), out var l)) return Rides.HostMayPress(b, sender);
-            var outside = Outside(l);
+            var outside = Outside(l, b, sender);
             if (outside.Count > 0)
             {
                 PressesDenied++;
@@ -293,10 +316,15 @@ namespace ClimbTogether.Game.Interact
                 return false;
             }
             if (_hostStart) return true;
-            var outside = Outside(l);
+            var outside = Outside(l, countdown: true);
             if (outside.Count > 0)
             {
-                if (!l.Pending) CtLog.Info($"[Lifts] lift '{l.Name}' start deferred: {RideMath.WaitText("lift", outside)}");
+                if (!l.Pending)
+                {
+                    l.DeferredAt = Time.time;
+                    l.NextWaitMsg = 0f;
+                    CtLog.Info($"[Lifts] lift '{l.Name}' start deferred: {RideMath.WaitText("lift", outside)}");
+                }
                 l.Pending = true;
                 StartsDeferred++;
                 return false;
@@ -339,17 +367,24 @@ namespace ClimbTogether.Game.Interact
                 PruneRiders(l);
                 if (l.Pending && !m.active)
                 {
-                    var outside = Outside(l);
-                    if (outside.Count == 0)
+                    var outside = Outside(l, countdown: true);
+                    bool leaving = outside.Count > 0 && AnyoneAboardOrAhead(l);
+                    if (!leaving) l.DeferredAt = now;
+                    float left = l.DeferredAt + CountdownGrace - now;
+                    if (outside.Count == 0 || (leaving && left <= 0f))
                     {
-                        CtLog.Info($"[Lifts] everybody is in lift '{l.Name}' now: starting the deferred departure");
+                        CtLog.Info(outside.Count == 0
+                            ? $"[Lifts] nobody is missing from lift '{l.Name}' now: starting the deferred departure"
+                            : $"[Lifts] lift '{l.Name}' leaves without {string.Join(", ", outside)}: the countdown is over");
                         _hostStart = true;
                         try { m.StartMove(); } finally { _hostStart = false; }
                     }
                     else if (now >= l.NextWaitMsg)
                     {
-                        l.NextWaitMsg = now + 6f;
-                        string text = RideMath.WaitText("lift", outside);
+                        l.NextWaitMsg = now + (leaving ? 4f : 6f);
+                        string text = leaving
+                            ? $"The lift leaves in {Mathf.CeilToInt(left)} s without {string.Join(", ", outside)}"
+                            : RideMath.WaitText("lift", outside);
                         TipText.Show(text);
                         Net.Send(new HatchWaitMsg { Text = text }, Target.Others);
                     }

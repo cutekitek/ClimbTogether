@@ -368,9 +368,15 @@ namespace ClimbTogether.Game.Entities
 
         protected void ClearSnapshots() { _buf.Clear(); _hasSnap = false; }
 
+        private readonly WalkerAnim _walk = new WalkerAnim();
+
         protected virtual void PuppetUpdate()
         {
-            if (Basic != null && !Basic.dead) Basic.AnimationUpdate();
+            if (Basic != null && !Basic.dead)
+            {
+                Basic.AnimationUpdate();
+                _walk.Update(Basic);
+            }
             if (Entity is DEN_Strider st && !st.dead) EntityPickups.StriderAnim(st, PuppetVelocity);
         }
 

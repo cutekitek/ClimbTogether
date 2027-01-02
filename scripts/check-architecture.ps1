@@ -106,7 +106,7 @@ foreach ($s in Get-ChildItem -Path (Join-Path $root 'scripts') -Recurse -Filter 
         if ($line -match '^\s*<?#') { Add-Failure 'no-comments' "$(Get-Rel $s.FullName) contains a comment"; break }
     }
 }
-foreach ($p in Get-ChildItem -Path $root -Recurse -Filter *.csproj | Where-Object { $_.FullName -notmatch '\\(bin|obj|\.claude)\\' }) {
+foreach ($p in Get-ChildItem -Path $root -Recurse -Filter *.csproj | Where-Object { $_.FullName -notmatch '\\(bin|obj|\.claude)\\' -and (Get-Rel $_.FullName) -notmatch '^sdk/' }) {
     if ([IO.File]::ReadAllText($p.FullName) -match '<!--') { Add-Failure 'no-comments' "$(Get-Rel $p.FullName) contains an XML comment" }
 }
 

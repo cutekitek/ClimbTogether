@@ -406,6 +406,7 @@ namespace ClimbTogether.Game.World
         internal static void SessionEnded()
         {
             bool wasFollowing = ClientFollowing;
+            if (wasFollowing && !NetScene.InMenu) Economy.RoachIncome.LeavingRun(ClientConfig);
             HostRunActive = false;
             Followers.Clear(); Ready.Clear();
             ClientFollowing = false;

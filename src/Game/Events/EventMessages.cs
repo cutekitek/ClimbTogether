@@ -168,4 +168,14 @@ namespace ClimbTogether.Game.Events
         public void Write(BitWriter w) { w.WriteBool(AllowClientCheats); w.WriteBool(GamemodeAllowsCheats); }
         public void Read(BitReader r) { AllowClientCheats = r.ReadBool(); GamemodeAllowsCheats = r.ReadBool(); }
     }
+
+    [NetMessage(MsgIds.EventsBase + 13, HostOnly = true)]
+    internal struct EvDoorMsg : INetMessage
+    {
+        public NetId Locator;
+        public string Prefab;
+        public uint Seq;
+        public void Write(BitWriter w) { Locator.Write(w); w.WriteString(Prefab, EvLimits.NameBytes); w.WriteVarUInt(Seq); }
+        public void Read(BitReader r) { Locator = NetId.Read(r); Prefab = r.ReadString(EvLimits.NameBytes); Seq = r.ReadVarUInt(); }
+    }
 }

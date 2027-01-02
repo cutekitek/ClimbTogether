@@ -19,6 +19,7 @@ namespace ClimbTogether.Game.Players
             public ushort AssignedLevel;
             public float Since = Time.unscaledTime;
             public float AdminUntil;
+            public int Paid;
         }
 
         private static readonly Dictionary<byte, DeadInfo> _dead = new Dictionary<byte, DeadInfo>();
@@ -56,7 +57,12 @@ namespace ClimbTogether.Game.Players
 
         internal static void MarkAdminRespawn(byte peer)
         {
-            if (_dead.TryGetValue(peer, out var d)) { d.Assigned = true; d.AdminUntil = Time.unscaledTime + 20f; }
+            if (_dead.TryGetValue(peer, out var d)) { d.Assigned = true; d.AdminUntil = Time.unscaledTime + 20f; d.Paid = 0; }
+        }
+
+        internal static void SetRespawnPaid(byte peer, int cost)
+        {
+            if (_dead.TryGetValue(peer, out var d)) d.Paid = cost;
         }
 
         internal static bool ForceRespawn(Func<Vector3?> spot, float yaw)
@@ -391,6 +397,7 @@ namespace ClimbTogether.Game.Players
         public static void OnPeerLeft(byte peer)
         {
             if (!Net.IsHost) return;
+            if (_dead.TryGetValue(peer, out var d) && d.Paid > 0) RespawnComputer.Failed(peer, d.Paid);
             _dead.Remove(peer);
             RespawnRule.Forget(peer);
             _nextHostCheck = 0f;
@@ -432,6 +439,8 @@ namespace ClimbTogether.Game.Players
                 if (!d.Assigned) continue;
                 d.Assigned = false;
                 CtLog.Info($"[Players] peer {kv.Key}: forced respawn never arrived, back to the normal respawn rules");
+                RespawnComputer.Failed(kv.Key, d.Paid);
+                d.Paid = 0;
                 BroadcastRoster();
             }
 

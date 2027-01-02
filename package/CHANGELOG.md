@@ -4,6 +4,9 @@
 
 All players in the lobby need this version. Saves from 1.3.0 still work.
 
+### Mass
+I decided to refactor mass related triggers. Triggers that lower, slow or stop the mass activate on the first player, triggers that start, speed up or raise it wait until the last player passes them. A slow zone slows the mass for everyone while at least one living player is inside(break or secret rooms).
+
 ### Fixes
 - Pitons, rebar and items that the host places or drops after visiting the Bazaar are no longer invisible to other players.
 - The returning spear artifact is now visible to other players when it is thrown, and they can grab it.
@@ -21,21 +24,29 @@ All players in the lobby need this version. Saves from 1.3.0 still work.
 - Spooky Action can no longer pull a teammate who is using a computer or waiting for a perk injection, which left them stuck.
 - Clients now see and hear the gantry turret charging and warning before its shock.
 - Glass broken by a player running into it now breaks for everyone, and players who join late see glass that is already broken.
-- The Face now obeys the slow zones and level speed of the player it is chasing.
+- The Face now follows the level speed of the player it is chasing, including the zones of that level that slow the mass.
 - The Mother now counts grubs from the whole team. Before, each player had to bring all of them alone to get the reward.
 - The first Flashgun shot after equipping it no longer fails to hurt enemies when a client fires it.
 - Woolly hoppers bursting from an egg sack near a client no longer fly toward the host.
 - A tick now always bites the player it is attached to, and lets go when that player dies.
 - The Mass Damper trinket and Rho's Protection blessing now slow the Face when a client has them.
 - The host no longer gets the Hunter's screen effect when it is only close to a teammate.
-- Rooms no longer disappear under players who are still walking from one area into the next, such as at the entrance to the Infested Labs.
-- The mass is now shared by the whole team instead of following the triggers of the player it chases:
-  - A trigger that lowers, slows or stops the mass works as soon as the first player passes it.
-  - A trigger that starts, speeds up or raises the mass waits until every living player has passed it. Players who die or leave are no longer waited for.
-  - A slow zone slows the mass for everyone while at least one living player is inside.
-  - A player who takes a shortcut into another area is safe from the mass, and it keeps chasing the others.
+ - Rooms no longer disappear under players who are still walking from one area into the next, such as at the entrance to the Infested Labs.
 - The mass no longer turns itself back on after a player dies in the locked toilet of Habitation.
 - A mass that wakes up far below the team now catches up at a limited speed.
+- The Ascend lift no longer gets stuck after its countdown. It does not wait for players who are already above it, and leaves 10 seconds later if somebody else is still missing.
+- Shots fired by the host no longer throw teammates away when PVP is off.
+- Androids now play their walking animations for clients.
+- The Engraved Door event is no longer visible only to the host: every player now sees the doors and is affected by them.
+- The phantom hand from the Scissors artifact no longer stays after a team revive.
+- The door after the Rotten Duct no longer locks out a player who walked in and then went back.
+- The artifact after the Rotten Duct is now given to every player even if the team takes a while to reach it.
+- A piton in another player's hand is no longer covered by the Piton Enthusiast model.
+- Disconnecting from a run with unlimited roaches no longer puts 999 roaches into the client's bank, and disconnecting from a normal run gives a client only their share of the team's roaches.
+- Mic mode can now be chosen in the audio settings, not only in the pause menu.
+- When the host refuses a loadout, for example because of a modded trinket, the player is now told why.
+- A respawn next to a teammate who is hanging or falling now looks for solid ground instead of dropping the player straight into the void.
+- If a respawn bought at a computer cannot be completed, the roaches are returned.
 
 ## 1.3.0
 

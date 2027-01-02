@@ -157,7 +157,16 @@ namespace ClimbTogether.Game.Players
             var anchor = AnchorWorld(m);
             if (!anchor.HasValue) return null;
             ushort lvl = AnchorLevel(m);
-            if (LevelSpace.TryGetLevel(lvl, out var root) && root != null && !root.gameObject.activeInHierarchy && Time.unscaledTime - since < 5f) return null;
+            float waited = Time.unscaledTime - since;
+            if (lvl != LevelSpace.NoLevel)
+            {
+                if (!LevelSpace.TryGetLevel(lvl, out var root) || root == null) return null;
+                if (!root.gameObject.activeInHierarchy)
+                {
+                    if (waited > InactiveSwitchSeconds) SwitchBranchTo(lvl);
+                    if (waited < InactiveSeconds) return null;
+                }
+            }
             var a = anchor.Value;
             var me = ENT_Player.GetPlayer();
             int mask = SpawnPlacement.WorldMask(me);
@@ -179,7 +188,20 @@ namespace ClimbTogether.Game.Players
                 }
             if (Physics.Raycast(a + Vector3.up * 0.5f, Vector3.down, out var under, 3f, mask, QueryTriggerInteraction.Ignore) && under.point.y >= massY + 3f)
                 return SpawnPlacement.StandOn(under.point, me);
-            return a + Vector3.up * 0.3f;
+            return m.Kind == KRespawn ? FloorBelow(a, massY, mask, me, lvl, waited) : a + Vector3.up * 0.3f;
+        }
+
+        private const float InactiveSwitchSeconds = 2f, InactiveSeconds = 5f;
+        private const float WaitForFloorSeconds = 3f, GiveUpFloorSeconds = 12f, FloorSearchDepth = 40f, FloorAboveMass = 8f;
+
+        private static Vector3? FloorBelow(Vector3 anchor, float massY, int mask, ENT_Player me, ushort level, float waited)
+        {
+            if (waited < WaitForFloorSeconds) return null;
+            if (SpawnPlacement.TryStandNear(anchor, out var pivot, out var floor, 0.5f, FloorSearchDepth, mask, me) && floor.y >= massY + FloorAboveMass) return pivot;
+            if (waited < GiveUpFloorSeconds) return null;
+            if (LevelChain.TryGetLevel(level, out var ml) && ml != null
+                && SpawnPlacement.TryStandNear(ml.GetSpawnPosition(), out pivot, out floor, 1.5f, 4.5f, mask, me) && floor.y >= massY + FloorAboveMass) return pivot;
+            return anchor + Vector3.up * 0.3f;
         }
 
         internal static void SwitchBranchTo(ushort level)

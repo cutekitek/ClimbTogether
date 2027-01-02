@@ -40,6 +40,9 @@ namespace ClimbTogether.Game.Interact
                     case UT_Door d:
                         if (CloserRules.DoorClose.Contains(m)) Add(into, d, m + "()", null, delayed, delay);
                         continue;
+                    case CL_HoldLever hinge:
+                        if (ShutsHinge(ev, i, hinge, m)) Add(into, hinge, m + "(0)", null, delayed, delay);
+                        continue;
                     case UT_SimpleAnimatorController sac:
                     {
                         string s = UnityEventArgs.String(ev, i);
@@ -75,6 +78,19 @@ namespace ClimbTogether.Game.Interact
                 foreach (var sub in CloserRules.Relayed(ev, i, target, m, CloserRules.Rules.Current))
                     Walk(sub, depth + 1, delayed || timer, d2, into, seen);
             }
+        }
+
+        private static bool ShutsHinge(UnityEventBase ev, int call, CL_HoldLever hinge, string method)
+        {
+            if ((method != "SetTargetAngle" && method != "ForceAngle") || !(Mathf.Abs(UnityEventArgs.Float(ev, call)) < 0.5f)) return false;
+            for (int i = 0; i < ev.GetPersistentEventCount(); i++)
+            {
+                if (!ReferenceEquals(ev.GetPersistentTarget(i), hinge)) continue;
+                string m = ev.GetPersistentMethodName(i);
+                if (m == "SetInteractable" && !UnityEventArgs.Bool(ev, i)) return true;
+                if (m == "SetLocked" && UnityEventArgs.Bool(ev, i)) return true;
+            }
+            return false;
         }
 
         private static void Groups(UT_ActivatableController ac, int depth, bool delayed, float delay, List<CloseTarget> into, HashSet<UnityEventBase> seen)

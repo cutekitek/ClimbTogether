@@ -124,6 +124,13 @@ namespace ClimbTogether.Game.Economy
 
         public static bool RemoteHas(byte peer, string id) => !string.IsNullOrEmpty(id) && _remoteSets.TryGetValue(peer, out var set) && set.Contains(id);
 
+        public static bool HasPitonEnthusiast(byte peer)
+        {
+            if (!_remoteSets.TryGetValue(peer, out var set)) return false;
+            foreach (var id in set) if (SharedPerkEffects.IsPersonal(id)) return true;
+            return false;
+        }
+
         private static void SetSummary(byte peer, string s)
         {
             if (string.IsNullOrEmpty(s)) { _remoteSummary.Remove(peer); _remoteSets.Remove(peer); return; }
@@ -333,5 +340,26 @@ namespace ClimbTogether.Game.Economy
     internal static class Patch_PerkModule_Hunted_Update
     {
         private static bool Prefix() => Perks.LocalWorldPerksRun;
+    }
+
+    [HarmonyPatch(typeof(PerkModule_MassProximityEffect), nameof(PerkModule_MassProximityEffect.Update))]
+    internal static class Patch_PerkModule_MassProximityEffect_Update
+    {
+        private static readonly AccessTools.FieldRef<PerkModule_MassProximityEffect, List<ParticleSystem>> Effects =
+            AccessTools.FieldRefAccess<PerkModule_MassProximityEffect, List<ParticleSystem>>("spawnedEffects");
+        private static readonly AccessTools.FieldRef<PerkModule_MassProximityEffect, AudioSource> Loop =
+            AccessTools.FieldRefAccess<PerkModule_MassProximityEffect, AudioSource>("proximityAudioSourceObject");
+
+        private static bool Prefix(PerkModule_MassProximityEffect __instance)
+        {
+            if (!Net.Active || PlayerRegistry.Local == null || PlayerRegistry.Local.Alive) return true;
+            var effects = Effects(__instance);
+            if (effects != null)
+                foreach (var effect in effects)
+                    if (effect != null && effect.isPlaying) effect.Stop();
+            var loop = Loop(__instance);
+            if (loop != null) loop.volume = 0f;
+            return false;
+        }
     }
 }

@@ -262,7 +262,7 @@ namespace ClimbTogether.Game.Players
             }
             int paid = cost * sent.Count;
             if (paid > 0) CL_GameManager.AddRoaches(-paid);
-            foreach (var peer in sent) _busy[peer] = Time.unscaledTime;
+            foreach (var peer in sent) { _busy[peer] = Time.unscaledTime; DeathFlow.SetRespawnPaid(peer, cost); }
             Granted++;
             Respawned += sent.Count;
             string names = string.Join(", ", sent.Select(p => PlayerRegistry.Get(p)?.Name ?? NameOf(p)));
@@ -279,6 +279,16 @@ namespace ClimbTogether.Game.Players
             var r = new ComputerRespawnResultMsg { Ok = ok, Target = target, Text = text };
             if (peer == Net.LocalPeer) OnResult(r, new MessageContext(NetConst.HostPeer, Net.Time, Delivery.Reliable));
             else Net.Send(in r, Target.ToPeer(peer));
+        }
+
+        internal static void Failed(byte peer, int paid)
+        {
+            _busy.Remove(peer);
+            if (paid <= 0) return;
+            int pool = CL_GameManager.runRoaches;
+            CL_GameManager.runRoaches = Mathf.Clamp(pool + paid, 0, 999);
+            CtLog.Info($"[Respawn] {NameOf(peer)} could not be respawned: {paid} roaches returned, pool {pool} -> {CL_GameManager.runRoaches}");
+            Notices.Broadcast($"{PlayerRegistry.Get(peer)?.Name ?? NameOf(peer)} could not be respawned: {paid} roaches returned");
         }
 
         internal static void OnRespawned(byte peer) => _busy.Remove(peer);

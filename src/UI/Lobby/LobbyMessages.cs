@@ -36,4 +36,12 @@ namespace ClimbTogether.UI.Lobby
             Loadout = LobbyState.ReadList(r);
         }
     }
+
+    [NetMessage(MsgIds.UiBase + 7, HostOnly = true, RateLimit = 10)]
+    public struct LobbyRefusedMsg : INetMessage
+    {
+        public string Reason;
+        public void Write(BitWriter w) => w.WriteString(Reason ?? "", 200);
+        public void Read(BitReader r) => Reason = r.ReadString(200);
+    }
 }

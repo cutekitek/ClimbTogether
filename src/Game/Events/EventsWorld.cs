@@ -15,6 +15,9 @@ namespace ClimbTogether.Game.Events
         private static readonly Dictionary<NetId, bool> _pendingLocators = new Dictionary<NetId, bool>();
         private static readonly Dictionary<NetId, (float remaining, double hostTime)> _pendingHerDomain = new Dictionary<NetId, (float, double)>();
         private static (bool has, float remaining, double hostTime)? _pendingCold;
+        private static readonly List<(NetId locator, string prefab, uint seq)> _pendingDoors = new List<(NetId, string, uint)>();
+        private static readonly Dictionary<uint, NetId> _knownDoors = new Dictionary<uint, NetId>();
+        private static readonly Dictionary<string, GameObject> _doorPrefabs = new Dictionary<string, GameObject>();
 
         internal static void ResetRunState()
         {
@@ -22,9 +25,19 @@ namespace ClimbTogether.Game.Events
             _pendingLocators.Clear();
             _pendingHerDomain.Clear();
             _pendingCold = null;
+            _pendingDoors.Clear();
+            _knownDoors.Clear();
         }
 
-        internal static int PendingCount => _pendingLocators.Count + _pendingHerDomain.Count + (_pendingCold.HasValue ? 1 : 0);
+        internal static void ForgetLevel(ushort level)
+        {
+            if (_knownDoors.Count == 0) return;
+            ushort key = NetId.LevelInstanceKey(level);
+            foreach (var kv in new List<KeyValuePair<uint, NetId>>(_knownDoors))
+                if (kv.Value.LevelInstance == key && !_pendingDoors.Exists(d => d.seq == kv.Key)) _knownDoors.Remove(kv.Key);
+        }
+
+        internal static int PendingCount => _pendingDoors.Count + _pendingLocators.Count + _pendingHerDomain.Count + (_pendingCold.HasValue ? 1 : 0);
 
         internal static void BroadcastLocatorState(string groupId, bool state)
         {
@@ -71,6 +84,54 @@ namespace ClimbTogether.Game.Events
             if (all == null) return;
             foreach (var loc in all.ToArray())
                 if (loc != null && !StaticIds.TryGet(loc.transform, out _)) loc.gameObject.SetActive(state);
+        }
+
+        internal static void BroadcastDoor(GameObject spawned, UT_Locator locator)
+        {
+            if (spawned.GetComponent<DEN_EngravedDoor>() == null) return;
+            if (!StaticIds.TryGet(locator.transform, out var id))
+            {
+                CtLog.Warn($"[Events] {spawned.name}: its locator has no id, other players will not see it");
+                return;
+            }
+            string prefab = EventsRuntime.CleanName(spawned.name);
+            uint seq = ++EventsHost.DoorSeq;
+            EventsHost.DoorLedger.Add((id, prefab, seq));
+            Net.Send(new EvDoorMsg { Locator = id, Prefab = prefab, Seq = seq }, Target.Others);
+        }
+
+        internal static void OnDoor(EvDoorMsg m, MessageContext ctx)
+        {
+            if (Net.IsClient && ctx.FromHost) ApplyDoor(m.Locator, m.Prefab, m.Seq);
+        }
+
+        internal static void ApplyDoor(NetId locator, string prefab, uint seq)
+        {
+            if (_knownDoors.ContainsKey(seq)) return;
+            if (!TrySpawnDoor(locator, prefab))
+            {
+                if (_pendingDoors.Count >= EvLimits.MaxLocatorIds) return;
+                _pendingDoors.Add((locator, prefab, seq));
+            }
+            _knownDoors[seq] = locator;
+        }
+
+        private static bool TrySpawnDoor(NetId locator, string prefab)
+        {
+            if (!EventsRuntime.GameReady || !StaticIds.TryResolve(locator, out var at)) return false;
+            var asset = DoorPrefab(prefab);
+            if (asset == null) { CtLog.Warn($"[Events] door prefab '{prefab}' not found"); return true; }
+            UnityEngine.Object.Instantiate(asset, at.position, at.rotation, at);
+            CtLog.Info($"[Events] {prefab} spawned here at {at.position}, as on the host");
+            return true;
+        }
+
+        private static GameObject DoorPrefab(string name)
+        {
+            if (_doorPrefabs.TryGetValue(name, out var known) && known != null) return known;
+            foreach (var door in Resources.FindObjectsOfTypeAll<DEN_EngravedDoor>())
+                if (!door.gameObject.scene.IsValid() && door.gameObject.name == name) return _doorPrefabs[name] = door.gameObject;
+            return null;
         }
 
         private static readonly FieldInfo F_coldInstance = GameReflection.Field(typeof(Event_Cold), "instance");
@@ -146,6 +207,7 @@ namespace ClimbTogether.Game.Events
                 foreach (var kv in new List<KeyValuePair<NetId, bool>>(_pendingLocators)) ApplyLocator(kv.Key, kv.Value);
             if (_pendingHerDomain.Count > 0)
                 foreach (var kv in new List<KeyValuePair<NetId, (float, double)>>(_pendingHerDomain)) ApplyHerDomain(kv.Key, kv.Value.Item1, kv.Value.Item2);
+            _pendingDoors.RemoveAll(d => TrySpawnDoor(d.locator, d.prefab));
             TryApplyCold();
         }
 

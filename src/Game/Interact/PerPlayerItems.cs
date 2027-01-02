@@ -246,7 +246,7 @@ namespace ClimbTogether.Game.Interact
             if (!c.Parent.gameObject.activeInHierarchy) { if (!c.Settled) c.ActiveFor = 0f; return; }
             c.ActiveFor += dt;
             if (c.Spawner != null) RefreshSpawned(c);
-            if (c.Spt != null && c.Originals.Count == 0 && c.SptScans < MaxSptScans) { c.SptScans++; FindSptOriginals(c); }
+            if (c.Spt != null && c.Originals.Count == 0 && c.SptScans < MaxSptScans && SpawnerRan(c.Spt)) { c.SptScans++; FindSptOriginals(c); }
             RefreshIds(c);
             if (!c.Settled) return;
             CaptureCopyIds(c);
@@ -291,6 +291,12 @@ namespace ClimbTogether.Game.Interact
                 CtLog.Debug($"[PerPlayer] copy of {prefab} at {go.transform.position} next to {src.transform.position} (parent {(go.transform.parent != null ? go.transform.parent.name : "-")})");
             }
             CtLog.Info($"[PerPlayer] level {c.Level}: {(c.Spawner != null ? c.Spawner.name + " -> " : "")}{c.Prefab}{(c.Kit ? " (start kit)" : "")} x{c.Present} + {c.Copies.Count} copies for {players} players ({sb.ToString().Trim()})");
+        }
+
+        private static bool SpawnerRan(UT_SPT_Spawner s)
+        {
+            var radius = s.GetComponent<UT_PlayerTriggerRadius>();
+            return radius == null || s.spawnOnStart || GameFields.TriggerRadiusHasRun(radius);
         }
 
         private static bool PathHas(Transform t, Transform root, string fragment)
@@ -600,6 +606,6 @@ namespace ClimbTogether.Game.Interact
     internal static class Patch_UT_SPT_Spawner_Spawn_PerPlayer
     {
         private static void Prefix(UT_SPT_Spawner __instance) { try { PerPlayerItems.BeforeSptSpawn(__instance); } catch (Exception e) { CtLog.Error("[PerPlayer] spt", e); } }
-        private static void Postfix(UT_SPT_Spawner __instance) { try { PerPlayerItems.AfterSptSpawn(__instance); } catch (Exception e) { CtLog.Error("[PerPlayer] spt", e); } }
+        private static void Finalizer(UT_SPT_Spawner __instance) { try { PerPlayerItems.AfterSptSpawn(__instance); } catch (Exception e) { CtLog.Error("[PerPlayer] spt", e); } }
     }
 }

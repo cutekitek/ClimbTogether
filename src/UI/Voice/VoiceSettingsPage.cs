@@ -27,7 +27,7 @@ namespace ClimbTogether.UI.Voice
             public readonly List<GameObject> Made = new List<GameObject>();
             public SubmitSlider Gain, Threshold;
             public TMP_Text GainValue, ThresholdValue, ThresholdLabel, TestLabel;
-            public TMP_Dropdown Device;
+            public TMP_Dropdown Mode, Device;
             public List<string> DeviceNames = new List<string>();
             public string DeviceKey;
             public Toggle Test, Loop;
@@ -37,6 +37,7 @@ namespace ClimbTogether.UI.Voice
             public float ShownDb = VoiceMeter.MinDb;
         }
 
+        private static readonly string[] ModeNames = { "Voice activity", "Push-to-talk", "Listen only" };
         private static readonly List<Page> _pages = new List<Page>();
         private static float _nextScan;
         private static int _scansLeft = 3;
@@ -125,7 +126,6 @@ namespace ClimbTogether.UI.Voice
                 for (int i = tab.transform.childCount - 1; i >= 0 && column == null; i--)
                     if (tab.transform.GetChild(i).GetComponent<VerticalLayoutGroup>() != null) column = tab.transform.GetChild(i);
             if (column == null || column.childCount == 0) { CtLog.Warn("[Voice] audio settings: no column to extend in " + PathOf(tab.transform)); return null; }
-            GameObject header = column.GetChild(0).gameObject;
             GameObject sliderRow = null, toggle = null, dropdownRow = null;
             foreach (var b in tab.GetComponentsInChildren<SliderSettingBinder>(true))
                 if (b != null && b.transform.parent != null && (sliderRow == null || b.settingName == "musicVolume")) sliderRow = b.transform.parent.gameObject;
@@ -139,16 +139,12 @@ namespace ClimbTogether.UI.Voice
             var p = new Page { Tab = tab, Column = column };
             try
             {
-                p.Made.Add(Spacer(column, 30f));
-                var h = Clone(header, column, "Header");
-                p.Made.Add(h);
-                SetText(h.GetComponent<TMP_Text>(), "Voice Chat");
-                Compact(h, 30f);
+                p.Made.Add(Spacer(column, 24f));
 
                 var g = Clone(sliderRow, column, "MicVolume");
                 p.Made.Add(g);
                 SliderRow(g, "Mic Volume", out p.Gain, out p.GainValue);
-                Compact(g, 50f);
+                Compact(g, 45f);
                 if (p.Gain != null)
                 {
                     p.Gain.minValue = VoiceMicGain.Min; p.Gain.maxValue = VoiceMicGain.Max;
@@ -158,6 +154,21 @@ namespace ClimbTogether.UI.Voice
 
                 if (dropdownRow != null)
                 {
+                    var mode = Clone(dropdownRow, column, "InputMode");
+                    p.Made.Add(mode);
+                    SetText(mode.GetComponent<TMP_Text>(), "Mic Mode");
+                    p.Mode = mode.GetComponentInChildren<TMP_Dropdown>(true);
+                    if (p.Mode != null)
+                    {
+                        Mute(p.Mode.onValueChanged);
+                        p.Mode.ClearOptions();
+                        p.Mode.AddOptions(new List<string>(ModeNames));
+                        p.Mode.SetValueWithoutNotify((int)VoiceConfig.ModeValue);
+                        p.Mode.RefreshShownValue();
+                        p.Mode.onValueChanged.AddListener(OnMode);
+                    }
+                    Compact(mode, 51f);
+
                     var d = Clone(dropdownRow, column, "InputDevice");
                     p.Made.Add(d);
                     SetText(d.GetComponent<TMP_Text>(), "Input Device");
@@ -169,15 +180,15 @@ namespace ClimbTogether.UI.Voice
                         p.Device.onValueChanged.AddListener(i => OnDevice(page, i));
                         RefreshDevices(p, true);
                     }
-                    Compact(d, 56f);
+                    Compact(d, 51f);
                 }
-                else CtLog.Warn("[Voice] audio settings: no dropdown template (Screen Resolution); input device row skipped");
+                else CtLog.Warn("[Voice] audio settings: no dropdown template (Screen Resolution); mic mode and input device rows skipped");
 
                 var l = Clone(sliderRow, column, "Activation");
                 p.Made.Add(l);
                 SliderRow(l, "Voice Activation", out p.Threshold, out p.ThresholdValue);
                 p.ThresholdLabel = l.GetComponent<TMP_Text>();
-                Compact(l, 50f);
+                Compact(l, 45f);
                 if (p.Threshold != null)
                 {
                     p.Threshold.minValue = VoiceMeter.MinDb; p.Threshold.maxValue = VoiceMeter.MaxDb;
@@ -337,6 +348,8 @@ namespace ClimbTogether.UI.Voice
                 SetText(p.GainValue, VoiceMicGain.Percent(g));
                 float th = VoiceConfig.ThresholdValue;
                 if (p.Threshold != null && Mathf.Abs(p.Threshold.value - th) > 0.01f) p.Threshold.SetValueWithoutNotify(th);
+                int mode = (int)VoiceConfig.ModeValue;
+                if (p.Mode != null && p.Mode.value != mode) { p.Mode.SetValueWithoutNotify(mode); p.Mode.RefreshShownValue(); }
                 bool ptt = VoiceConfig.ModeValue == VoiceInputMode.PushToTalk;
                 SetText(p.ThresholdValue, th.ToString("0") + " dB");
                 SetText(p.ThresholdLabel, ptt ? "Voice Activation (PTT)" : "Voice Activation");
@@ -421,6 +434,13 @@ namespace ClimbTogether.UI.Voice
             if (Mathf.Abs(t - VoiceConfig.ThresholdDb.Value) < 0.01f) return;
             VoiceConfig.ThresholdDb.Value = t;
             CtLog.Info($"[Voice] settings: voice activation threshold {t:0} dB");
+        }
+
+        private static void OnMode(int i)
+        {
+            if (_applying || VoiceConfig.InputMode == null || i < 0 || i >= ModeNames.Length) return;
+            VoiceConfig.InputMode.Value = (VoiceInputMode)i;
+            CtLog.Info("[Voice] settings: mic mode " + VoiceConfig.ModeValue);
         }
 
         private static void OnDevice(Page p, int i)

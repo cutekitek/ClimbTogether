@@ -7,7 +7,7 @@ namespace ClimbTogether.Game.Events
 {
     internal static class EventsJoinSync
     {
-        private const byte Version = 2;
+        private const byte Version = 3;
         private const int MaxTriggered = 256;
 
         private sealed class EventEntry { public string Id, Asset; public float Elapsed; public ushort Level; public byte Trigger; public List<ushort> Triggered = new List<ushort>(); }
@@ -20,6 +20,7 @@ namespace ClimbTogether.Game.Events
             public List<(NetId id, float remaining)> HerDomain = new List<(NetId, float)>();
             public List<(NetId id, bool state)> Locators = new List<(NetId, bool)>();
             public List<(string group, bool state)> LocatorGroups = new List<(string, bool)>();
+            public List<(NetId locator, string prefab, uint seq)> Doors = new List<(NetId, string, uint)>();
         }
 
         private static Snapshot _pending;
@@ -78,6 +79,8 @@ namespace ClimbTogether.Game.Events
             foreach (var kv in EventsHost.LocatorLedger) { kv.Key.Write(w); w.WriteBool(kv.Value); }
             w.WriteVarUInt((uint)EventsHost.LocatorGroupLedger.Count);
             foreach (var kv in EventsHost.LocatorGroupLedger) { w.WriteString(kv.Key, EvLimits.NameBytes); w.WriteBool(kv.Value); }
+            w.WriteVarUInt((uint)EventsHost.DoorLedger.Count);
+            foreach (var (locator, prefab, seq) in EventsHost.DoorLedger) { locator.Write(w); w.WriteString(prefab, EvLimits.NameBytes); w.WriteVarUInt(seq); }
         }
 
         private static void Read(BitReader r)
@@ -116,6 +119,9 @@ namespace ClimbTogether.Game.Events
             n = r.ReadVarUInt();
             if (n > 4096) { CtLog.Warn("Events: join blob malformed"); r.MarkOverflow(); return; }
             for (int i = 0; i < n && !r.Overflow; i++) s.LocatorGroups.Add((r.ReadString(EvLimits.NameBytes), r.ReadBool()));
+            n = r.ReadVarUInt();
+            if (n > 4096) { CtLog.Warn("Events: join blob malformed"); r.MarkOverflow(); return; }
+            for (int i = 0; i < n && !r.Overflow; i++) s.Doors.Add((NetId.Read(r), r.ReadString(EvLimits.NameBytes), r.ReadVarUInt()));
 
             if (r.Overflow) { CtLog.Warn("Events: join blob truncated"); return; }
             EventsClient.ResetRunState();
@@ -143,6 +149,7 @@ namespace ClimbTogether.Game.Events
                 foreach (var (id, rem) in s.HerDomain) EventsWorld.ApplyHerDomain(id, rem, s.HostTime);
                 foreach (var (id, st) in s.Locators) EventsWorld.ApplyLocator(id, st);
                 foreach (var (g, st) in s.LocatorGroups) EventsWorld.ApplyGroupFallback(g, st);
+                foreach (var (locator, prefab, seq) in s.Doors) EventsWorld.ApplyDoor(locator, prefab, seq);
                 CtLog.Info($"Events: join state applied ({s.Events.Count} events, {s.Locators.Count} locators)");
             }
             catch (Exception ex) { CtLog.Error("Events: applying join state", ex); }
